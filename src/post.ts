@@ -1,0 +1,297 @@
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import type { Tier } from './quality';
+import { SUN_DIR } from './terrain';
+
+// The scene is drawn once, in linear HDR, into a half-float target. Then:
+//   bloom: the brightest bits (sun, glints on water, sunlit snow) at 1/4 and 1/8 size, blurred
+//   finish: one full-screen pass that does sun shafts through the ridges, a little ambient occlusion
+//   (high tier), the lens glare, ACES, a colour grade, vignette and grain, straight to the screen.
+// Ideas taken from Spacify's finish pass (post.ts) and the three.js AAA graphics checklist.
+
+const VERT = /* glsl */ `
+  out vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+function pass(frag: string, uniforms: Record<string, THREE.IUniform>, defines: Record<string, string | number> = {}) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    uniforms,
+    defines,
+    vertexShader: VERT,
+    fragmentShader: frag,
+    depthTest: false,
+    depthWrite: false,
+  });
+}
+
+const BRIGHT = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform vec2 uTexel;
+  uniform float uThreshold;
+  in vec2 vUv;
+  out vec4 outColor;
+  vec3 tap(vec2 uv) {
+    vec3 c = texture(tSrc, uv).rgb;
+    // NaNs and pinpricks far brighter than anything round them would smear into squares
+    if (!(all(greaterThanEqual(c, vec3(0.0))) && all(lessThanEqual(c, vec3(65000.0))))) c = vec3(0.0);
+    return min(c, vec3(24.0));
+  }
+  void main() {
+    vec2 o = uTexel;
+    vec3 c = (tap(vUv + vec2(-o.x, -o.y)) + tap(vUv + vec2(o.x, -o.y)) + tap(vUv + vec2(-o.x, o.y)) + tap(vUv + vec2(o.x, o.y))) * 0.25;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float k = max(l - uThreshold, 0.0);
+    k = k * k / (k + 0.6); // a soft knee
+    outColor = vec4(c * (k / max(l, 1e-4)), 1.0);
+  }`;
+
+const BLUR = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform vec2 uDir;
+  in vec2 vUv;
+  out vec4 outColor;
+  void main() {
+    // 9 taps of a Gaussian folded into 5 bilinear reads
+    vec3 c = texture(tSrc, vUv).rgb * 0.2270270270;
+    c += texture(tSrc, vUv + uDir * 1.3846153846).rgb * 0.3162162162;
+    c += texture(tSrc, vUv - uDir * 1.3846153846).rgb * 0.3162162162;
+    c += texture(tSrc, vUv + uDir * 3.2307692308).rgb * 0.0702702703;
+    c += texture(tSrc, vUv - uDir * 3.2307692308).rgb * 0.0702702703;
+    outColor = vec4(c, 1.0);
+  }`;
+
+const FINISH = /* glsl */ `
+  uniform sampler2D tScene, tDepth, tBloomA, tBloomB;
+  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays;
+  uniform vec2 uSun, uTexel, uProj, uNearFar;
+  uniform vec3 uRaysCol;
+  in vec2 vUv;
+  out vec4 outColor;
+
+  float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
+  // distance along the view of a (standard, 0 near .. 1 far) depth
+  float viewW(float d) {
+    float n = uNearFar.x, f = uNearFar.y;
+    return n * f / (f - d * (f - n));
+  }
+  vec3 eyeAt(vec2 uv) {
+    float w = viewW(texture(tDepth, uv).r);
+    return vec3((uv * 2.0 - 1.0) / uProj * w, -w);
+  }
+
+#ifdef SSAO
+  // McGuire's scalable AO, one pass, from the depth alone: creases at the foot of walls, under the jeep,
+  // between boulders. Near things only (within 120 m), a metre's reach.
+  float occlusion(vec2 uv) {
+    float d = texture(tDepth, uv).r;
+    if (d >= 1.0) return 1.0;
+    float w = viewW(d);
+    if (w > 120.0) return 1.0;
+    vec3 P = vec3((uv * 2.0 - 1.0) / uProj * w, -w);
+    vec3 r = eyeAt(uv + vec2(uTexel.x, 0.0)) - P, l = P - eyeAt(uv - vec2(uTexel.x, 0.0));
+    vec3 u = eyeAt(uv + vec2(0.0, uTexel.y)) - P, b = P - eyeAt(uv - vec2(0.0, uTexel.y));
+    vec3 N = cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b);
+    N *= inversesqrt(max(dot(N, N), 1e-24));
+    if (dot(N, P) > 0.0) N = -N;
+    const float R = 1.1;
+    float px = min(R * uProj.y * 0.5 / (w * uTexel.y), 48.0);
+    if (px < 2.0) return 1.0;
+    float spin = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float sum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float t = (float(i) + 0.5) / 12.0, a = t * 43.98 + spin;
+      vec2 s = clamp(uv + vec2(cos(a), sin(a)) * t * px * uTexel, vec2(0.0), vec2(1.0));
+      vec3 v = eyeAt(s) - P;
+      float vv = dot(v, v), f = max(R * R - vv, 0.0);
+      sum += f * f * f * max((dot(v, N) - 0.002 * w - 0.01) / (vv + 0.01), 0.0);
+    }
+    float o = max(0.0, 1.0 - sum * 5.0 / 12.0 / (R * R * R * R * R * R));
+    return mix(o, 1.0, smoothstep(70.0, 120.0, w));
+  }
+#endif
+
+  // ACES fitted (Stephen Hill), as three.js has it
+  vec3 RRTAndODTFit(vec3 v) {
+    vec3 a = v * (v + 0.0245786) - 0.000090537;
+    vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+    return a / b;
+  }
+  vec3 aces(vec3 color) {
+    const mat3 ACESInputMat = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+    const mat3 ACESOutputMat = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+    color *= uExposure / 0.6;
+    color = ACESInputMat * color;
+    color = RRTAndODTFit(color);
+    color = ACESOutputMat * color;
+    return clamp(color, 0.0, 1.0);
+  }
+  vec3 toSRGB(vec3 c) {
+    return mix(c * 12.92, pow(c, vec3(0.41666)) * 1.055 - 0.055, step(0.0031308, c));
+  }
+
+  void main() {
+    vec2 d = vUv - 0.5;
+    float r2 = dot(d, d);
+    // a faint colour fringe toward the corners
+    vec2 off = d * r2 * 0.0035;
+    vec3 c = vec3(texture(tScene, vUv + off).r, texture(tScene, vUv).g, texture(tScene, vUv - off).b);
+    if (!(all(greaterThanEqual(c, vec3(0.0))) && all(lessThanEqual(c, vec3(65000.0))))) c = vec3(0.0);
+
+#ifdef SSAO
+    // it's the shade's light that is occluded: where the sun falls straight on, much less of it shows
+    c *= mix(occlusion(vUv), 1.0, smoothstep(0.1, 0.9, dot(c, vec3(0.2126, 0.7152, 0.0722))));
+#endif
+
+    // bloom
+    c += (texture(tBloomA, vUv).rgb * 0.55 + texture(tBloomB, vUv).rgb * 0.45) * uBloom;
+
+    // sun shafts: the bright sky carried along the line from the sun, cut off by anything standing in front of it,
+    // so light streams through the notches between ridges and past the poplars. Jittered steps.
+    if (uRays > 0.001) {
+      vec2 dir = uSun - vUv;
+      vec2 st = dir / float(RAY_STEPS);
+      vec2 uv = vUv + st * rand(vUv * 31.7 + fract(uTime));
+      float acc = 0.0, w = 1.0;
+      for (int i = 0; i < RAY_STEPS; i++) {
+        vec2 q = clamp(uv, vec2(0.002), vec2(0.998));
+        float sky = step(0.99999, texture(tDepth, q).r);
+        float l = dot(texture(tScene, q).rgb, vec3(0.2126, 0.7152, 0.0722));
+        acc += sky * smoothstep(0.9, 3.0, l) * w;
+        w *= 0.95;
+        uv += st;
+      }
+      c += uRaysCol * acc * uRays * exp(-length(dir * vec2(uAspect, 1.0)) * 1.6) / float(RAY_STEPS);
+    }
+
+    // glare when looking toward the sun
+    if (uSunSeen > 0.001) {
+      vec2 sd = (vUv - uSun) * vec2(uAspect, 1.0);
+      float glare = exp(-length(sd) * 3.2) * 0.12 + exp(-length(sd) * 12.0) * 0.25;
+      float streak = exp(-abs(sd.y) * 260.0) * exp(-abs(sd.x) * 3.0) * 0.35;
+      c += (vec3(1.0, 0.86, 0.68) * glare + vec3(0.7, 0.8, 1.0) * streak) * uSunSeen;
+    }
+
+    c = toSRGB(aces(max(c, 0.0)));
+
+    // grade: a little more colour, deep teal shadows, warm highlights, a gentle S
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(vec3(l), c, 1.14);
+    c = (c - 0.5) * 1.06 + 0.5;
+    c = clamp(c, 0.0, 1.0);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
+    c = c * vec3(1.035, 1.0, 0.965) + vec3(0.0, 0.01, 0.028) * (1.0 - c);
+    c = mix(c, vec3(0.02, 0.03, 0.05), smoothstep(0.12, 0.7, r2) * 0.55); // vignette
+    c += (rand(fract(vUv + uTime)) - 0.5) * 0.022; // grain
+    outColor = vec4(c, 1.0);
+  }`;
+
+export class Post {
+  readonly target: THREE.WebGLRenderTarget;
+  private bA: THREE.WebGLRenderTarget;
+  private bB: THREE.WebGLRenderTarget;
+  private bC: THREE.WebGLRenderTarget;
+  private bD: THREE.WebGLRenderTarget;
+  private quad = new FullScreenQuad();
+  private bright: THREE.ShaderMaterial;
+  private blur: THREE.ShaderMaterial;
+  private finish: THREE.ShaderMaterial;
+  private size = new THREE.Vector2(-1, -1);
+  private tmp = new THREE.Vector3();
+  private sunW = new THREE.Vector3();
+  exposure = 1.0;
+
+  constructor(private renderer: THREE.WebGLRenderer, tier: Tier) {
+    const high = tier === 'high';
+    const opts = { type: THREE.HalfFloatType, depthBuffer: false } as const;
+    this.target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: high ? 4 : 0,
+      depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType),
+    });
+    this.bA = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.bB = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.bC = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.bD = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.bright = pass(BRIGHT, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1.6 } });
+    this.blur = pass(BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
+    const defs: Record<string, string | number> = { RAY_STEPS: high ? 24 : 14 };
+    this.finish = pass(FINISH, {
+      tScene: { value: this.target.texture },
+      tDepth: { value: this.target.depthTexture },
+      tBloomA: { value: this.bA.texture },
+      tBloomB: { value: this.bD.texture },
+      uTime: { value: 0 },
+      uAspect: { value: 1 },
+      uExposure: { value: 1 },
+      uBloom: { value: 0.32 },
+      uSun: { value: new THREE.Vector2(0.5, 0.5) },
+      uSunSeen: { value: 0 },
+      uRays: { value: 0.55 },
+      uRaysCol: { value: new THREE.Color(1.0, 0.82, 0.62) },
+      uTexel: { value: new THREE.Vector2() },
+      uProj: { value: new THREE.Vector2(1, 1) },
+      uNearFar: { value: new THREE.Vector2(0.1, 1000) },
+    }, defs);
+  }
+
+  private resize(w: number, h: number) {
+    this.size.set(w, h);
+    this.target.setSize(w, h);
+    const qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
+    const ew = Math.max(1, w >> 3), eh = Math.max(1, h >> 3);
+    this.bA.setSize(qw, qh); this.bB.setSize(qw, qh);
+    this.bC.setSize(ew, eh); this.bD.setSize(ew, eh);
+  }
+
+  private run(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
+    this.quad.material = mat;
+    this.renderer.setRenderTarget(to);
+    this.quad.render(this.renderer);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, t: number) {
+    const r = this.renderer;
+    r.info.autoReset = false;
+    r.info.reset();
+    const v = r.getDrawingBufferSize(new THREE.Vector2());
+    if (v.x !== this.size.x || v.y !== this.size.y) this.resize(v.x, v.y);
+
+    r.setRenderTarget(this.target);
+    r.render(scene, camera);
+
+    // bloom: 1/4 size, blurred (ends in bA); then down to 1/8 and blurred again, wider (ends in bD)
+    const b = this.bright.uniforms;
+    b.tSrc.value = this.target.texture;
+    b.uTexel.value.set(1 / v.x, 1 / v.y);
+    this.run(this.bright, this.bA);
+    const u = this.blur.uniforms;
+    u.tSrc.value = this.bA.texture; u.uDir.value.set(1 / this.bA.width, 0);
+    this.run(this.blur, this.bB);
+    u.tSrc.value = this.bB.texture; u.uDir.value.set(0, 1 / this.bB.height);
+    this.run(this.blur, this.bA);
+    u.tSrc.value = this.bA.texture; u.uDir.value.set(2 / this.bA.width, 0);
+    this.run(this.blur, this.bC);
+    u.tSrc.value = this.bC.texture; u.uDir.value.set(0, 1 / this.bC.height);
+    this.run(this.blur, this.bD);
+
+    // where the sun is on screen, and how much of it you're facing
+    const f = this.finish.uniforms;
+    this.sunW.copy(SUN_DIR).multiplyScalar(5000).add(camera.position);
+    this.tmp.copy(this.sunW).project(camera);
+    const facing = this.tmp.z < 1 ? 1 : 0;
+    const sx = this.tmp.x * 0.5 + 0.5, sy = this.tmp.y * 0.5 + 0.5;
+    f.uSun.value.set(sx, sy);
+    const edge = Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5));
+    // the glare only while the sun itself is on screen; the shafts fade out a little past the edge
+    f.uSunSeen.value = facing * THREE.MathUtils.smoothstep(0.62, 0.45, edge);
+    f.uRays.value = facing * THREE.MathUtils.smoothstep(1.3, 0.55, edge) * 0.6;
+    f.uTime.value = t % 100;
+    f.uAspect.value = v.x / v.y;
+    f.uExposure.value = this.exposure;
+    f.uTexel.value.set(1 / v.x, 1 / v.y);
+    f.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
+    f.uNearFar.value.set(camera.near, camera.far);
+    this.run(this.finish, null);
+  }
+}

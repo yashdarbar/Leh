@@ -1,0 +1,277 @@
+import * as THREE from 'three';
+import { noiseTexture } from './noisetex';
+import type { Layout } from './layout';
+import { ROAD_HALF, toRealKm } from './layout';
+import type { Terrain } from './terrain';
+import type { Colliders } from './colliders';
+import { Simplex2 } from './noise';
+import { makeNearest } from './polyline';
+
+export const ROAD_LIFT = 0.04;
+
+function asphaltTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 512;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#cfcbc4';
+  ctx.fillRect(0, 0, 128, 512);
+  const img = ctx.getImageData(0, 0, 128, 512);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 46;
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+  // tyre-polished wheel tracks
+  ctx.fillStyle = 'rgba(40,38,36,0.08)';
+  for (const x of [26, 46, 82, 102]) ctx.fillRect(x - 6, 0, 12, 512);
+  // faded centre dashes
+  ctx.fillStyle = 'rgba(236,232,214,0.55)';
+  ctx.fillRect(62, 40, 4, 180);
+  ctx.fillRect(62, 296, 4, 180);
+  // cracks
+  ctx.strokeStyle = 'rgba(40,38,34,0.16)';
+  ctx.lineWidth = 0.8;
+  for (let k = 0; k < 7; k++) {
+    ctx.beginPath();
+    let x = Math.random() * 128, y = Math.random() * 512;
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 6; s++) { x += (Math.random() - 0.5) * 18; y += Math.random() * 14; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: boolean) {
+  const group = new THREE.Group();
+  const R = L.road;
+  const n = new Simplex2(31);
+  const across = [-ROAD_HALF - 0.45, -ROAD_HALF, -ROAD_HALF + 0.5, 0, ROAD_HALF - 0.5, ROAD_HALF, ROAD_HALF + 0.45];
+  const us = [0, 0.03, 0.1, 0.5, 0.9, 0.97, 1];
+  const tar = new THREE.Color(0x8a847d), dirt = new THREE.Color(0xa08a70), edge = new THREE.Color(0x8f8170);
+  const c = new THREE.Color();
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+  const W = across.length;
+  let rows = 0;
+  for (let i = 0; i < R.n; i++) {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(R.n - 1, i + 1);
+    let tx = R.x[i1] - R.x[i0], tz = R.z[i1] - R.z[i0];
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    const s = R.s[i];
+    const dirtAmt = L.dirt(s);
+    for (let k = 0; k < W; k++) {
+      let a = across[k];
+      // broken tarmac edges
+      if (k === 0 || k === W - 1) a += Math.sign(a) * (n.noise(s * 0.15, k) * 0.35 + dirtAmt * 0.3);
+      const x = R.x[i] - tz * a, z = R.z[i] + tx * a;
+      const edgeK = k === 0 || k === W - 1;
+      const y = R.y[i] + ROAD_LIFT + (edgeK ? -0.07 : 0);
+      pos.push(x, y, z);
+      nor.push(0, 1, 0);
+      uv.push(us[k], s / 7);
+      const patch = Math.max(dirtAmt, edgeK ? 0.6 : 0);
+      c.copy(tar).lerp(dirt, patch * (0.75 + 0.25 * n.noise(s * 0.05, a * 0.4)));
+      if (edgeK) c.lerp(edge, 0.5);
+      col.push(c.r, c.g, c.b);
+    }
+    rows++;
+  }
+  for (let r = 0; r < rows - 1; r++) for (let k = 0; k < W - 1; k++) {
+    const a = r * W + k, b = (r + 1) * W + k;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshLambertMaterial({
+    map: asphaltTexture(), vertexColors: true,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+  // the tarmac's edges crumble into the ground beside them: blend to the terrain's own colour,
+  // with dust blown a little way onto the road
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.tGround = { value: T.groundTex };
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    sh.uniforms.uGrid = { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tGround;\nuniform sampler2D tNoise;\nuniform vec4 uGrid;\nvarying vec3 vRoadW;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 gc = texture2D(tGround, ((vRoadW.xz - uGrid.xy) / 8.0 + 0.5) / uGrid.zw).rgb;
+  float e = min(vMapUv.x, 1.0 - vMapUv.x);
+  float nz = texture2D(tNoise, vRoadW.xz * 0.09).r * 0.65 + texture2D(tNoise, vRoadW.xz * 0.37).r * 0.35;
+  float dust = 1.0 - smoothstep(0.015, 0.05 + 0.16 * nz, e);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gc * (0.9 + 0.2 * nz), dust * 0.9);
+  // repaired patches: darker, fresher tar
+  float patchT = smoothstep(0.68, 0.71, texture2D(tNoise, vRoadW.xz * 0.013 + 0.5).a);
+  diffuseColor.rgb *= 1.0 - 0.2 * patchT * (1.0 - dust);
+}`);
+  };
+  // split into pieces so off-screen road gets culled
+  const PIECE = 300;
+  for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
+    const r1 = Math.min(rows - 1, r0 + PIECE);
+    const g = geo.clone();
+    g.setIndex(idx.slice(r0 * (W - 1) * 6, r1 * (W - 1) * 6));
+    const box = new THREE.Box3();
+    for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(pos[r * W * 3], pos[r * W * 3 + 1], pos[r * W * 3 + 2]));
+    box.expandByScalar(8);
+    g.boundingBox = box;
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    group.add(m);
+  }
+
+  // --- BRO parapet blocks where the road edge drops away, snow poles near the pass
+  const blockGeo = new THREE.BoxGeometry(1.4, 0.75, 0.5);
+  const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6, 12);
+  const blocks: THREE.Matrix4[] = [], blockCol: THREE.Color[] = [], poles: THREE.Matrix4[] = [];
+  const walls: THREE.Matrix4[] = [], wallCol: THREE.Color[] = [];
+  const stone = new THREE.Color(0x8c877f);
+  // a wall section: 3.1 m long so neighbours overlap, 1 m tall before scaling, battered (wider at the foot)
+  const wallGeo = new THREE.BoxGeometry(3.1, 1, 0.9, 1, 1, 1);
+  {
+    const wp = wallGeo.attributes.position;
+    for (let i = 0; i < wp.count; i++) if (wp.getY(i) < 0) wp.setZ(i, wp.getZ(i) * 1.6);
+    wallGeo.computeVertexNormals();
+  }
+  const yellow = new THREE.Color(0xe8b923), black = new THREE.Color(0x222222), white = new THREE.Color(0xeeeeee);
+  const pt = [0, 0, 0, 0, 0];
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  let blockN = 0;
+  const nb = makeNearest();
+  for (let s = 20; s < R.length - 20; s += 2.6) {
+    R.at(s, pt);
+    for (const side of [-1, 1]) {
+      const ox = -pt[4] * side, oz = pt[3] * side;
+      const bx = pt[0] + ox * (ROAD_HALF + 0.9), bz = pt[2] + oz * (ROAD_HALF + 0.9);
+      const drop = pt[1] - T.heightAt(pt[0] + ox * 12, pt[2] + oz * 12);
+      // on the inside of a tight bend the post would stand on the road itself
+      const clear = !R.nearest(bx, bz, ROAD_HALF + 0.6, nb) || nb.d > ROAD_HALF + 0.5;
+      if (drop > 4.5 && clear) {
+        e.set(0, Math.atan2(-pt[4], pt[3]), 0);
+        q.setFromEuler(e);
+        blocks.push(new THREE.Matrix4().compose(new THREE.Vector3(bx, pt[1] + 0.3, bz), q, one));
+        blockCol.push((blockN++ & 1) ? yellow : black);
+        // where the ground under the parapet has fallen away, a dry-stone retaining wall holds the road up
+        const wx = pt[0] + ox * (ROAD_HALF + 0.75), wz = pt[2] + oz * (ROAD_HALF + 0.75);
+        const top = pt[1] - 0.05, foot = Math.min(T.heightAt(wx, wz), T.heightAt(wx - pt[3] * 1.3, wz - pt[4] * 1.3), T.heightAt(wx + pt[3] * 1.3, wz + pt[4] * 1.3)) - 0.6;
+        if (top - foot > 0.4) {
+          const hgt = top - foot;
+          walls.push(new THREE.Matrix4().compose(new THREE.Vector3(wx, foot + hgt / 2, wz), q, new THREE.Vector3(1, hgt, 1)));
+          wallCol.push(stone);
+        }
+        colliders.add(bx, bz, 0.55);
+      }
+    }
+    if (Math.abs(s - L.sChangLa) < L.sKm(22) && Math.round(s / 2.6) % 10 === 0) {
+      for (const side of [-1, 1]) {
+        const ox = -pt[4] * side, oz = pt[3] * side;
+        const px = pt[0] + ox * (ROAD_HALF + 1.6), pz = pt[2] + oz * (ROAD_HALF + 1.6);
+        poles.push(new THREE.Matrix4().makeTranslation(px, T.heightAt(px, pz) + 1.0, pz));
+      }
+    }
+  }
+  if (blocks.length) {
+    const im = new THREE.InstancedMesh(blockGeo, new THREE.MeshLambertMaterial(), blocks.length);
+    blocks.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, blockCol[i]); });
+    im.castShadow = !low;
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    group.add(im);
+  }
+  if (walls.length) {
+    const im = new THREE.InstancedMesh(wallGeo, dryStone(), walls.length);
+    walls.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, wallCol[i]); });
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    group.add(im);
+  }
+  if (poles.length) {
+    // black and yellow bands painted through vertex colours
+    const pc = new Float32Array(poleGeo.attributes.position.count * 3);
+    for (let i = 0; i < poleGeo.attributes.position.count; i++) {
+      const y = poleGeo.attributes.position.getY(i);
+      const band = Math.floor((y + 1.1) / 0.36) % 2 === 0 ? black : yellow;
+      const cc = y > 0.95 ? white : band;
+      pc.set([cc.r, cc.g, cc.b], i * 3);
+    }
+    poleGeo.setAttribute('color', new THREE.BufferAttribute(pc, 3));
+    const im = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), poles.length);
+    poles.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere();
+    group.add(im);
+  }
+
+  return { group, kmAt: (s: number) => toRealKm(s) };
+}
+
+/** Dry-stone rubble walling drawn in world space: irregular stones packed together, dark gaps
+ *  between them, each stone its own shade. The face is battered (leans back), more for taller walls. */
+function dryStone() {
+  const m = new THREE.MeshLambertMaterial();
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStoneP;\nvarying float vStoneU;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  mat4 im = mat4(1.0);
+#ifdef USE_INSTANCING
+  im = instanceMatrix;
+  // batter: the foot spreads with the wall's height (y scale), so tall walls lean back like embankments
+  float hgt = length(instanceMatrix[1].xyz);
+  if (position.y < 0.0) transformed.z *= 1.0 + hgt * 0.2;
+#endif
+  vStoneP = (modelMatrix * im * vec4(transformed, 1.0)).xyz;
+  // along the wall: the instance's own x axis (the face normal is skewed by the tall scaling, so not used)
+  vec3 ax = normalize((modelMatrix * im * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+  vStoneU = dot(vStoneP.xz, normalize(ax.xz));
+}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D tNoise;
+varying vec3 vStoneP;
+varying float vStoneU;
+float sh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // stones: a stretched Voronoi pattern, cells about 0.6 m long and 0.35 m high
+  vec2 S = vec2(0.46, 0.27);
+  vec2 sp = vec2(vStoneU, vStoneP.y) / S;
+  vec2 ip = floor(sp), fp = fract(sp);
+  float d1 = 9.0, d2 = 9.0;
+  vec2 id = vec2(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = vec2(sh1(ip + g), sh1(ip + g + 19.1)) * 0.8 + 0.1;
+    vec2 r = (g + o - fp) * S;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; id = ip + g; }
+    else if (d < d2) { d2 = d; }
+  }
+  d1 = sqrt(d1); d2 = sqrt(d2);
+  float gap = smoothstep(0.006, 0.028, d2 - d1);
+  float bulge = 1.0 - 0.22 * smoothstep(0.04, 0.22, d1);
+  float k = sh1(id);
+  vec3 tint = mix(vec3(0.72, 0.71, 0.7), vec3(1.1, 1.05, 0.98), k) * (0.88 + 0.24 * sh1(id + 3.3));
+  tint *= mix(vec3(1.0), vec3(1.06, 0.95, 0.86), step(0.88, sh1(id + 8.8)));
+  float grain = texture2D(tNoise, vec2(vStoneU, vStoneP.y) * 0.9).r;
+  diffuseColor.rgb *= mix(vec3(0.33, 0.31, 0.29), tint * bulge * (0.85 + 0.3 * grain), gap);
+}`);
+  };
+  return m;
+}

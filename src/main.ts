@@ -1,0 +1,207 @@
+import * as THREE from 'three';
+import { buildLayout, ROAD_HALF, toRealAlt } from './layout';
+import { Terrain } from './terrain';
+import { buildRoad, ROAD_LIFT } from './road';
+import { buildWater } from './water';
+import { buildSky } from './sky';
+import { buildProps } from './props';
+import { Colliders } from './colliders';
+import { Jeep, Dust, type Ground, type World, type Controls } from './jeep';
+import { ChaseCam } from './camera';
+import { Hud } from './hud';
+import { makeNearest } from './polyline';
+import { detectTier, DynamicResolution } from './quality';
+import { Post } from './post';
+import { GroundCover } from './cover';
+
+const tier = detectTier();
+const low = tier === 'low';
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+// no canvas MSAA: the scene is drawn into the post chain's own (multisampled on the high tier) target
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the finish pass (post.ts)
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const dynres = new DynamicResolution(renderer, low ? 1 : 1.75, tier);
+const post = new Post(renderer, tier);
+post.exposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.4, 13000);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+const status = document.getElementById('go')!;
+const say = async (t: string) => { status.textContent = t; await nextFrame(); };
+
+async function init() {
+  await say('Reading the road…');
+  const L = buildLayout();
+  await say('Raising the mountains…');
+  const T = new Terrain(L, low);
+  T.build();
+  scene.add(T.group);
+
+  await say('Laying the road and the water…');
+  const colliders = new Colliders();
+  const road = buildRoad(L, T, colliders, low);
+  scene.add(road.group);
+  const water = buildWater(L, T);
+  scene.add(water.group);
+
+  await say('Building villages and monasteries…');
+  const props = buildProps(L, T, colliders, low);
+  scene.add(props.group);
+  const cover = new GroundCover(T, low);
+  scene.add(cover.group);
+
+  const center = new THREE.Vector3((L.bounds.x0 + L.bounds.x1) / 2, 0, (L.bounds.z0 + L.bounds.z1) / 2);
+  const sky = buildSky(scene, center, low);
+  sky.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
+
+  // --- world interface for the jeep -------------------------------------------
+  const nr = makeNearest(), nl = makeNearest(), nv = makeNearest();
+  const world: World = {
+    ground(x, z, out: Ground) {
+      const th = T.heightAt(x, z);
+      if (L.road.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 0.35) {
+        out.h = nr.y + ROAD_LIFT; out.road = true; out.dirt = L.dirt(nr.s);
+      } else {
+        out.h = th; out.road = false; out.dirt = 1;
+      }
+      let w = 0;
+      if (L.lake.nearest(x, z, L.lakeHalfWidth + 30, nl) && nl.d < L.lakeHalfWidth + 20) w = Math.max(w, L.lakeLevel - th);
+      if (L.river.nearest(x, z, 16, nv)) w = Math.max(w, nv.y - 0.7 - th);
+      out.water = w;
+      return out;
+    },
+    altitude: toRealAlt,
+    collide(x, z, r, fn) { colliders.query(x, z, r, (_c, nx, nz, pen) => fn(nx, nz, pen)); },
+    clampToMap(x, z) {
+      const m = 380, b = L.bounds;
+      const cx = THREE.MathUtils.clamp(x, b.x0 + m, b.x1 - m), cz = THREE.MathUtils.clamp(z, b.z0 + m, b.z1 - m);
+      return cx !== x || cz !== z ? [cx, cz] : null;
+    },
+  };
+
+  const jeep = new Jeep();
+  scene.add(jeep.group);
+  const dust = new Dust();
+  scene.add(dust.points);
+  const params = new URLSearchParams(location.search);
+  const startS = params.has('km') ? L.sKm(+params.get('km')!) : 14;
+  const placeOnRoad = (s: number, dirHint?: number) => {
+    const p = L.road.at(s);
+    let yaw = Math.atan2(p[3], p[4]);
+    if (dirHint !== undefined && Math.cos(yaw - dirHint) < 0) yaw += Math.PI;
+    jeep.place(p[0], p[2], yaw, world);
+  };
+  placeOnRoad(startS);
+
+  const chase = new ChaseCam(camera, canvas);
+  const hud = new Hud(L);
+  const gTmp: Ground = { h: 0, road: false, water: 0, dirt: 0 };
+  const groundAt = (x: number, z: number) => world.ground(x, z, gTmp).h;
+
+  // --- input ------------------------------------------------------------------
+  const keys = new Set<string>();
+  addEventListener('keydown', (e) => {
+    keys.add(e.code);
+    if (e.code === 'KeyR') recover();
+    if (e.code === 'KeyC') chase.cycle();
+    if (e.code === 'KeyH') hud.toggleHelp();
+    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  const controls = (): Controls => ({
+    throttle: (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0),
+    steer: (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0),
+    handbrake: keys.has('Space'),
+  });
+
+  const rn = makeNearest();
+  function recover() {
+    L.road.nearest(jeep.pos.x, jeep.pos.z, 5000, rn);
+    placeOnRoad(rn.s, jeep.yaw);
+    hud.message('Back on the road');
+  }
+
+  // --- start screen --------------------------------------------------------------
+  const start = document.getElementById('start')!;
+  start.classList.remove('loading');
+  status.textContent = 'Press any key or click to drive';
+  let started = params.has('auto');
+  const begin = () => {
+    if (started) return;
+    started = true;
+    start.style.display = 'none';
+    hud.showPlace(L.places[0].name, L.places[0].sub);
+    hud.toggleHelp();
+    setTimeout(() => hud.toggleHelp(), 9000);
+  };
+  if (started) start.style.display = 'none';
+  start.addEventListener('click', begin);
+  addEventListener('keydown', begin);
+
+  // --- loop -----------------------------------------------------------------------
+  const clock = new THREE.Clock();
+  const STEP = 1 / 120;
+  let acc = 0, t = 0;
+  let lastS = -1;
+  const emit = [new THREE.Vector3(), new THREE.Vector3()];
+  const sNear = makeNearest();
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props };
+
+  let stuckTime = 0;
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(0.1, clock.getDelta());
+    t += dt;
+    acc += dt;
+    const ctl = started ? controls() : { throttle: 0, steer: 0, handbrake: false };
+    let n = 0;
+    while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); acc -= STEP; n++; }
+    if (n === 10) acc = 0;
+    jeep.syncObject();
+    if (jeep.impact > 2) chase.bump(Math.min(1, jeep.impact / 10));
+    if (jeep.inWaterTime > 2.5) { hud.message('Too deep! Towed back to the road.'); recover(); }
+    // pressing on the throttle and going nowhere: say how to get out
+    stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
+    if (stuckTime > 2.5) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
+
+    // dust off the tarmac
+    const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
+    const rate = jeep.onGround && loose && jeep.surface.water < 0.2 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
+    dust.update(dt, jeep.rearContacts(emit), rate, jeep.vel);
+
+    chase.update(dt, jeep, groundAt);
+    sky.update(t, jeep.pos);
+    water.update(t);
+    T.uniforms.uTime.value = t;
+    props.update(t);
+    cover.update(t, camera);
+
+    // where are we on the road: place banners and the HUD
+    if (L.road.nearest(jeep.pos.x, jeep.pos.z, 400, sNear)) {
+      const s = sNear.s;
+      if (lastS >= 0 && started && Math.abs(s - lastS) < 40) {
+        for (const p of L.places) {
+          if ((lastS < p.s && s >= p.s) || (lastS > p.s && s <= p.s)) if (p.s > 1) hud.showPlace(p.name, p.sub);
+        }
+      }
+      lastS = s;
+    }
+    hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
+
+    // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
+    dynres.sample(dt);
+    post.render(scene, camera, t);
+  });
+}
+
+init();

@@ -1,0 +1,299 @@
+// World layout built from the real Leh -> Pangong road (OpenStreetMap, ODbL).
+// Horizontal 1:25, vertical 1:12, so the HUD can show real km and altitude.
+import gpx from '../docs/reference/routes/pangong-tso-road-leh-spangmik.gpx?raw';
+import { Polyline, resampleSmooth, smoothSeries } from './polyline';
+import { Simplex2, smoothstep, lerp } from './noise';
+
+export const H_SCALE = 25;
+export const V_SCALE = 12;
+export const E0 = 3200;
+export const toRealAlt = (y: number) => y * V_SCALE + E0;
+export const toRealKm = (s: number) => (s * H_SCALE) / 1000;
+export const ROAD_HALF = 3.6;
+
+const LAT0 = 34.03;
+const LON0 = 78.0;
+const M_LAT = 110950;
+const M_LON = Math.cos((LAT0 * Math.PI) / 180) * 111320;
+export function project(lat: number, lon: number): [number, number] {
+  return [((lon - LON0) * M_LON) / H_SCALE, (-(lat - LAT0) * M_LAT) / H_SCALE];
+}
+
+export interface Place {
+  name: string;
+  sub: string;
+  s: number; // arc length on the road where the banner shows
+}
+export interface Hill { x: number; z: number; r: number; h: number; base: number }
+export interface Village { name: string; x: number; z: number; r: number; houses: number; side: number; s: number; green: boolean }
+
+export interface Layout {
+  road: Polyline;
+  river: Polyline;
+  lake: Polyline;
+  lakeHalfWidth: number;
+  lakeLevel: number;
+  riverSide: number;
+  places: Place[];
+  hills: Record<string, Hill>;
+  villages: Village[];
+  sKm: (km: number) => number;
+  sChangLa: number;
+  valleyWidth: (s: number) => number;
+  dirt: (s: number) => number;
+  bounds: { x0: number; z0: number; x1: number; z1: number };
+}
+
+export function buildLayout(): Layout {
+  // --- road ---------------------------------------------------------------
+  const pts = [...gpx.matchAll(/<trkpt lat="([\d.]+)" lon="([\d.]+)"><ele>(-?[\d.]+)<\/ele>/g)];
+  const px: number[] = [], pz: number[] = [], pe: number[] = [];
+  for (const m of pts) {
+    const [x, z] = project(+m[1], +m[2]);
+    px.push(x); pz.push(z); pe.push((+m[3] - E0) / V_SCALE);
+  }
+  const py = smoothSeries(pe, 1.6);
+  const fine = resampleSmooth(px, pz, py, 2);
+  const opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 18);
+  const road = new Polyline(opened.x, opened.z, opened.y, 24);
+
+  const sKm = (km: number) => Math.min(road.length, (km * 1000) / H_SCALE);
+  const wp = (lat: number, lon: number) => {
+    const [x, z] = project(lat, lon);
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < road.n; i += 2) {
+      const d = Math.hypot(road.x[i] - x, road.z[i] - z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return road.s[best];
+  };
+  const sKaru = wp(33.925139, 77.734379);
+  const sTangtse = wp(34.03015, 78.16773);
+  let sChangLa = 0;
+  for (let i = 0, top = -Infinity; i < road.n; i++) if (road.y[i] > top) { top = road.y[i]; sChangLa = road.s[i]; }
+  const altAt = (s: number) => Math.round(toRealAlt(road.at(s)[1]) / 10) * 10;
+  const fmt = (n: number) => n.toLocaleString('en-IN');
+
+  // which side of the road a real place is on
+  const sideOf = (lat: number, lon: number) => {
+    const [x, z] = project(lat, lon);
+    const out = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 };
+    road.nearest(x, z, 4000, out);
+    return out.side;
+  };
+  const hillSide = sideOf(34.0556, 77.6676); // Thiksey sits on the north bank
+  const riverSide = -hillSide;
+
+  // A point d metres off the road at s. side matches Polyline's Nearest.side:
+  // +1 is along the normal (-tz, tx).
+  const off = (s: number, side: number, d: number) => {
+    const p = road.at(s);
+    return { x: p[0] - p[4] * d * side, z: p[2] + p[3] * d * side, y: p[1] };
+  };
+
+  const sShey = sKm(15);
+  const sThiksey = sKm(19.5);
+  const sChemrey = sKaru + sKm(8);
+  const sSakti = sKaru + sKm(12);
+  const sDurbuk = sTangtse - sKm(9);
+  const sLukung = road.length - sKm(13);
+
+  // --- hills that carry buildings ----------------------------------------
+  const lehBase = road.y[0];
+  const palace = off(sKm(0.4), hillSide, 125);
+  const stupa = off(sKm(1.2), riverSide, 135);
+  const shey = off(sShey, hillSide, 78);
+  const thiksey = off(sThiksey, hillSide, 92);
+  const chemrey = off(sChemrey, riverSide, 85);
+  const hills: Record<string, Hill> = {
+    palace: { x: palace.x, z: palace.z, r: 62, h: 42, base: lehBase + 2 },
+    stupa: { x: stupa.x, z: stupa.z, r: 55, h: 34, base: lehBase - 4 },
+    shey: { x: shey.x, z: shey.z, r: 42, h: 22, base: shey.y + 1 },
+    thiksey: { x: thiksey.x, z: thiksey.z, r: 60, h: 34, base: thiksey.y + 1 },
+    chemrey: { x: chemrey.x, z: chemrey.z, r: 48, h: 30, base: chemrey.y + 2 },
+  };
+
+  // --- villages ------------------------------------------------------------
+  const v = (name: string, s: number, side: number, offD: number, r: number, houses: number, green = true): Village => {
+    const p = off(s, side, offD);
+    return { name, x: p.x, z: p.z, r, houses, side, s, green };
+  };
+  const villages: Village[] = [
+    v('Leh', sKm(0.6), riverSide, 45, 60, 34),
+    v('Leh', sKm(2.2), hillSide, 40, 45, 18),
+    v('Shey', sShey + 12, hillSide, 38, 34, 9),
+    v('Thiksey', sThiksey + 20, hillSide, 40, 38, 12),
+    v('Karu', sKaru, hillSide, 36, 45, 14),
+    v('Sakti', sSakti, riverSide, 38, 50, 14),
+    v('Durbuk', sDurbuk, hillSide, 34, 34, 7),
+    v('Tangtse', sTangtse, riverSide, 36, 48, 13),
+    v('Spangmik', road.length - 30, -riverSide, 34, 34, 8, false),
+  ];
+
+  // --- Indus river: offset from the Leh -> Karu stretch ----------------------
+  const noise = new Simplex2(77);
+  const rStart = sKm(5), rEnd = sKaru + sKm(3);
+  const rx: number[] = [], rz: number[] = [], ry: number[] = [];
+  for (let s = rStart; s <= rEnd; s += 8) {
+    const d = 88 + 22 * noise.noise(s * 0.004, 3.1);
+    const p = off(s, riverSide, d);
+    rx.push(p.x); rz.push(p.z); ry.push(p.y - 3.2);
+  }
+  // run the river out past both ends so it leaves the map
+  const extend = (xs: number[], zs: number[], ys: number[], atStart: boolean, len: number) => {
+    const n = xs.length;
+    const [i0, i1] = atStart ? [5, 0] : [n - 6, n - 1];
+    const dx = xs[i1] - xs[i0], dz = zs[i1] - zs[i0];
+    const l = Math.hypot(dx, dz);
+    for (let k = 1; k <= len / 8; k++) {
+      const x = xs[i1] + (dx / l) * k * 8, z = zs[i1] + (dz / l) * k * 8;
+      if (atStart) { xs.unshift(x); zs.unshift(z); ys.unshift(ys[0] - 0.04 * 8); }
+      else { xs.push(x); zs.push(z); ys.push(ys[ys.length - 1] + 0.04 * 8); }
+    }
+  };
+  extend(rx, rz, ry, true, 900);
+  extend(rx, rz, ry, false, 700);
+  const rxs = smoothSeries(rx, 4), rzs = smoothSeries(rz, 4);
+  // water only flows one way: the Indus runs from Karu (end) towards Leh (start)
+  const rys = smoothSeries(ry, 6);
+  for (let i = 1; i < rys.length; i++) rys[i] = Math.max(rys[i], rys[i - 1] + 0.01);
+  const riverFine = resampleSmooth(rxs, rzs, rys, 4);
+  const river = new Polyline(riverFine.x, riverFine.z, riverFine.y, 32);
+
+  // --- Pangong Tso: a long basin beside the last stretch of road ------------
+  const lakeSide = sideOf(33.935, 78.49);
+  const lakeHalfWidth = 150;
+  const lx: number[] = [], lz: number[] = [];
+  for (let s = sLukung; s <= road.length; s += 10) {
+    const p = off(s, lakeSide, 32 + lakeHalfWidth);
+    lx.push(p.x); lz.push(p.z);
+  }
+  extend(lx, lz, lx.map(() => 0), false, 900);
+  const lxs = smoothSeries(lx, 6), lzs = smoothSeries(lz, 6);
+  const lakeFine = resampleSmooth(lxs, lzs, lxs.map(() => 0), 6);
+  const lake = new Polyline(lakeFine.x, lakeFine.z, lakeFine.y, 32);
+  const lakeLevel = (4225 - E0) / V_SCALE;
+
+  // --- places shown as banners --------------------------------------------
+  const P = (name: string, sub: string, s: number): Place => ({ name, sub, s });
+  const places: Place[] = [
+    P('Leh', `Jullay! · ${fmt(altAt(0))} m`, 0),
+    P('Shey', `Old palace above the Indus · ${fmt(altAt(sShey))} m`, sShey - 40),
+    P('Thiksey', `Monastery on the ridge · ${fmt(altAt(sThiksey))} m`, sThiksey - 50),
+    P('Karu', `Turn off the Indus for Chang La · ${fmt(altAt(sKaru))} m`, sKaru - 40),
+    P('Sakti', `Last fields before the climb · ${fmt(altAt(sSakti))} m`, sSakti - 40),
+    P('Chang La', `${fmt(altAt(sChangLa))} m · the pass`, sChangLa - 60),
+    P('Durbuk', `${fmt(altAt(sDurbuk))} m`, sDurbuk - 40),
+    P('Tangtse', `${fmt(altAt(sTangtse))} m`, sTangtse - 40),
+    P('Pangong Tso', `First sight of the lake · ${fmt(altAt(sLukung))} m`, sLukung - 20),
+    P('Spangmik', `End of the road · camps on the shore · ${fmt(altAt(road.length))} m`, road.length - 60),
+  ];
+
+  // --- valley width and road surface by stretch -----------------------------
+  const wTable: [number, number][] = [
+    [0, 130], [sKm(5), 190], [sKaru - sKm(4), 200], [sKaru + sKm(2), 120], [sSakti + sKm(2), 90],
+    [sChangLa - sKm(14), 55], [sChangLa - sKm(3), 100], [sChangLa + sKm(4), 100], [sChangLa + sKm(14), 55],
+    [sDurbuk, 80], [sTangtse, 110], [sLukung, 80], [road.length, 80],
+  ];
+  const valleyWidth = (s: number) => {
+    for (let k = 1; k < wTable.length; k++) {
+      if (s <= wTable[k][0]) {
+        const [s0, w0] = wTable[k - 1], [s1, w1] = wTable[k];
+        return lerp(w0, w1, smoothstep(0, 1, (s - s0) / Math.max(1, s1 - s0)));
+      }
+    }
+    return wTable[wTable.length - 1][1];
+  };
+  // 0 = tarmac, 1 = broken gravel; rough around the pass and in patches
+  const dirt = (s: number) => {
+    const pass = 1 - smoothstep(sKm(6), sKm(16), Math.abs(s - sChangLa));
+    const patch = smoothstep(0.35, 0.6, noise.noise(s * 0.012, 9.7));
+    return Math.min(1, pass * 0.9 + patch * 0.7);
+  };
+
+  // --- map bounds -----------------------------------------------------------
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  const grow = (x: number, z: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+  for (let i = 0; i < road.n; i += 10) grow(road.x[i], road.z[i]);
+  for (let i = 0; i < lake.n; i += 10) grow(lake.x[i], lake.z[i]);
+  const M = 650;
+  const bounds = { x0: x0 - M, z0: z0 - M, x1: x1 + M, z1: z1 + M };
+
+  return {
+    road, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages,
+    sKm, sChangLa, valleyWidth, dirt, bounds,
+  };
+}
+
+/**
+ * The real Chang La hairpins are 100-200 m apart; at 1:25 that puts the two legs of a
+ * bend closer together than the road is wide, so they overlap with one leg 4 m above
+ * the other. Relax the line until no two points are closer than they would be on a
+ * circle of diameter `gap`: legs end up at least `gap` apart and every bend has a radius
+ * the jeep can drive round. The shift is smoothed along the road, then resampled.
+ */
+function openHairpins(x: number[], z: number[], y: number[], spacing: number, gap: number) {
+  const n = x.length, R = gap / 2;
+  // the chord two points P apart along the road must at least have
+  const need = (P: number) => (P >= Math.PI * R ? gap : 2 * R * Math.sin(P / (2 * R)));
+  const ox = new Float64Array(n), oz = new Float64Array(n);
+  const fx = new Float64Array(n), fz = new Float64Array(n), cnt = new Float64Array(n);
+  const tmp = new Float64Array(n);
+  const W = [0.06, 0.24, 0.4, 0.24, 0.06];
+  // pairs that are, or could soon be, too close: found on a grid of the current positions
+  let pi: number[] = [], pk: number[] = [], pr: number[] = [];
+  const C = gap + 2, grid = new Map<number, number[]>();
+  const buildPairs = () => {
+    pi = []; pk = []; pr = [];
+    grid.clear();
+    for (let i = 0; i < n; i++) {
+      const key = Math.floor((x[i] + ox[i]) / C) * 65536 + Math.floor((z[i] + oz[i]) / C);
+      let l = grid.get(key);
+      if (!l) grid.set(key, (l = []));
+      l.push(i);
+    }
+    for (let i = 0; i < n; i++) {
+      const xi = x[i] + ox[i], zi = z[i] + oz[i];
+      const cx = Math.floor(xi / C), cz = Math.floor(zi / C);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) {
+        for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          const l = grid.get(gx * 65536 + gz);
+          if (!l) continue;
+          for (const k of l) {
+            if (k < i + 2) continue;
+            const r = need((k - i) * spacing);
+            const ex = x[k] + ox[k] - xi, ez = z[k] + oz[k] - zi;
+            if (ex * ex + ez * ez < (r + 2) * (r + 2)) { pi.push(i); pk.push(k); pr.push(r); }
+          }
+        }
+      }
+    }
+  };
+  const smooth = (a: Float64Array) => {
+    for (let i = 0; i < n; i++) {
+      let v = 0;
+      for (let k = -2; k <= 2; k++) v += a[Math.min(n - 1, Math.max(0, i + k))] * W[k + 2];
+      tmp[i] = v;
+    }
+    a.set(tmp);
+  };
+  for (let it = 0; it < 300; it++) {
+    if (it % 10 === 0) buildPairs();
+    fx.fill(0); fz.fill(0); cnt.fill(0);
+    let worst = 0;
+    for (let p = 0; p < pi.length; p++) {
+      const i = pi[p], k = pk[p], r = pr[p];
+      const dx = x[k] + ox[k] - x[i] - ox[i], dz = z[k] + oz[k] - z[i] - oz[i];
+      const d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+      if (d >= r) continue;
+      worst = Math.max(worst, r - d);
+      const push = ((r - d) * 0.5) / d;
+      fx[i] -= dx * push; fz[i] -= dz * push; cnt[i]++;
+      fx[k] += dx * push; fz[k] += dz * push; cnt[k]++;
+    }
+    if (worst < 0.3) break;
+    for (let i = 0; i < n; i++) if (cnt[i]) { ox[i] += (fx[i] / cnt[i]) * 1.7; oz[i] += (fz[i] / cnt[i]) * 1.7; }
+    smooth(ox); smooth(oz);
+  }
+  return resampleSmooth(x.map((v, i) => v + ox[i]), z.map((v, i) => v + oz[i]), y, spacing);
+}

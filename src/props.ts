@@ -1,0 +1,484 @@
+// Places the kit across the map: Leh, Shey, Thiksey, villages, Chemrey,
+// Chang La, the Spangmik camps, plus trees and boulders.
+import * as THREE from 'three';
+import type { Layout, Hill } from './layout';
+import { ROAD_HALF } from './layout';
+import type { Terrain } from './terrain';
+import type { Colliders } from './colliders';
+import { makeNearest } from './polyline';
+import { mulberry32, Simplex2 } from './noise';
+import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL } from './kit';
+import { treeGeos, foliage, floraTime } from './flora';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noiseTexture } from './noisetex';
+
+export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(2024);
+  const g = (x: number, z: number) => T.heightAt(x, z);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const flags = new Flags();
+  const nr = makeNearest(), nv = makeNearest(), nl = makeNearest();
+  const roadDist = (x: number, z: number) => (L.road.nearest(x, z, 60, nr) ? nr.d : 999);
+  const riverDist = (x: number, z: number) => (L.river.nearest(x, z, 60, nv) ? nv.d : 999);
+  const lakeDist = (x: number, z: number) => (L.lake.nearest(x, z, 400, nl) ? nl.d - L.lakeHalfWidth : 999);
+  const facingRoad = (x: number, z: number) => {
+    L.road.nearest(x, z, 600, nr);
+    const p = L.road.at(nr.s);
+    return Math.atan2(p[0] - x, p[2] - z);
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const finish = (M: Merge) => { const m = M.build(material); if (m) group.add(m); };
+
+  // --- villages ---------------------------------------------------------------
+  for (const v of L.villages) {
+    const M = new Merge();
+    const roofs: THREE.Vector3[] = [];
+    let placed = 0;
+    for (let tries = 0; tries < v.houses * 30 && placed < v.houses; tries++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * v.r;
+      const x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
+      if (roadDist(x, z) < ROAD_HALF + 10) continue;
+      if (riverDist(x, z) < 22 || lakeDist(x, z) < 8) continue;
+      if (T.slopeAt(x, z) > 0.32) continue;
+      if (!colliders.free(x, z, 6)) continue;
+      const yaw = facingRoad(x, z) + (rnd() - 0.5) * 0.5;
+      const hs = house(M, g, x, z, yaw, rnd);
+      colliders.add(x, z, hs.r);
+      roofs.push(V(x, hs.roof, z));
+      placed++;
+    }
+    // a chorten or two and flags strung between roofs
+    for (let k = 0; k < 2; k++) {
+      const a = rnd() * 6.28, x = v.x + Math.cos(a) * v.r * 0.8, z = v.z + Math.sin(a) * v.r * 0.8;
+      if (roadDist(x, z) > ROAD_HALF + 6 && colliders.free(x, z, 2)) colliders.add(x, z, chorten(M, g, x, z, 0.8 + rnd() * 0.4));
+    }
+    for (let k = 0; k + 1 < roofs.length && k < 6; k += 2) {
+      if (roofs[k].distanceTo(roofs[k + 1]) < 40) flags.string(roofs[k].clone().setY(roofs[k].y + 1.2), roofs[k + 1].clone().setY(roofs[k + 1].y + 1.2), 0.08, 0.3);
+    }
+    finish(M);
+  }
+
+  // --- monasteries on their hills -----------------------------------------------
+  const monastery = (hill: Hill, blocks: number, mainScale: number) => {
+    const M = new Merge();
+    const face = facingRoad(hill.x, hill.z);
+    const top = g(hill.x, hill.z);
+    // main assembly hall: white below, a dark red top storey, gold roof
+    const w = 16 * mainScale, d = 12 * mainScale;
+    const hx = hill.x, hz = hill.z;
+    M.add('rbox', COL.white, mat(hx, top + 4.5 * mainScale - 3, hz, face, w, 9 * mainScale + 6, d));
+    M.add('rbox', COL.maroon, mat(hx, top + 10.5 * mainScale, hz, face, w + 0.2, 3.2 * mainScale, d + 0.2));
+    M.add('box', COL.brush, mat(hx, top + 12.3 * mainScale, hz, face, w + 0.4, 0.5, d + 0.4));
+    M.add('rbox', COL.maroon, mat(hx, top + 13.6 * mainScale, hz, face, w * 0.4, 2.6 * mainScale, d * 0.45));
+    M.add('cone', COL.gold, mat(hx, top + 15.7 * mainScale, hz, face + Math.PI / 4, w * 0.36, 1.8 * mainScale, w * 0.36));
+    for (const [lx, lz] of [[-w * 0.45, d * 0.45], [w * 0.45, d * 0.45], [-w * 0.45, -d * 0.45], [w * 0.45, -d * 0.45]]) {
+      M.local('cone', COL.gold, hx, top + 13.3 * mainScale, hz, face, lx, 0, lz, 0.35, 1.4, 0.35);
+    }
+    for (let f = 0; f < 3; f++) for (let k = 0; k < 5; k++) {
+      M.local('box', COL.frame, hx, top + 1.5 + f * 2.9 * mainScale, hz, face, (k / 4 - 0.5) * w * 0.8, 0, d / 2 + 0.05, 1.1, 1.3, 0.14);
+    }
+    colliders.add(hx, hz, Math.max(w, d) * 0.6);
+    const roof = V(hx, top + 14 * mainScale, hz);
+    // white blocks stepping down the hill towards the road
+    let n = 0;
+    for (let tries = 0; tries < blocks * 20 && n < blocks; tries++) {
+      const a = face + (rnd() - 0.5) * 3.2;
+      const r = hill.r * (0.22 + rnd() * 0.62);
+      const x = hill.x + Math.sin(a) * r, z = hill.z + Math.cos(a) * r;
+      if (roadDist(x, z) < ROAD_HALF + 8 || !colliders.free(x, z, 3.5)) continue;
+      const hs = house(M, g, x, z, face + (rnd() - 0.5) * 0.3, rnd, { w: 5 + rnd() * 5, d: 5 + rnd() * 3, floors: 1 + Math.floor(rnd() * 3), color: rnd() < 0.85 ? COL.white : COL.maroon });
+      colliders.add(x, z, hs.r * 0.9);
+      n++;
+    }
+    // flags radiating from the roof down the slope
+    for (let k = 0; k < 8; k++) {
+      const a = face + (k / 8) * Math.PI * 2;
+      const x = hill.x + Math.sin(a) * hill.r * 0.9, z = hill.z + Math.cos(a) * hill.r * 0.9;
+      flags.string(roof, V(x, g(x, z) + 2, z), 0.04);
+    }
+    // a line of chortens at the foot of the hill
+    for (let k = -2; k <= 2; k++) {
+      const a = face + k * 0.16;
+      const x = hill.x + Math.sin(a) * hill.r * 1.25, z = hill.z + Math.cos(a) * hill.r * 1.25;
+      if (roadDist(x, z) > ROAD_HALF + 5 && colliders.free(x, z, 2)) colliders.add(x, z, chorten(M, g, x, z, 0.9));
+    }
+    finish(M);
+  };
+  monastery(L.hills.thiksey, low ? 18 : 26, 1.1);
+  monastery(L.hills.chemrey, low ? 10 : 14, 0.8);
+
+  // Shey: palace block over a field of chortens
+  {
+    const M = new Merge();
+    const h = L.hills.shey;
+    const face = facingRoad(h.x, h.z);
+    const hs = house(M, g, h.x, h.z, face, rnd, { w: 22, d: 12, floors: 3, color: COL.white2 });
+    colliders.add(h.x, h.z, hs.r);
+    M.add('rbox', COL.maroon, mat(h.x, hs.roof - 0.9, h.z, face, 8, 2.6, 6));
+    M.add('cone', COL.gold, mat(h.x, hs.roof + 1.0, h.z, face + Math.PI / 4, 3, 1.3, 3));
+    for (let k = 0; k < 9; k++) {
+      const a = face + (k - 4) * 0.12;
+      const x = h.x + Math.sin(a) * h.r * 1.35, z = h.z + Math.cos(a) * h.r * 1.35;
+      if (roadDist(x, z) > ROAD_HALF + 5 && colliders.free(x, z, 1.6)) colliders.add(x, z, chorten(M, g, x, z, 0.7 + (k % 3) * 0.15));
+    }
+    flags.string(V(h.x, hs.roof + 1, h.z), V(h.x + 30, g(h.x + 30, h.z) + 2, h.z), 0.05);
+    finish(M);
+  }
+
+  // Leh Palace: a tall tapering mud-brick stack; Namgyal Tsemo above it
+  {
+    const M = new Merge();
+    const h = L.hills.palace;
+    const face = facingRoad(h.x, h.z);
+    const px = h.x + Math.sin(face) * h.r * 0.42, pz = h.z + Math.cos(face) * h.r * 0.42;
+    const base = g(px, pz);
+    const tiers: [number, number, number][] = [[34, 11, 20], [30, 9, 17], [25, 7, 14], [17, 5, 10]];
+    let y = base - 8;
+    tiers.forEach(([w, ht, d], t) => {
+      const hh = t === 0 ? ht + 8 : ht;
+      M.add('rbox', COL.ochre, mat(px, y + hh / 2, pz, face, w, hh, d), 0.04);
+      const rows = Math.round(ht / 3);
+      for (let r = 0; r < rows; r++) for (let k = 0; k < Math.floor(w / 3.4); k++) {
+        if (rnd() < 0.2) continue;
+        M.local('box', COL.frame, px, y + (t === 0 ? 8 : 0) + 1.6 + r * 3, pz, face, (k / Math.floor(w / 3.4 - 1) - 0.5) * w * 0.8, 0, d / 2 + 0.04, 1.0, 1.25, 0.14);
+      }
+      y += hh;
+      M.add('box', COL.brush, mat(px, y + 0.2, pz, face, w + 0.3, 0.45, d + 0.3));
+    });
+    colliders.add(px, pz, 18);
+    const tx = h.x - Math.sin(face) * h.r * 0.1, tz = h.z - Math.cos(face) * h.r * 0.1;
+    const ty = g(tx, tz);
+    M.add('rbox', COL.white, mat(tx, ty + 2, tz, face, 8, 8, 6));
+    M.add('rbox', COL.maroon, mat(tx, ty + 6.8, tz, face, 8.2, 1.8, 6.2));
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      flags.string(V(tx, ty + 8.5, tz), V(tx + Math.sin(a) * 34, g(tx + Math.sin(a) * 34, tz + Math.cos(a) * 34) + 1.5, tz + Math.cos(a) * 34), 0.05);
+    }
+    finish(M);
+  }
+
+  // Shanti Stupa: white dome on a two-tier platform
+  {
+    const M = new Merge();
+    const h = L.hills.stupa;
+    const y0 = g(h.x, h.z);
+    M.add('rbox', COL.white, mat(h.x, y0 - 1, h.z, 0, 30, 6, 30));
+    M.add('rbox', COL.white, mat(h.x, y0 + 3.2, h.z, 0, 22, 2.6, 22));
+    M.add('hemi', COL.white, mat(h.x, y0 + 4.5, h.z, 0, 8, 8, 8));
+    M.add('cyl', COL.gold, mat(h.x, y0 + 6.2, h.z, 0, 7.65, 0.6, 7.65));
+    M.add('box', COL.white2, mat(h.x, y0 + 13, h.z, 0, 2.2, 1.6, 2.2));
+    M.add('spire', COL.gold, mat(h.x, y0 + 13.8, h.z, 0, 4, 7, 4));
+    colliders.add(h.x, h.z, 15);
+    finish(M);
+  }
+
+  // --- Chang La: chortens, flags across the road, the BRO board -----------------
+  const pt = [0, 0, 0, 0, 0];
+  {
+    const M = new Merge();
+    const s = L.sChangLa;
+    L.road.at(s, pt);
+    const [x, , z, tx, tz] = pt;
+    const side = 1;
+    const ox = -tz * side, oz = tx * side;
+    const cx = x + ox * 17, cz = z + oz * 17;
+    colliders.add(cx, cz, chorten(M, g, cx, cz, 1.3));
+    maniWall(M, g, x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, Math.atan2(-tz, tx), 12);
+    colliders.add(x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, 5);
+    // a tea shack on the other side
+    const sx = x - ox * 16 - tx * 6, sz = z - oz * 16 - tz * 6;
+    const hs = house(M, g, sx, sz, Math.atan2(tx, tz) + Math.PI / 2, rnd, { w: 7, d: 5, floors: 1, color: 0xb8c4c9 });
+    colliders.add(sx, sz, hs.r);
+    finish(M);
+    // a web of flags from a mast by the chorten
+    const mastTop = V(cx, g(cx, cz) + 9, cz);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 10, 8), new THREE.MeshLambertMaterial({ color: 0x5a4a3a }));
+    mast.position.set(cx, g(cx, cz) + 4.5, cz);
+    mast.castShadow = true;
+    group.add(mast);
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const r = 14 + rnd() * 12;
+      const ex = cx + Math.cos(a) * r, ez = cz + Math.sin(a) * r;
+      if (roadDist(ex, ez) < ROAD_HALF + 2) continue;
+      flags.string(mastTop, V(ex, g(ex, ez) + 0.8, ez), 0.04);
+    }
+    // three strings across the road between poles
+    for (const ds of [-14, -4, 8]) {
+      L.road.at(s + ds, pt);
+      const [px, py, pz, ptx, ptz] = pt;
+      const a = V(px - ptz * 7, py + 6.5, pz + ptx * 7), b = V(px + ptz * 7, py + 6.5, pz - ptx * 7);
+      for (const p of [a, b]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 7, 6), mast.material);
+        pole.position.set(p.x, g(p.x, p.z) + 3.2, p.z);
+        pole.castShadow = true;
+        group.add(pole);
+        colliders.add(p.x, p.z, 0.3);
+      }
+      flags.string(a, b, 0.06);
+    }
+    // BRO board
+    L.road.at(s - 30, pt);
+    const sign = signboard([
+      { text: 'CHANG LA', size: 92 },
+      { text: 'ALTITUDE 5,360 M', size: 40 },
+      { text: 'BORDER ROADS · PROJECT HIMANK', size: 24, color: '#3a3a3a' },
+    ], '#f3c623', 5, 2.6);
+    placeSign(sign, pt, -1, 7.6);
+  }
+
+  // slogan boards up the climb, and the welcome board in Leh
+  const slogans = [
+    ['THIN AIR', 'GO EASY ON THE THROTTLE'],
+    ['MOUNTAINS ARE PATIENT', 'BE PATIENT TOO'],
+    ['HORN ON BENDS', 'SMILE ON STRAIGHTS'],
+    ['SLOW DOWN', 'THE VIEW ISN\'T GOING ANYWHERE'],
+  ];
+  slogans.forEach(([a, b], k) => {
+    L.road.at(L.sChangLa - L.sKm(30) + k * L.sKm(13), pt);
+    placeSign(signboard([{ text: a, size: 54 }, { text: b, size: 34 }], '#f3c623', 4, 1.8), pt, k % 2 ? 1 : -1, 6.8);
+  });
+  L.road.at(40, pt);
+  placeSign(signboard([{ text: 'JULLAY!', size: 90, color: '#7c2622' }, { text: 'WELCOME TO LEH · LADAKH', size: 38 }], '#f2ede1', 5, 2.4), pt, 1, 7.2);
+  L.road.at(L.road.length - L.sKm(11), pt);
+  placeSign(signboard([{ text: 'PANGONG TSO', size: 80 }, { text: '4,225 M · DRIVE SLOW, KEEP IT CLEAN', size: 30 }], '#e8f0f2', 5, 2.2), pt, 1, 7.2);
+
+  function placeSign(sign: THREE.Group, p: number[], side: number, off: number) {
+    const [x, , z, tx, tz] = p;
+    const sx = x - tz * side * off, sz = z + tx * side * off;
+    sign.position.set(sx, g(sx, sz) - 0.3, sz);
+    // face oncoming traffic, angled slightly towards the road
+    sign.rotation.y = Math.atan2(-tx, -tz) + side * 0.5;
+    group.add(sign);
+    colliders.add(sx, sz, 1.6);
+  }
+
+  // --- Spangmik camps on the lake shore ------------------------------------------
+  {
+    const M = new Merge();
+    const tentCols = [0xf0ebe0, 0xe6dccb, 0xd9633a, 0x3f78c4, 0xf2c14b, 0xeee6d6];
+    let n = 0;
+    for (let tries = 0; tries < 400 && n < 22; tries++) {
+      const s = L.road.length - L.sKm(4) * rnd() - 10;
+      L.road.at(s, pt);
+      const side = rnd() < 0.7 ? -L.riverSide : L.riverSide;
+      const off = 12 + rnd() * 26;
+      const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
+      if (lakeDist(x, z) < 5 || roadDist(x, z) < ROAD_HALF + 7 || T.slopeAt(x, z) > 0.25 || !colliders.free(x, z, 3)) continue;
+      const y = g(x, z);
+      const yaw = Math.atan2(pt[3], pt[4]) + (rnd() - 0.5) * 0.4;
+      const c = tentCols[Math.floor(rnd() * tentCols.length)];
+      if (rnd() < 0.6) {
+        // ridge tent: a three-sided prism lying on its side
+        M.add('cylLo', c, mat(x, y + 0.75, z, yaw, 1.6, 3.4, 1.6, 0, Math.PI / 2));
+      } else {
+        M.add('hemi', c, mat(x, y - 0.1, z, yaw, 1.6, 1.4, 1.6));
+      }
+      colliders.add(x, z, 2);
+      n++;
+    }
+    finish(M);
+  }
+
+  // --- trees: poplar rows and willows where there is water ------------------------
+  const scatter = new Scatter();
+  const poplars = treeGeos('poplar', 2, low), willows = treeGeos('willow', 2, low);
+  const bushes = treeGeos('bush', 2, low), shrubs = treeGeos('shrub', 2, low);
+  const C = (h: number) => new THREE.Color(h);
+  const poplarCols = [0x6f8d3b, 0x7d9944, 0x62803a, 0x89a24b, 0x748f3e].map(C);
+  const autumn = [0xc9b24a, 0xb7a33f].map(C);
+  const willowCols = [0x8aa05a, 0x7f9650, 0x95aa66].map(C);
+  const bushCols = [0x9fae80, 0x8fa072, 0xa9b38a].map(C);
+  const shrubCols = [0xa7a079, 0x9a9470, 0xb2a580, 0x9d9270].map(C);
+  const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
+  const plant = (x: number, z: number, kind: 'poplar' | 'willow') => {
+    if (roadDist(x, z) < ROAD_HALF + 4 || riverDist(x, z) < 11 || T.slopeAt(x, z) > 0.3 || !colliders.free(x, z, 1)) return;
+    const s = kind === 'poplar' ? 0.75 + rnd() * 0.5 : 0.8 + rnd() * 0.4;
+    const col = kind === 'poplar' ? (rnd() < 0.08 ? pick(autumn) : pick(poplarCols)) : pick(willowCols);
+    scatter.add(pick(kind === 'poplar' ? poplars : willows), mat(x, g(x, z) - 0.2, z, rnd() * 6.28, s, s * (0.9 + rnd() * 0.25), s), col);
+    colliders.add(x, z, kind === 'poplar' ? 0.45 : 0.7);
+  };
+  const treeScale = low ? 0.6 : 1;
+  for (const v of L.villages) {
+    if (!v.green) continue;
+    for (let k = 0; k < 70 * treeScale; k++) {
+      const a = rnd() * 6.28, r = Math.sqrt(rnd()) * v.r * 1.7;
+      plant(v.x + Math.cos(a) * r, v.z + Math.sin(a) * r, rnd() < 0.7 ? 'poplar' : 'willow');
+    }
+    // poplar avenue along the road through the village
+    for (let s = v.s - v.r * 1.4; s < v.s + v.r * 1.4; s += 7) {
+      L.road.at(s, pt);
+      for (const side of [-1, 1]) if (rnd() < 0.8) plant(pt[0] - pt[4] * side * (10 + rnd() * 1.5), pt[2] + pt[3] * side * (10 + rnd() * 1.5), 'poplar');
+    }
+  }
+  const pr = [0, 0, 0, 0, 0];
+  for (let s = 0; s < L.river.length; s += 9 / treeScale) {
+    L.river.at(s, pr);
+    for (const side of [-1, 1]) {
+      if (rnd() < 0.45) continue;
+      const off = 13 + rnd() * 22;
+      plant(pr[0] - pr[4] * side * off, pr[2] + pr[3] * side * off, rnd() < 0.55 ? 'willow' : 'poplar');
+    }
+  }
+  // sea buckthorn thickets along the river banks
+  const shrubAt = (x: number, z: number, set: THREE.BufferGeometry[], cols: THREE.Color[], sc: number) => {
+    if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || T.slopeAt(x, z) > 0.42 || !colliders.free(x, z, 0.6)) return false;
+    const s = sc * (0.7 + rnd() * 0.6);
+    scatter.add(pick(set), mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), pick(cols));
+    return true;
+  };
+  for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
+    L.river.at(s, pr);
+    const side = rnd() < 0.5 ? -1 : 1, off = 10 + rnd() * 16;
+    const cx = pr[0] - pr[4] * side * off, cz = pr[2] + pr[3] * side * off;
+    for (let k = 0, n = 2 + Math.floor(rnd() * 5); k < n; k++) shrubAt(cx + (rnd() - 0.5) * 7, cz + (rnd() - 0.5) * 7, bushes, bushCols, 1);
+  }
+  // dry shrubs dotted over the desert either side of the road
+  const shrubNoise = new Simplex2(77);
+  for (let k = 0, placed = 0; k < 12000 && placed < (low ? 700 : 1600); k++) {
+    const s = rnd() * L.road.length;
+    L.road.at(s, pt);
+    const side = rnd() < 0.5 ? -1 : 1;
+    const off = ROAD_HALF + 4 + Math.pow(rnd(), 1.5) * 110;
+    const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
+    if (shrubNoise.noise(x / 60, z / 60) < 0.05) continue;
+    if (T.heightAt(x, z) > 230) continue;
+    if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
+  }
+
+  // --- boulders on the valley floors and scree ----------------------------------
+  const rockGeos = makeRocks(3);
+  const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map((h) => new THREE.Color(h));
+  const noise = new Simplex2(4);
+  for (let k = 0, placed = 0; k < 6000 && placed < (low ? 450 : 900); k++) {
+    const s = rnd() * L.road.length;
+    L.road.at(s, pt);
+    const side = rnd() < 0.5 ? -1 : 1;
+    const off = ROAD_HALF + 6 + Math.pow(rnd(), 1.6) * 140;
+    const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
+    if (noise.noise(x / 80, z / 80) < -0.1) continue;
+    const sc = 0.35 + Math.pow(rnd(), 3) * 2.6;
+    // the road doubles back on itself at hairpins: keep clear of every leg, not just this one
+    if (roadDist(x, z) < ROAD_HALF + 2 + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, 1.5)) continue;
+    scatter.add(pick(rockGeos), mat(x, g(x, z) - sc * 0.22, z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.6 + rnd() * 0.4), sc, rnd() * 0.5, rnd() * 0.5), rockCols[Math.floor(rnd() * 4)]);
+    if (sc > 1.1) colliders.add(x, z, sc * 0.8);
+    placed++;
+  }
+  group.add(scatter.build(low));
+
+  const flagGroup = flags.build();
+  group.add(flagGroup);
+
+  return { group, update: (t: number) => { flags.uniforms.uTime.value = t; floraTime.value = t; } };
+}
+
+/** Boulders: lumpy, with a few flat fracture faces, darker underneath. Several shapes. */
+function makeRocks(n: number) {
+  return Array.from({ length: n }, (_, variant) => {
+    const rnd = mulberry32(300 + variant * 17);
+    const noise = new Simplex2(17 + variant);
+    let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 2);
+    geo.deleteAttribute('uv');
+    geo.deleteAttribute('normal');
+    geo = mergeVertices(geo);
+    const p = geo.attributes.position;
+    const cuts = Array.from({ length: 3 + Math.floor(rnd() * 3) }, () => ({
+      n: new THREE.Vector3(rnd() * 2 - 1, rnd() * 1.4 - 0.4, rnd() * 2 - 1).normalize(),
+      d: 0.62 + rnd() * 0.25,
+    }));
+    const v = new THREE.Vector3();
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const r = 1 + 0.2 * noise.noise(v.x * 1.4 + v.y * 0.7, v.z * 1.4 - v.y * 0.5) + 0.07 * noise.noise(v.x * 4.1 + 9, v.z * 4.1 + v.y * 3.3);
+      v.multiplyScalar(r);
+      // fracture faces: flatten everything beyond a few random planes
+      for (const c of cuts) {
+        const d = v.dot(c.n);
+        if (d > c.d) v.addScaledVector(c.n, c.d - d);
+      }
+      v.y *= 0.72;
+      if (v.y < -0.32) v.y = -0.32;
+      p.setXYZ(i, v.x, v.y, v.z);
+      const ao = 0.55 + 0.45 * THREE.MathUtils.smoothstep(v.y, -0.32, 0.45);
+      col.set([ao, ao, ao], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    geo.userData.rock = true;
+    return geo;
+  });
+}
+
+/** Weathered stone: mottled, hairline cracks, orange lichen on the tops. */
+function rockMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockP = position;\nvRockN = normal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise;\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 q = vRockP;
+  float mott = texture2D(tNoise, q.xz * 0.45 + q.y * 0.2).r * 0.6 + texture2D(tNoise, q.xy * 1.3 + 0.3).r * 0.4;
+  diffuseColor.rgb *= 0.78 + 0.4 * mott;
+  float ck = texture2D(tNoise, q.zy * 0.6 + q.x * 0.25 + 0.7).a;
+  diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.025, abs(ck - 0.5)));
+  float lich = smoothstep(0.62, 0.7, texture2D(tNoise, q.xz * 0.9 + 0.11).a) * smoothstep(0.3, 0.7, normalize(vRockN).y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.3, 0.09), lich * 0.45);
+}`);
+  };
+  return m;
+}
+
+/** Instanced props bucketed by area so culling works for each patch of map. */
+class Scatter {
+  private buckets = new Map<string, { geo: THREE.BufferGeometry; cell: number; mats: THREE.Matrix4[]; cols: THREE.Color[] }>();
+  add(geo: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color) {
+    const e = m.elements;
+    // plants with a distant stand-in go in smaller buckets so the switch happens close to each plant
+    const cell = geo.userData.far ? 200 : 400;
+    const key = `${geo.uuid}:${Math.floor(e[12] / cell)}:${Math.floor(e[14] / cell)}`;
+    let b = this.buckets.get(key);
+    if (!b) this.buckets.set(key, (b = { geo, cell, mats: [], cols: [] }));
+    b.mats.push(m);
+    b.cols.push(c);
+  }
+  build(low: boolean) {
+    const castShadow = !low;
+    const group = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const rockMat = rockMaterial();
+    const make = (geo: THREE.BufferGeometry, b: { mats: THREE.Matrix4[]; cols: THREE.Color[] }, origin: THREE.Vector3) => {
+      const im = new THREE.InstancedMesh(geo, geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low) : geo.userData.rock ? rockMat : mat, b.mats.length);
+      const off = new THREE.Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z);
+      b.mats.forEach((m, i) => { im.setMatrixAt(i, off.clone().multiply(m)); im.setColorAt(i, b.cols[i]); });
+      im.castShadow = castShadow;
+      // small shrubs would mostly shadow themselves into black blots
+      im.receiveShadow = !geo.userData.small && !(low && geo.attributes.leaf);
+      im.computeBoundingSphere();
+      return im;
+    };
+    for (const b of this.buckets.values()) {
+      const far = b.geo.userData.far as THREE.BufferGeometry | undefined;
+      if (!far) { group.add(make(b.geo, b, new THREE.Vector3())); continue; }
+      // full trees near the camera, the light stand-ins beyond
+      const o = new THREE.Vector3();
+      for (const m of b.mats) o.add(new THREE.Vector3().setFromMatrixPosition(m));
+      o.divideScalar(b.mats.length);
+      far.userData.shape = b.geo.userData.shape;
+      far.userData.small = b.geo.userData.small;
+      const lod = new THREE.LOD();
+      lod.position.copy(o);
+      lod.addLevel(make(b.geo, b, o), 0, 0.05);
+      lod.addLevel(make(far, b, o), b.geo.userData.small ? 170 : 260, 0.05);
+      group.add(lod);
+    }
+    return group;
+  }
+}

@@ -1,0 +1,105 @@
+import type { Layout } from './layout';
+import { toRealKm } from './layout';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+export class Hud {
+  private speed = $('speed');
+  private alt = $('alt');
+  private remain = $('remain');
+  private banner = $('banner');
+  private bannerName = $('banner-name');
+  private bannerSub = $('banner-sub');
+  private msg = $('msg');
+  private help = $('help');
+  private map = $('minimap') as HTMLCanvasElement;
+  private base = document.createElement('canvas');
+  private bannerTimer = 0;
+  private msgTimer = 0;
+  private proj: (x: number, z: number) => [number, number];
+
+  constructor(private L: Layout) {
+    const W = 260, H = 130, dpr = Math.min(2, devicePixelRatio);
+    for (const c of [this.map, this.base]) { c.width = W * dpr; c.height = H * dpr; }
+    this.map.style.width = `${W}px`;
+    this.map.style.height = `${H}px`;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < L.road.n; i += 8) {
+      x0 = Math.min(x0, L.road.x[i]); x1 = Math.max(x1, L.road.x[i]);
+      z0 = Math.min(z0, L.road.z[i]); z1 = Math.max(z1, L.road.z[i]);
+    }
+    const pad = 14 * dpr;
+    const sc = Math.min((W * dpr - 2 * pad) / (x1 - x0), (H * dpr - 2 * pad) / (z1 - z0 + 300));
+    const ox = (W * dpr - (x1 - x0) * sc) / 2, oz = (H * dpr - (z1 - z0) * sc) / 2;
+    this.proj = (x, z) => [ox + (x - x0) * sc, oz + (z - z0) * sc];
+
+    const ctx = this.base.getContext('2d')!;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const line = (xs: Float32Array, zs: Float32Array, n: number, step: number) => {
+      ctx.beginPath();
+      for (let i = 0; i < n; i += step) {
+        const [px, pz] = this.proj(xs[i], zs[i]);
+        if (i === 0) ctx.moveTo(px, pz); else ctx.lineTo(px, pz);
+      }
+      ctx.stroke();
+    };
+    ctx.strokeStyle = 'rgba(70,170,200,0.85)';
+    ctx.lineWidth = L.lakeHalfWidth * 2 * sc;
+    line(L.lake.x, L.lake.z, L.lake.n, 4);
+    ctx.strokeStyle = 'rgba(120,160,170,0.8)';
+    ctx.lineWidth = 2 * dpr;
+    line(L.river.x, L.river.z, L.river.n, 4);
+    ctx.strokeStyle = 'rgba(255,248,235,0.95)';
+    ctx.lineWidth = 2.6 * dpr;
+    line(L.road.x, L.road.z, L.road.n, 6);
+    ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+    for (const p of L.places) {
+      if (!['Leh', 'Karu', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
+      const q = L.road.at(p.s + 60);
+      const [px, pz] = this.proj(q[0], q[2]);
+      ctx.fillStyle = '#ffd36b';
+      ctx.beginPath(); ctx.arc(px, pz, 2.6 * dpr, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillText(p.name, px + 5 * dpr, pz - 4 * dpr);
+    }
+  }
+
+  showPlace(name: string, sub: string) {
+    this.bannerName.textContent = name;
+    this.bannerSub.textContent = sub;
+    this.banner.classList.add('on');
+    this.bannerTimer = 4.5;
+  }
+
+  message(text: string, secs = 3) {
+    this.msg.textContent = text;
+    this.msg.classList.add('on');
+    this.msgTimer = secs;
+  }
+
+  toggleHelp() { this.help.classList.toggle('on'); }
+
+  update(dt: number, kmh: number, altM: number, s: number, x: number, z: number, yaw: number) {
+    this.speed.textContent = String(Math.round(kmh));
+    this.alt.textContent = Math.round(altM).toLocaleString('en-IN');
+    this.remain.textContent = Math.max(0, toRealKm(this.L.road.length - s)).toFixed(0);
+    if (this.bannerTimer > 0 && (this.bannerTimer -= dt) <= 0) this.banner.classList.remove('on');
+    if (this.msgTimer > 0 && (this.msgTimer -= dt) <= 0) this.msg.classList.remove('on');
+
+    const ctx = this.map.getContext('2d')!;
+    ctx.clearRect(0, 0, this.map.width, this.map.height);
+    ctx.drawImage(this.base, 0, 0);
+    const [px, pz] = this.proj(x, z);
+    const dpr = this.map.width / 260;
+    ctx.save();
+    ctx.translate(px, pz);
+    ctx.rotate(-yaw + Math.PI);
+    ctx.fillStyle = '#ff5a3c';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(0, -7 * dpr); ctx.lineTo(5 * dpr, 6 * dpr); ctx.lineTo(0, 3 * dpr); ctx.lineTo(-5 * dpr, 6 * dpr); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+}

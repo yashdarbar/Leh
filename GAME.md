@@ -1,0 +1,162 @@
+# Jullay Road: a Ladakh road-trip game
+
+Working title. *Jullay* is the Ladakhi hello, and also the hello you trade with every rider you pass on a pass road.
+
+A Three.js driving and road-trip game. You drive a 4x4 across a map shaped like Leh-Ladakh. You camp where night finds you, and you fix the jeep when the mountains break it. Along the way you see the scenes people ride to Ladakh to see.
+
+## The idea in one paragraph
+
+You start in Leh with a jeep, a full tank, a spare tyre and a roof rack. The map is Ladakh compressed into something you can drive: the Indus valley, the big passes, the monasteries on their ridges, the lakes. Nothing tells you where to go. You choose a road and drive it. The road is the game: hairpins under a 5,000 m sky, river crossings, gravel that wants to throw you off a corner. Things go wrong. A tyre goes flat on the scree, the engine gasps for air at the top of a pass, the light starts to go before you reach the next village. You make camp, light a stove, watch the stars come out, and carry on in the morning.
+
+## Pillars
+
+1. **The road is the hero.** Driving should feel physical: weight, grip, slope, the jeep labouring uphill and running away downhill. Every route should have a shape you remember.
+2. **Scenes worth stopping for.** Each region gets at least one "pull over and stare" moment, built from the reference photos: Pangong turning from turquoise to ink, Thiksey stacked up its hill, prayer flags snapping at the top of Chang La.
+3. **Small troubles, not punishment.** Breakdowns, weather and nightfall are there to make the trip a story. Fixing a tyre should be a short, satisfying hands-on task, not a game-over.
+4. **Calm by default.** No timer, no enemies, no score chasing in the main mode. Challenges can be layered on later as optional modes.
+5. **Inspired by, not copied from.** The map follows the real road network and the real look of Ladakh, compressed and simplified. Photos are used to study shapes and colours, never pasted in as textures (see Licensing).
+
+## Setting and map
+
+### Scale
+
+Real Ladakh is far too big to drive at real scale, so the world is compressed:
+
+| | Real | Game |
+|---|---|---|
+| Horizontal distance | 1 km | 40 m (1 : 25) |
+| Height | 12 m | 1 m (1 : 12, so slopes read about 2x steeper than real) |
+| Leh to Pangong Tso | 157 km, about 3 h | about 5.6 km, about 5 min (smoothing trims some corners) |
+
+The HUD shows **real** altitude and real kilometres, so the altimeter climbs past 5,300 m at Chang La as it would on the real road. The extra vertical exaggeration keeps passes dramatic after the horizontal squeeze.
+
+### Road geometry
+
+The routes come from `docs/reference/routes/*.gpx`: OpenStreetMap road centrelines with SRTM elevation. They are projected to metres, scaled, smoothed, and used as the spine of the world. The terrain is generated around them, so every road always sits in a valley or on a cut ledge, the way real Ladakh roads do.
+
+### Regions (full game)
+
+From the reference set, region by region:
+
+| Region | Roads (GPX) | Signature scenes |
+|---|---|---|
+| Leh and the Indus valley | kargil-leh-highway, start of most routes | Leh Palace over the old town, Shanti Stupa, Shey, Thiksey, poplar-lined fields |
+| Chang La and Pangong | pangong-tso-road-leh-spangmik | the pass with flags and the BRO sign, the first sight of Pangong, camps at Spangmik |
+| Khardung La and Nubra | khardung-la-road-leh-to-nubra, nubra-shyok-road-hunder-turtuk | the switchback stack, Diskit Maitreya, sand dunes at Hunder, Turtuk's apricot village |
+| Changthang | tso-moriri-road-chumathang-korzok, mahe-hanle-road, hanle-umling-la-demchok | Tso Moriri, Hanle's open plain and dark sky, Umling La |
+| Zanskar | kargil-zanskar-road, nimmu-wanla-photoksar-padum, padum-darcha-shinku-la, nimmu-chilling-gorge-road | the Zanskar gorge, Photoksar, Phuktal in its cliff, Padum |
+| Manali highway | leh-manali-highway | Gata Loops, More Plains, Taglang La, Sarchu camps |
+| Srinagar side | srinagar-sonamarg-zojila-dras | Zoji La, Dras, Kargil |
+
+## Core loop
+
+1. **Plan.** Look at the paper map, pick a road, check fuel and spares.
+2. **Drive.** Climb, descend, cross water and scree, and watch the gauges.
+3. **Deal with it.** A flat, an overheat, low fuel, a closed road, the light going.
+4. **Stop.** Camp, refuel in a town, take a photo at a viewpoint.
+5. **Arrive.** Each landmark you reach goes in your logbook with the photo you took there.
+
+## Systems
+
+### The jeep
+
+- An arcade-leaning physics model: wheel contacts on the ground, a weight shift you can feel, grip that changes on tar, gravel, sand, snow and water.
+- Low-range 4x4 for steep and loose ground; 2WD uses less fuel on tar.
+- **Altitude power loss:** the engine makes less power the higher you are. Climbing Chang La in high range should feel heavy.
+- Upgrades later: tyres, snorkel, roof tent, auxiliary tank, winch.
+
+### Breakdowns and repairs
+
+Short, hands-on tasks. The world pauses around you; it is not a menu.
+
+| Problem | Trigger | Fix |
+|---|---|---|
+| Flat tyre | sharp scree off-road, potholes at speed | stop, jack up, undo the nuts, swap the spare, tighten. One spare only; a puncture kit later. |
+| Overheating | long climbs in low gear | idle with the bonnet open, top up coolant from the jerry can |
+| Fuel | distance and climbing | jerry can on the roof; real fuel stops only in a few towns |
+| Stuck | sand, mud, a stream crossing | low range, reverse and rock it, recovery boards, winch later |
+| Battery / starting cold | very cold nights at altitude | warm-up, a push start downhill |
+
+### Camping
+
+- Pitch anywhere flat enough. Better spots are near water and out of the wind.
+- Set up: roof tent or ground tent, stove, light.
+- A night passes as a short time-lapse: stars, the Milky Way, the cold. You can stop it to look around.
+- Camps are save points.
+
+### Time, weather, seasons
+
+- Day/night cycle. Night driving is possible but dark and slow, with headlights only.
+- Weather: clear, high wind, snow flurries on the passes, a closed pass that reopens later.
+- Seasons later: summer by default, then autumn gold poplars, then winter with frozen lakes and closed passes.
+
+### Body and altitude (optional, light touch)
+
+Altitude sickness as a soft mechanic: sleeping high without having acclimatised in Leh blurs the edges of the screen and makes you slower the next morning. It can be switched off.
+
+### Photography and the logbook
+
+- A photo mode with free camera, depth of field and time-of-day scrubbing.
+- A logbook page per landmark, filled in by visiting it and taking a photo.
+
+### People and traffic (later)
+
+Army convoys, painted trucks, other riders on bikes who wave or stop at the passes, a tea tent at the top of a pass, dhabas and homestays in villages.
+
+## Art direction
+
+From the reference photos (`docs/reference`, 310 reusable images) and `research-notes.md`:
+
+- **Light:** hard, high-altitude sun and a deep blue sky that fades to pale haze at the horizon. Long shadows in the late afternoon.
+- **Mountains:** big bare slopes of scree, banded rock in ochre, rust, purple-grey and khaki, ridged crests, snow only on the high tops.
+- **Valleys:** pale gravel floors, a green ribbon of fields, poplars and willows where water reaches.
+- **Buildings:** whitewashed flat-roofed blocks with dark window frames and a brown band of brushwood stacked along the roof edge. Monasteries stack up their ridges, with a dark red top storey and gold finials.
+- **Roadside kit:** chortens, mani walls, prayer-flag lines and poles, BRO signboards, yellow-black crash barriers, snow poles, milestones.
+- **Water:** Pangong goes from turquoise over the shallows to deep blue. The Indus is a silty grey-green.
+
+Shapes are smooth and softly bevelled, not low-poly. Lighting comes from colour and shape rather than textures pasted from photos.
+
+## Technical plan
+
+- **Stack:** Three.js (r187), TypeScript, Vite. No physics engine: a custom vehicle model on the heightfield is lighter and easier to tune.
+- **Terrain:** a heightfield built from the GPX road spine. The road corridor is flattened, valleys widen and narrow by region, ridged noise forms the mountains, rivers and lakes are carved in, and hills are raised under landmarks. Sun shadows are baked into the terrain once at load. Each region is one chunked mesh.
+- **Props:** merged into one mesh per area (houses, monasteries), or instanced (trees, rocks, chortens, poles).
+- **Performance:** targets 60 fps on integrated graphics (Intel UHD), with quality tiers, dynamic resolution, one shadow map that follows the car, and no per-prop lights.
+- **Streaming (full map):** regions load as the car approaches. Each region is generated from its own GPX files and cached.
+
+## Slice 1: Leh to Pangong (built)
+
+The first playable map, in this repo:
+
+- The real Leh → Karu → Chang La → Tangtse → Spangmik road, from `pangong-tso-road-leh-spangmik.gpx`, compressed to about 5.6 km.
+- Leh with its palace on the ridge and Shanti Stupa; Shey and Thiksey on their hills above the Indus; the villages of Karu, Sakti and Tangtse with fields and poplars; Chemrey on its hill; Chang La with snow, prayer flags, chortens and a BRO sign; Pangong Tso with camps at Spangmik.
+- A drivable 4x4 with suspension, slope, grip, sliding and altitude power loss, and dust off the tarmac.
+- A HUD with speed, real altitude, km to Pangong, place names as you arrive and a minimap.
+
+Not in slice 1: breakdowns, camping, fuel, day/night, sound, other routes. Those are the next phases.
+
+Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=high` to force a quality tier, or `?km=60` to start 60 real km down the road.
+
+## Roadmap
+
+1. **Slice 1:** the Leh-Pangong road, driving, scenery. *(done)*
+2. **Trouble:** flat tyres and the jack-and-spare repair, overheating, fuel and jerry can.
+3. **Camping and night:** day/night cycle, headlights, pitching camp, the night sky, saving.
+4. **Second region:** Khardung La and Nubra, using the same terrain-from-GPX pipeline. Add region streaming.
+5. **Feel pass:** sound, camera, surfaces, water crossings, weather.
+6. **The rest of Ladakh:** Changthang, Zanskar, the Manali highway.
+7. **Photo mode and logbook.**
+
+## Licensing and credits
+
+- **Road lines** are © OpenStreetMap contributors, ODbL 1.0. The game must show that credit; it does so in the corner of the HUD. Do not redistribute the GPX files as our own data.
+- **Elevation** is SRTM via OpenTopoData (public domain).
+- **Photos** in `docs/reference/01-verified-reusable` are reference only, used to study shapes and colours. If a pixel from a photo ever becomes a texture, that texture carries the photo's licence and credit (see `docs/reference/README.md`).
+- The `02-verify-before-use` class is not in this repo copy. If it is added back, it is look-only.
+
+## Open questions
+
+- How much does a breakdown cost: time only, or money and parts too?
+- Is the full map one connected world, or regions linked by a map screen?
+- Should passes close by time or by weather, or never?
+- Is there a light story, for example delivering something to a monastery, or meeting the same riders again along the road?

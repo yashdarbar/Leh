@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jullay Road · Leh to Pangong</title>
+    <style>
+      :root { --ink: #fff; --shade: rgba(14, 22, 34, 0.55); --gold: #ffd36b; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd0e6; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); }
+      canvas#game { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      .panel { position: fixed; background: var(--shade); backdrop-filter: blur(6px); border-radius: 14px; padding: 10px 14px; pointer-events: none; }
+      #title { top: 16px; left: 16px; font-size: 13px; letter-spacing: 0.04em; }
+      #title b { display: block; font-size: 17px; letter-spacing: 0.02em; }
+      #gauges { right: 16px; bottom: 16px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; align-items: baseline; min-width: 190px; }
+      #speed { font-size: 46px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-align: right; }
+      .unit { font-size: 12px; opacity: 0.8; }
+      .val { font-size: 18px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+      #mapbox { left: 16px; bottom: 16px; padding: 8px; }
+      #banner { top: 13%; left: 50%; transform: translate(-50%, -12px); text-align: center; opacity: 0; transition: opacity 0.8s, transform 0.8s; padding: 12px 28px; }
+      #banner.on { opacity: 1; transform: translate(-50%, 0); }
+      #banner-name { font-size: 34px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+      #banner-sub { font-size: 14px; opacity: 0.9; margin-top: 2px; }
+      #msg { top: 55%; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 0.4s; font-size: 15px; }
+      #msg.on { opacity: 1; }
+      #help { top: 16px; right: 16px; font-size: 13px; line-height: 1.7; opacity: 0; transition: opacity 0.3s; }
+      #help.on { opacity: 1; }
+      kbd { background: rgba(255,255,255,0.18); border-radius: 4px; padding: 0 5px; font-family: inherit; font-size: 12px; }
+      #credit { position: fixed; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.75; text-shadow: 0 1px 2px rgba(0,0,0,0.5); pointer-events: none; white-space: nowrap; }
+      #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(31,82,173,0.55), rgba(20,30,46,0.6)); cursor: pointer; }
+      #start .card { text-align: center; max-width: 520px; padding: 28px 32px; }
+      #start h1 { margin: 0; font-size: 44px; letter-spacing: 0.04em; }
+      #start p { opacity: 0.92; line-height: 1.5; }
+      #start .go { display: inline-block; margin-top: 10px; padding: 10px 22px; border-radius: 999px; background: var(--gold); color: #2a1d06; font-weight: 800; }
+      #start.loading .go { opacity: 0.5; }
+      @media (max-width: 640px) {
+        #mapbox { display: none; }
+        #banner-name { font-size: 24px; }
+        #start h1 { font-size: 32px; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div class="panel" id="title"><b>Leh → Pangong Tso</b>via Chang La · Ladakh</div>
+    <div class="panel" id="gauges">
+      <div id="speed">0</div><div class="unit">km/h</div>
+      <div class="val" id="alt">3,500</div><div class="unit">m altitude</div>
+      <div class="val" id="remain">157</div><div class="unit">km to Pangong</div>
+    </div>
+    <div class="panel" id="mapbox"><canvas id="minimap"></canvas></div>
+    <div class="panel" id="banner"><div id="banner-name"></div><div id="banner-sub"></div></div>
+    <div class="panel" id="msg"></div>
+    <div class="panel" id="help">
+      <kbd>W</kbd> <kbd>↑</kbd> accelerate · <kbd>S</kbd> <kbd>↓</kbd> brake / reverse<br />
+      <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br />
+      <kbd>R</kbd> back on the road · <kbd>C</kbd> camera<br />
+      drag to look around · scroll to zoom · <kbd>H</kbd> hide help
+    </div>
+    <div id="credit">Road lines © OpenStreetMap contributors (ODbL) · elevation SRTM · map compressed 1:25</div>
+    <div id="start" class="loading">
+      <div class="card panel" style="position: static; pointer-events: auto">
+        <h1>Jullay Road</h1>
+        <p>Drive the real road from Leh, along the Indus, over Chang La at 5,360 m, down to the shore of Pangong Tso.<br />The world is squeezed 25 times; the altimeter and kilometres are real.</p>
+        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>H</kbd> help</p>
+        <div class="go" id="go">Building Ladakh…</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

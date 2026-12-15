@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Instinct routes layer" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>nimmu-chilling-gorge-road</name><desc>Road centreline from OpenStreetMap data via OSRM. Data (c) OpenStreetMap contributors, ODbL 1.0. Elevation: SRTM 30m via OpenTopoData.</desc><copyright author="OpenStreetMap contributors"><license>https://opendatacommons.org/licenses/odbl/1-0/</license></copyright></metadata>
+<wpt lat="34.196320" lon="77.335510"><name>Nimmu, Ladakh</name></wpt>
+<wpt lat="34.038520" lon="77.202851"><name>Chilling, Ladakh</name></wpt>
+<trk><name>nimmu-chilling-gorge-road</name><trkseg>
+<trkpt lat="34.195469" lon="77.335272"><ele>3139</ele></trkpt>
+<trkpt lat="34.191407" lon="77.341948"><ele>3158</ele></trkpt>
+<trkpt lat="34.185087" lon="77.341437"><ele>3155</ele></trkpt>
+<trkpt lat="34.179160" lon="77.337875"><ele>3142</ele></trkpt>
+<trkpt lat="34.172734" lon="77.334617"><ele>3131</ele></trkpt>
+<trkpt lat="34.166391" lon="77.333226"><ele>3122</ele></trkpt>
+<trkpt lat="34.161473" lon="77.338786"><ele>3120</ele></trkpt>
+<trkpt lat="34.164129" lon="77.333506"><ele>3131</ele></trkpt>
+<trkpt lat="34.161756" lon="77.325736"><ele>3115</ele></trkpt>
+<trkpt lat="34.157533" lon="77.318753"><ele>3129</ele></trkpt>
+<trkpt lat="34.152104" lon="77.313632"><ele>3129</ele></trkpt>
+<trkpt lat="34.147292" lon="77.308039"><ele>3122</ele></trkpt>
+<trkpt lat="34.142886" lon="77.301321"><ele>3111</ele></trkpt>
+<trkpt lat="34.142825" lon="77.294381"><ele>3124</ele></trkpt>
+<trkpt lat="34.142550" lon="77.286041"><ele>3137</ele></trkpt>
+<trkpt lat="34.137714" lon="77.280512"><ele>3129</ele></trkpt>
+<trkpt lat="34.134528" lon="77.275111"><ele>3153</ele></trkpt>
+<trkpt lat="34.128144" lon="77.272170"><ele>3139</ele></trkpt>
+<trkpt lat="34.125825" lon="77.265298"><ele>3158</ele></trkpt>
+<trkpt lat="34.126109" lon="77.257413"><ele>3157</ele></trkpt>
+<trkpt lat="34.126863" lon="77.249691"><ele>3132</ele></trkpt>
+<trkpt lat="34.129685" lon="77.242660"><ele>3155</ele></trkpt>
+<trkpt lat="34.125223" lon="77.236520"><ele>3162</ele></trkpt>
+<trkpt lat="34.120339" lon="77.230943"><ele>3148</ele></trkpt>
+<trkpt lat="34.118162" lon="77.223627"><ele>3156</ele></trkpt>
+<trkpt lat="34.114227" lon="77.218351"><ele>3165</ele></trkpt>
+<trkpt lat="34.108238" lon="77.215543"><ele>3173</ele></trkpt>
+<trkpt lat="34.101785" lon="77.215323"><ele>3164</ele></trkpt>
+<trkpt lat="34.095952" lon="77.212843"><ele>3168</ele></trkpt>
+<trkpt lat="34.090592" lon="77.209690"><ele>3186</ele></trkpt>
+<trkpt lat="34.084401" lon="77.212658"><ele>3169</ele></trkpt>
+<trkpt lat="34.077599" lon="77.212864"><ele>3172</ele></trkpt>
+<trkpt lat="34.071355" lon="77.212539"><ele>3174</ele></trkpt>
+<trkpt lat="34.067158" lon="77.207451"><ele>3202</ele></trkpt>
+<trkpt lat="34.061890" lon="77.211201"><ele>3186</ele></trkpt>
+<trkpt lat="34.055435" lon="77.211778"><ele>3165</ele></trkpt>
+<trkpt lat="34.048924" lon="77.212603"><ele>3181</ele></trkpt>
+<trkpt lat="34.042689" lon="77.210672"><ele>3205</ele></trkpt>
+<trkpt lat="34.037906" lon="77.206205"><ele>3191</ele></trkpt>
+<trkpt lat="34.037836" lon="77.202196"><ele>3216</ele></trkpt>
+</trkseg></trk></gpx>

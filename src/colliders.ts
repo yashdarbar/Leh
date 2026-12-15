@@ -1,0 +1,49 @@
+// Static circle colliders on a grid: houses, trees, chortens, rocks, posts.
+
+export interface Circle { x: number; z: number; r: number }
+
+export class Colliders {
+  private cell = 16;
+  private map = new Map<number, Circle[]>();
+
+  private key(cx: number, cz: number) { return (cx + 4096) * 8192 + (cz + 4096); }
+
+  add(x: number, z: number, r: number) {
+    const c: Circle = { x, z, r };
+    const s = this.cell;
+    for (let cx = Math.floor((x - r) / s); cx <= Math.floor((x + r) / s); cx++) {
+      for (let cz = Math.floor((z - r) / s); cz <= Math.floor((z + r) / s); cz++) {
+        const k = this.key(cx, cz);
+        let list = this.map.get(k);
+        if (!list) this.map.set(k, (list = []));
+        list.push(c);
+      }
+    }
+  }
+
+  /** Is the spot free of colliders (for placing new props)? */
+  free(x: number, z: number, r: number) {
+    let ok = true;
+    this.query(x, z, r, () => { ok = false; });
+    return ok;
+  }
+
+  query(x: number, z: number, r: number, fn: (c: Circle, nx: number, nz: number, pen: number) => void) {
+    const s = this.cell;
+    const seen = new Set<Circle>();
+    for (let cx = Math.floor((x - r) / s); cx <= Math.floor((x + r) / s); cx++) {
+      for (let cz = Math.floor((z - r) / s); cz <= Math.floor((z + r) / s); cz++) {
+        const list = this.map.get(this.key(cx, cz));
+        if (!list) continue;
+        for (const c of list) {
+          if (seen.has(c)) continue;
+          seen.add(c);
+          const dx = x - c.x, dz = z - c.z;
+          const d = Math.hypot(dx, dz);
+          const pen = c.r + r - d;
+          if (pen > 0) fn(c, d > 1e-4 ? dx / d : 1, d > 1e-4 ? dz / d : 0, pen);
+        }
+      }
+    }
+  }
+}
