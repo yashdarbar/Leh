@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { Tier } from './quality';
 import { SUN_DIR } from './terrain';
+import type { PangongAir } from './pangong';
 
 // The scene is drawn once, in linear HDR, into a half-float target. Then:
 //   bloom: the brightest bits (sun, glints on water, sunlit snow) at 1/4 and 1/8 size, blurred
@@ -28,9 +29,12 @@ function pass(frag: string, uniforms: Record<string, THREE.IUniform>, defines: R
 const BRIGHT = /* glsl */ `
   uniform sampler2D tSrc;
   uniform vec2 uTexel;
-  uniform float uThreshold;
+  uniform float uThreshold, uKaris;
   in vec2 vUv;
   out vec4 outColor;
+  // Karis average (One Revolution's post.js, after Jimenez): each tap weighted 1/(1+luma), so one glint
+  // on the water can't flicker the whole bloom. Only round Pangong (uKaris is the zone).
+  float kw(vec3 c) { return mix(1.0, 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))), uKaris); }
   vec3 tap(vec2 uv) {
     vec3 c = texture(tSrc, uv).rgb;
     // NaNs and pinpricks far brighter than anything round them would smear into squares
@@ -39,7 +43,9 @@ const BRIGHT = /* glsl */ `
   }
   void main() {
     vec2 o = uTexel;
-    vec3 c = (tap(vUv + vec2(-o.x, -o.y)) + tap(vUv + vec2(o.x, -o.y)) + tap(vUv + vec2(-o.x, o.y)) + tap(vUv + vec2(o.x, o.y))) * 0.25;
+    vec3 a = tap(vUv + vec2(-o.x, -o.y)), b = tap(vUv + vec2(o.x, -o.y)), d = tap(vUv + vec2(-o.x, o.y)), e = tap(vUv + vec2(o.x, o.y));
+    float wa = kw(a), wb = kw(b), wd = kw(d), we = kw(e);
+    vec3 c = (a * wa + b * wb + d * wd + e * we) / (wa + wb + wd + we);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     float k = max(l - uThreshold, 0.0);
     k = k * k / (k + 0.6); // a soft knee
@@ -61,9 +67,25 @@ const BLUR = /* glsl */ `
     outColor = vec4(c, 1.0);
   }`;
 
+// the long blue streak an anamorphic lens draws from a hot point (One Revolution, post.js): two wide
+// horizontal blurs of the bloom at 1/4 × 1/8 size
+const STREAK = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform float uStep;
+  in vec2 vUv;
+  out vec4 outColor;
+  void main() {
+    vec3 s = vec3(0.0); float ws = 0.0;
+    for (int i = -7; i <= 7; i++) {
+      float w = exp(-float(i * i) / 22.0);
+      s += texture(tSrc, vUv + vec2(float(i) * uStep, 0.0)).rgb * w; ws += w;
+    }
+    outColor = vec4(s / ws, 1.0);
+  }`;
+
 const FINISH = /* glsl */ `
-  uniform sampler2D tScene, tDepth, tBloomA, tBloomB;
-  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays;
+  uniform sampler2D tScene, tDepth, tBloomA, tBloomB, tAir, tStreak;
+  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn;
   uniform vec2 uSun, uTexel, uProj, uNearFar;
   uniform vec3 uRaysCol;
   in vec2 vUv;
@@ -134,9 +156,28 @@ const FINISH = /* glsl */ `
     vec2 d = vUv - 0.5;
     float r2 = dot(d, d);
     // a faint colour fringe toward the corners
-    vec2 off = d * r2 * 0.0035;
+    vec2 off = d * r2 * 0.0012;
     vec3 c = vec3(texture(tScene, vUv + off).r, texture(tScene, vUv).g, texture(tScene, vUv - off).b);
     if (!(all(greaterThanEqual(c, vec3(0.0))) && all(lessThanEqual(c, vec3(65000.0))))) c = vec3(0.0);
+
+    // Pangong's air, marched at half size: brought back up weighting the four nearest by how close their
+    // depth is to this pixel's, so the mist doesn't bleed over the jeep or a ridge's edge (One Revolution, air.js)
+    if (uAirOn > 0.5) {
+      vec2 hs = vec2(textureSize(tAir, 0));
+      vec2 p = vUv * hs - 0.5, f = fract(p), i0 = floor(p);
+      float z0 = viewW(texture(tDepth, vUv).r);
+      vec4 acc = vec4(0.0); float ws = 0.0;
+      for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
+        vec2 uv = (i0 + vec2(x, y) + 0.5) / hs;
+        float z = viewW(texture(tDepth, uv).r);
+        float w = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y);
+        float rel = abs(z - z0) / max(min(z, z0), 1e-3);
+        w *= 1.0 / (1.0 + rel * rel * 60.0) + 1e-4;
+        acc += texture(tAir, uv) * w; ws += w;
+      }
+      acc /= ws;
+      c = c * acc.a + acc.rgb;
+    }
 
 #ifdef SSAO
     // it's the shade's light that is occluded: where the sun falls straight on, much less of it shows
@@ -145,6 +186,7 @@ const FINISH = /* glsl */ `
 
     // bloom
     c += (texture(tBloomA, vUv).rgb * 0.55 + texture(tBloomB, vUv).rgb * 0.45) * uBloom;
+    if (uZone > 0.001) c += texture(tStreak, vUv).rgb * vec3(0.28, 0.5, 1.0) * 0.9 * uZone;
 
     // sun shafts: the bright sky carried along the line from the sun, cut off by anything standing in front of it,
     // so light streams through the notches between ridges and past the poplars. Jittered steps.
@@ -174,15 +216,20 @@ const FINISH = /* glsl */ `
 
     c = toSRGB(aces(max(c, 0.0)));
 
-    // grade: a little more colour, deep teal shadows, warm highlights, a gentle S
+    // grade: clean and close to the photos — a little more colour (a touch more at Pangong for the lake's
+    // blues), a faint cool lift in the shade, warm highlights, a gentle S
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(l), c, 1.14);
-    c = (c - 0.5) * 1.06 + 0.5;
+    c = mix(vec3(l), c, mix(1.1, 1.14, uZone));
+    c = (c - 0.5) * 1.04 + 0.5;
     c = clamp(c, 0.0, 1.0);
-    c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
-    c = c * vec3(1.035, 1.0, 0.965) + vec3(0.0, 0.01, 0.028) * (1.0 - c);
-    c = mix(c, vec3(0.02, 0.03, 0.05), smoothstep(0.12, 0.7, r2) * 0.55); // vignette
-    c += (rand(fract(vUv + uTime)) - 0.5) * 0.022; // grain
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.1);
+    c = c * vec3(1.025, 1.0, 0.975) + vec3(0.0, 0.008, 0.02) * (1.0 - c);
+    c = mix(c, vec3(0.02, 0.03, 0.05), smoothstep(0.18, 0.7, r2) * 0.3); // vignette
+    // a whisper of grain, easing off in deep shade and bright sky, and a 1/255 dither so the big smooth
+    // gradients (sky, water) don't band
+    float gl = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c += (rand(fract(vUv + uTime)) - 0.5) * 0.008 * (1.0 - 0.55 * abs(gl * 2.0 - 1.0));
+    c += (rand(fract(vUv.yx * 1.37 + uTime * 0.71)) - 0.5) / 255.0;
     outColor = vec4(c, 1.0);
   }`;
 
@@ -192,6 +239,12 @@ export class Post {
   private bB: THREE.WebGLRenderTarget;
   private bC: THREE.WebGLRenderTarget;
   private bD: THREE.WebGLRenderTarget;
+  private sA: THREE.WebGLRenderTarget;
+  private sB: THREE.WebGLRenderTarget;
+  private streak: THREE.ShaderMaterial;
+  /** the Pangong air pass, and how far into its zone the camera is (0..1) */
+  air: PangongAir | null = null;
+  zone = 0;
   private quad = new FullScreenQuad();
   private bright: THREE.ShaderMaterial;
   private blur: THREE.ShaderMaterial;
@@ -213,7 +266,10 @@ export class Post {
     this.bB = new THREE.WebGLRenderTarget(1, 1, opts);
     this.bC = new THREE.WebGLRenderTarget(1, 1, opts);
     this.bD = new THREE.WebGLRenderTarget(1, 1, opts);
-    this.bright = pass(BRIGHT, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1.6 } });
+    this.sA = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.sB = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.streak = pass(STREAK, { tSrc: { value: null }, uStep: { value: 0.01 } });
+    this.bright = pass(BRIGHT, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1.6 }, uKaris: { value: 0 } });
     this.blur = pass(BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
     const defs: Record<string, string | number> = { RAY_STEPS: high ? 24 : 14 };
     this.finish = pass(FINISH, {
@@ -221,6 +277,10 @@ export class Post {
       tDepth: { value: this.target.depthTexture },
       tBloomA: { value: this.bA.texture },
       tBloomB: { value: this.bD.texture },
+      tAir: { value: null },
+      tStreak: { value: this.sB.texture },
+      uZone: { value: 0 },
+      uAirOn: { value: 0 },
       uTime: { value: 0 },
       uAspect: { value: 1 },
       uExposure: { value: 1 },
@@ -242,6 +302,7 @@ export class Post {
     const ew = Math.max(1, w >> 3), eh = Math.max(1, h >> 3);
     this.bA.setSize(qw, qh); this.bB.setSize(qw, qh);
     this.bC.setSize(ew, eh); this.bD.setSize(ew, eh);
+    this.sA.setSize(qw, eh); this.sB.setSize(qw, eh);
   }
 
   private run(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -260,10 +321,17 @@ export class Post {
     r.setRenderTarget(this.target);
     r.render(scene, camera);
 
+    // Pangong's air, from the depth just drawn
+    const z = this.zone;
+    const airOn = !!this.air && z > 0.003;
+    if (airOn) this.air!.render(r, this.target.depthTexture!, camera, v.x, v.y, t, z);
+    else this.air?.idle();
+
     // bloom: 1/4 size, blurred (ends in bA); then down to 1/8 and blurred again, wider (ends in bD)
     const b = this.bright.uniforms;
     b.tSrc.value = this.target.texture;
     b.uTexel.value.set(1 / v.x, 1 / v.y);
+    b.uKaris.value = z;
     this.run(this.bright, this.bA);
     const u = this.blur.uniforms;
     u.tSrc.value = this.bA.texture; u.uDir.value.set(1 / this.bA.width, 0);
@@ -274,6 +342,13 @@ export class Post {
     this.run(this.blur, this.bC);
     u.tSrc.value = this.bC.texture; u.uDir.value.set(0, 1 / this.bC.height);
     this.run(this.blur, this.bD);
+    if (z > 0.001) {
+      const st = this.streak.uniforms;
+      st.tSrc.value = this.bA.texture; st.uStep.value = 4 / this.sA.width;
+      this.run(this.streak, this.sA);
+      st.tSrc.value = this.sA.texture; st.uStep.value = 17 / this.sA.width;
+      this.run(this.streak, this.sB);
+    }
 
     // where the sun is on screen, and how much of it you're facing
     const f = this.finish.uniforms;
@@ -289,6 +364,9 @@ export class Post {
     f.uTime.value = t % 100;
     f.uAspect.value = v.x / v.y;
     f.uExposure.value = this.exposure;
+    f.uZone.value = z;
+    f.uAirOn.value = airOn ? 1 : 0;
+    f.tAir.value = airOn ? this.air!.target.texture : null;
     f.uTexel.value.set(1 / v.x, 1 / v.y);
     f.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
     f.uNearFar.value.set(camera.near, camera.far);

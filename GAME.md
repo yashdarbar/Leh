@@ -133,6 +133,8 @@ The first playable map, in this repo:
 - A drivable 4x4 with suspension, slope, grip, sliding and altitude power loss, and dust off the tarmac.
 - A HUD with speed, real altitude, km to Pangong, place names as you arrive and a minimap.
 
+- **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. A faint breath of mist lies on the water close by (the photos show the lake in clear air), the ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
+
 Not in slice 1: breakdowns, camping, fuel, day/night, sound, other routes. Those are the next phases.
 
 Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=high` to force a quality tier, or `?km=60` to start 60 real km down the road.
@@ -152,6 +154,7 @@ Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=hi
 - **Road lines** are © OpenStreetMap contributors, ODbL 1.0. The game must show that credit; it does so in the corner of the HUD. Do not redistribute the GPX files as our own data.
 - **Elevation** is SRTM via OpenTopoData (public domain).
 - **Photos** in `docs/reference/01-verified-reusable` are reference only, used to study shapes and colours. If a pixel from a photo ever becomes a texture, that texture carries the photo's licence and credit (see `docs/reference/README.md`).
+- **One Revolution** (github.com/crossps/one-revolution-3js, MIT, © 2026 crossps): the volumetric air, Karis bloom, anamorphic streak and cloud self-shadowing round Pangong are ported from it. Licence in `LICENSES/one-revolution.txt`.
 - The `02-verify-before-use` class is not in this repo copy. If it is added back, it is look-only.
 
 ## Open questions

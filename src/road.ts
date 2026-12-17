@@ -52,7 +52,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
   const n = new Simplex2(31);
   const across = [-ROAD_HALF - 0.45, -ROAD_HALF, -ROAD_HALF + 0.5, 0, ROAD_HALF - 0.5, ROAD_HALF, ROAD_HALF + 0.45];
   const us = [0, 0.03, 0.1, 0.5, 0.9, 0.97, 1];
-  const tar = new THREE.Color(0x8a847d), dirt = new THREE.Color(0xa08a70), edge = new THREE.Color(0x8f8170);
+  const tar = new THREE.Color(0x6f6a64), dirt = new THREE.Color(0xa08a70), edge = new THREE.Color(0x8f8170);
   const c = new THREE.Color();
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
   const W = across.length;

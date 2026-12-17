@@ -13,6 +13,7 @@ import { makeNearest } from './polyline';
 import { detectTier, DynamicResolution } from './quality';
 import { Post } from './post';
 import { GroundCover } from './cover';
+import { PangongAir, pangongZone } from './pangong';
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -62,6 +63,10 @@ async function init() {
 
   const center = new THREE.Vector3((L.bounds.x0 + L.bounds.x1) / 2, 0, (L.bounds.z0 + L.bounds.z1) / 2);
   const sky = buildSky(scene, center, low);
+  // Pangong Tso's own look (pangong.ts): fades in near the lake. ?pangong=0 or the V key turns it off to compare.
+  post.air = new PangongAir(L, T, tier);
+  const zoneAt = pangongZone(L);
+  let pangongOn = new URLSearchParams(location.search).get('pangong') !== '0';
   sky.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
 
   // --- world interface for the jeep -------------------------------------------
@@ -115,6 +120,7 @@ async function init() {
     if (e.code === 'KeyR') recover();
     if (e.code === 'KeyC') chase.cycle();
     if (e.code === 'KeyH') hud.toggleHelp();
+    if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -199,6 +205,9 @@ async function init() {
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
+    const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
+    post.zone = zone;
+    sky.zone.value = zone;
     dynres.sample(dt);
     post.render(scene, camera, t);
   });

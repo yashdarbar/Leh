@@ -20,9 +20,10 @@ function waterMaterial(shallow: number, mid: number, deep: number, depthScale: n
         uShallow: { value: lin(shallow) },
         uMid: { value: lin(mid) },
         uDeep: { value: lin(deep) },
-        uSky: { value: lin(0x2d68c8) },
-        uHorizon: { value: lin(0xb4cbe6) },
-        uShore: { value: lin(0x6f6052) },
+        uSky: { value: lin(0x2a6cc0) },
+        // Ladakh's sky stays a strong blue right down to the ridges, so even the grazing reflection is blue
+        uHorizon: { value: lin(0x82b0d8) },
+        uShore: { value: lin(0x7d7064) },
         tNoise: { value: noiseTexture() },
         uDepthScale: { value: depthScale },
         uFlow: { value: flow },
@@ -82,7 +83,7 @@ function waterMaterial(shallow: number, mid: number, deep: number, depthScale: n
         // low down, the far shore's mountains are what's mirrored, not the sky
         refl = mix(refl, uShore, (1.0 - smoothstep(0.015, 0.11, r.y)) * 0.75);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        vec3 col = mix(base, refl, clamp(fres, 0.0, 0.85));
+        vec3 col = mix(base, refl, clamp(fres, 0.0, 0.7));
         // sun glitter: a tight hot core that blooms, and a broad sheen
         float sd = max(dot(r, uSun), 0.0);
         col += vec3(1.0, 0.93, 0.82) * (pow(sd, 900.0) * 40.0 + pow(sd, 90.0) * 0.8 + pow(sd, 12.0) * 0.06);
@@ -101,7 +102,8 @@ export function buildWater(L: Layout, T: Terrain) {
 
   // Pangong: a grid over the basin, triangles above dry ground dropped
   {
-    const mat = waterMaterial(0x4fd4c6, 0x1692c4, 0x143592, 16, 0);
+    // Pangong's colours from the photos: aqua over the pale shallows, a strong turquoise-blue, then deep cobalt
+    const mat = waterMaterial(0x45d0c4, 0x1690c2, 0x0f4a9a, 12, 0);
     mats.push(mat);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < L.lake.n; i++) {

@@ -6,29 +6,35 @@ import { makeNearest } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
 import { noiseTexture } from './noisetex';
 
-export const SUN_DIR = new THREE.Vector3(-0.845, 0.438, 0.306).normalize();
+// a late-morning sun, about 38° up: high enough that the valley floors are in the light, as in nearly
+// every photo of the route, low enough that the ridges still model each other with shadow
+export const SUN_DIR = new THREE.Vector3(-0.845, 0.7, 0.306).normalize();
 const CELL = 8;
 const CHUNK = 80;
 
 const C = (hex: number) => new THREE.Color(hex);
 const PAL = {
-  gravel: C(0xa99b86),
-  floor: C(0xbaa487),
-  ochre: C(0xb38a58),
-  rust: C(0x9c6146),
-  purple: C(0x7f6a70),
-  khaki: C(0x918672),
-  rock: C(0x5d4f47),
+  // matched to the reference photos of the route: dry, pale, sun-bleached slopes whose hue only shifts a
+  // little from range to range (tan, khaki, grey-brown, a mauve-grey), with darker rock showing where it's steep
+  gravel: C(0xafa089),
+  floor: C(0xbcab8e),
+  ochre: C(0xa88d6e),
+  rust: C(0x8e735f),
+  purple: C(0x7e7174),
+  khaki: C(0x998c77),
+  rock: C(0x5f5650),
+  dark: C(0x6f625a),
+  scree: C(0x8b8176),
   snow: C(0xf3f6fa),
   field1: C(0x6a9a32),
   field2: C(0x8fb243),
   field3: C(0xb9ad4d),
   fallow: C(0x9d8a6a),
   meadow: C(0x8a9c55),
-  shore: C(0xdcd3bd),
-  lakeBed: C(0xd4dccb),
-  riverBed: C(0x8d8a7f),
-  shoulder: C(0x8d8374),
+  shore: C(0xd9cfb8),
+  lakeBed: C(0xcfc6ad),
+  riverBed: C(0x9a968a),
+  shoulder: C(0xa3967f),
 };
 /** fields are drawn at this colour, and the shader swaps in each plot's crop */
 const FIELD_BASE = C(0x7a9a38);
@@ -310,10 +316,18 @@ export class Terrain {
         t1.copy(PAL.ochre).lerp(PAL.rust, smoothstep(0.35, 0.75, a));
         t2.copy(PAL.purple).lerp(PAL.khaki, smoothstep(0.3, 0.7, a2));
         c.copy(t1).lerp(t2, smoothstep(0.35, 0.7, bb));
+        // and some whole ranges are darker, a brown-grey granite (the near ranges at Pangong, the Chang La flanks)
+        const dk = smoothstep(0.58, 0.82, 0.5 + 0.5 * noise2.noise(x / 1300 + 11, z / 1300 - 4));
+        c.lerp(PAL.dark, dk * 0.65);
 
         // gentle ground is pale scree and gravel, steep ground is dark rock
         c.lerp(PAL.floor, (1 - smoothstep(0.05, 0.22, slope)) * 0.85);
-        c.lerp(PAL.rock, smoothstep(0.42, 0.7, slope) * 0.75);
+        // scree fans: the mid slopes below the crags are pale loose talus, the classic Ladakh skirt
+        // (the same rock as above them, broken up and paler)
+        c.multiplyScalar(1 + 0.14 * smoothstep(0.1, 0.2, slope) * (1 - smoothstep(0.3, 0.46, slope)));
+        c.lerp(PAL.rock, smoothstep(0.45, 0.75, slope) * 0.6);
+        // up high the ground is frost-shattered grey-brown scree, not the valleys' sandy gravel (Chang La)
+        c.lerp(PAL.scree, smoothstep(135, 180, h) * 0.6);
         const fine = noise.noise(x / 40, z / 40) * 0.06;
         c.multiplyScalar(1 + fine);
 
@@ -544,7 +558,7 @@ void terrainDetail(vec3 p, vec3 n, float dist) {
   float steep = smoothstep(0.12, 0.45, 1.0 - n.y);
   float sv = mix(1.0, 0.28, steep);
   octave(p, bw, 1.0 / 210.0, 16.0, 1.0, sv, dn, hh, 0.45);
-  octave(p, bw, 1.0 / 46.0, 3.2, 1.0 - smoothstep(900.0, 2200.0, dist), sv, dn, hh, 0.35);
+  octave(p, bw, 1.0 / 46.0, 4.2, 1.0 - smoothstep(900.0, 2200.0, dist), sv, dn, hh, 0.35);
 #ifndef LOW
   octave(p, bw, 1.0 / 9.5, 0.55, 1.0 - smoothstep(60.0, 260.0, dist), sv, dn, hh, 0.2);
 #endif
@@ -566,8 +580,12 @@ void terrainDetail(vec3 p, vec3 n, float dist) {
   float bed = vWPos.y + dot(vWPos.xz, vec2(0.045, -0.03)) + warp * 1.6;
   float band = sin(bed * 0.5) * 0.5 + 0.5;
   float band2 = sin((bed + warp) * 1.7) * 0.5 + 0.5;
-  vec3 strata = mix(vec3(1.0), mix(vec3(0.88, 0.86, 0.93), vec3(1.07, 0.98, 0.87), band) * (0.95 + 0.08 * band2), steep);
+  vec3 strata = mix(vec3(1.0), mix(vec3(0.95, 0.94, 0.97), vec3(1.03, 1.0, 0.96), band) * (0.98 + 0.04 * band2), steep);
   diffuseColor.rgb *= mix(strata, vec3(1.0), snowy);
+  // summer snow lies in the gullies and the rock ribs between them stay bare (tH: 0 gully .. 1 rib),
+  // more so on the steep faces — snow on rock, not white domes
+  float bare = smoothstep(0.4, 0.7, tH + 0.45 * steep - 0.12);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.27, 0.25), snowy * bare * 0.85);
   // gullies darker, ribs paler (on the slopes; the flats stay an even gravel); bare outcrops darker and greyer
   float slopeK = smoothstep(0.04, 0.3, 1.0 - n0.y);
   diffuseColor.rgb *= mix(mix(0.93, 1.05, tH), mix(0.74, 1.16, tH), slopeK);
