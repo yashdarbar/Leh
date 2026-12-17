@@ -135,9 +135,19 @@ The first playable map, in this repo:
 
 - **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. A faint breath of mist lies on the water close by (the photos show the lake in clear air), the ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
 
-Not in slice 1: breakdowns, camping, fuel, day/night, sound, other routes. Those are the next phases.
+- **Pangong's water** (`src/water.ts`, `src/waves.ts`): the lake surface works out what you'd see through real water.
+  - **Ripples:** they come from physically timed waves.
+  - **The bed:** you see it through the water, bent by the ripples. Red is absorbed first with depth, so the turquoise shallows and the cobalt further out come from the depth itself. In the shallows a moving net of sunlight (caustics) plays on the bed.
+  - **Reflection:** near the lake, the real mountains, snow and clouds are mirrored in it. Further off, the water shows the sky.
+  - **Source:** the method comes from water-world (see Licensing). The Indus keeps its simpler flowing look.
+- **Night** (`src/night.ts`, `src/nightlights.ts`): press `N` (or add `?night=1`) and over three seconds the afternoon turns into a clear full-moon night.
+  - **Sky:** the Milky Way, stars that twinkle more near the horizon, now and then a falling star, and the moon where the sun was. Its light keeps every baked ridge shadow.
+  - **Jeep:** its headlamps light the road and show as beams in the air, and the tail lights glow red.
+  - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
-Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=high` to force a quality tier, or `?km=60` to start 60 real km down the road.
+Not in slice 1: breakdowns, camping, fuel, the passing of time (night is a switch, not a clock), sound, other routes. Those are the next phases.
+
+Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?night=1` to start at night.
 
 ## Roadmap
 
@@ -155,6 +165,8 @@ Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=hi
 - **Elevation** is SRTM via OpenTopoData (public domain).
 - **Photos** in `docs/reference/01-verified-reusable` are reference only, used to study shapes and colours. If a pixel from a photo ever becomes a texture, that texture carries the photo's licence and credit (see `docs/reference/README.md`).
 - **One Revolution** (github.com/crossps/one-revolution-3js, MIT, © 2026 crossps): the volumetric air, Karis bloom, anamorphic streak and cloud self-shadowing round Pangong are ported from it. Licence in `LICENSES/one-revolution.txt`.
+- **water-world** (github.com/iamtechartist/water-world, MIT, © 2026 Techartist): Pangong's waves, caustics, seeing the bed through the surface and the mirrored camera are ported from it. Licence in `LICENSES/water-world.txt`.
+- **Night:** the night sky (Milky Way bake, stars, falling stars) and the way colours are given night values follow spacify's Isles (`src/isles/night.ts` there, our own project). The lamp glow in the air is One Revolution's closed-form `lampFog`.
 - The `02-verify-before-use` class is not in this repo copy. If it is added back, it is look-only.
 
 ## Open questions

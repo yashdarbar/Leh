@@ -14,6 +14,8 @@ import { detectTier, DynamicResolution } from './quality';
 import { Post } from './post';
 import { GroundCover } from './cover';
 import { PangongAir, pangongZone } from './pangong';
+import { atNight, numAtNight, setNight, bakeGalaxy, nightU } from './night';
+import { buildNightLights } from './nightlights';
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -52,7 +54,7 @@ async function init() {
   const colliders = new Colliders();
   const road = buildRoad(L, T, colliders, low);
   scene.add(road.group);
-  const water = buildWater(L, T);
+  const water = buildWater(L, T, renderer, low);
   scene.add(water.group);
 
   await say('Building villages and monasteries…');
@@ -60,9 +62,14 @@ async function init() {
   scene.add(props.group);
   const cover = new GroundCover(T, low);
   scene.add(cover.group);
+  const lights = buildNightLights();
+  scene.add(lights.group);
 
   const center = new THREE.Vector3((L.bounds.x0 + L.bounds.x1) / 2, 0, (L.bounds.z0 + L.bounds.z1) / 2);
   const sky = buildSky(scene, center, low);
+  nightU.uGalaxy.value = bakeGalaxy(renderer, low ? 512 : 1024);
+  // the night is drawn a little brighter than it is: the eye adapts, and a game has to be seen
+  numAtNight(1.0, 1.75, (v) => { post.exposure = v; });
   // Pangong Tso's own look (pangong.ts): fades in near the lake. ?pangong=0 or the V key turns it off to compare.
   post.air = new PangongAir(L, T, tier);
   const zoneAt = pangongZone(L);
@@ -98,6 +105,7 @@ async function init() {
   scene.add(jeep.group);
   const dust = new Dust();
   scene.add(dust.points);
+  atNight((dust.points.material as THREE.ShaderMaterial).uniforms.uColor.value, 0x8a92a8, 0.1);
   const params = new URLSearchParams(location.search);
   const startS = params.has('km') ? L.sKm(+params.get('km')!) : 14;
   const placeOnRoad = (s: number, dirHint?: number) => {
@@ -120,6 +128,7 @@ async function init() {
     if (e.code === 'KeyR') recover();
     if (e.code === 'KeyC') chase.cycle();
     if (e.code === 'KeyH') hud.toggleHelp();
+    if (e.code === 'KeyN') { nightTo = nightTo > 0.5 ? 0 : 1; hud.message(nightTo ? 'Night falls' : 'Day'); }
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
@@ -131,12 +140,20 @@ async function init() {
     handbrake: keys.has('Space'),
   });
 
+  // day and night: N turns one into the other over three seconds; ?night=1 starts at night
+  let nightTo = params.get('night') === '1' ? 1 : 0, nightK = -1;
+  const viewSize = new THREE.Vector2();
+
   const rn = makeNearest();
   function recover() {
     L.road.nearest(jeep.pos.x, jeep.pos.z, 5000, rn);
     placeOnRoad(rn.s, jeep.yaw);
     hud.message('Back on the road');
   }
+
+  // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
+  water.mirror(scene, camera, [cover.group, dust.points], 1, true);
+  water.mirror(scene, camera, [], 0);
 
   // --- start screen --------------------------------------------------------------
   const start = document.getElementById('start')!;
@@ -162,7 +179,7 @@ async function init() {
   let lastS = -1;
   const emit = [new THREE.Vector3(), new THREE.Vector3()];
   const sNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, night: (k: number) => { nightTo = k; nightK = k; setNight(k); } };
 
   let stuckTime = 0;
   renderer.setAnimationLoop(() => {
@@ -185,9 +202,21 @@ async function init() {
     const rate = jeep.onGround && loose && jeep.surface.water < 0.2 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
     dust.update(dt, jeep.rearContacts(emit), rate, jeep.vel);
 
+    // the night: slide every registered colour, switch the lamps on as the dusk deepens
+    const nk = nightK < 0 ? nightTo : THREE.MathUtils.clamp(nightK + Math.sign(nightTo - nightK) * dt / 3, Math.min(nightK, nightTo), Math.max(nightK, nightTo));
+    if (nk !== nightK) {
+      nightK = nk;
+      setNight(nightK * nightK * (3 - 2 * nightK));
+    }
+    const lampK = THREE.MathUtils.smoothstep(nightK, 0.3, 0.6);
+    jeep.setLamps(lampK);
+    post.lampOn = lampK;
+    if (lampK > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir);
+    lights.update(nightK, renderer.getDrawingBufferSize(viewSize).y, camera.fov);
+
     chase.update(dt, jeep, groundAt);
     sky.update(t, jeep.pos);
-    water.update(t);
+    water.update(t, camera.position);
     T.uniforms.uTime.value = t;
     props.update(t);
     cover.update(t, camera);
@@ -208,6 +237,8 @@ async function init() {
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
     sky.zone.value = zone;
+    // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
+    water.mirror(scene, camera, [cover.group, dust.points], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
     dynres.sample(dt);
     post.render(scene, camera, t);
   });

@@ -103,3 +103,47 @@ The game was put next to the photos in `docs/reference/01-verified-reusable` (Pa
 Cost: none measurable. The additions are a few texture reads in the sky and the far ranges; timing on this
 GPU varies by ±3 ms run to run, and switching the far ranges or the sky off in the same page did not show
 a difference.
+
+## Follow-up 2: night, and water after water-world
+
+Asked for: more realism, a night mode with headlights and stars, and water after water-world
+(github.com/iamtechartist/water-world, MIT) or spacify's water.
+
+### Pangong's water (`src/water.ts`, `src/waves.ts`)
+
+| From | What it does here | Made cheaper by |
+|---|---|---|
+| water-world `waves.js` | 24 travelling sine waves on a 16-unit tile, each at its real speed (ω² = g k tanh k d), drawn as slopes into a repeating, mipmapped texture. Long and short bands kept apart. | 256² on the low tier, 512² on high |
+| water-world `waves.js` (caustics) | A grid of the surface pushed along its refracted sun rays; the squeezed cells add up into the light on a bed 2.5 units down | 160² grid on low, 288² on high |
+| water-world `sea.js` (floor) | Every surface pixel bends its view down (Snell, two fixed-point steps) to a lake-bed depth texture baked from the terrain. It lights the bed by the sun through the water (red absorbed first), adds caustics there, then adds the water's own blue along the path. The colour gradient comes from depth, not a painted ramp | one pass in the surface shader; nothing under the water is drawn for it |
+| water-world `sea.js` (surface) | Schlick Fresnel with roughness that grows with distance, a mirrored camera for the real mountains and sky, and sun glitter that blurs into a sheen far off | mirror at ⅓ size (low) or ½ (high); only near Pangong, only with the lake on screen; on low it updates on alternate frames, taking turns with the waves |
+
+Not taken:
+- **The shadow sheet of floating things.** We have no boats.
+- **Foam rings and the waterfall.** Nothing to splash.
+- **The cloud panorama in ripples.** The mirror already holds the clouds.
+
+### Night (`src/night.ts`, `src/nightlights.ts`)
+
+- **Night values (from spacify's Isles):** every colour and strength that lights the world is registered with its night value, and `setNight(k)` blends them all. The blend is in log space, so halfway between 3.4 and 0.42 looks halfway.
+- **Night sky (also from spacify):** the Milky Way is baked once into a 512²/1024² cube. Stars are hashed per cell, never drawn smaller than a pixel, and dimmed to keep their light when drawn bigger, so they don't crawl. Falling stars are included, plus a full moon with seas.
+- **The moon stands where the sun stood.** All the bakes (terrain sun visibility, the Pangong shaft bake, the lit far ranges) then hold by moonlight. So the night has the day's shape, at no cost.
+- **Headlamps:**
+  - One `SpotLight` lights the ground. It is always in the scene, at zero by day, so no shader recompiles.
+  - The terrain's and grass's baked sun mask now applies to the directional light only. It used to scale all direct light, which would have hidden the headlamps in ridge shade.
+  - The beams are an 8-step (low) or 12-step (high) march in the finish pass.
+  - The glow round the lamps is One Revolution's closed-form `lampFog`.
+- **Villages:** lit window panes (HDR, so the bloom does the glow), bulbs over doors, and tents that glow in their fabric's colour.
+- **Grade:** less colour at night (rods), with a cool lift in the darks.
+
+### Cost (Intel UHD, low tier, 832×411, Spangmik shore looking over the lake)
+
+| | Frame time |
+|---|---|
+| Before the new water (plain) | 16.0–17.2 ms |
+| With waves and mirror (alternating frames) | 16.3–16.9 ms |
+| Night with headlamp beams | 17.9–18.8 ms |
+| Night, beams off | 16.9–17.6 ms |
+
+- **Run-to-run spread:** about ±2 ms. The first measurement, before the cuts, showed the mirror at +5 ms and the beams at +5 ms every frame. That is why the beams now march once between the lamps, and why the waves and the mirror alternate frames on the low tier.
+- **Away from Pangong, by day:** the change costs nothing.

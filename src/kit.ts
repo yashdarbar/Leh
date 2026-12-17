@@ -108,7 +108,12 @@ function groundSpan(g: Ground, x: number, z: number, ry: number, w: number, d: n
   return [lo, hi];
 }
 
+/** Where the night's lights go (nightlights.ts): window panes (x, y, z, normal x, normal z) and bulbs over doors
+ *  (x, y, z). Filled as the props are built. */
+export const NIGHT_SPOTS = { panes: [] as number[], porch: [] as number[] };
+
 function windows(M: Merge, x: number, base: number, z: number, ry: number, w: number, d: number, floors: number, rnd: () => number, faces = 4) {
+  const cr = Math.cos(ry), sr = Math.sin(ry);
   for (let f = 0; f < floors; f++) {
     const y = base + 1.6 + f * 2.9;
     for (let face = 0; face < faces; face++) {
@@ -124,6 +129,9 @@ function windows(M: Merge, x: number, base: number, z: number, ry: number, w: nu
         const wx = lx * c + lz * s, wz = -lx * s + lz * c;
         M.local('box', COL.frame, x, y, z, ry, wx, 0, wz, face % 2 === 0 ? 0.95 : 0.14, 1.05, face % 2 === 0 ? 0.14 : 0.95);
         M.local('box', COL.lintel, x, y + 0.66, z, ry, wx, 0, wz, face % 2 === 0 ? 1.35 : 0.2, 0.2, face % 2 === 0 ? 0.2 : 1.35);
+        // the pane, just proud of the frame, for the night
+        const nlx = s, nlz = c, px = wx + nlx * 0.08, pz = wz + nlz * 0.08;
+        NIGHT_SPOTS.panes.push(x + px * cr + pz * sr, y, z - px * sr + pz * cr, nlx * cr + nlz * sr, -nlx * sr + nlz * cr);
       }
     }
   }
@@ -150,6 +158,11 @@ export function house(M: Merge, g: Ground, x: number, z: number, ry: number, rnd
   windows(M, x, base, z, ry, w, d, floors, rnd);
   // door
   M.local('box', COL.wood, x, base + 1.05, z, ry, w * 0.2, 0, d / 2 + 0.03, 1.1, 2.1, 0.12);
+  // a bulb over the door on some houses
+  if (rnd() < 0.45) {
+    const lx = w * 0.2, lz = d / 2 + 0.35;
+    NIGHT_SPOTS.porch.push(x + lx * Math.cos(ry) + lz * Math.sin(ry), base + 2.45, z - lx * Math.sin(ry) + lz * Math.cos(ry));
+  }
   return { r: Math.max(w, d) * 0.55, roof: base + h + 0.5, w, d };
 }
 

@@ -62,9 +62,34 @@ export class Jeep {
 
   private g4: Ground[] = [0, 1, 2, 3].map(() => ({ h: 0, road: true, water: 0, dirt: 0 }));
 
+  /** the headlamps' light on the ground (one spot between the two lamps: at any distance they light the same
+   *  ground), and the lamps' and tail lights' own glow */
+  readonly headlight = new THREE.SpotLight(0xfff0d8, 0, 200, 0.5, 0.55, 2);
+  private lampMat!: THREE.MeshBasicMaterial;
+  private tailMat!: THREE.MeshBasicMaterial;
+
   constructor() {
     this.buildModel();
     this.group.add(this.body);
+    // low beams: a little below level, so the road ahead is bright and the far ground falls off
+    this.headlight.position.set(0, 1.12, 2.1);
+    this.headlight.target.position.set(0, -0.6, 26);
+    this.body.add(this.headlight, this.headlight.target);
+  }
+
+  /** k: 0 off, 1 on (night). Lit lamps run hot so they bloom; the tail lights a deep red. */
+  setLamps(k: number) {
+    this.headlight.intensity = 1300 * k;
+    this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(1 + 24 * k);
+    this.tailMat.color.set(0x9c1c14).lerp(new THREE.Color(0xff2412).multiplyScalar(5), k);
+  }
+
+  /** where the two headlamps are and which way they point, in world space */
+  lampPose(a: THREE.Vector3, b: THREE.Vector3, dir: THREE.Vector3) {
+    this.body.updateWorldMatrix(true, false);
+    a.set(-0.58, 1.12, 2.06).applyMatrix4(this.body.matrixWorld);
+    b.set(0.58, 1.12, 2.06).applyMatrix4(this.body.matrixWorld);
+    dir.set(0, -0.023, 1).transformDirection(this.body.matrixWorld);
   }
 
   private buildModel() {
@@ -73,8 +98,8 @@ export class Jeep {
     const canvas = new THREE.MeshLambertMaterial({ color: 0x5b5544 });
     const steel = new THREE.MeshPhongMaterial({ color: 0x9a9a9a, shininess: 80 });
     const glass = new THREE.MeshPhongMaterial({ color: 0x1c2a36, shininess: 120, specular: 0x888888 });
-    const lamp = new THREE.MeshBasicMaterial({ color: 0xfff4d8 });
-    const tail = new THREE.MeshBasicMaterial({ color: 0x9c1c14 });
+    const lamp = (this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 }));
+    const tail = (this.tailMat = new THREE.MeshBasicMaterial({ color: 0x9c1c14 }));
     const olive = new THREE.MeshLambertMaterial({ color: 0x4b5a2c });
     const orange = new THREE.MeshLambertMaterial({ color: 0xd76a26 });
     const B = this.body;

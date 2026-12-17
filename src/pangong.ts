@@ -6,6 +6,7 @@ import { SUN_DIR } from './terrain';
 import { makeNearest } from './polyline';
 import { mulberry32 } from './noise';
 import type { Tier } from './quality';
+import { atNight } from './night';
 
 // Pangong Tso: the air over the lake, drawn as a volume.
 //
@@ -296,6 +297,11 @@ export class PangongAir {
       fragmentShader: AIR,
     });
     this.quad = new FullScreenQuad(this.mat);
+    // by moonlight the same air: the shafts and the mist lit cold and dim
+    const u = this.mat.uniforms;
+    atNight(u.uSunCol.value, 0xaec2ff, 0.34);
+    atNight(u.uAmb.value, 0x1b2645, 0.03);
+    atNight(u.uMistCol.value, 0x4a5a80, 0.12);
   }
 
   render(r: THREE.WebGLRenderer, depth: THREE.Texture, camera: THREE.PerspectiveCamera, w: number, h: number, t: number, strength: number) {

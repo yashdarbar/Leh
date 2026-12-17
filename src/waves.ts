@@ -1,0 +1,123 @@
+import * as THREE from 'three';
+import { mulberry32 } from './noise';
+
+// Pangong's ripples as one tileable field, after water-world by Techartist (MIT, LICENSES/water-world.txt,
+// src/waves.js there): a sum of travelling sine waves with whole wave numbers on a 16-unit tile, each moving at the
+// speed real water waves of that length move (omega² = g k tanh(k d)). Two bands are kept apart: long (2.4–11 units,
+// which lens the sun onto the bed) and short (0.5–2.3, the glitter, only drawn close by).
+//   tex    RGBA16F: rg = long slopes (dh/dx, dh/dz), ba = short slopes; mipmapped, repeating
+//   caust  sunlight gathered on a bed 2.5 units down under the tile (mean 1): a fine grid of the surface is pushed
+//          along its refracted sun rays and the squeezed cells add up (brightness = area before / area after)
+
+export const TILE = 16;
+const G = 9.81, NL = 10, NS = 14, NW = NL + NS;
+
+export function makeWaves(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, low: boolean) {
+  const rnd = mulberry32(11), k0 = (2 * Math.PI) / TILE, used = new Set<string>();
+  const list: { kx: number; kz: number; amp: number; omega: number; phase: number }[] = [];
+  // the afternoon wind blows up the lake from the west, a little across
+  const WIND = 0.35, SPREAD = 1.05;
+  const add = (lo: number, hi: number, slope: number) => {
+    for (let tries = 0; tries < 400; tries++) {
+      const mag = lo + (hi - lo) * rnd();
+      const th = WIND + (rnd() + rnd() + rnd() - 1.5) * SPREAD + (rnd() < 0.15 ? Math.PI : 0);
+      const i = Math.round(mag * Math.cos(th)), j = Math.round(mag * Math.sin(th));
+      const key = `${i},${j}`;
+      if ((i === 0 && j === 0) || used.has(key) || used.has(`${-i},${-j}`)) continue;
+      used.add(key);
+      const kx = i * k0, kz = j * k0, k = Math.hypot(kx, kz);
+      list.push({ kx, kz, amp: (slope * (0.65 + 0.7 * rnd())) / k, omega: Math.sqrt(G * k * Math.tanh(k * 6)), phase: rnd() * Math.PI * 2 });
+      return;
+    }
+  };
+  for (let n = 0; n < NL; n++) add(1.4, 6.6, 0.036);
+  for (let n = 0; n < NS; n++) add(7, 30, 0.042);
+  const uW = list.map((w) => new THREE.Vector4(w.kx, w.kz, w.amp, w.omega));
+  const uP = list.map((w) => w.phase);
+
+  const S = low ? 256 : 512;
+  const rt = () => new THREE.WebGLRenderTarget(S, S, {
+    type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true,
+  });
+
+  const waveRT = rt();
+  waveRT.texture.anisotropy = 4;
+  const waveMat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { uW: { value: uW }, uP: { value: uP }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      #define NW ${NW}
+      #define NL ${NL}
+      uniform vec4 uW[NW]; uniform float uP[NW]; uniform float uTime; varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * ${TILE.toFixed(1)};
+        vec2 gl = vec2(0.0), gs = vec2(0.0);
+        for (int i = 0; i < NW; i++) {
+          vec4 w = uW[i];
+          float c = w.z * cos(dot(w.xy, p) - w.w * uTime + uP[i]);
+          if (i < NL) gl += w.xy * c; else gs += w.xy * c;
+        }
+        gl_FragColor = vec4(gl, gs);
+      }`,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), waveMat);
+  quad.frustumCulled = false;
+  const quadScene = new THREE.Scene();
+  quadScene.add(quad);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  const caustRT = rt();
+  const GRID = low ? 160 : 288;
+  const caustMat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uWaves: { value: waveRT.texture }, uSun: { value: sunDir }, uDepth: { value: 2.5 } },
+    vertexShader: /* glsl */ `
+      uniform sampler2D uWaves; uniform vec3 uSun; uniform float uDepth;
+      varying vec2 vOld;
+      void main() {
+        vec2 uv = position.xy * 1.3 + 0.5;
+        vec4 w = textureLod(uWaves, uv, 1.0);
+        vec2 slope = w.xy + w.zw * 0.35;
+        vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+        vec3 r = refract(-uSun, n, 0.75), r0 = refract(-uSun, vec3(0.0, 1.0, 0.0), 0.75);
+        vec2 pOld = uv * ${TILE.toFixed(1)};
+        vec2 pNew = pOld + (r.xz / -r.y - r0.xz / -r0.y) * uDepth;
+        vOld = pOld;
+        gl_Position = vec4(pNew / ${TILE.toFixed(1)} * 2.0 - 1.0, 0.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      precision highp float; varying vec2 vOld;
+      void main() {
+        vec2 dx = dFdx(vOld), dy = dFdy(vOld);
+        float texel = ${(TILE / S).toFixed(6)};
+        float I = abs(dx.x * dy.y - dx.y * dy.x) / (texel * texel);
+        gl_FragColor = vec4(vec3(min(I, 24.0)), 1.0);
+      }`,
+  });
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, GRID, GRID), caustMat);
+  grid.frustumCulled = false;
+  const caustScene = new THREE.Scene();
+  caustScene.add(grid);
+
+  const black = new THREE.Color(0, 0, 0), keep = new THREE.Color();
+  return {
+    tex: waveRT.texture,
+    caust: caustRT.texture,
+    update(t: number) {
+      waveMat.uniforms.uTime.value = t;
+      const prev = renderer.getRenderTarget(), prevAlpha = renderer.getClearAlpha();
+      renderer.getClearColor(keep);
+      renderer.setRenderTarget(waveRT);
+      renderer.render(quadScene, cam);
+      renderer.setClearColor(black, 1);
+      renderer.setRenderTarget(caustRT);
+      renderer.clear();
+      renderer.render(caustScene, cam);
+      renderer.setRenderTarget(prev);
+      renderer.setClearColor(keep, prevAlpha);
+    },
+  };
+}

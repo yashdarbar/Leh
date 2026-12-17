@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SUN_DIR } from './terrain';
 import { Simplex2 } from './noise';
 import { noiseTexture } from './noisetex';
+import { nightU, atNight, numAtNight, NIGHT_SKY } from './night';
 
 // Ladakh air is thin and dry: a deep cobalt zenith, a pale horizon, distant ranges that turn blue
 // rather than grey, and a hot white sun.
@@ -11,6 +12,10 @@ const MID = new THREE.Color(0x3a7bd8);
 const SUN_HAZE = new THREE.Color(0xffe2bc);
 /** the blue the far ranges take on (linear, about as bright as a sunlit slope) */
 const AIR_BLUE = new THREE.Color(0x6f92c9).multiplyScalar(0.95);
+
+// the blue and the sun's warmth are given as ratios to the fog's own colour, so they darken with it at night
+const AIR_RATIO = new THREE.Color(AIR_BLUE.r / HAZE.r, AIR_BLUE.g / HAZE.g, AIR_BLUE.b / HAZE.b);
+const SUN_RATIO = new THREE.Color(SUN_HAZE.r / HAZE.r, SUN_HAZE.g / HAZE.g, SUN_HAZE.b / HAZE.b).multiplyScalar(1.25);
 
 const v3 = (v: THREE.Vector3) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
 const c3 = (c: THREE.Color) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
@@ -57,9 +62,9 @@ THREE.ShaderChunk.fog_fragment = /* glsl */ `
       // aerial perspective first: thin dry air scatters blue, so the ranges go blue-grey with distance well
       // before they go pale (every far shot of the route: Pangong's far shore, the Stok range from Leh)
       float blueF = 1.0 - exp(-fogDensity * 2.6 * fd * hf);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, ${c3(AIR_BLUE)}, blueF * 0.62);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * ${c3(AIR_RATIO)}, blueF * 0.62);
     #endif
-    vec3 fcol = mix(fogColor, ${c3(SUN_HAZE)} * 1.25, pow(fsun, 6.0) * 0.55);
+    vec3 fcol = mix(fogColor, fogColor * ${c3(SUN_RATIO)}, pow(fsun, 6.0) * 0.55);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, fogFactor * 0.85);
   }
 #endif`;
@@ -68,6 +73,9 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
   scene.fog = new THREE.FogExp2(HAZE.getHex(), 0.00025);
   scene.background = HAZE.clone();
   const noise = noiseTexture();
+  // the night's air: a deep blue-black, a shade lighter low down where the starlight and airglow pile up
+  atNight((scene.fog as THREE.FogExp2).color, 0x1b2645, 0.55);
+  atNight(scene.background as THREE.Color, 0x1b2645, 0.55);
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -82,6 +90,10 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
       uTime: { value: 0 },
       uZone: { value: 0 },
       tNoise: { value: noise },
+      uNight: nightU.uNight,
+      uGalaxy: nightU.uGalaxy,
+      uSunK: { value: 1 },
+      uCloudK: { value: new THREE.Color(1, 1, 1) },
     },
     defines: low ? { LOW: 1 } : {},
     vertexShader: /* glsl */ `
@@ -92,10 +104,11 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
         gl_Position = p.xyww;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uSun, uZenith, uMid, uHorizon, uSunHaze;
-      uniform float uTime, uZone;
+      uniform vec3 uSun, uZenith, uMid, uHorizon, uSunHaze, uCloudK;
+      uniform float uTime, uZone, uSunK;
       uniform sampler2D tNoise;
       varying vec3 vDir;
+      ${NIGHT_SKY}
       float cloudAt(vec2 uv) {
         float c = texture2D(tNoise, uv).a * 0.62 + texture2D(tNoise, uv * 2.7 + 0.31).r * 0.28
 #ifndef LOW
@@ -113,9 +126,11 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
         col = mix(col, uZenith, smoothstep(0.18, 0.9, e));
         // the sky lightens and warms round the sun
         col = mix(col, uSunHaze * 1.3, pow(sd, 6.0) * 0.35 * (1.0 - e * 0.5));
-        col += vec3(1.0, 0.9, 0.75) * pow(sd, 48.0) * 0.9;
-        col += vec3(1.0, 0.96, 0.9) * pow(sd, 600.0) * 6.0;
-        col += vec3(1.0, 0.98, 0.94) * smoothstep(0.99955, 0.99975, sd) * 60.0; // the disc, hot enough to bloom
+        col += (vec3(1.0, 0.9, 0.75) * pow(sd, 48.0) * 0.9
+              + vec3(1.0, 0.96, 0.9) * pow(sd, 600.0) * 6.0
+              + vec3(1.0, 0.98, 0.94) * smoothstep(0.99955, 0.99975, sd) * 60.0) * uSunK; // the disc, hot enough to bloom
+        // the night's sky: the Milky Way, stars, the moon where the sun was (night.ts)
+        col += nightSky(d, uSun);
 
         // fair-weather clouds: a broken field of puffs, lit from the sun side, grey-blue underneath
         if (d.y > 0.0) {
@@ -139,6 +154,9 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
           vec3 cc = shade * mix(vec3(1.05), vec3(1.5, 1.32, 1.12), pow(sd, 3.0));
           // thin edges catch the light (silver lining) toward the sun
           cc += vec3(1.0, 0.9, 0.75) * pow(sd, 8.0) * (1.0 - smoothstep(0.5, 0.65, c)) * 2.0;
+          // by moonlight: dim grey-blue; and fewer of them, a clear night
+          cc *= uCloudK;
+          cov *= 1.0 - 0.55 * uNight;
           // far clouds sink into the horizon haze
           cc = mix(cc, uHorizon * 1.05, 1.0 - smoothstep(0.0, 0.25, d.y));
           col = mix(col, cc, cov * 0.96);
@@ -155,7 +173,10 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
 
   // two rings of far ranges, each a lit band of real 3D peaks: the nearer darker and crisper,
   // the farther paler and bluer, so the horizon reads in layers
-  const ringMat = ringMaterial(noise);
+  const ringK = { value: new THREE.Color(1, 1, 1) };
+  // moonlight on the far ranges: what the sun gave them, much dimmer and bluer (the snow then reads blue-white)
+  atNight(ringK.value, 0x93a6d6, 0.1);
+  const ringMat = ringMaterial(noise, ringK);
   for (const [R, seed, scale] of [[6400, 5, 1], [9300, 11, 1.25]] as const) {
     const ring = new THREE.Mesh(buildRing(R, seed, scale), ringMat);
     ring.position.copy(center);
@@ -167,6 +188,9 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
 
   const hemi = new THREE.HemisphereLight(0x9fc2ff, 0x9a7656, 1.25);
   scene.add(hemi);
+  atNight(hemi.color, 0x46598f);
+  atNight(hemi.groundColor, 0x2a2622);
+  numAtNight(1.25, 0.16, (v) => { hemi.intensity = v; });
 
   const sun = new THREE.DirectionalLight(0xfff0de, 3.4);
   sun.castShadow = true;
@@ -179,6 +203,18 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.5;
   scene.add(sun, sun.target);
+  // the moon: a full moon, cold white, standing where the sun stood (night.ts says why)
+  atNight(sun.color, 0xaec2ff);
+  numAtNight(3.4, 0.42, (v) => { sun.intensity = v; });
+
+  // the sky by night: near-black overhead, deep blue lower, a faint lighter band at the horizon
+  const su = skyMat.uniforms;
+  atNight(su.uZenith.value, 0x050a1c, 0.5);
+  atNight(su.uMid.value, 0x0c1430, 0.5);
+  atNight(su.uHorizon.value, 0x1b2645, 0.55);
+  atNight(su.uSunHaze.value, 0x2a3866, 0.5);
+  atNight(su.uCloudK.value, 0x8a98b8, 0.07);
+  numAtNight(1, 0, (v) => { su.uSunK.value = v; });
 
   return {
     sun,
@@ -199,15 +235,16 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
 
 /** The far ranges: baked light, with the snow line broken per pixel into streaks down the gullies and
  *  rock ribs between them, so the peaks read as snow on rock and not as white domes. */
-function ringMaterial(noise: THREE.Texture) {
+function ringMaterial(noise: THREE.Texture, lightK: { value: THREE.Color }) {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noise };
+    sh.uniforms.uLightK = lightK;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 snowCol;\nattribute float snowAmt;\nattribute vec2 ruv;\nvarying vec3 vSnowCol;\nvarying float vSnowAmt;\nvarying vec2 vRuv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnowCol = snowCol;\nvSnowAmt = snowAmt;\nvRuv = ruv;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise;\nvarying vec3 vSnowCol;\nvarying float vSnowAmt;\nvarying vec2 vRuv;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise;\nuniform vec3 uLightK;\nvarying vec3 vSnowCol;\nvarying float vSnowAmt;\nvarying vec2 vRuv;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   // gullies run straight down the faces: noise stretched tall, two sizes
@@ -215,6 +252,8 @@ function ringMaterial(noise: THREE.Texture) {
           + texture2D(tNoise, vec2(vRuv.x / 45.0, vRuv.y / 200.0) + 0.37).r * 0.35;
   float m = smoothstep(0.44, 0.56, vSnowAmt + (n - 0.5) * 0.95);
   diffuseColor.rgb = mix(diffuseColor.rgb, vSnowCol, m);
+  // the light was baked from the sun; the moon stands in the same place, so the night only scales it
+  diffuseColor.rgb *= uLightK;
 }`);
   };
   return mat;

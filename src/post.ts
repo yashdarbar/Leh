@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { Tier } from './quality';
 import { SUN_DIR } from './terrain';
+import { nightU } from './night';
 import type { PangongAir } from './pangong';
 
 // The scene is drawn once, in linear HDR, into a half-float target. Then:
@@ -85,9 +86,9 @@ const STREAK = /* glsl */ `
 
 const FINISH = /* glsl */ `
   uniform sampler2D tScene, tDepth, tBloomA, tBloomB, tAir, tStreak;
-  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn;
+  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn, uNight, uLampOn;
   uniform vec2 uSun, uTexel, uProj, uNearFar;
-  uniform vec3 uRaysCol;
+  uniform vec3 uRaysCol, uLampA, uLampB, uLampD, uLampCol;
   in vec2 vUv;
   out vec4 outColor;
 
@@ -100,6 +101,38 @@ const FINISH = /* glsl */ `
   vec3 eyeAt(vec2 uv) {
     float w = viewW(texture(tDepth, uv).r);
     return vec3((uv * 2.0 - 1.0) / uProj * w, -w);
+  }
+
+  // light a lamp pours into clear air along a ray from the eye, out to t1 (One Revolution, air.js: the integral of
+  // 1/d² along the ray, in closed form)
+  float lampFog(vec3 rd, vec3 L, float t1) {
+    vec3 q = -L; float b = dot(rd, q), c = dot(q, q), h = sqrt(max(c - b * b, 0.0004));
+    return (atan((t1 + b) / h) - atan(b / h)) / h;
+  }
+  // the jeep's headlight beams in the night air: a few steps along the view ray, packed toward the eye, each
+  // taking the light of the cone there (1/d², a soft edge). A metre or two out the two lamps' cones are one, so
+  // the march uses one lamp between them. Dust and the thin air are what shows them.
+  vec3 beams(vec2 uv) {
+    float w = viewW(texture(tDepth, uv).r);
+    vec3 P = vec3((uv * 2.0 - 1.0) / uProj * w, -w);
+    float tmax = min(length(P), 70.0);
+    vec3 rd = normalize(P);
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uTime * 0.618);
+    float acc = 0.0, tPrev = 0.0;
+    vec3 M = (uLampA + uLampB) * 0.5;
+    for (int i = 0; i < BEAM_STEPS; i++) {
+      float u = (float(i) + j) / float(BEAM_STEPS);
+      float t = tmax * u * u;
+      float dt = t - tPrev; tPrev = t;
+      vec3 v = rd * t - M;
+      float d2 = dot(v, v);
+      acc += smoothstep(0.86, 0.97, dot(v, uLampD) * inversesqrt(d2)) / (d2 + 0.8) * dt;
+    }
+    acc *= 2.0;
+    // and the glow round the lamps themselves, when they face the eye
+    float face = max(dot(normalize(-(uLampA + uLampB)), uLampD), 0.0);
+    float glow = (lampFog(rd, uLampA, tmax) + lampFog(rd, uLampB, tmax)) * pow(face, 3.0);
+    return uLampCol * (acc * 0.06 + glow * 0.02);
   }
 
 #ifdef SSAO
@@ -184,6 +217,8 @@ const FINISH = /* glsl */ `
     c *= mix(occlusion(vUv), 1.0, smoothstep(0.1, 0.9, dot(c, vec3(0.2126, 0.7152, 0.0722))));
 #endif
 
+    if (uLampOn > 0.001) c += beams(vUv) * uLampOn;
+
     // bloom
     c += (texture(tBloomA, vUv).rgb * 0.55 + texture(tBloomB, vUv).rgb * 0.45) * uBloom;
     if (uZone > 0.001) c += texture(tStreak, vUv).rgb * vec3(0.28, 0.5, 1.0) * 0.9 * uZone;
@@ -219,7 +254,9 @@ const FINISH = /* glsl */ `
     // grade: clean and close to the photos — a little more colour (a touch more at Pangong for the lake's
     // blues), a faint cool lift in the shade, warm highlights, a gentle S
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(l), c, mix(1.1, 1.14, uZone));
+    // by night the eye sees less colour (rods take over), and what's dark goes blue
+    c = mix(vec3(l), c, mix(mix(1.1, 1.14, uZone), 0.7, uNight));
+    c += uNight * vec3(-0.012, 0.0, 0.03) * (1.0 - smoothstep(0.0, 0.5, l));
     c = (c - 0.5) * 1.04 + 0.5;
     c = clamp(c, 0.0, 1.0);
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.1);
@@ -253,6 +290,11 @@ export class Post {
   private tmp = new THREE.Vector3();
   private sunW = new THREE.Vector3();
   exposure = 1.0;
+  /** the jeep's headlamps (world space; set by main each frame) and how strongly they're on (0..1) */
+  readonly lampA = new THREE.Vector3();
+  readonly lampB = new THREE.Vector3();
+  readonly lampDir = new THREE.Vector3(0, 0, 1);
+  lampOn = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, tier: Tier) {
     const high = tier === 'high';
@@ -271,7 +313,7 @@ export class Post {
     this.streak = pass(STREAK, { tSrc: { value: null }, uStep: { value: 0.01 } });
     this.bright = pass(BRIGHT, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1.6 }, uKaris: { value: 0 } });
     this.blur = pass(BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
-    const defs: Record<string, string | number> = { RAY_STEPS: high ? 24 : 14 };
+    const defs: Record<string, string | number> = { RAY_STEPS: high ? 24 : 14, BEAM_STEPS: high ? 12 : 8 };
     this.finish = pass(FINISH, {
       tScene: { value: this.target.texture },
       tDepth: { value: this.target.depthTexture },
@@ -281,6 +323,12 @@ export class Post {
       tStreak: { value: this.sB.texture },
       uZone: { value: 0 },
       uAirOn: { value: 0 },
+      uNight: nightU.uNight,
+      uLampOn: { value: 0 },
+      uLampA: { value: new THREE.Vector3() },
+      uLampB: { value: new THREE.Vector3() },
+      uLampD: { value: new THREE.Vector3(0, 0, -1) },
+      uLampCol: { value: new THREE.Color(1.0, 0.9, 0.74) },
       uTime: { value: 0 },
       uAspect: { value: 1 },
       uExposure: { value: 1 },
@@ -359,8 +407,17 @@ export class Post {
     f.uSun.value.set(sx, sy);
     const edge = Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5));
     // the glare only while the sun itself is on screen; the shafts fade out a little past the edge
-    f.uSunSeen.value = facing * THREE.MathUtils.smoothstep(0.62, 0.45, edge);
-    f.uRays.value = facing * THREE.MathUtils.smoothstep(1.3, 0.55, edge) * 0.6;
+    // (fading out as the sun nears the edge; by night the moon's glare is a fraction of it)
+    const dayK = 1 - 0.85 * nightU.uNight.value;
+    f.uSunSeen.value = facing * (1 - THREE.MathUtils.smoothstep(edge, 0.45, 0.62)) * dayK;
+    f.uRays.value = facing * (1 - THREE.MathUtils.smoothstep(edge, 0.55, 1.3)) * 0.6 * dayK;
+    // the headlamps, into view space
+    f.uLampOn.value = this.lampOn;
+    if (this.lampOn > 0.001) {
+      f.uLampA.value.copy(this.lampA).applyMatrix4(camera.matrixWorldInverse);
+      f.uLampB.value.copy(this.lampB).applyMatrix4(camera.matrixWorldInverse);
+      f.uLampD.value.copy(this.lampDir).transformDirection(camera.matrixWorldInverse);
+    }
     f.uTime.value = t % 100;
     f.uAspect.value = v.x / v.y;
     f.uExposure.value = this.exposure;

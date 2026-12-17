@@ -9,6 +9,7 @@ import { SUN_DIR } from './terrain';
 import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
 import { mulberry32 } from './noise';
+import { nightU } from './night';
 
 const CELL = 8;
 const S3 = `vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})`;
@@ -249,21 +250,25 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
+    sh.uniforms.uNight = nightU.uNight;
     sh.vertexShader = sh.vertexShader
       .replace('#include <clipping_planes_pars_vertex>', `#include <clipping_planes_pars_vertex>\nuniform float uWide;\n${COMMON}\n${main}`)
       .replace('#include <color_vertex>', 'coverMain();')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = gNrm;')
       .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSun;\nvarying float vT;\nvarying vec3 vGW;')
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vSun;\nvarying float vT;\nvarying vec3 vGW;')
+      // the ground's sun shade dims the sun (or moon) only, not the headlamps
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+        'getDirectionalLightInfo( directionalLight, directLight );',
+        'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= vSun;'))
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-reflectedLight.directDiffuse *= vSun;
 {
   // light through the blades when looking towards the sun
   vec3 vd = normalize(vGW - cameraPosition);
   float tr = pow(max(dot(vd, ${S3}), 0.0), 4.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.6) * tr * vT * 1.4 * vSun;
+  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.6) * tr * vT * 1.4 * vSun * (1.0 - uNight);
 }`);
   };
   m.customProgramCacheKey = () => 'cover-' + (grass ? 'g' : 'p');

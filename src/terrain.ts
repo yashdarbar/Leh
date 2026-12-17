@@ -617,8 +617,8 @@ void terrainDetail(vec3 p, vec3 n, float dist) {
   }
 }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);`)
-        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);
+float sunMask;
 {
   // cloud shadows drifting over the mountains
   vec2 cuv = (vWPos.xz + vec2(uTime * 7.0, uTime * 2.5)) / 2600.0;
@@ -628,7 +628,14 @@ normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);`)
   float cl = texture2D(tNoise, cuv).a * 0.8 + texture2D(tNoise, cuv * 2.3 + 0.31).r * 0.2;
 #endif
   float cshadow = 1.0 - 0.45 * smoothstep(0.56, 0.68, cl);
-  reflectedLight.directDiffuse *= vSunVis * cshadow;
+  sunMask = vSunVis * cshadow;
+}`)
+        // the baked ridge shade and the cloud shadows dim the sun (or moon) only, never the jeep's headlamps
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+          'getDirectionalLightInfo( directionalLight, directLight );',
+          'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= sunMask;'))
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{
   // the sky's fill reaches less into the gullies
   reflectedLight.indirectDiffuse *= 0.72 + 0.38 * tH;
 }`);
