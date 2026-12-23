@@ -7,7 +7,8 @@ import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
 import { makeNearest } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
-import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL } from './kit';
+import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock } from './kit';
+import { buildingMaterial, K } from './buildmat';
 import { treeGeos, foliage, floraTime } from './flora';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture } from './noisetex';
@@ -17,7 +18,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const group = new THREE.Group();
   const rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  setKitQuality(low);
+  const material = buildingMaterial(low);
   const flags = new Flags();
   const nr = makeNearest(), nv = makeNearest(), nl = makeNearest();
   const roadDist = (x: number, z: number) => (L.road.nearest(x, z, 60, nr) ? nr.d : 999);
@@ -47,6 +49,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
       const hs = house(M, g, x, z, yaw, rnd);
       colliders.add(x, z, hs.r);
       roofs.push(V(x, hs.roof, z));
+      // flags from the roof's pole across the roof
+      if (hs.pole) {
+        const dx = x - hs.pole.x, dz = z - hs.pole.z, l = Math.hypot(dx, dz) || 1;
+        flags.string(hs.pole, V(hs.pole.x + (dx / l) * l * 1.6, hs.roof - 0.1, hs.pole.z + (dz / l) * l * 1.6), 0.06, 0.26);
+      }
       placed++;
     }
     // a chorten or two and flags strung between roofs
@@ -65,20 +72,54 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const M = new Merge();
     const face = facingRoad(hill.x, hill.z);
     const top = g(hill.x, hill.z);
-    // main assembly hall: white below, a dark red top storey, gold roof
+    // main assembly hall: white walls leaning in, a dark red top storey under the brushwood frieze (penbey) set
+    // with gold mirrors, a gilded pyramid roof, victory banners on the corners, the wheel and deer over the front
     const w = 16 * mainScale, d = 12 * mainScale;
     const hx = hill.x, hz = hill.z;
-    M.add('rbox', COL.white, mat(hx, top + 4.5 * mainScale - 3, hz, face, w, 9 * mainScale + 6, d));
-    M.add('rbox', COL.maroon, mat(hx, top + 10.5 * mainScale, hz, face, w + 0.2, 3.2 * mainScale, d + 0.2));
-    M.add('box', COL.brush, mat(hx, top + 12.3 * mainScale, hz, face, w + 0.4, 0.5, d + 0.4));
-    M.add('rbox', COL.maroon, mat(hx, top + 13.6 * mainScale, hz, face, w * 0.4, 2.6 * mainScale, d * 0.45));
-    M.add('cone', COL.gold, mat(hx, top + 15.7 * mainScale, hz, face + Math.PI / 4, w * 0.36, 1.8 * mainScale, w * 0.36));
-    for (const [lx, lz] of [[-w * 0.45, d * 0.45], [w * 0.45, d * 0.45], [-w * 0.45, -d * 0.45], [w * 0.45, -d * 0.45]]) {
-      M.local('cone', COL.gold, hx, top + 13.3 * mainScale, hz, face, lx, 0, lz, 0.35, 1.4, 0.35);
+    M.base = top;
+    const wallH = 9 * mainScale + 6, wallY = top + 4.5 * mainScale - 3, wallBot = wallY - wallH / 2;
+    M.addGeometry(leaningBlock(w, wallH, d, 0.02).applyMatrix4(mat(hx, wallY, hz, face)), COL.white, 0.03);
+    const halfAt = (f: number, y: number) => (f % 2 === 0 ? d : w) / 2 - 0.02 * (y - wallBot);
+    const tw = w - 0.04 * wallH, td = d - 0.04 * wallH;
+    const ry = top + 9 * mainScale, rh = 3.2 * mainScale;
+    M.add('rbox', COL.maroon, mat(hx, ry + rh / 2 - 0.1, hz, face, tw + 0.1, rh, td + 0.1));
+    M.add('box', COL.maroon, mat(hx, ry + rh - 0.55, hz, face, tw + 0.3, 0.9, td + 0.3), 0, K.brush);
+    M.add('box', COL.brush, mat(hx, ry + rh + 0.05, hz, face, tw + 0.5, 0.5, td + 0.5));
+    M.add('box', COL.white, mat(hx, ry + rh + 0.33, hz, face, tw + 0.5, 0.06, td + 0.5));
+    for (let k = 0; k < 7; k++) {
+      M.add('cyl', COL.gold, onFace(hx, hz, face, 0, td / 2 + 0.15, ((k + 0.5) / 7 - 0.5) * tw * 0.9, ry + rh - 0.55, 0.02, 0.22, 0.04, 0.22).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)));
     }
+    const pw = w * 0.4, pd = d * 0.45, py = ry + rh + 1.3 * mainScale;
+    M.add('rbox', COL.maroon, mat(hx, py, hz, face, pw, 2.6 * mainScale, pd));
+    M.add('box', COL.brush, mat(hx, py + 1.3 * mainScale + 0.1, hz, face, pw + 0.3, 0.35, pd + 0.3));
+    M.add('pyr', COL.gold, mat(hx, py + 1.3 * mainScale + 1.1 * mainScale, hz, face, pw * 1.25, 1.9 * mainScale, pd * 1.25));
+    M.add('spire', COL.gold, mat(hx, py + 1.3 * mainScale + 2.0 * mainScale, hz, face, 0.9, 1.8 * mainScale, 0.9));
+    for (const [lx, lz] of [[-tw * 0.45, td * 0.45], [tw * 0.45, td * 0.45], [-tw * 0.45, -td * 0.45], [tw * 0.45, -td * 0.45]]) {
+      M.local('cyl', COL.gold, hx, ry + rh + 1.1, hz, face, lx, 0, lz, 0.32, 1.5, 0.32);
+      M.local('hemi', COL.gold, hx, ry + rh + 1.85, hz, face, lx, 0, lz, 0.34, 0.3, 0.34);
+      M.local('cyl', COL.gold, hx, ry + rh + 2.3, hz, face, lx, 0, lz, 0.04, 0.6, 0.04);
+    }
+    // the dharma wheel between two deer, over the front
+    const fy = ry + rh + 1.25;
+    M.add('torus', COL.gold, onFace(hx, hz, face, 0, td / 2 - 0.4, 0, fy, 0, 0.75, 0.75, 0.75));
+    M.add('cyl', COL.gold, onFace(hx, hz, face, 0, td / 2 - 0.4, 0, fy, 0, 0.12, 0.2, 0.12).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)));
+    for (const u of [-1.3, 1.3]) M.add('rbox', COL.gold, onFace(hx, hz, face, 0, td / 2 - 0.4, u, fy - 0.45, 0, 0.45, 0.65, 0.85));
+    // windows: three rows on the white walls, one on the red storey with cloth valances over them
     for (let f = 0; f < 3; f++) for (let k = 0; k < 5; k++) {
-      M.local('box', COL.frame, hx, top + 1.5 + f * 2.9 * mainScale, hz, face, (k / 4 - 0.5) * w * 0.8, 0, d / 2 + 0.05, 1.1, 1.3, 0.14);
+      const y = top + 1.5 + f * 2.9 * mainScale;
+      ladakhWindow(M, hx, hz, face, 0, halfAt(0, y), (k / 4 - 0.5) * w * 0.78, y, 1.15, 0x3e2a1d, 0x2f6b4f);
+      if (k % 2 === 0) for (const side of [1, 3]) ladakhWindow(M, hx, hz, face, side, halfAt(side, y), (k / 4 - 0.5) * d * 0.7, y, 1.0, 0x3e2a1d, 0x2f6b4f);
     }
+    for (let k = 0; k < 6; k++) {
+      const u = ((k + 0.5) / 6 - 0.5) * tw * 0.85, y = ry + rh * 0.42;
+      ladakhWindow(M, hx, hz, face, 0, td / 2 + 0.05, u, y, 0.95, 0x3e2a1d, 0xb8862c);
+      M.add('box', 0xece6da, onFace(hx, hz, face, 0, td / 2 + 0.05, u, y + 0.75, 0.24, 1.7, 0.36, 0.05), 0, K.cloth);
+      M.add('box', 0xb02a22, onFace(hx, hz, face, 0, td / 2 + 0.05, u, y + 0.96, 0.24, 1.75, 0.08, 0.06), 0, K.cloth);
+    }
+    // a broad flight of steps up to the door, and the door itself
+    M.add('box', COL.white2, onFace(hx, hz, face, 0, d / 2, 0, top - 1.2, 2.0, 5, 3.4, 4));
+    M.add('trap', COL.black, onFace(hx, hz, face, 0, halfAt(0, top + 2.4), 0, top + 2.5, 0.015, 3.0, 3.6, 0.03), 0, K.paint);
+    M.add('box', 0x7a2a22, onFace(hx, hz, face, 0, halfAt(0, top + 2.4), 0, top + 2.3, 0.04, 1.9, 2.8, 0.08), 0, K.wood);
     colliders.add(hx, hz, Math.max(w, d) * 0.6);
     const roof = V(hx, top + 14 * mainScale, hz);
     // white blocks stepping down the hill towards the road
@@ -134,15 +175,24 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const face = facingRoad(h.x, h.z);
     const px = h.x + Math.sin(face) * h.r * 0.42, pz = h.z + Math.cos(face) * h.r * 0.42;
     const base = g(px, pz);
+    M.base = base - 8;
     const tiers: [number, number, number][] = [[34, 11, 20], [30, 9, 17], [25, 7, 14], [17, 5, 10]];
     let y = base - 8;
     tiers.forEach(([w, ht, d], t) => {
       const hh = t === 0 ? ht + 8 : ht;
       M.add('rbox', COL.ochre, mat(px, y + hh / 2, pz, face, w, hh, d), 0.04);
       const rows = Math.round(ht / 3);
-      for (let r = 0; r < rows; r++) for (let k = 0; k < Math.floor(w / 3.4); k++) {
+      const cols = Math.floor(w / 3.4);
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
         if (rnd() < 0.2) continue;
-        M.local('box', COL.frame, px, y + (t === 0 ? 8 : 0) + 1.6 + r * 3, pz, face, (k / Math.floor(w / 3.4 - 1) - 0.5) * w * 0.8, 0, d / 2 + 0.04, 1.0, 1.25, 0.14);
+        const wy = y + (t === 0 ? 8 : 0) + 1.6 + r * 3, u = (k / (cols - 1) - 0.5) * w * 0.8;
+        // the upper storeys carry wooden balconies (rabsal), the rest plain windows
+        if (t >= 2 && r === rows - 1 && k % 3 === 1) {
+          M.add('box', 0x4a3222, onFace(px, pz, face, 0, d / 2, u, wy, 0.55, 2.4, 1.7, 1.1), 0, K.wood);
+          M.add('winFrame', 0x3e2a1d, onFace(px, pz, face, 0, d / 2, u, wy + 0.05, 1.12, 2.2, 1.4, 0.08), 0, K.wood);
+          M.add('plane', 0x1b2127, onFace(px, pz, face, 0, d / 2, u, wy + 0.05, 1.105, 2.0, 1.25, 1), 0, K.glass);
+          M.add('box', COL.brush, onFace(px, pz, face, 0, d / 2, u, wy + 1.0, 0.6, 2.7, 0.28, 1.3));
+        } else ladakhWindow(M, px, pz, face, 0, d / 2, u, wy, 1.35, 0x3e2a1d, 0x8a3a26, false);
       }
       y += hh;
       M.add('box', COL.brush, mat(px, y + 0.2, pz, face, w + 0.3, 0.45, d + 0.3));

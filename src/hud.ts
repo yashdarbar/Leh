@@ -11,6 +11,9 @@ export class Hud {
   private bannerName = $('banner-name');
   private bannerSub = $('banner-sub');
   private msg = $('msg');
+  private gear = $('gear');
+  private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
+  private rpmText = $('rpm');
   private help = $('help');
   private map = $('minimap') as HTMLCanvasElement;
   private base = document.createElement('canvas');
@@ -78,6 +81,15 @@ export class Hud {
   }
 
   toggleHelp() { this.help.classList.toggle('on'); }
+
+  /** the gear and the engine speed, as a bar that turns red near the limiter */
+  drive(gear: string, rpm: number) {
+    this.gear.textContent = gear;
+    this.rpmText.textContent = String(Math.round(rpm / 50) * 50);
+    const k = Math.min(1, rpm / 4400);
+    this.rpmBar.style.width = `${(k * 100).toFixed(1)}%`;
+    this.rpmBar.style.background = rpm > 3900 ? '#ff5a3c' : 'var(--gold)';
+  }
 
   update(dt: number, kmh: number, altM: number, s: number, x: number, z: number, yaw: number) {
     this.speed.textContent = String(Math.round(kmh));

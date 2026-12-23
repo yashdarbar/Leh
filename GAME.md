@@ -60,7 +60,7 @@ From the reference set, region by region:
 
 ### The jeep
 
-- An arcade-leaning physics model: wheel contacts on the ground, a weight shift you can feel, grip that changes on tar, gravel, sand, snow and water.
+- A rigid-body model on four sprung wheels: a weight shift you can feel, tyres that slide past their grip, grip that changes on tar, gravel, sand, snow and water. (Slice 1 has this; see below.)
 - Low-range 4x4 for steep and loose ground; 2WD uses less fuel on tar.
 - **Altitude power loss:** the engine makes less power the higher you are. Climbing Chang La in high range should feel heavy.
 - Upgrades later: tyres, snorkel, roof tent, auxiliary tank, winch.
@@ -130,7 +130,27 @@ The first playable map, in this repo:
 
 - The real Leh → Karu → Chang La → Tangtse → Spangmik road, from `pangong-tso-road-leh-spangmik.gpx`, compressed to about 5.6 km.
 - Leh with its palace on the ridge and Shanti Stupa; Shey and Thiksey on their hills above the Indus; the villages of Karu, Sakti and Tangtse with fields and poplars; Chemrey on its hill; Chang La with snow, prayer flags, chortens and a BRO sign; Pangong Tso with camps at Spangmik.
-- A drivable 4x4 with suspension, slope, grip, sliding and altitude power loss, and dust off the tarmac.
+- **The jeep's driving** (`src/vehicle.ts`): a rigid body of 1,750 kg on four raycast wheels, stepped 120 times a second.
+  - **Suspension:** each wheel has a spring, a damper, a bump stop and anti-roll bars, so the body rolls in corners, dives under braking, squats as it pulls away and can land a jump.
+  - **Tyres:** the grip curve peaks and then falls away, inside a friction circle, so you can slide. Grip and rolling drag change on tarmac, dirt on the tarmac, loose ground and water. Below walking pace the tyres hold, so the jeep parks on a slope without creeping.
+  - **Engine and gearbox:** a diesel torque curve, an automatic 5-speed with reverse, a torque converter, engine braking and power loss with altitude. The HUD shows the gear and an rpm bar.
+  - **Handbrake** (`Space`): locks the rear wheels for a slide or a hairpin turn.
+  - **Crashes:** the body itself hits the ground, so the jeep can roll over. Hitting walls, rocks and trees pushes it back. `R` puts it back on the road.
+  - Tested numbers: 0–100 km/h in about 10 s, a 132 km/h limit (100 off-road), 42 m to stop from 100, about 0.8 g in a corner with 4° of roll.
+- **The jeep's look** (`src/jeep.ts`, `src/envmap.ts`): a 4x4 in seven paints (black by default) with clear-coat that reflects a baked sky, mountains and sun.
+  - **Body:** wheel arches with flares, door lines and hinges, round headlamps behind domed lenses, a grille, winch, snorkel, rock sliders, mud flaps and a Ladakh number plate.
+  - **Roof and inside:** a soft top with clear windows, a dashboard, seats and a steering wheel that turns. The roof rack carries jerry cans, a bag, a tent roll and a string of prayer flags.
+  - **Wheels and axles:** treaded tyres on spoked rims with brake calipers. Axles and shocks move with the suspension.
+  - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
+  - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.
+- **Marks and dust** (`src/skids.ts`): skidding leaves black marks on tarmac and brown ruts in dirt, which fade after a minute or two. Wheelspin throws dust off the road and tyre smoke on it.
+- **Cameras** (`C`): chase, far, and the driver's seat on the right-hand side, with the dashboard in view.
+- **Buildings** (`src/kit.ts`, `src/buildmat.ts`): one shader draws plaster, wood, brushwood, gold, rubble stone, glass, paint, tin and cloth, with fine detail worked out per pixel. No photo textures are used.
+  - **Houses:** walls lean in a little on a rubble-stone footing, with a brushwood band under the roof edge. Windows sit in the Ladakhi black trapezoid frame, with a lintel and dentils. The whitewash has old patches, streaks and grime at the foot, and the mud bricks show where it has chipped.
+  - **Rooftops:** fodder stacks, water tanks, solar panels, dishes and a flag pole with a string of flags. Some houses have a glazed sunroom.
+  - **Monasteries:** a dark red top storey with a brushwood frieze and gold discs, a gold-roofed pavilion with victory banners, and the dharma wheel between two deer.
+  - **Leh Palace:** dark open windows and wooden balconies on the upper floors.
+  - **Lighting:** gold and glass reflect the sky, and at night that reflection dims away.
 - A HUD with speed, real altitude, km to Pangong, place names as you arrive and a minimap.
 
 - **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. A faint breath of mist lies on the water close by (the photos show the lake in clear air), the ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
@@ -142,12 +162,12 @@ The first playable map, in this repo:
   - **Source:** the method comes from water-world (see Licensing). The Indus keeps its simpler flowing look.
 - **Night** (`src/night.ts`, `src/nightlights.ts`): press `N` (or add `?night=1`) and over three seconds the afternoon turns into a clear full-moon night.
   - **Sky:** the Milky Way, stars that twinkle more near the horizon, now and then a falling star, and the moon where the sun was. Its light keeps every baked ridge shadow.
-  - **Jeep:** its headlamps light the road and show as beams in the air, and the tail lights glow red.
+  - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
 Not in slice 1: breakdowns, camping, fuel, the passing of time (night is a switch, not a clock), sound, other routes. Those are the next phases.
 
-Run it with `npm run dev` and open http://localhost:5173. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?night=1` to start at night.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road and `C` for the camera. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?night=1` to start at night. Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 

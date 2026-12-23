@@ -16,6 +16,8 @@ import { GroundCover } from './cover';
 import { PangongAir, pangongZone } from './pangong';
 import { atNight, numAtNight, setNight, bakeGalaxy, nightU } from './night';
 import { buildNightLights } from './nightlights';
+import { bakeEnvironment } from './envmap';
+import { Skids } from './skids';
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -102,9 +104,20 @@ async function init() {
   };
 
   const jeep = new Jeep();
-  scene.add(jeep.group);
+  // the body colour you last picked with P (kept between visits); ?paint=2 picks one by number
+  const paintParam = new URLSearchParams(location.search).get('paint');
+  jeep.setPaint(Number(paintParam ?? localStorage.getItem('jullay.paint') ?? 0) || 0);
+  scene.add(jeep.group, jeep.shade);
+  // the sky the paint and glass reflect, dimmed to almost nothing at night
+  jeep.setEnv(bakeEnvironment(renderer));
+  numAtNight(1, 0.05, (v) => jeep.setEnvIntensity(v));
   const dust = new Dust();
   scene.add(dust.points);
+  // tyre smoke off the tarmac, and the marks the tyres leave
+  const smoke = new Dust(0xdcdad6, 0.2, 1.5);
+  scene.add(smoke.points);
+  const skids = new Skids();
+  scene.add(skids.mesh);
   atNight((dust.points.material as THREE.ShaderMaterial).uniforms.uColor.value, 0x8a92a8, 0.1);
   const params = new URLSearchParams(location.search);
   const startS = params.has('km') ? L.sKm(+params.get('km')!) : 14;
@@ -129,6 +142,10 @@ async function init() {
     if (e.code === 'KeyC') chase.cycle();
     if (e.code === 'KeyH') hud.toggleHelp();
     if (e.code === 'KeyN') { nightTo = nightTo > 0.5 ? 0 : 1; hud.message(nightTo ? 'Night falls' : 'Day'); }
+    if (e.code === 'KeyP') {
+      hud.message(`Paint: ${jeep.setPaint(jeep.paintIndex + 1)}`);
+      localStorage.setItem('jullay.paint', String(jeep.paintIndex));
+    }
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
@@ -148,11 +165,12 @@ async function init() {
   function recover() {
     L.road.nearest(jeep.pos.x, jeep.pos.z, 5000, rn);
     placeOnRoad(rn.s, jeep.yaw);
+    skids.reset();
     hud.message('Back on the road');
   }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
-  water.mirror(scene, camera, [cover.group, dust.points], 1, true);
+  water.mirror(scene, camera, [cover.group, dust.points, smoke.points, skids.mesh], 1, true);
   water.mirror(scene, camera, [], 0);
 
   // --- start screen --------------------------------------------------------------
@@ -178,8 +196,10 @@ async function init() {
   let acc = 0, t = 0;
   let lastS = -1;
   const emit = [new THREE.Vector3(), new THREE.Vector3()];
+  const smokeAt: THREE.Vector3[] = [];
+  const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, night: (k: number) => { nightTo = k; nightK = k; setNight(k); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, skids, night: (k: number) => { nightTo = k; nightK = k; setNight(k); } };
 
   let stuckTime = 0;
   renderer.setAnimationLoop(() => {
@@ -195,12 +215,23 @@ async function init() {
     if (jeep.inWaterTime > 2.5) { hud.message('Too deep! Towed back to the road.'); recover(); }
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
-    if (stuckTime > 2.5) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
+    if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
+    if (jeep.upsideDownTime > 2) { hud.message('Rolled over! Press R to get back on the road', 4); jeep.upsideDownTime = -30; }
 
-    // dust off the tarmac
+    // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
-    const rate = jeep.onGround && loose && jeep.surface.water < 0.2 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
-    dust.update(dt, jeep.rearContacts(emit), rate, jeep.vel);
+    let rate = jeep.onGround && loose && jeep.surface.water < 0.2 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
+    let smokeRate = 0;
+    smokeAt.length = 0;
+    dustAt.length = 0;
+    for (const w of jeep.phys.wheels) {
+      if (!w.contact || w.g.water > 0.2 || w.slip < 1.5) continue;
+      const tarmac = w.g.road && w.g.dirt < 0.45;
+      if (tarmac) { if (w.slip > 3) { smokeRate += (w.slip - 3) * 14; smokeAt.push(w.hit); } } else { rate += w.slip * 10; dustAt.push(w.hit); }
+    }
+    dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
+    smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
+    skids.update(dt, jeep.phys.wheels, jeep.phys.ground);
 
     // the night: slide every registered colour, switch the lamps on as the dusk deepens
     const nk = nightK < 0 ? nightTo : THREE.MathUtils.clamp(nightK + Math.sign(nightTo - nightK) * dt / 3, Math.min(nightK, nightTo), Math.max(nightK, nightTo));
@@ -232,13 +263,14 @@ async function init() {
       lastS = s;
     }
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
+    hud.drive(jeep.gearLabel, jeep.rpm);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [cover.group, dust.points], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    water.mirror(scene, camera, [cover.group, dust.points, smoke.points, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
     dynres.sample(dt);
     post.render(scene, camera, t);
   });

@@ -4,6 +4,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { K } from './buildmat';
+
+/** the low tier leaves out the smallest pieces (block ends over the lintels, sills) */
+let LOW = false;
+export function setKitQuality(low: boolean) { LOW = low; }
 
 export const COL = {
   white: 0xeee8dc,
@@ -18,7 +23,17 @@ export const COL = {
   gold: 0xd9a63a,
   stone: 0x77706a,
   chortenRed: 0xa8473a,
+  black: 0x1b1917,
+  footing: 0x8c8379,
 };
+/** what a colour is made of, unless the caller says otherwise */
+const KIND_OF = new Map<number, number>([
+  [COL.brush, K.brush], [COL.frame, K.wood], [COL.wood, K.wood], [COL.lintel, K.wood], [COL.gold, K.gold],
+  [COL.stone, K.stone], [COL.footing, K.stone], [COL.black, K.paint], [0xa88a56, K.brush],
+]);
+/** window frames: mostly bare dark wood, some painted */
+const FRAME_COLS = [0x3e2a1d, 0x3e2a1d, 0x4a3222, 0x2f6b4f, 0x2d5d8a, 0x7a2a22];
+const DENTIL_COLS = [0x8a3a26, 0x2f6b4f, 0x2d5d8a, 0xb8862c];
 
 const cache = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -33,6 +48,21 @@ const cache = {
     [[0.0, 0], [0.62, 0], [0.8, 0.12], [0.86, 0.38], [0.8, 0.66], [0.6, 0.9], [0.34, 1.04], [0.0, 1.08]].map(([r, y]) => new THREE.Vector2(r, y)),
     16,
   ),
+  plane: new THREE.PlaneGeometry(1, 1),
+  // four-sided pyramid, edges square to a box under it
+  pyr: new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4),
+  torus: new THREE.TorusGeometry(1, 0.14, 6, 20),
+  // a window or door surround, wider at the foot, the way they are painted round every opening in Ladakh
+  trap: (() => { const g = new THREE.BoxGeometry(1, 1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setX(i, p.getX(i) * 0.78); return g; })(),
+  // a window frame: the four sides, a mullion and a transom (unit size, depth 1)
+  winFrame: (() => {
+    const parts = [
+      new THREE.BoxGeometry(0.12, 1, 1).translate(-0.44, 0, 0), new THREE.BoxGeometry(0.12, 1, 1).translate(0.44, 0, 0),
+      new THREE.BoxGeometry(1, 0.12, 1).translate(0, 0.44, 0), new THREE.BoxGeometry(1, 0.12, 1).translate(0, -0.44, 0),
+      new THREE.BoxGeometry(0.06, 0.9, 0.6).translate(0, 0, -0.2), new THREE.BoxGeometry(0.9, 0.06, 0.6).translate(0, 0.16, -0.2),
+    ];
+    return mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }), false)!;
+  })(),
   spire: new THREE.LatheGeometry(
     [[0.0, 0], [0.26, 0], [0.24, 0.12], [0.2, 0.14], [0.19, 0.26], [0.16, 0.28], [0.15, 0.4], [0.12, 0.42], [0.11, 0.54], [0.08, 0.56], [0.06, 0.8], [0.14, 0.84], [0.0, 1.0]].map(([r, y]) => new THREE.Vector2(r, y)),
     10,
@@ -63,25 +93,33 @@ export type Ground = (x: number, z: number) => number;
 export class Merge {
   private geos: THREE.BufferGeometry[] = [];
   tris = 0;
+  /** the ground level of whatever is being built (the foot of its walls gets the mud splash) */
+  base = -1e4;
 
-  add(kind: keyof typeof cache, color: number, m: THREE.Matrix4, jitter = 0) {
-    const g = cache[kind].clone();
-    g.applyMatrix4(m);
+  add(kind: keyof typeof cache, color: number, m: THREE.Matrix4, jitter = 0, matKind?: number) {
+    this.addGeometry(cache[kind].clone().applyMatrix4(m), color, jitter, matKind);
+  }
+
+  /** a geometry already in place (indexed, no uv) */
+  addGeometry(g: THREE.BufferGeometry, color: number, jitter = 0, matKind?: number) {
     const n = g.attributes.position.count;
+    if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
     const col = new Float32Array(n * 3);
     tmpC.setHex(color);
     if (jitter) tmpC.offsetHSL(0, 0, (Math.random() - 0.5) * jitter);
     for (let i = 0; i < n; i++) { col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(n).fill(matKind ?? KIND_OF.get(color) ?? K.plaster), 1));
+    g.setAttribute('aBase', new THREE.BufferAttribute(new Float32Array(n).fill(this.base), 1));
     this.tris += (g.index ? g.index.count : n) / 3;
     this.geos.push(g);
   }
 
   /** Box placed by its local frame: centre (lx, ly, lz) relative to an origin rotated by ry. */
   local(kind: keyof typeof cache, color: number, ox: number, oy: number, oz: number, ry: number,
-    lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, jitter = 0) {
+    lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, jitter = 0, matKind?: number) {
     const c = Math.cos(ry), s = Math.sin(ry);
-    this.add(kind, color, mat(ox + lx * c + lz * s, oy + ly, oz - lx * s + lz * c, ry, sx, sy, sz), jitter);
+    this.add(kind, color, mat(ox + lx * c + lz * s, oy + ly, oz - lx * s + lz * c, ry, sx, sy, sz), jitter, matKind);
   }
 
   build(material: THREE.Material, castShadow = true): THREE.Mesh | null {
@@ -112,32 +150,55 @@ function groundSpan(g: Ground, x: number, z: number, ry: number, w: number, d: n
  *  (x, y, z). Filled as the props are built. */
 export const NIGHT_SPOTS = { panes: [] as number[], porch: [] as number[] };
 
-function windows(M: Merge, x: number, base: number, z: number, ry: number, w: number, d: number, floors: number, rnd: () => number, faces = 4) {
-  const cr = Math.cos(ry), sr = Math.sin(ry);
-  for (let f = 0; f < floors; f++) {
-    const y = base + 1.6 + f * 2.9;
-    for (let face = 0; face < faces; face++) {
-      const along = face % 2 === 0 ? w : d;
-      const count = Math.max(1, Math.floor(along / 3.2));
-      for (let k = 0; k < count; k++) {
-        if (rnd() < 0.25 && f === 0) continue;
-        const t = (k + 0.5) / count - 0.5;
-        const fa = face * (Math.PI / 2);
-        const half = face % 2 === 0 ? d / 2 : w / 2;
-        const lx = t * along, lz = half + 0.02;
-        const c = Math.cos(fa), s = Math.sin(fa);
-        const wx = lx * c + lz * s, wz = -lx * s + lz * c;
-        M.local('box', COL.frame, x, y, z, ry, wx, 0, wz, face % 2 === 0 ? 0.95 : 0.14, 1.05, face % 2 === 0 ? 0.14 : 0.95);
-        M.local('box', COL.lintel, x, y + 0.66, z, ry, wx, 0, wz, face % 2 === 0 ? 1.35 : 0.2, 0.2, face % 2 === 0 ? 0.2 : 1.35);
-        // the pane, just proud of the frame, for the night
-        const nlx = s, nlz = c, px = wx + nlx * 0.08, pz = wz + nlz * 0.08;
-        NIGHT_SPOTS.panes.push(x + px * cr + pz * sr, y, z - px * sr + pz * cr, nlx * cr + nlz * sr, -nlx * sr + nlz * cr);
-      }
-    }
-  }
+/** A matrix for a part on one face of a block (face 0 front +z, 1 +x, 2 back, 3 -x): u along the face, at
+ *  height y, n out from a face that stands `half` from the centre; the part's +z points out of the face. */
+export function onFace(x: number, z: number, ry: number, face: number, half: number, u: number, y: number, n: number, sx: number, sy: number, sz: number) {
+  const fa = face * (Math.PI / 2);
+  const lz = half + n;
+  const wx = u * Math.cos(fa) + lz * Math.sin(fa), wz = -u * Math.sin(fa) + lz * Math.cos(fa);
+  const c = Math.cos(ry), s = Math.sin(ry);
+  return mat(x + wx * c + wz * s, y, z - wx * s + wz * c, ry + fa, sx, sy, sz);
 }
 
-/** Whitewashed flat-roof house with brushwood roof band. Returns footprint radius. */
+/** A Ladakhi window: the black surround, a wooden frame (bare or painted) with its panes, a two-tier lintel with
+ *  the little block ends, a sill. Registers its pane for the night's lights. */
+export function ladakhWindow(M: Merge, x: number, z: number, ry: number, face: number, half: number, u: number, y: number, size: number, frameCol: number, dentilCol: number, glazed = true) {
+  const W = 0.95 * size, H = 1.1 * size;
+  M.add('trap', COL.black, onFace(x, z, ry, face, half, u, y - 0.06 * size, 0.012, W * 1.6, H * 1.32, 0.03), 0, K.paint);
+  // glass, or (old buildings) a dark opening behind the frame
+  M.add('plane', glazed ? 0x1b2127 : 0x0d0b0a, onFace(x, z, ry, face, half, u, y, 0.03, W * 0.86, H * 0.86, 1), 0, glazed ? K.glass : K.paint);
+  M.add('winFrame', frameCol, onFace(x, z, ry, face, half, u, y, 0.07, W, H, 0.1), 0, K.wood);
+  M.add('box', COL.lintel, onFace(x, z, ry, face, half, u, y + H / 2 + 0.08, 0.1, W * 1.45, 0.11, 0.2), 0, K.wood);
+  if (!LOW) {
+    M.add('box', dentilCol, onFace(x, z, ry, face, half, u, y + H / 2 + 0.18, 0.13, W * 1.62, 0.09, 0.26), 0, K.dentil);
+    M.add('box', COL.wood, onFace(x, z, ry, face, half, u, y - H / 2 - 0.04, 0.09, W * 1.18, 0.06, 0.18), 0, K.wood);
+  }
+  // the pane, just proud of the frame, for the night
+  const fa = face * (Math.PI / 2) + ry;
+  const p = new THREE.Vector3().setFromMatrixPosition(onFace(x, z, ry, face, half, u, y, 0.1, 1, 1, 1));
+  NIGHT_SPOTS.panes.push(p.x, p.y, p.z, Math.sin(fa), Math.cos(fa));
+}
+
+/** A rounded box whose walls lean in as they rise (the battered walls of Ladakhi and Tibetan building), centred
+ *  at the origin: inset `lean` metres per metre of height on every side. */
+export function leaningBlock(w: number, h: number, d: number, lean = 0.025, round = 0.035) {
+  const g = new RoundedBoxGeometry(1, 1, 1, 2, round);
+  g.deleteAttribute('uv');
+  g.scale(w, h, d);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / h + 0.5;
+    const ix = 1 - (2 * lean * h * t) / w, iz = 1 - (2 * lean * h * t) / d;
+    p.setXYZ(i, p.getX(i) * ix, p.getY(i), p.getZ(i) * iz);
+  }
+  return g;
+}
+
+const LEAN = 0.025;
+
+/** Whitewashed flat-roof house: stone footing, walls that lean in, Ladakhi windows and door, the brushwood band
+ *  along the roof and what lives on a roof (fodder, a water tank, a solar panel, a dish, a flag pole).
+ *  Returns footprint radius, roof height and (sometimes) the top of a flag pole. */
 export function house(M: Merge, g: Ground, x: number, z: number, ry: number, rnd: () => number, opts: { w?: number; d?: number; floors?: number; color?: number } = {}) {
   const w = opts.w ?? 7 + rnd() * 5;
   const d = opts.d ?? 6 + rnd() * 4;
@@ -147,28 +208,107 @@ export function house(M: Merge, g: Ground, x: number, z: number, ry: number, rnd
   const base = hi - 0.2;
   const color = opts.color ?? (rnd() < 0.82 ? COL.white : COL.mud);
   const bottom = lo - 1.2;
-  M.add('rbox', color, mat(x, (bottom + base + h) / 2, z, ry, w, base + h - bottom, d), 0.04);
-  // plinth in mud colour where the slope exposes it
-  if (base - lo > 0.6) M.add('box', COL.mud, mat(x, (bottom + base) / 2, z, ry, w + 0.3, base - bottom, d + 0.3));
-  // brushwood band along the roof edge
-  M.add('box', COL.brush, mat(x, base + h + 0.22, z, ry, w + 0.25, 0.5, d + 0.25), 0.05);
-  M.add('box', color, mat(x, base + h + 0.05, z, ry, w - 0.6, 0.2, d - 0.6));
-  // fodder stack on a roof corner
-  if (rnd() < 0.6) M.local('rbox', 0xa88a56, x, base + h + 0.7, z, ry, w * 0.28, 0, -d * 0.25, w * 0.3, 1.0, d * 0.35, 0.08);
-  windows(M, x, base, z, ry, w, d, floors, rnd);
-  // door
-  M.local('box', COL.wood, x, base + 1.05, z, ry, w * 0.2, 0, d / 2 + 0.03, 1.1, 2.1, 0.12);
+  M.base = lo;
+  // stone footing, a little wider than the wall, showing above the ground all round
+  const foot = base + 0.42;
+  M.add('box', COL.footing, mat(x, (bottom + foot) / 2, z, ry, w + 0.18, foot - bottom, d + 0.18), 0.05, K.stone);
+  // the walls
+  const wallH = base + h - foot;
+  M.addGeometry(leaningBlock(w, wallH, d, LEAN).applyMatrix4(mat(x, foot + wallH / 2, z, ry)), color, 0.04);
+  const halfAt = (face: number, y: number) => (face % 2 === 0 ? d : w) / 2 - LEAN * (y - foot);
+  const top = base + h;
+  const tw = w - 2 * LEAN * wallH, td = d - 2 * LEAN * wallH;
+  // the brushwood band along the roof edge, a mud cap over it, the roof inside the parapet
+  M.add('box', COL.brush, mat(x, top + 0.26, z, ry, tw + 0.32, 0.52, td + 0.32), 0.06);
+  M.add('box', COL.mud, mat(x, top + 0.55, z, ry, tw + 0.36, 0.07, td + 0.36), 0.03);
+  M.add('box', color, mat(x, top + 0.3, z, ry, tw - 0.25, 0.25, td - 0.25));
+  // wooden rain spouts through the parapet
+  for (const u of [-0.3, 0.3]) M.add('box', COL.wood, onFace(x, z, ry, 1, tw / 2, u * td, top + 0.15, 0.3, 0.14, 0.12, 0.7), 0, K.wood);
+
+  // the roof's clutter
+  const roofY = top + 0.42;
+  if (rnd() < 0.6) M.local('rbox', 0xa88a56, x, roofY + 0.5, z, ry, tw * 0.26, 0, -td * 0.22, tw * 0.3, 1.0, td * 0.35, 0.08);
+  if (rnd() < 0.38) {
+    M.local('box', 0x6a6a68, x, roofY + 0.25, z, ry, -tw * 0.28, 0, td * 0.18, 1.1, 0.5, 1.1, 0, K.tin);
+    M.local('cyl', 0x1c1d1f, x, roofY + 1.0, z, ry, -tw * 0.28, 0, td * 0.18, 0.55, 1.0, 0.55, 0, K.tin);
+    M.local('cyl', 0x1c1d1f, x, roofY + 1.52, z, ry, -tw * 0.28, 0, td * 0.18, 0.2, 0.06, 0.2, 0, K.tin);
+  }
+  if (rnd() < 0.32) {
+    // a solar panel, tilted up towards the southern sky
+    const c = Math.cos(ry), s = Math.sin(ry), lx = tw * 0.12, lz = -td * 0.05;
+    M.add('box', 0x1a2a46, mat(x + lx * c + lz * s, roofY + 0.75, z - lx * s + lz * c, Math.PI * 0.85, 1.7, 0.05, 1.05, -0.55), 0, K.glass);
+    M.add('box', 0x8a8c8e, mat(x + lx * c + lz * s, roofY + 0.4, z - lx * s + lz * c, Math.PI * 0.85, 1.6, 0.7, 0.06), 0, K.tin);
+  }
+  if (rnd() < 0.15) {
+    M.local('cyl', 0x8a8c8e, x, roofY + 0.5, z, ry, tw * 0.35, 0, -td * 0.35, 0.04, 1.0, 0.04, 0, K.tin);
+    M.add('hemi', 0xd8d8d4, mat(x + 0, roofY + 1.1, z, ry + 2.4, 0.45, 0.16, 0.45, -1.1).premultiply(new THREE.Matrix4().makeTranslation(
+      tw * 0.35 * Math.cos(ry) - td * 0.35 * Math.sin(ry), 0, -tw * 0.35 * Math.sin(ry) - td * 0.35 * Math.cos(ry))), 0, K.tin);
+  }
+  let pole: THREE.Vector3 | undefined;
+  if (rnd() < 0.5) {
+    // a little white altar on a corner with a pole of flags (lhatho)
+    const lx = -tw * 0.42, lz = -td * 0.42, c = Math.cos(ry), s = Math.sin(ry);
+    M.local('rbox', COL.white, x, roofY + 0.3, z, ry, lx, 0, lz, 0.6, 0.6, 0.6);
+    M.local('cyl', COL.wood, x, roofY + 1.6, z, ry, lx, 0, lz, 0.04, 2.6, 0.04, 0, K.wood);
+    pole = new THREE.Vector3(x + lx * c + lz * s, roofY + 2.8, z - lx * s + lz * c);
+  }
+
+  // a glazed sun room across the upper floor of some two-storey houses (as in much of Leh now)
+  const sun = floors === 2 && rnd() < 0.3;
+  const sw = w * 0.55, su = -w * 0.1, sy = foot + 2.9 + 1.25;
+  if (sun) {
+    const half = halfAt(0, sy);
+    const fc = FRAME_COLS[3 + Math.floor(rnd() * 3)];
+    M.add('box', 0x1d2930, onFace(x, z, ry, 0, half, su, sy, 0.32, sw, 2.3, 0.64), 0, K.glass);
+    for (let k = 0; k <= 5; k++) M.add('box', fc, onFace(x, z, ry, 0, half, su + (k / 5 - 0.5) * sw, sy, 0.65, 0.09, 2.32, 0.08), 0, K.wood);
+    for (const dy of [-1.12, 0.35, 1.12]) M.add('box', fc, onFace(x, z, ry, 0, half, su, sy + dy, 0.65, sw + 0.06, 0.09, 0.08), 0, K.wood);
+    M.add('box', COL.brush, onFace(x, z, ry, 0, half, su, sy + 1.3, 0.38, sw + 0.3, 0.22, 0.8), 0, K.brush);
+    NIGHT_SPOTS.panes.push(...new THREE.Vector3().setFromMatrixPosition(onFace(x, z, ry, 0, half, su, sy, 0.7, 1, 1, 1)).toArray(), Math.sin(ry), Math.cos(ry));
+  }
+
+  // windows
+  const frameCol = FRAME_COLS[Math.floor(rnd() * FRAME_COLS.length)];
+  const dentil = DENTIL_COLS[Math.floor(rnd() * DENTIL_COLS.length)];
+  const du = w * 0.2;
+  for (let f = 0; f < floors; f++) {
+    const y = foot + 1.25 + f * 2.9;
+    for (let face = 0; face < 4; face++) {
+      const along = face % 2 === 0 ? w : d;
+      const count = Math.max(1, Math.floor(along / 3.2));
+      for (let k = 0; k < count; k++) {
+        if (rnd() < 0.25 && f === 0) continue;
+        const u = ((k + 0.5) / count - 0.5) * along;
+        if (face === 0 && f === 0 && Math.abs(u - du) < 1.4) continue; // the door
+        if (sun && face === 0 && f === 1 && Math.abs(u - su) < sw / 2 + 0.6) continue;
+        ladakhWindow(M, x, z, ry, face, halfAt(face, y), u, y, f === 0 ? 0.9 : 1, frameCol, dentil);
+      }
+    }
+  }
+  // the door: surround, frame, a two-tier lintel, a small brushwood hood, stone steps down to the ground
+  {
+    const y = foot + 1.05, half = halfAt(0, y);
+    M.add('trap', COL.black, onFace(x, z, ry, 0, half, du, y + 0.05, 0.012, 1.75, 2.45, 0.03), 0, K.paint);
+    M.add('box', COL.wood, onFace(x, z, ry, 0, half, du, y, 0.03, 0.98, 2.08, 0.08), 0, K.wood);
+    M.add('winFrame', frameCol, onFace(x, z, ry, 0, half, du, y, 0.06, 1.2, 2.25, 0.12), 0, K.wood);
+    M.add('box', COL.lintel, onFace(x, z, ry, 0, half, du, y + 1.22, 0.1, 1.6, 0.12, 0.22), 0, K.wood);
+    M.add('box', dentil, onFace(x, z, ry, 0, half, du, y + 1.33, 0.14, 1.8, 0.1, 0.3), 0, K.dentil);
+    M.add('box', COL.brush, onFace(x, z, ry, 0, half, du, y + 1.5, 0.3, 1.9, 0.2, 0.62), 0, K.brush);
+    const stepH = foot - lo;
+    M.add('box', COL.footing, onFace(x, z, ry, 0, half, du, foot - stepH / 2 - 0.4, 0.45, 1.5, stepH + 0.8, 0.9), 0.05, K.stone);
+    if (stepH > 0.45) M.add('box', COL.footing, onFace(x, z, ry, 0, half, du, lo + 0.1 - 0.4, 1.1, 1.6, 0.8, 0.6), 0.05, K.stone);
+  }
   // a bulb over the door on some houses
   if (rnd() < 0.45) {
-    const lx = w * 0.2, lz = d / 2 + 0.35;
-    NIGHT_SPOTS.porch.push(x + lx * Math.cos(ry) + lz * Math.sin(ry), base + 2.45, z - lx * Math.sin(ry) + lz * Math.cos(ry));
+    const p = new THREE.Vector3().setFromMatrixPosition(onFace(x, z, ry, 0, halfAt(0, foot + 2.4), du, foot + 2.45, 0.35, 1, 1, 1));
+    NIGHT_SPOTS.porch.push(p.x, p.y, p.z);
   }
-  return { r: Math.max(w, d) * 0.55, roof: base + h + 0.5, w, d };
+  return { r: Math.max(w, d) * 0.55, roof: top + 0.6, w, d, pole };
 }
 
 /** Chorten: stepped base, bulb, spire. s is overall scale (1 = ~4.5 m). */
 export function chorten(M: Merge, g: Ground, x: number, z: number, s: number, ry = 0) {
   const y0 = Math.min(g(x, z), g(x + 1.2 * s, z), g(x - 1.2 * s, z), g(x, z + 1.2 * s), g(x, z - 1.2 * s)) - 0.5;
+  M.base = y0 + 0.5;
   let y = y0;
   const step = (w: number, h: number, c = COL.white) => { M.add('rbox', c, mat(x, y + h / 2, z, ry, w * s, h * s + (y === y0 ? 0.5 : 0), w * s)); y += h * s + (y === y0 ? 0.5 : 0); };
   step(2.6, 0.7);
@@ -192,6 +332,7 @@ export function maniWall(M: Merge, g: Ground, x: number, z: number, ry: number, 
     const t = (k + 0.5) / pieces - 0.5;
     const px = x + t * len * c, pz = z - t * len * s;
     const gy = g(px, pz);
+    M.base = gy;
     M.add('rbox', COL.white2, mat(px, gy + 0.45, pz, ry, len / pieces + 0.05, 1.8, 1.5), 0.03);
     M.add('rbox', COL.stone, mat(px, gy + 1.45, pz, ry, len / pieces + 0.05, 0.35, 1.3), 0.08);
   }

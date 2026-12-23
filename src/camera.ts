@@ -39,15 +39,29 @@ export class ChaseCam {
     this.shake *= Math.exp(-dt * 6);
     const sx = (Math.random() - 0.5) * this.shake * 0.25, sy = (Math.random() - 0.5) * this.shake * 0.25;
 
+    if (!this.dragging) {
+      this.idle += dt;
+      if (this.idle > 1.5) {
+        const k = Math.min(1, dt * 1.8);
+        this.orbitYaw += (Math.atan2(Math.sin(-this.orbitYaw), Math.cos(-this.orbitYaw))) * k;
+        this.orbitPitch *= 1 - k;
+      }
+    }
+    const near = this.mode === 2 ? 0.12 : 0.4;
+    if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
+
     if (this.mode === 2) {
-      const p = new THREE.Vector3(0, 2.05, 0.35);
+      // the driver's seat (right-hand drive): the dash, the wheel turning, the bonnet ahead, the head rolling
+      // and pitching with the body
+      const p = new THREE.Vector3(-0.4 + sx * 0.1, 1.86 + sy * 0.1, -0.2);
       jeep.group.localToWorld(p);
-      const t = new THREE.Vector3(0, 1.7, 12);
+      const t = new THREE.Vector3(-0.4 + this.orbitYaw * -8, 1.62 - this.orbitPitch * 6, 12);
       jeep.group.localToWorld(t);
       cam.position.copy(p);
+      cam.up.set(0, 1, 0).applyQuaternion(jeep.group.quaternion);
       cam.lookAt(t);
-      cam.fov = 66;
-      cam.updateProjectionMatrix();
+      cam.up.set(0, 1, 0);
+      if (cam.fov !== 70) { cam.fov = 70; cam.updateProjectionMatrix(); }
       return;
     }
 
@@ -58,14 +72,6 @@ export class ChaseCam {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * (this.first ? 100 : 3.2));
 
-    if (!this.dragging) {
-      this.idle += dt;
-      if (this.idle > 1.5) {
-        const k = Math.min(1, dt * 1.8);
-        this.orbitYaw += (Math.atan2(Math.sin(-this.orbitYaw), Math.cos(-this.orbitYaw))) * k;
-        this.orbitPitch *= 1 - k;
-      }
-    }
 
     const m = MODES[this.mode];
     const dist = (m.dist + sp * 0.06) * this.zoom;

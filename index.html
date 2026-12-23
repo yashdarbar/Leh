@@ -15,6 +15,8 @@
       #gauges { right: 16px; bottom: 16px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; align-items: baseline; min-width: 190px; }
       #speed { font-size: 46px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-align: right; }
       .unit { font-size: 12px; opacity: 0.8; }
+      #rpmbar { grid-column: 1 / 3; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); margin: 4px 0 2px; overflow: hidden; }
+      #rpmbar i { display: block; height: 100%; width: 20%; background: var(--gold); transition: width 0.06s linear; }
       .val { font-size: 18px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
       #mapbox { left: 16px; bottom: 16px; padding: 8px; }
       #banner { top: 13%; left: 50%; transform: translate(-50%, -12px); text-align: center; opacity: 0; transition: opacity 0.8s, transform 0.8s; padding: 12px 28px; }
@@ -45,6 +47,8 @@
     <div class="panel" id="title"><b>Leh → Pangong Tso</b>via Chang La · Ladakh</div>
     <div class="panel" id="gauges">
       <div id="speed">0</div><div class="unit">km/h</div>
+      <div id="rpmbar"><i></i></div>
+      <div class="val" id="gear">N</div><div class="unit">gear · <span id="rpm">850</span> rpm</div>
       <div class="val" id="alt">3,500</div><div class="unit">m altitude</div>
       <div class="val" id="remain">157</div><div class="unit">km to Pangong</div>
     </div>
@@ -54,7 +58,7 @@
     <div class="panel" id="help">
       <kbd>W</kbd> <kbd>↑</kbd> accelerate · <kbd>S</kbd> <kbd>↓</kbd> brake / reverse<br />
       <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br />
-      <kbd>R</kbd> back on the road · <kbd>C</kbd> camera · <kbd>N</kbd> night · <kbd>V</kbd> Pangong air<br />
+      <kbd>R</kbd> back on the road · <kbd>C</kbd> camera (chase, far, driver's seat) · <kbd>N</kbd> night · <kbd>V</kbd> Pangong air · <kbd>P</kbd> paint<br />
       drag to look around · scroll to zoom · <kbd>H</kbd> hide help
     </div>
     <div id="credit">Road lines © OpenStreetMap contributors (ODbL) · elevation SRTM · map compressed 1:25</div>
