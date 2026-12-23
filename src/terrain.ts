@@ -11,6 +11,17 @@ import { noiseTexture } from './noisetex';
 export const SUN_DIR = new THREE.Vector3(-0.845, 0.7, 0.306).normalize();
 const CELL = 8;
 const CHUNK = 80;
+// The banks of the river and the lake shore are cut finer too, and rounded, so the waterline is a curve.
+// Along the road the 8 m cells are cut into 2 m ones, so the ground can lie flat under the tarmac and fall away
+// right beside it (an 8 m triangle on a slope would cut through a 7 m road). By ROAD_OUT metres from the road the
+// fine ground has met the coarse grid, so the two join without a gap.
+const SUB = 4;
+const SV = SUB + 1;
+const ROAD_FLAT = 5.8;
+const ROAD_OUT = 15;
+const ROAD_BED = 0.14; // how far the ground lies under the road's centreline height
+const SHORE_IN = 8, SHORE_OUT = 16; // metres from the waterline
+const PATCH_COLS = 256;
 
 const C = (hex: number) => new THREE.Color(hex);
 const PAL = {
@@ -57,12 +68,40 @@ function blur(a: Float32Array, nx: number, nz: number, r: number, passes: number
   }
 }
 
+/** GLSL twin of Terrain.heightAt; needs tHeight, tPatch, tPatchH and uGrid (x0, z0, nx, nz). */
+export const GROUND_H_GLSL = /* glsl */ `
+uniform highp sampler2D tPatch;
+uniform highp sampler2D tPatchH;
+float triH(vec4 h, vec2 u) {
+  if (u.x + u.y < 1.0) return h.x + (h.w - h.x) * u.x + (h.y - h.x) * u.y;
+  return h.z + (h.y - h.z) * (1.0 - u.x) + (h.w - h.z) * (1.0 - u.y);
+}
+vec4 quadH(highp sampler2D t, ivec2 i) {
+  return vec4(texelFetch(t, i, 0).r, texelFetch(t, i + ivec2(0, 1), 0).r, texelFetch(t, i + ivec2(1, 1), 0).r, texelFetch(t, i + ivec2(1, 0), 0).r);
+}
+float groundH(vec2 xz) {
+  vec2 f = clamp((xz - uGrid.xy) / ${CELL.toFixed(1)}, vec2(0.0), uGrid.zw - 1.001);
+  ivec2 i = ivec2(floor(f));
+  vec2 u = f - vec2(i);
+  int p = int(texelFetch(tPatch, i, 0).r);
+  if (p < 0) return triH(quadH(tHeight, i), u);
+  u *= ${SUB.toFixed(1)};
+  ivec2 a = min(ivec2(u), ivec2(${SUB - 1}));
+  return triH(quadH(tPatchH, ivec2(p % ${PATCH_COLS}, p / ${PATCH_COLS}) * ${SV} + a), u - vec2(a));
+}
+`;
+
 export class Terrain {
   readonly nx: number;
   readonly nz: number;
   readonly x0: number;
   readonly z0: number;
   readonly heights: Float32Array;
+  /** per grid cell: which fine patch covers it (-1: none), and the patches' heights, SV x SV each */
+  readonly patchOf: Int32Array;
+  patchH = new Float32Array(0);
+  patchTex!: THREE.DataTexture;
+  patchHTex!: THREE.DataTexture;
   readonly group = new THREE.Group();
   readonly material: THREE.MeshLambertMaterial;
   readonly uniforms = { uTime: { value: 0 } };
@@ -80,6 +119,7 @@ export class Terrain {
     this.nx = Math.ceil((b.x1 - b.x0) / CELL) + 1;
     this.nz = Math.ceil((b.z1 - b.z0) / CELL) + 1;
     this.heights = new Float32Array(this.nx * this.nz);
+    this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     this.material = this.makeMaterial();
   }
 
@@ -252,10 +292,62 @@ export class Terrain {
     }
 
     const normals = this.computeNormals();
+    this.refine();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     const sun = this.bakeSun();
     this.buildChunks(normals, colors, sun);
     this.makeTextures(colors, sun);
+  }
+
+  /** Cut the cells along the road and the waterlines into 2 m ones; lay the ground flat under the tarmac. */
+  private refine() {
+    const { nx, nz, patchOf } = this, road = this.L.road, nr = makeNearest();
+    const cells: number[] = [];
+    // how much a point belongs to a waterline (0 from `out` metres off it)
+    const { lake, river, lakeHalfWidth } = this.L;
+    const shoreDist = (x: number, z: number) => {
+      let d = river.nearest(x, z, 40, nr) ? Math.max(0, nr.d - 10) : 1e4;
+      if (lake.nearest(x, z, lakeHalfWidth + 40, nr)) d = Math.min(d, Math.abs(nr.d - lakeHalfWidth));
+      return d;
+    };
+    const shoreK = (x: number, z: number) => 1 - smoothstep(SHORE_IN, SHORE_OUT, shoreDist(x, z));
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const x = this.x0 + (i + 0.5) * CELL, z = this.z0 + (j + 0.5) * CELL;
+      if (road.nearest(x, z, ROAD_OUT + CELL * 0.75, nr) || shoreDist(x, z) < SHORE_OUT + CELL * 0.75) { patchOf[j * nx + i] = cells.length; cells.push(j * nx + i); }
+    }
+    const H = new Float32Array(cells.length * SV * SV);
+    cells.forEach((k, p) => {
+      const i = k % nx, j = (k / nx) | 0;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL;
+        let h = this.triMix(this.heights, 1, 0, i, j, u / SUB, v / SUB);
+        const wk = shoreK(x, z);
+        if (wk > 0) h = lerp(h, this.smoothAt(i, j, u / SUB, v / SUB), wk);
+        if (road.nearest(x, z, ROAD_OUT + 1, nr)) h = lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d));
+        H[(p * SV + v) * SV + u] = h;
+      }
+    });
+    this.patchH = H;
+    this.shoreK = shoreK;
+  }
+  private shoreK: (x: number, z: number) => number = () => 0;
+
+  /** The coarse heights rounded off with a cubic B-spline. */
+  private smoothAt(i: number, j: number, u: number, v: number) {
+    const w = (t: number) => [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6];
+    const wu = w(u), wv = w(v);
+    let h = 0;
+    for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) {
+      h += wu[a] * wv[b] * this.heights[clamp(j + b - 1, 0, this.nz - 1) * this.nx + clamp(i + a - 1, 0, this.nx - 1)];
+    }
+    return h;
+  }
+
+  /** A grid value at (u, v) in cell (i, j), interpolated over the same two triangles as the mesh. */
+  private triMix(a: ArrayLike<number>, size: number, c: number, i: number, j: number, u: number, v: number) {
+    const k = j * this.nx + i;
+    const A = a[k * size + c], B = a[(k + this.nx) * size + c], C2 = a[(k + this.nx + 1) * size + c], D = a[(k + 1) * size + c];
+    return u + v < 1 ? A + (D - A) * u + (B - A) * v : C2 + (B - C2) * (1 - u) + (D - C2) * (1 - v);
   }
 
   private makeTextures(colors: Float32Array, sun: Float32Array) {
@@ -268,6 +360,16 @@ export class Terrain {
     };
     this.heightTex = new THREE.DataTexture(this.heights, nx, nz, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
+    this.patchTex = new THREE.DataTexture(Float32Array.from(this.patchOf), nx, nz, THREE.RedFormat, THREE.FloatType);
+    this.patchTex.needsUpdate = true;
+    // the fine patches, tiled PATCH_COLS across
+    const n = this.patchH.length / (SV * SV), w = PATCH_COLS * SV, rows = Math.max(1, Math.ceil(n / PATCH_COLS));
+    const pd = new Float32Array(w * rows * SV);
+    for (let p = 0; p < n; p++) for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+      pd[(((p / PATCH_COLS) | 0) * SV + v) * w + (p % PATCH_COLS) * SV + u] = this.patchH[(p * SV + v) * SV + u];
+    }
+    this.patchHTex = new THREE.DataTexture(pd, w, rows * SV, THREE.RedFormat, THREE.FloatType);
+    this.patchHTex.needsUpdate = true;
     this.coverTex = lin(new THREE.DataTexture(this.cover, nx, nz, THREE.RGBAFormat));
     const gd = new Uint8Array(nx * nz * 4);
     for (let k = 0; k < nx * nz; k++) {
@@ -347,7 +449,7 @@ export class Terrain {
         const flat = 1 - smoothstep(0.08, 0.18, slope);
         const offRoad = smoothstep(9, 15, dRoad[k]);
         field *= flat * offRoad;
-        meadow *= flat * offRoad * (1 - field);
+        meadow *= flat * offRoad * (1 - field) * smoothstep(10, 14, dRiver[k]);
         if (field > 0.01) c.lerp(FIELD_BASE, field);
         if (meadow > 0.01) {
           t1.copy(PAL.meadow).lerp(PAL.field3, smoothstep(0.2, 0.8, noise.noise(x / 35, z / 35) * 0.5 + 0.5) * 0.35);
@@ -438,16 +540,23 @@ export class Terrain {
   }
 
   private buildChunks(N: Float32Array, Cc: Float32Array, sun: Float32Array) {
-    const { nx, nz } = this;
+    const { nx, nz, patchOf } = this;
+    const nr = makeNearest();
     for (let cj = 0; cj < nz - 1; cj += CHUNK) {
       for (let ci = 0; ci < nx - 1; ci += CHUNK) {
         const w = Math.min(CHUNK, nx - 1 - ci) + 1;
         const d = Math.min(CHUNK, nz - 1 - cj) + 1;
-        const pos = new Float32Array(w * d * 3);
-        const nor = new Float32Array(w * d * 3);
-        const col = new Float32Array(w * d * 3);
-        const sv = new Float32Array(w * d);
-        const cv = new Float32Array(w * d * 2);
+        const fine: number[] = [];
+        for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
+          const k = (cj + j) * nx + ci + i;
+          if (patchOf[k] >= 0) fine.push(k);
+        }
+        const nv = w * d + fine.length * SV * SV;
+        const pos = new Float32Array(nv * 3);
+        const nor = new Float32Array(nv * 3);
+        const col = new Float32Array(nv * 3);
+        const sv = new Float32Array(nv);
+        const cv = new Float32Array(nv * 2);
         for (let j = 0; j < d; j++) {
           for (let i = 0; i < w; i++) {
             const g = (cj + j) * nx + ci + i;
@@ -461,15 +570,43 @@ export class Terrain {
             cv[l * 2 + 1] = this.cover[g * 4 + 1] / 255;
           }
         }
-        const idx = new Uint32Array((w - 1) * (d - 1) * 6);
+        const idx = new Uint32Array(((w - 1) * (d - 1) - fine.length + fine.length * SUB * SUB) * 6);
         let p = 0;
-        for (let j = 0; j < d - 1; j++) {
-          for (let i = 0; i < w - 1; i++) {
-            const a = j * w + i, bq = (j + 1) * w + i, cq = (j + 1) * w + i + 1, dq = j * w + i + 1;
-            // must match heightAt's split: (a,b,d) and (b,c,d)
-            idx[p++] = a; idx[p++] = bq; idx[p++] = dq;
-            idx[p++] = bq; idx[p++] = cq; idx[p++] = dq;
+        const quad = (a: number, row: number) => {
+          // must match heightAt's split: (a,b,d) and (b,c,d)
+          const bq = a + row, cq = a + row + 1, dq = a + 1;
+          idx[p++] = a; idx[p++] = bq; idx[p++] = dq;
+          idx[p++] = bq; idx[p++] = cq; idx[p++] = dq;
+        };
+        for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
+          if (patchOf[(cj + j) * nx + ci + i] < 0) quad(j * w + i, w);
+        }
+        // the 2 m ground along the road
+        let l = w * d;
+        for (const k of fine) {
+          const i = k % nx, j = (k / nx) | 0, h0 = patchOf[k] * SV * SV, l0 = l;
+          for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++, l++) {
+            const fu = u / SUB, fv = v / SUB;
+            const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
+            pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
+            // its own slope near the road, turning into the coarse grid's where they join
+            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z));
+            const e = CELL / SUB;
+            let ax = 0, ay = 1, az = 0;
+            if (near > 0) {
+              ax = this.heightAt(x - e, z) - this.heightAt(x + e, z); ay = 2 * e; az = this.heightAt(x, z - e) - this.heightAt(x, z + e);
+              const m = Math.hypot(ax, ay, az);
+              ax /= m; ay /= m; az /= m;
+            }
+            nor[l * 3] = lerp(this.triMix(N, 3, 0, i, j, fu, fv), ax, near);
+            nor[l * 3 + 1] = lerp(this.triMix(N, 3, 1, i, j, fu, fv), ay, near);
+            nor[l * 3 + 2] = lerp(this.triMix(N, 3, 2, i, j, fu, fv), az, near);
+            for (let c = 0; c < 3; c++) col[l * 3 + c] = this.triMix(Cc, 3, c, i, j, fu, fv);
+            sv[l] = this.triMix(sun, 1, 0, i, j, fu, fv);
+            cv[l * 2] = this.triMix(this.cover, 4, 0, i, j, fu, fv) / 255;
+            cv[l * 2 + 1] = this.triMix(this.cover, 4, 1, i, j, fu, fv) / 255;
           }
+          for (let v = 0; v < SUB; v++) for (let u = 0; u < SUB; u++) quad(l0 + v * SV + u, SV);
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -493,8 +630,19 @@ export class Terrain {
     const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001);
     const fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz);
-    const u = fx - i, v = fz - j;
-    const H = this.heights, nx = this.nx;
+    let u = fx - i, v = fz - j;
+    const nx = this.nx, patch = this.patchOf[j * nx + i];
+    if (patch >= 0) {
+      const P = this.patchH;
+      u *= SUB; v *= SUB;
+      const a = Math.min(SUB - 1, Math.floor(u)), b = Math.min(SUB - 1, Math.floor(v));
+      u -= a; v -= b;
+      const k = (patch * SV + b) * SV + a;
+      const pa = P[k], pb = P[k + SV], pc = P[k + SV + 1], pd = P[k + 1];
+      if (u + v < 1) return pa + (pd - pa) * u + (pb - pa) * v;
+      return pc + (pb - pc) * (1 - u) + (pd - pc) * (1 - v);
+    }
+    const H = this.heights;
     const ha = H[j * nx + i], hb = H[(j + 1) * nx + i], hc = H[(j + 1) * nx + i + 1], hd = H[j * nx + i + 1];
     if (u + v < 1) return ha + (hd - ha) * u + (hb - ha) * v;
     return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);

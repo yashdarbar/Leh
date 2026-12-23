@@ -217,6 +217,7 @@ export function buildSky(scene: THREE.Scene, center: THREE.Vector3, low: boolean
   numAtNight(1, 0, (v) => { su.uSunK.value = v; });
 
   return {
+    dome: sky,
     sun,
     zone: skyMat.uniforms.uZone,
     update(t: number, focus: THREE.Vector3) {

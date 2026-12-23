@@ -5,7 +5,7 @@
 // whether a blade grows there, how tall, what colour, and where the ground is.
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
-import { SUN_DIR } from './terrain';
+import { SUN_DIR, GROUND_H_GLSL } from './terrain';
 import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
 import { mulberry32 } from './noise';
@@ -18,7 +18,7 @@ interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, n
 
 /** Shared by every ring: terrain lookups and the camera-following tile origin. */
 const COMMON = /* glsl */ `
-uniform sampler2D tHeight;
+uniform highp sampler2D tHeight;
 uniform sampler2D tCover;
 uniform sampler2D tGround;
 uniform sampler2D tNoise;
@@ -38,18 +38,7 @@ vec3 gPos;
 vec3 gNrm;
 ${FIELD_GLSL}
 float hh1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-// the rendered terrain height: same triangle split as Terrain.heightAt
-float groundH(vec2 xz) {
-  vec2 f = clamp((xz - uGrid.xy) / ${CELL.toFixed(1)}, vec2(0.0), uGrid.zw - 1.001);
-  ivec2 i = ivec2(floor(f));
-  vec2 u = f - vec2(i);
-  float ha = texelFetch(tHeight, i, 0).r;
-  float hb = texelFetch(tHeight, i + ivec2(0, 1), 0).r;
-  float hc = texelFetch(tHeight, i + ivec2(1, 1), 0).r;
-  float hd = texelFetch(tHeight, i + ivec2(1, 0), 0).r;
-  if (u.x + u.y < 1.0) return ha + (hd - ha) * u.x + (hb - ha) * u.y;
-  return hc + (hb - hc) * (1.0 - u.x) + (hd - hc) * (1.0 - u.y);
-}
+${GROUND_H_GLSL}
 vec2 gridUV(vec2 xz) { return ((xz - uGrid.xy) / ${CELL.toFixed(1)} + 0.5) / uGrid.zw; }
 // where this element sits: the tile's world origin plus its spot in the tile, jittered per tile
 vec2 rootXZ(out float behind) {
@@ -236,6 +225,8 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: grass ? THREE.DoubleSide : THREE.FrontSide });
   const u = {
     tHeight: { value: T.heightTex },
+    tPatch: { value: T.patchTex },
+    tPatchH: { value: T.patchHTex },
     tCover: { value: T.coverTex },
     tGround: { value: T.groundTex },
     tNoise: { value: noiseTexture() },

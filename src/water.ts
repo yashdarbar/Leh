@@ -1,211 +1,260 @@
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import type { Terrain } from './terrain';
-import { SUN_DIR } from './terrain';
+import { SUN_DIR, GROUND_H_GLSL } from './terrain';
 import { makeNearest } from './polyline';
 import { noiseTexture } from './noisetex';
 import { makeWaves, TILE } from './waves';
-import { atNight, numAtNight } from './night';
+import { atNight } from './night';
 
-const lin = (hex: number) => new THREE.Color(hex);
+// The water, after the sea in the bridge game (apps/web/src/rendering/water there), which is itself a port of
+// water-world by Techartist (MIT, LICENSES/water-world.txt). One shader draws both Pangong and the Indus. There is
+// one flat sheet and nothing under it is drawn for it. Each pixel of the surface
+//  - takes its ripples from the wave field (waves.ts), crisp close by and calming with distance; on the river the
+//    whole field is carried along by the current;
+//  - bends its line of sight down into the water there (Snell) and follows it to the bed. The bed is lit by the sun
+//    through the water (red lost first with depth), with the moving net of focused sunlight on it, pebbles and
+//    dark drifts of weed, and the water between it and the eye adds its own colour. So Pangong's turquoise over the
+//    pale shallows and its cobalt further out are not painted: they come out of how deep it is. The Indus is the
+//    same with silt in it: a jade grey you can't see far into;
+//  - adds what the water mirrors, more of it at grazing angles: a clean sky from its own colours, the mountains from
+//    a mirrored camera (the lake only, when near), and the sun's (or the moon's) glitter;
+//  - and foam on top: wavelets breaking toward the shallows, white water where the river runs quick and thin, and
+//    the rings and froth the jeep's wheels throw up.
 
-function waterMaterial(shallow: number, mid: number, deep: number, depthScale: number, flow: number) {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    fog: true,
-    depthWrite: false,
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      {
-        uTime: { value: 0 },
-        uSun: { value: SUN_DIR.clone() },
-        uShallow: { value: lin(shallow) },
-        uMid: { value: lin(mid) },
-        uDeep: { value: lin(deep) },
-        uSky: { value: lin(0x2a6cc0) },
-        // Ladakh's sky stays a strong blue right down to the ridges, so even the grazing reflection is blue
-        uHorizon: { value: lin(0x82b0d8) },
-        uShore: { value: lin(0x7d7064) },
-        tNoise: { value: noiseTexture() },
-        uDepthScale: { value: depthScale },
-        uFlow: { value: flow },
-        uGlint: { value: new THREE.Color(1.0, 0.93, 0.82) },
-        uBodyK: { value: 1 },
-      },
-    ]),
-    vertexShader: /* glsl */ `
-      attribute float depth;
-      attribute float flowS;
-      varying vec3 vW;
-      varying float vDepth;
-      varying float vFlow;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vW = wp.xyz;
-        vDepth = depth;
-        vFlow = flowS;
-        vec4 mvPosition = viewMatrix * wp;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTime, uDepthScale, uFlow, uBodyK;
-      uniform vec3 uSun, uShallow, uMid, uDeep, uSky, uHorizon, uShore, uGlint;
-      uniform sampler2D tNoise;
-      varying vec3 vW;
-      varying float vDepth;
-      varying float vFlow;
-      #include <fog_pars_fragment>
-      // the slope of the baked noise, per world unit, for a pattern of the given size
-      vec2 slope(vec2 p, float size, vec2 drift) {
-        vec4 t = texture2D(tNoise, p / size + drift);
-        return vec2(t.g * 2.0 - 1.0, t.b * 2.0 - 1.0) * 32.0 / size;
-      }
-      void main() {
-        vec2 p = vW.xz;
-        if (uFlow > 0.5) p = vec2(vFlow - uTime * 2.2, vW.x * 0.3 + vW.z * 0.3) * vec2(1.0, 2.5);
-        vec3 v = normalize(cameraPosition - vW);
-        float dist = length(cameraPosition - vW);
-        float t = uTime;
-        // three scales of ripple drifting different ways, the fine ones fading with distance
-        vec2 g = slope(p, 47.0, vec2(t * 0.006, t * 0.0021)) * 0.45
-               + slope(p, 13.0, vec2(-t * 0.011, t * 0.008)) * 0.11 * (1.0 - smoothstep(250.0, 900.0, dist))
-               + slope(p.yx, 3.7, vec2(t * 0.03, -t * 0.021)) * 0.025 * (1.0 - smoothstep(40.0, 160.0, dist));
-        vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        n = normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(300.0, 2500.0, dist) * 0.6));
-
-        float dn = vDepth / uDepthScale;
-        vec3 base = mix(uShallow, uMid, smoothstep(0.0, 0.2, dn));
-        base = mix(base, uDeep, smoothstep(0.15, 0.75, dn));
-        // the water's own colour is lit by the sun and sky like anything else
-        base *= (1.0 + 0.15 * max(dot(n, uSun), 0.0)) * uBodyK;
-
-        vec3 r = reflect(-v, n);
-        r.y = abs(r.y);
-        vec3 refl = mix(uHorizon, uSky, smoothstep(0.0, 0.45, r.y));
-        // low down, the far shore's mountains are what's mirrored, not the sky
-        refl = mix(refl, uShore, (1.0 - smoothstep(0.015, 0.11, r.y)) * 0.75);
-        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        vec3 col = mix(base, refl, clamp(fres, 0.0, 0.7));
-        // sun glitter: a tight hot core that blooms, and a broad sheen
-        float sd = max(dot(r, uSun), 0.0);
-        col += uGlint * (pow(sd, 900.0) * 40.0 + pow(sd, 90.0) * 0.8 + pow(sd, 12.0) * 0.06);
-        // a pale lip of froth and wet stones right at the shore
-        col = mix(col, vec3(0.86, 0.9, 0.88) * uBodyK, (1.0 - smoothstep(0.0, 0.12, vDepth)) * 0.35);
-        float alpha = smoothstep(-0.05, 0.6, vDepth) * mix(0.8, 0.98, smoothstep(0.0, 3.0, vDepth));
-        gl_FragColor = vec4(col, alpha);
-        #include <fog_fragment>
-      }`,
-  });
+// ---------- rings where something hit the water: (x, z, time it happened, strength) ----------
+const RINGS = 12;
+const rings = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0));
+const ringsOn = { value: 0 };
+let nextRing = 0, clock = 0;
+/** Rings spreading on the water, and a patch of froth, where something struck it. */
+export function addRipple(x: number, z: number, strength = 1) {
+  rings[nextRing].set(x, z, clock, strength);
+  nextRing = (nextRing + 1) % RINGS;
 }
 
+const VERT = /* glsl */ `
+  varying vec3 vW;
+  #ifdef RIVER
+  attribute vec4 flow; // distance along the river, across it, and the unit tangent (x, z)
+  varying vec4 vFlow;
+  #endif
+  #include <fog_pars_vertex>
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vW = wp.xyz;
+    #ifdef RIVER
+    vFlow = flow;
+    #endif
+    vec4 mvPosition = viewMatrix * wp;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
 
-// --- Pangong ------------------------------------------------------------------------------------------------
-// After water-world by Techartist (MIT, LICENSES/water-world.txt, src/sea.js there) and spacify's Isles water:
-// the lake is one flat sheet and nothing under it is drawn for it. Each pixel of the surface
-//  - takes its ripples from the wave field (waves.ts): two lookups of one tile at different sizes and angles, the
-//    short waves only close by, the whole of it calmer or rougher in drifting patches where the wind touches;
-//  - bends its line of sight down into the water there (Snell) and follows it to the bed, whose depth comes from a
-//    texture baked from the terrain. The bed is lit by the sun through the water, red lost first with depth, the
-//    net of focused sunlight on it in the shallows, and the water between it and the eye adds its own deep blue.
-//    So Pangong's turquoise over the pale shallows and its cobalt further out are not painted: they come out of
-//    how deep it is. And the far shallows wobble and magnify the way a real bed does;
-//  - adds what the water mirrors, more of it at grazing angles: the real mountains and sky from a mirrored camera
-//    (near the lake), or the sky's own colours (further off), and the sun's (or the moon's) glitter.
-const LAKE_FRAG = /* glsl */ `
-  uniform float uTime, uMirror;
+const FRAG = /* glsl */ `
+  uniform float uTime, uMirror, uHaze, uRingOn;
   uniform vec3 uSun, uSunCol, uSkyFill, uAbsorb, uScatter, uBed, uSky, uHorizon, uShore, uGlint;
   uniform sampler2D tNoise, tWaves, tCaust, tDepth, tRefl;
   uniform vec4 uDepthBox;
   uniform mat4 uReflMat;
+  uniform vec4 uRing[${RINGS}];
   varying vec3 vW;
   #include <fog_pars_fragment>
   vec4 waveAt(vec2 p) { return texture2D(tWaves, p / ${TILE.toFixed(1)}); }
+  #ifdef RIVER
+  varying vec4 vFlow;
+  uniform highp sampler2D tHeight;
+  uniform vec4 uGrid;
+  ${GROUND_H_GLSL}
+  float depthAt(vec2 p) { return vW.y - groundH(p); }
+  #else
   float depthAt(vec2 p) { return texture2D(tDepth, (p - uDepthBox.xy) * uDepthBox.zw).r; }
+  #endif
+
+  vec2 ringSlope(vec2 p) {
+    vec2 s = vec2(0.0);
+    for (int i = 0; i < ${RINGS}; i++) {
+      float age = uTime - uRing[i].z;
+      if (age < 0.0 || age > 6.0 || uRing[i].w <= 0.0) continue;
+      vec2 d = p - uRing[i].xy;
+      float r = length(d) + 1e-4, front = 1.05 * age + 0.2, k = (r - front) / (0.3 + 0.22 * age);
+      s += (d / r) * cos((r - front) * 9.0) * exp(-k * k - age * 0.75) * uRing[i].w * 0.6;
+    }
+    return s;
+  }
+  float ringFoam(vec2 p) {
+    float f = 0.0;
+    for (int i = 0; i < ${RINGS}; i++) {
+      float age = uTime - uRing[i].z;
+      if (age < 0.0 || age > 5.0 || uRing[i].w <= 0.0) continue;
+      float r = length(p - uRing[i].xy), a = r / (0.5 + 0.3 * age), b = (r - 0.2 - 0.62 * age) / (0.1 + 0.07 * age);
+      f += uRing[i].w * (exp(-a * a - age * 0.8) * 1.15 + exp(-b * b - age * 1.5) * 0.9);
+    }
+    if (f < 0.02) return 0.0;
+    f = min(f, 1.0);
+    // lace, not a sheet: thin lines of bubbles round open cells, more of them where it is thick
+    float n = texture2D(tNoise, p * 0.21).r * 0.55 + texture2D(tNoise, p * 0.74 + 0.3).r * 0.45;
+    float lace = 1.0 - smoothstep(0.0, 0.03 + 0.075 * f, abs(n - 0.5));
+    return lace * min(1.0, f * 2.0) * 0.75;
+  }
+  // a clean high-altitude sky for the water to mirror: no cloud shapes, which ripples would only smear into streaks
+  vec3 skyIn(vec3 d) {
+    vec3 c = mix(uSky, uHorizon, exp(-max(d.y, 0.0) * 4.2));
+    float mu = max(dot(d, uSun), 0.0);
+    return c + uGlint * (0.1 * pow(mu, 6.0) + 0.5 * pow(mu, 48.0));
+  }
+
   void main() {
     vec3 P = vW;
     vec3 toCam = cameraPosition - P;
     float dist = length(toCam);
     vec3 V = toCam / dist;
-
-    // ripples: the tile at two sizes and angles so it never shows its repeat; patches of calm and of breeze
-    vec4 w1 = waveAt(P.xz);
-    vec4 w2 = waveAt(mat2(0.83, -0.56, 0.56, 0.83) * P.xz * 0.29 + 3.7);
-    float nearK = 1.0 - smoothstep(50.0, 220.0, dist);
-    vec2 slope = w1.xy + w1.zw * nearK + w2.xy * 0.7;
-    float gust = texture2D(tNoise, P.xz / 1400.0 + uTime * vec2(0.0016, 0.0007)).a * 0.7 + texture2D(tNoise, P.xz / 380.0 - uTime * vec2(0.0011, 0.0024)).r * 0.3;
-    slope *= mix(0.45, 1.4, smoothstep(0.38, 0.68, gust));
-    vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
-
-    // the bed, seen through the water: bend the line of sight, find where it lands (two fixed-point steps)
-    vec3 Tw = refract(-V, N, 0.75);
-    vec2 run = Tw.xz / -Tw.y;
     float dHere = depthAt(P.xz);
-    float depth = max(depthAt(P.xz + run * max(dHere, 0.0)), 0.02);
+
+    // --- ripples
+  #ifdef RIVER
+    // the field rides the current, in the river's own frame (along, across), slower by the banks
+    vec2 T = normalize(vFlow.zw), B = vec2(-T.y, T.x);
+    vec2 fp = vec2(vFlow.x + uTime * 1.9, vFlow.y);
+    vec4 w1 = waveAt(fp), w2 = waveAt(mat2(0.83, -0.56, 0.56, 0.83) * (fp + vec2(uTime * 0.5, 0.0)) * 0.41 + 3.7);
+    // boils and seams: long lazy bends in the surface, drawn out along the flow
+    vec4 boil = texture2D(tNoise, vec2(fp.x * 0.021, fp.y * 0.06));
+    vec2 sl = w1.xy * 0.9 + w1.zw * 0.8 + w2.xy * 0.8 + (boil.gb * 2.0 - 1.0) * 0.55;
+    vec2 slopeL = (T * sl.x + B * sl.y);
+    vec2 slope = slopeL;
+    float quick = smoothstep(1.7, 0.25, dHere); // thin water runs quick and broken
+    slope *= 0.8 + 0.8 * quick;
+  #else
+    vec4 w1 = waveAt(P.xz), w2 = waveAt(mat2(0.83, -0.56, 0.56, 0.83) * P.xz * 0.29 + 3.7);
+    // patches of calm and of breeze wander over the lake
+    float gust = texture2D(tNoise, P.xz / 1400.0 + uTime * vec2(0.0016, 0.0007)).a * 0.7 + texture2D(tNoise, P.xz / 380.0 - uTime * vec2(0.0011, 0.0024)).r * 0.3;
+    float breeze = mix(0.65, 1.2, smoothstep(0.38, 0.68, gust));
+    vec2 slopeL = (w1.xy + w1.zw * 0.6) * breeze;
+    vec2 slope = (w1.xy + w1.zw + w2.xy * 0.7) * breeze;
+  #endif
+    vec2 rs = vec2(0.0);
+    float foam = 0.0;
+    if (uRingOn > 0.5 && dist < 90.0) { rs = ringSlope(P.xz); foam = ringFoam(P.xz); }
+    slope += rs;
+
+    // --- the bed, seen through the surface: bend the line of sight, find where it lands
+    vec2 bend = slopeL * (1.0 - smoothstep(60.0, 220.0, dist)) + rs;
+    vec3 Tw = refract(-V, normalize(vec3(-bend.x, 1.0, -bend.y)), 0.75);
+    Tw.y = min(Tw.y, -0.3);
+    vec2 run = Tw.xz / -Tw.y;
+    float d0 = max(dHere, 0.02);
+  #ifdef RIVER
+    float depth = d0;
+    vec2 q = P.xz + run * depth;
+  #else
+    float depth = max(depthAt(P.xz + run * d0), 0.02);
     vec2 q = P.xz + run * depth;
     depth = max(depthAt(q), 0.02);
+  #endif
     float pathView = depth * length(Tw) / -Tw.y;
     vec3 Lw = normalize(-refract(-uSun, vec3(0.0, 1.0, 0.0), 0.75));
     float pathSun = depth / Lw.y;
 
-    // pale silt and pebbles in the shallows, darker patches (weed, mud) further down
     float mott = texture2D(tNoise, q * 0.011).r * 0.6 + texture2D(tNoise, q * 0.045).r * 0.4;
-    vec3 bed = uBed * (0.86 + 0.24 * mott);
-    bed *= 1.0 - 0.4 * smoothstep(1.5, 6.0, depth) * smoothstep(0.45, 0.62, texture2D(tNoise, q * 0.0035 + 0.3).a);
+    vec3 bed = uBed * (0.84 + 0.28 * mott);
+    // pebbles, and ripples drawn in the silt
+    if (dist < 60.0) {
+      float nearB = 1.0 - smoothstep(20.0, 60.0, dist);
+      float peb = texture2D(tNoise, q * 0.35).r * 0.55 + texture2D(tNoise, q * 0.93 + 0.4).r * 0.45;
+      bed *= 1.0 + (mix(0.62, 1.22, smoothstep(0.36, 0.64, peb)) - 1.0) * nearB * (1.0 - 0.6 * smoothstep(1.0, 3.5, depth));
+    }
+  #ifndef RIVER
+    // drifts of weed out on the shelf: soft-edged, dark, clear of the beach
+    float weed = texture2D(tNoise, q * 0.0045 + 0.31).a * 0.6 + texture2D(tNoise, q * 0.019 + 0.7).r * 0.4 + (mott - 0.5) * 0.12;
+    weed = smoothstep(0.53, 0.59, weed) * smoothstep(1.6, 2.8, depth) * (1.0 - smoothstep(10.0, 17.0, depth));
+    bed = mix(bed, vec3(0.07, 0.13, 0.085) * (0.8 + 0.5 * mott), weed * 0.72);
+  #endif
     float caust = 1.0;
-    if (dist < 180.0 && depth < 9.0) {
+    if (dist < 110.0 && depth < 12.0) {
       vec2 cuv = (q + Lw.xz / Lw.y * depth) / ${TILE.toFixed(1)};
-      float focus = abs(log2(max(depth, 0.05) / 2.5));
+      float focus = abs(log2(max(depth, 0.05) / 2.2));
       float c1 = texture2D(tCaust, cuv, focus * 0.35).r;
       float c2 = texture2D(tCaust, mat2(0.8, -0.6, 0.6, 0.8) * cuv * 0.43 + 0.31, 1.8 + focus * 0.5).r;
-      caust = mix(1.0, c1 * mix(1.0, c2, 0.4), smoothstep(0.05, 0.6, depth) * (1.0 - smoothstep(80.0, 180.0, dist)));
-      float peb = texture2D(tNoise, q * 0.6).r;
-      bed *= 1.0 - 0.18 * smoothstep(0.6, 0.75, peb) * (1.0 - smoothstep(10.0, 40.0, dist));
+      caust = mix(1.0, c1 * mix(1.0, c2, 0.4), 1.2 * mix(0.4, 1.0, smoothstep(0.1, 0.9, depth)) * (1.0 - smoothstep(40.0, 110.0, dist)));
     }
-    vec3 Tsun = exp(-uAbsorb * pathSun), Tview = exp(-uAbsorb * pathView);
-    vec3 light = uSunCol * max(Lw.y, 0.0) * caust * Tsun + uSkyFill * exp(-uAbsorb * depth);
-    vec3 body = bed * light * ${(1 / Math.PI).toFixed(5)} * Tview;
+    vec3 light = uSunCol * max(Lw.y, 0.0) * caust * exp(-uAbsorb * pathSun) + uSkyFill * exp(-uAbsorb * depth);
+    vec3 body = bed * light * ${(1 / Math.PI).toFixed(5)} * exp(-uAbsorb * pathView);
     // the water between the bed and the eye
-    float column = pathView + pathSun * 0.5;
-    body += uScatter * (1.0 - exp(-0.12 * column * vec3(0.7, 1.0, 1.25)));
+    body += uScatter * (1.0 - exp(-uHaze * (pathView + pathSun * 0.5) * vec3(0.7, 1.0, 1.25)));
 
-    // the surface: ripples too small to see far off still roughen the mirror
-    float lost = smoothstep(18.0, 400.0, dist);
+    // --- the surface: ripples too small to see far off still roughen the mirror, so grazing rays meet tilted facets
+    vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+    float lost = smoothstep(18.0, 200.0, dist);
     float cosV = max(dot(N, V), 0.0);
     cosV = sqrt(cosV * cosV + 0.012 * lost + 0.0009);
     float F = 0.02 + 0.98 * pow(1.0 - min(cosV, 1.0), 5.0);
     vec3 R = reflect(-V, N);
-    R.y = abs(R.y) + 0.03 * lost;
+    R.y = abs(R.y) + 0.04 + 0.05 * lost;
     R = normalize(R);
-    vec3 refl = mix(uHorizon, uSky, smoothstep(0.0, 0.45, R.y));
-    refl = mix(refl, uShore, (1.0 - smoothstep(0.015, 0.11, R.y)) * 0.75);
+    vec3 refl = skyIn(R);
+  #ifdef RIVER
+    refl = mix(refl, uShore, (1.0 - smoothstep(0.06, 0.3, R.y)) * 0.6);
+  #else
+    float land = (1.0 - smoothstep(0.08, 0.2, R.y)) * 0.45;
+    vec3 far = mix(refl, uShore, land);
     if (uMirror > 0.001) {
       vec4 rc = uReflMat * vec4(P, 1.0);
-      vec2 ruv = rc.xy / rc.w + vec2(slope.x * 0.02, slope.y * 0.07) * (0.25 + 0.75 * nearK);
-      vec3 m = texture2D(tRefl, clamp(ruv, 0.002, 0.998)).rgb;
-      // far off, the wind's small facets tilt toward the eye and show the blue sky above more than the mirror image
-      refl = mix(refl, m, uMirror * (1.0 - 0.45 * lost) * (1.0 - smoothstep(0.985, 0.998, max(abs(ruv.x - 0.5), abs(ruv.y - 0.5)) * 2.0)));
-    }
+      vec2 ruv = rc.xy / rc.w + vec2(slope.x * 0.022, slope.y * 0.075) * (0.2 + 0.8 / (1.0 + dist * 0.035));
+      vec4 m = texture2D(tRefl, clamp(ruv, 0.001, 0.999));
+      // (the mirror holds only the land, premultiplied; half of it, less far off, as the wind's facets also show the sky above)
+      float mk = 0.58 * (1.0 - 0.5 * lost);
+      refl = mix(far, refl * (1.0 - m.a * mk) + m.rgb * mk, uMirror);
+    } else refl = far;
+  #endif
     float sd = max(dot(reflect(-V, N), uSun), 0.0);
-    // a tight hot core on each facet close by; far off the facets are too small to see and they blur into a sheen
-    vec3 glint = uGlint * (pow(sd, 700.0) * 26.0 * (1.0 - 0.7 * lost) + pow(sd, 60.0) * 0.6 * lost + pow(sd, 10.0) * 0.04);
-    vec3 col = body * (1.0 - F) + refl * F + glint;
+    // a tight hot core on each facet close by; far off the facets are too small to see and blur into a sheen
+    vec3 glint = uGlint * (pow(sd, 700.0) * 26.0 * (1.0 - 0.6 * lost) + pow(sd, 70.0) * 0.5 * lost);
 
-    // the very edge: a pale lip of wet stones, then the shore itself shows through
-    col = mix(col, uBed * (uSunCol * 0.6 + uSkyFill) * 0.3, (1.0 - smoothstep(0.0, 0.1, dHere)) * 0.3);
-    float alpha = smoothstep(-0.03, 0.3, dHere);
-    gl_FragColor = vec4(col, alpha);
+    // --- foam
+  #ifdef RIVER
+    {
+      vec2 fq = vec2(fp.x * 0.05, fp.y * 0.21);
+      float str = texture2D(tNoise, fq + slope * 0.03).r * 0.45 + texture2D(tNoise, fq * 3.1 + slope * 0.06 + 0.4).r * 0.3 + texture2D(tNoise, vec2(fp.x * 0.42, fp.y * 0.9) + slope * 0.08).r * 0.25;
+      // where it froths stays put (stones below) while the froth itself streams through
+      float rapid = smoothstep(0.5, 0.66, texture2D(tNoise, vec2(vFlow.x * 0.006, vFlow.y * 0.012) + 0.2).a);
+      float bank = 1.0 - smoothstep(0.05, 0.5, dHere);
+      foam = max(foam, smoothstep(0.53, 0.66, str) * (0.05 + 0.8 * rapid + 0.5 * bank) * (1.0 - 0.5 * lost));
+    }
+  #else
+    if (dHere < 0.8) {
+      // wavelets breaking toward the shallows, following the real shape of the beach
+      float wash = 1.0 - smoothstep(0.03, 0.42, dHere);
+      vec2 fr = texture2D(tNoise, P.xz * 0.13 + slope * 0.05).ra;
+      float crest = sin(dHere * 22.0 + uTime * 1.7 + (fr.y - 0.5) * 9.0 + slope.y * 6.0);
+      float bub = smoothstep(0.5, 0.95, fr.x + 0.24 * crest + 0.2 * texture2D(tNoise, P.xz * 0.7).r);
+      foam = max(foam, wash * (0.06 + 0.85 * bub) * (1.0 - 0.7 * lost));
+    }
+  #endif
+    vec3 white = (uSunCol * 0.62 + uSkyFill * 0.7) * ${(0.9 / Math.PI).toFixed(5)};
+    vec3 col = mix(body * (1.0 - F) + refl * F + glint, white, foam);
+
+    // the edge comes and goes with the wavelets, and leaves the ground behind it dark and wet
+    float lap = 0.035 * sin(uTime * 1.3 + P.x * 0.35 + P.z * 0.27) + 0.02 * sin(uTime * 2.1 - P.x * 0.8 + P.z * 0.6);
+    float in01 = smoothstep(-0.02, 0.09, dHere + lap);
+    float wet = smoothstep(-0.28, -0.04, dHere) * 0.38;
+    gl_FragColor = vec4(mix(vec3(0.02, 0.018, 0.015), col, max(in01, 0.0001)), max(in01, wet));
     #include <fog_fragment>
   }`;
 
 const lc = (hex: number, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
-function lakeMaterial(depthTex: THREE.Texture, box: THREE.Vector4, waves: { tex: THREE.Texture; caust: THREE.Texture }, refl: THREE.Texture) {
+interface Look { absorb: [number, number, number]; scatter: [number, number, number]; nightScatter: [number, number, number]; haze: number; bed: number }
+// Pangong is brackish and very clear: red gone within a few metres, blue carrying far
+const PANGONG: Look = { absorb: [0.46, 0.066, 0.028], scatter: [0.003, 0.1, 0.36], nightScatter: [0.002, 0.012, 0.04], haze: 0.095, bed: 0xc9c0a6 };
+// the Indus carries glacial silt: a pale jade grey, the bed lost within a metre or two
+const INDUS: Look = { absorb: [0.75, 0.42, 0.46], scatter: [0.105, 0.19, 0.172], nightScatter: [0.006, 0.013, 0.018], haze: 0.75, bed: 0xa39a86 };
+
+function waterMaterial(look: Look, defines: Record<string, number>, textures: Record<string, THREE.Texture | null>, box: THREE.Vector4) {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     fog: true,
     depthWrite: false,
+    defines,
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
@@ -214,43 +263,33 @@ function lakeMaterial(depthTex: THREE.Texture, box: THREE.Vector4, waves: { tex:
         uSun: { value: SUN_DIR.clone() },
         uSunCol: { value: lc(0xfff0de, 3.4) },
         uSkyFill: { value: lc(0x9fc2ff, 1.25) },
-        // Pangong is brackish and very clear: red gone within a few metres, blue carrying far
-        uAbsorb: { value: new THREE.Vector3(0.42, 0.065, 0.028) },
-        uScatter: { value: new THREE.Color(0.004, 0.085, 0.3) },
-        uBed: { value: lc(0xbcb39c) },
+        uAbsorb: { value: new THREE.Vector3(...look.absorb) },
+        uScatter: { value: new THREE.Color(...look.scatter) },
+        uHaze: { value: look.haze },
+        uBed: { value: lc(look.bed) },
+        // Ladakh's sky stays a strong blue right down to the ridges, so even the grazing reflection is blue
         uSky: { value: lc(0x2a6cc0) },
         uHorizon: { value: lc(0x82b0d8) },
         uShore: { value: lc(0x7d7064) },
         uGlint: { value: new THREE.Color(1.0, 0.93, 0.82) },
-        uDepthBox: { value: box },
         uReflMat: { value: new THREE.Matrix4() },
       },
     ]),
-    vertexShader: /* glsl */ `
-      varying vec3 vW;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vW = wp.xyz;
-        vec4 mvPosition = viewMatrix * wp;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: LAKE_FRAG,
+    vertexShader: VERT,
+    fragmentShader: FRAG,
   });
-  // (textures go in after the merge: UniformsUtils.merge clones textures)
-  Object.assign(mat.uniforms, {
-    tNoise: { value: noiseTexture() },
-    tWaves: { value: waves.tex },
-    tCaust: { value: waves.caust },
-    tDepth: { value: depthTex },
-    tRefl: { value: refl },
-  });
+  // (these go in after the merge: UniformsUtils.merge clones what it is given)
   const u = mat.uniforms;
+  for (const [k, v] of Object.entries(textures)) u[k] = { value: v };
+  u.tNoise = { value: noiseTexture() };
+  u.uDepthBox = { value: box };
+  u.uGrid = { value: box };
+  u.uRing = { value: rings };
+  u.uRingOn = ringsOn;
   // by moonlight: a cold dim light down through the water, the deep blue nearly black
   atNight(u.uSunCol.value, 0xaec2ff, 0.34);
   atNight(u.uSkyFill.value, 0x46598f, 0.16);
-  atNight(u.uScatter.value, new THREE.Color(0.002, 0.012, 0.04));
+  atNight(u.uScatter.value, new THREE.Color(...look.nightScatter));
   atNight(u.uSky.value, 0x0c1430, 0.5);
   atNight(u.uHorizon.value, 0x1b2645, 0.55);
   atNight(u.uShore.value, 0x10131c, 0.5);
@@ -294,9 +333,14 @@ class Mirror {
     const prev = renderer.getRenderTarget(), prevA = renderer.getClearAlpha(), sm = renderer.shadowMap.autoUpdate;
     renderer.getClearColor(this.keep);
     renderer.shadowMap.autoUpdate = false;
+    const bg = scene.background;
+    scene.background = null; // alpha 0 where there is no land: the water fills in its own clean sky there
+    renderer.setClearColor(0x000000, 0);
     renderer.clippingPlanes = this.planes;
     renderer.setRenderTarget(this.rt);
+    renderer.clear();
     renderer.render(scene, cam);
+    scene.background = bg;
     renderer.clippingPlanes = [];
     renderer.shadowMap.autoUpdate = sm;
     renderer.setRenderTarget(prev);
@@ -307,12 +351,11 @@ class Mirror {
 
 export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer, low: boolean) {
   const group = new THREE.Group();
-  const mats: THREE.ShaderMaterial[] = [];
 
   // Pangong: a grid over the basin, triangles above dry ground dropped
   const waves = makeWaves(renderer, SUN_DIR, low);
   const mirror = new Mirror(L.lakeLevel, low ? 1 / 3 : 1 / 2);
-  let lake: THREE.ShaderMaterial;
+  let lake: THREE.ShaderMaterial, river: THREE.ShaderMaterial;
   {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < L.lake.n; i++) {
@@ -323,7 +366,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     x0 -= pad; z0 -= pad; x1 += pad; z1 += pad;
     const cell = 6;
     const w = Math.ceil((x1 - x0) / cell) + 1, d = Math.ceil((z1 - z0) / cell) + 1;
-    const pos: number[] = [], dep: number[] = [], idx: number[] = [];
+    const pos: number[] = [], idx: number[] = [];
     const nl = makeNearest();
     const vid = new Int32Array(w * d).fill(-1);
     const depthAt = new Float32Array(w * d);
@@ -337,7 +380,6 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
       if (vid[k] < 0) {
         vid[k] = pos.length / 3;
         pos.push(x0 + i * cell, L.lakeLevel, z0 + j * cell);
-        dep.push(depthAt[k]);
       }
       return vid[k];
     };
@@ -354,61 +396,49 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     depthTex.needsUpdate = true;
     // (texel centres: uv = (p - origin) / extent, with half a texel either side)
     const box = new THREE.Vector4(x0 - dc / 2, z0 - dc / 2, 1 / (dw * dc), 1 / (dd * dc));
-    const mat = (lake = lakeMaterial(depthTex, box, waves, mirror.rt.texture));
+    const mat = (lake = waterMaterial(PANGONG, {}, { tWaves: waves.tex, tCaust: waves.caust, tDepth: depthTex, tRefl: mirror.rt.texture }, box));
     for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
       const ks = [j * w + i, (j + 1) * w + i, (j + 1) * w + i + 1, j * w + i + 1];
-      if (Math.max(...ks.map((k) => depthAt[k])) < -0.3) continue;
+      if (Math.max(...ks.map((k) => depthAt[k])) < -0.4) continue;
       const [a, b, c, e] = [vert(i, j), vert(i, j + 1), vert(i + 1, j + 1), vert(i + 1, j)];
       idx.push(a, b, e, b, c, e);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('depth', new THREE.Float32BufferAttribute(dep, 1));
-    geo.setAttribute('flowS', new THREE.Float32BufferAttribute(new Float32Array(dep.length), 1));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mat);
     m.renderOrder = 2;
     group.add(m);
   }
-  const wakeAt = new THREE.Vector3((L.lake.x[0] + L.lake.x[L.lake.n - 1]) / 2, L.lakeLevel, (L.lake.z[0] + L.lake.z[L.lake.n - 1]) / 2);
 
-  // Indus: a ribbon along the river line, silty grey-green
+  // Indus: a ribbon along the river line; the shader finds the bed (and so the water's edge) from the terrain
   {
-    const mat = waterMaterial(0xa8bfae, 0x6f938a, 0x4f6f6c, 2.6, 1);
-    mats.push(mat);
-    const u = mat.uniforms;
-    atNight(u.uSky.value, 0x0c1430, 0.5);
-    atNight(u.uHorizon.value, 0x1b2645, 0.55);
-    atNight(u.uShore.value, 0x10131c, 0.5);
-    atNight(u.uGlint.value, 0xb4c6ff, 0.1);
-    numAtNight(1, 0.08, (v) => { u.uBodyK.value = v; });
+    const mat = (river = waterMaterial(INDUS, { RIVER: 1 }, {
+      tWaves: waves.tex, tCaust: waves.caust, tHeight: T.heightTex, tPatch: T.patchTex, tPatchH: T.patchHTex,
+    }, new THREE.Vector4(T.x0, T.z0, T.nx, T.nz)));
     const R = L.river;
-    const across = [-11, -6, -2.5, 0, 2.5, 6, 11];
-    const pos: number[] = [], dep: number[] = [], fl: number[] = [], idx: number[] = [];
+    const across = [-15, -8, 0, 8, 15];
+    const pos: number[] = [], fl: number[] = [], idx: number[] = [];
     const step = 4;
     let rows = 0;
     const pt = [0, 0, 0, 0, 0];
     for (let s = 0; s <= R.length; s += step) {
       R.at(s, pt);
-      const y = pt[1] - 0.7;
       for (const a of across) {
-        const x = pt[0] - pt[4] * a, z = pt[2] + pt[3] * a;
-        pos.push(x, y, z);
-        dep.push(y - T.heightAt(x, z));
-        fl.push(s);
+        pos.push(pt[0] - pt[4] * a, pt[1] - 0.7, pt[2] + pt[3] * a);
+        fl.push(s, a, pt[3], pt[4]);
       }
       rows++;
     }
     const W = across.length;
     for (let r = 0; r < rows - 1; r++) for (let c = 0; c < W - 1; c++) {
       const a = r * W + c, b = (r + 1) * W + c;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
+      idx.push(a, a + 1, b, b, a + 1, b + 1); // facing up
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('depth', new THREE.Float32BufferAttribute(dep, 1));
-    geo.setAttribute('flowS', new THREE.Float32BufferAttribute(fl, 1));
+    geo.setAttribute('flow', new THREE.Float32BufferAttribute(fl, 4));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mat);
@@ -416,18 +446,19 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     group.add(m);
   }
 
-  // On the low tier the waves and the mirror take turns, each redrawn every other frame (30 times a second is
-  // plenty for both, and it halves what they cost). The mirror is skipped while the lake is off screen.
+  // On the low tier the mirror is redrawn every other frame, which halves what it costs (waves.ts does the same with
+  // the net of sunlight). It is skipped while the lake is off screen.
   let frame = 0;
   const lakeMesh = group.children[0] as THREE.Mesh;
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sphere = new THREE.Sphere();
   return {
     group,
-    update(t: number, camPos: THREE.Vector3) {
+    update(t: number) {
       frame++;
-      for (const m of mats) m.uniforms.uTime.value = t;
-      lake.uniforms.uTime.value = t;
-      if (camPos.distanceTo(wakeAt) < 9000 && (!low || frame % 2 === 0)) waves.update(t);
+      clock = t;
+      ringsOn.value = rings.some((r) => r.w > 0 && t - r.z < 6) ? 1 : 0;
+      lake.uniforms.uTime.value = river.uniforms.uTime.value = t;
+      waves.update(t);
     },
     /** draw what the lake mirrors (call before the frame is drawn); k: how much of the mirror to use (0 off) */
     mirror(scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[], k: number, force = false) {

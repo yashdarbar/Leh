@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildLayout, ROAD_HALF, toRealAlt } from './layout';
 import { Terrain } from './terrain';
 import { buildRoad, ROAD_LIFT } from './road';
-import { buildWater } from './water';
+import { buildWater, addRipple } from './water';
 import { buildSky } from './sky';
 import { buildProps } from './props';
 import { Colliders } from './colliders';
@@ -83,8 +83,10 @@ async function init() {
   const world: World = {
     ground(x, z, out: Ground) {
       const th = T.heightAt(x, z);
-      if (L.road.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 0.35) {
-        out.h = nr.y + ROAD_LIFT; out.road = true; out.dirt = L.dirt(nr.s);
+      if (L.road.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4) {
+        // the shoulder is a ramp from the tarmac down to the ground, not a step that would trip a wheel
+        out.h = THREE.MathUtils.lerp(nr.y + ROAD_LIFT, th, THREE.MathUtils.smoothstep(nr.d, ROAD_HALF + 0.3, ROAD_HALF + 1.4));
+        out.road = nr.d < ROAD_HALF + 0.35; out.dirt = out.road ? L.dirt(nr.s) : 1;
       } else {
         out.h = th; out.road = false; out.dirt = 1;
       }
@@ -170,7 +172,7 @@ async function init() {
   }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
-  water.mirror(scene, camera, [cover.group, dust.points, smoke.points, skids.mesh], 1, true);
+  water.mirror(scene, camera, [sky.dome, cover.group, dust.points, smoke.points, skids.mesh], 1, true);
   water.mirror(scene, camera, [], 0);
 
   // --- start screen --------------------------------------------------------------
@@ -201,7 +203,7 @@ async function init() {
   const sNear = makeNearest();
   (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, skids, night: (k: number) => { nightTo = k; nightK = k; setNight(k); } };
 
-  let stuckTime = 0;
+  let stuckTime = 0, splashT = 0, splashW = 0;
   renderer.setAnimationLoop(() => {
     const dt = Math.min(0.1, clock.getDelta());
     t += dt;
@@ -229,6 +231,11 @@ async function init() {
       const tarmac = w.g.road && w.g.dirt < 0.45;
       if (tarmac) { if (w.slip > 3) { smokeRate += (w.slip - 3) * 14; smokeAt.push(w.hit); } } else { rate += w.slip * 10; dustAt.push(w.hit); }
     }
+    // wheels in the water throw up rings and froth
+    if ((splashT -= dt) < 0 && jeep.speed > 0.8) {
+      const w = jeep.phys.wheels[(splashW = (splashW + 1) % 4)];
+      if (w.contact && w.g.water > 0.04) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
+    }
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
     skids.update(dt, jeep.phys.wheels, jeep.phys.ground);
@@ -247,7 +254,7 @@ async function init() {
 
     chase.update(dt, jeep, groundAt);
     sky.update(t, jeep.pos);
-    water.update(t, camera.position);
+    water.update(t);
     T.uniforms.uTime.value = t;
     props.update(t);
     cover.update(t, camera);
@@ -270,7 +277,7 @@ async function init() {
     post.zone = zone;
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [cover.group, dust.points, smoke.points, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.points, smoke.points, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
     dynres.sample(dt);
     post.render(scene, camera, t);
   });

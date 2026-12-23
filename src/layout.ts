@@ -54,8 +54,9 @@ export function buildLayout(): Layout {
   }
   const py = smoothSeries(pe, 1.6);
   const fine = resampleSmooth(px, pz, py, 2);
-  const opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 18);
-  const road = new Polyline(opened.x, opened.z, opened.y, 24);
+  const opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 27);
+  // an even gradient: no crest or dip along the climb sharp enough to unsettle the jeep
+  const road = new Polyline(opened.x, opened.z, smoothSeries(opened.y, 12), 24);
 
   const sKm = (km: number) => Math.min(road.length, (km * 1000) / H_SCALE);
   const wp = (lat: number, lon: number) => {
@@ -132,7 +133,7 @@ export function buildLayout(): Layout {
 
   // --- Indus river: offset from the Leh -> Karu stretch ----------------------
   const noise = new Simplex2(77);
-  const rStart = sKm(5), rEnd = sKaru + sKm(3);
+  const rStart = sKm(5), rEnd = sKaru - sKm(1);
   const rx: number[] = [], rz: number[] = [], ry: number[] = [];
   for (let s = rStart; s <= rEnd; s += 8) {
     const d = 88 + 22 * noise.noise(s * 0.004, 3.1);
@@ -140,19 +141,23 @@ export function buildLayout(): Layout {
     rx.push(p.x); rz.push(p.z); ry.push(p.y - 3.2);
   }
   // run the river out past both ends so it leaves the map
-  const extend = (xs: number[], zs: number[], ys: number[], atStart: boolean, len: number) => {
+  const extend = (xs: number[], zs: number[], ys: number[], atStart: boolean, len: number, turn?: [number, number]) => {
     const n = xs.length;
     const [i0, i1] = atStart ? [5, 0] : [n - 6, n - 1];
     const dx = xs[i1] - xs[i0], dz = zs[i1] - zs[i0];
     const l = Math.hypot(dx, dz);
+    let ux = dx / l, uz = dz / l, x = xs[i1], z = zs[i1];
     for (let k = 1; k <= len / 8; k++) {
-      const x = xs[i1] + (dx / l) * k * 8, z = zs[i1] + (dz / l) * k * 8;
+      // swing round towards `turn` over the first 200 m or so
+      if (turn) { ux += (turn[0] - ux) * 0.06; uz += (turn[1] - uz) * 0.06; const m = Math.hypot(ux, uz); ux /= m; uz /= m; }
+      x += ux * 8; z += uz * 8;
       if (atStart) { xs.unshift(x); zs.unshift(z); ys.unshift(ys[0] - 0.04 * 8); }
       else { xs.push(x); zs.push(z); ys.push(ys[ys.length - 1] + 0.04 * 8); }
     }
   };
-  extend(rx, rz, ry, true, 900);
-  extend(rx, rz, ry, false, 700);
+  extend(rx, rz, ry, true, 1600);
+  // upstream of Karu the Indus comes from Upshi, to the south-east, while the road turns north-east for the pass
+  extend(rx, rz, ry, false, 1700, [0.6, 0.8]);
   const rxs = smoothSeries(rx, 4), rzs = smoothSeries(rz, 4);
   // water only flows one way: the Indus runs from Karu (end) towards Leh (start)
   const rys = smoothSeries(ry, 6);
@@ -277,7 +282,21 @@ function openHairpins(x: number[], z: number[], y: number[], spacing: number, ga
     }
     a.set(tmp);
   };
-  for (let it = 0; it < 300; it++) {
+  // bends tighter than the minimum radius relax towards the chord across them
+  const K = 3, reach = K * spacing, sag = (reach * reach) / (2 * R * 0.92);
+  const mx = new Float64Array(n), mz = new Float64Array(n);
+  const unkink = () => {
+    mx.fill(0); mz.fill(0);
+    for (let i = K; i < n - K; i++) {
+      const a = i - K, b = i + K;
+      const ex = (x[a] + ox[a] + x[b] + ox[b]) / 2 - x[i] - ox[i], ez = (z[a] + oz[a] + z[b] + oz[b]) / 2 - z[i] - oz[i];
+      const e = Math.hypot(ex, ez);
+      if (e > sag) { const f = (1 - sag / e) * 0.5; mx[i] = ex * f; mz[i] = ez * f; }
+    }
+    smooth(mx); smooth(mz);
+    for (let i = 0; i < n; i++) { ox[i] += mx[i]; oz[i] += mz[i]; }
+  };
+  for (let it = 0; it < 900; it++) {
     if (it % 10 === 0) buildPairs();
     fx.fill(0); fz.fill(0); cnt.fill(0);
     let worst = 0;
@@ -294,6 +313,8 @@ function openHairpins(x: number[], z: number[], y: number[], spacing: number, ga
     if (worst < 0.3) break;
     for (let i = 0; i < n; i++) if (cnt[i]) { ox[i] += (fx[i] / cnt[i]) * 1.7; oz[i] += (fz[i] / cnt[i]) * 1.7; }
     smooth(ox); smooth(oz);
+    unkink(); unkink();
   }
+  for (let k = 0; k < 60; k++) unkink();
   return resampleSmooth(x.map((v, i) => v + ox[i]), z.map((v, i) => v + oz[i]), y, spacing);
 }

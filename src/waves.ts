@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { mulberry32 } from './noise';
 
 // Pangong's ripples as one tileable field, after water-world by Techartist (MIT, LICENSES/water-world.txt,
-// src/waves.js there): a sum of travelling sine waves with whole wave numbers on a 16-unit tile, each moving at the
-// speed real water waves of that length move (omega² = g k tanh(k d)). Two bands are kept apart: long (2.4–11 units,
-// which lens the sun onto the bed) and short (0.5–2.3, the glitter, only drawn close by).
+// src/waves.js there): a sum of travelling sine waves with whole wave numbers on an 8-unit tile, each moving at the
+// speed real water waves of that length move (omega² = g k tanh(k d)). Two bands are kept apart: long (1.2–6 units,
+// which lens the sun onto the bed) and short (0.25–1.2, the glitter, only drawn close by).
 //   tex    RGBA16F: rg = long slopes (dh/dx, dh/dz), ba = short slopes; mipmapped, repeating
 //   caust  sunlight gathered on a bed 2.5 units down under the tile (mean 1): a fine grid of the surface is pushed
 //          along its refracted sun rays and the squeezed cells add up (brightness = area before / area after)
 
-export const TILE = 16;
+export const TILE = 8;
 const G = 9.81, NL = 10, NS = 14, NW = NL + NS;
 
 export function makeWaves(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, low: boolean) {
@@ -26,7 +26,7 @@ export function makeWaves(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, 
       if ((i === 0 && j === 0) || used.has(key) || used.has(`${-i},${-j}`)) continue;
       used.add(key);
       const kx = i * k0, kz = j * k0, k = Math.hypot(kx, kz);
-      list.push({ kx, kz, amp: (slope * (0.65 + 0.7 * rnd())) / k, omega: Math.sqrt(G * k * Math.tanh(k * 6)), phase: rnd() * Math.PI * 2 });
+      list.push({ kx, kz, amp: (slope * (0.65 + 0.7 * rnd())) / k, omega: Math.sqrt(G * k * Math.tanh(k * 2.2)), phase: rnd() * Math.PI * 2 });
       return;
     }
   };
@@ -102,6 +102,7 @@ export function makeWaves(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, 
   const caustScene = new THREE.Scene();
   caustScene.add(grid);
 
+  let frame = 0;
   const black = new THREE.Color(0, 0, 0), keep = new THREE.Color();
   return {
     tex: waveRT.texture,
@@ -112,10 +113,13 @@ export function makeWaves(renderer: THREE.WebGLRenderer, sunDir: THREE.Vector3, 
       renderer.getClearColor(keep);
       renderer.setRenderTarget(waveRT);
       renderer.render(quadScene, cam);
-      renderer.setClearColor(black, 1);
-      renderer.setRenderTarget(caustRT);
-      renderer.clear();
-      renderer.render(caustScene, cam);
+      // the net of light drifts slowly: every other frame is enough
+      if (frame++ % 2 === 0) {
+        renderer.setClearColor(black, 1);
+        renderer.setRenderTarget(caustRT);
+        renderer.clear();
+        renderer.render(caustScene, cam);
+      }
       renderer.setRenderTarget(prev);
       renderer.setClearColor(keep, prevAlpha);
     },

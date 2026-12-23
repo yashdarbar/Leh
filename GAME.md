@@ -128,7 +128,10 @@ Shapes are smooth and softly bevelled, not low-poly. Lighting comes from colour 
 
 The first playable map, in this repo:
 
-- The real Leh → Karu → Chang La → Tangtse → Spangmik road, from `pangong-tso-road-leh-spangmik.gpx`, compressed to about 5.6 km.
+- The real Leh → Karu → Chang La → Tangtse → Spangmik road, from `pangong-tso-road-leh-spangmik.gpx`, compressed to about 5.5 km.
+- **The road** (`src/layout.ts`, `src/road.ts`, `src/terrain.ts`): smooth enough to drive at speed, all the way over the pass.
+  - **Hairpins:** the squeezed-together switchbacks are opened out until the legs are about 27 m apart and no bend is tighter than about 10 m, on an even gradient.
+  - **Ground:** the terrain is an 8 m grid, cut into 2 m cells along the road so it lies flat under the tarmac and never pokes through. A shoulder ramps from the tarmac down to the ground. The lake shore and river banks are cut finer in the same way, so the waterline is a curve.
 - Leh with its palace on the ridge and Shanti Stupa; Shey and Thiksey on their hills above the Indus; the villages of Karu, Sakti and Tangtse with fields and poplars; Chemrey on its hill; Chang La with snow, prayer flags, chortens and a BRO sign; Pangong Tso with camps at Spangmik.
 - **The jeep's driving** (`src/vehicle.ts`): a rigid body of 1,750 kg on four raycast wheels, stepped 120 times a second.
   - **Suspension:** each wheel has a spring, a damper, a bump stop and anti-roll bars, so the body rolls in corners, dives under braking, squats as it pulls away and can land a jump.
@@ -155,11 +158,12 @@ The first playable map, in this repo:
 
 - **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. A faint breath of mist lies on the water close by (the photos show the lake in clear air), the ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
 
-- **Pangong's water** (`src/water.ts`, `src/waves.ts`): the lake surface works out what you'd see through real water.
-  - **Ripples:** they come from physically timed waves.
-  - **The bed:** you see it through the water, bent by the ripples. Red is absorbed first with depth, so the turquoise shallows and the cobalt further out come from the depth itself. In the shallows a moving net of sunlight (caustics) plays on the bed.
-  - **Reflection:** near the lake, the real mountains, snow and clouds are mirrored in it. Further off, the water shows the sky.
-  - **Source:** the method comes from water-world (see Licensing). The Indus keeps its simpler flowing look.
+- **The water** (`src/water.ts`, `src/waves.ts`): one shader for Pangong and the Indus that works out what you'd see through real water.
+  - **Ripples:** they come from physically timed waves, with patches of calm and breeze on the lake. On the Indus the current carries them along.
+  - **The bed:** you see it through the water, bent by the ripples. Red is absorbed first with depth, so the turquoise shallows and the cobalt further out come from the depth itself. In the shallows a moving net of sunlight (caustics) plays over pebbles, with dark drifts of weed further out. The Indus carries silt, so its bed is soon lost in jade grey.
+  - **Reflection:** a clean sky, and near the lake the real mountains.
+  - **Foam:** wavelets break along the beach, white water streams down the river, and the jeep's wheels throw up rings and froth.
+  - **Source:** the look follows the sea in the bridge game, which is a port of water-world (see Licensing).
 - **Night** (`src/night.ts`, `src/nightlights.ts`): press `N` (or add `?night=1`) and over three seconds the afternoon turns into a clear full-moon night.
   - **Sky:** the Milky Way, stars that twinkle more near the horizon, now and then a falling star, and the moon where the sun was. Its light keeps every baked ridge shadow.
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.

@@ -50,8 +50,9 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
   const group = new THREE.Group();
   const R = L.road;
   const n = new Simplex2(31);
-  const across = [-ROAD_HALF - 0.45, -ROAD_HALF, -ROAD_HALF + 0.5, 0, ROAD_HALF - 0.5, ROAD_HALF, ROAD_HALF + 0.45];
-  const us = [0, 0.03, 0.1, 0.5, 0.9, 0.97, 1];
+  // the last strip each side is the shoulder, sloping down until it is under the ground beside the road
+  const across = [-ROAD_HALF - 1.5, -ROAD_HALF - 0.45, -ROAD_HALF, -ROAD_HALF + 0.5, 0, ROAD_HALF - 0.5, ROAD_HALF, ROAD_HALF + 0.45, ROAD_HALF + 1.5];
+  const us = [0, 0, 0.03, 0.1, 0.5, 0.9, 0.97, 1, 1];
   const tar = new THREE.Color(0x6f6a64), dirt = new THREE.Color(0xa08a70), edge = new THREE.Color(0x8f8170);
   const c = new THREE.Color();
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
@@ -64,15 +65,17 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
     tx /= tl; tz /= tl;
     const s = R.s[i];
     const dirtAmt = L.dirt(s);
+    const grade = (R.y[i1] - R.y[i0]) / tl, nl = Math.hypot(1, grade);
     for (let k = 0; k < W; k++) {
       let a = across[k];
       // broken tarmac edges
-      if (k === 0 || k === W - 1) a += Math.sign(a) * (n.noise(s * 0.15, k) * 0.35 + dirtAmt * 0.3);
+      if (k === 1 || k === W - 2) a += Math.sign(a) * (n.noise(s * 0.15, k) * 0.35 + dirtAmt * 0.3);
       const x = R.x[i] - tz * a, z = R.z[i] + tx * a;
-      const edgeK = k === 0 || k === W - 1;
-      const y = R.y[i] + ROAD_LIFT + (edgeK ? -0.07 : 0);
+      const skirt = k === 0 || k === W - 1;
+      const edgeK = skirt || k === 1 || k === W - 2;
+      const y = R.y[i] + ROAD_LIFT + (skirt ? -0.4 : edgeK ? -0.05 : 0);
       pos.push(x, y, z);
-      nor.push(0, 1, 0);
+      nor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
       uv.push(us[k], s / 7);
       const patch = Math.max(dirtAmt, edgeK ? 0.6 : 0);
       c.copy(tar).lerp(dirt, patch * (0.75 + 0.25 * n.noise(s * 0.05, a * 0.4)));
@@ -169,7 +172,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
         // where the ground under the parapet has fallen away, a dry-stone retaining wall holds the road up
         const wx = pt[0] + ox * (ROAD_HALF + 0.75), wz = pt[2] + oz * (ROAD_HALF + 0.75);
         const top = pt[1] - 0.05, foot = Math.min(T.heightAt(wx, wz), T.heightAt(wx - pt[3] * 1.3, wz - pt[4] * 1.3), T.heightAt(wx + pt[3] * 1.3, wz + pt[4] * 1.3)) - 0.6;
-        if (top - foot > 0.4) {
+        if (top - foot > 1.3) {
           const hgt = top - foot;
           walls.push(new THREE.Matrix4().compose(new THREE.Vector3(wx, foot + hgt / 2, wz), q, new THREE.Vector3(1, hgt, 1)));
           wallCol.push(stone);

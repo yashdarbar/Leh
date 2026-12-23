@@ -24,6 +24,9 @@ export class Polyline {
   readonly s: Float32Array;
   readonly length: number;
 
+  /** unit tangent at each vertex (across its two neighbours) */
+  private vx: Float32Array;
+  private vz: Float32Array;
   private cell: number;
   private gx0 = 0;
   private gz0 = 0;
@@ -42,6 +45,13 @@ export class Polyline {
       this.s[i] = this.s[i - 1] + Math.hypot(this.x[i] - this.x[i - 1], this.z[i] - this.z[i - 1]);
     }
     this.length = this.s[this.n - 1];
+    this.vx = new Float32Array(this.n);
+    this.vz = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(this.n - 1, i + 1);
+      const ex = this.x[b] - this.x[a], ez = this.z[b] - this.z[a], l = Math.hypot(ex, ez) || 1;
+      this.vx[i] = ex / l; this.vz[i] = ez / l;
+    }
     this.cell = cell;
     this.buildGrid();
   }
@@ -109,7 +119,29 @@ export class Polyline {
     out.d = Infinity;
     for (let i = Math.max(0, best - 1); i <= Math.min(this.n - 2, best); i++) this.projectSegment(i, px, pz, out);
     if (this.n === 1) { out.d = Math.sqrt(bestD2); out.s = 0; out.y = this.y[0]; out.i = 0; }
+    else this.smoothAlong(px, pz, out);
     return true;
+  }
+
+  /**
+   * On the inside of a bend the closest point jumps from segment to segment, and on a slope the height jumps with
+   * it. Find instead which cross-line the point is on, where the cross-lines turn evenly from vertex to vertex (as
+   * the rows of the road mesh do): then s and y change without a step. Left alone past the centre of the bend.
+   */
+  private smoothAlong(px: number, pz: number, out: Nearest) {
+    const f = (i: number) => (px - this.x[i]) * this.vx[i] + (pz - this.z[i]) * this.vz[i];
+    let i = out.i;
+    for (let k = 0; k < 5; k++) {
+      const a = f(i), b = f(i + 1);
+      if (a >= 0 && b <= 0) {
+        const t = a - b > 1e-6 ? a / (a - b) : 0;
+        out.s = this.s[i] + (this.s[i + 1] - this.s[i]) * t;
+        out.y = this.y[i] + (this.y[i + 1] - this.y[i]) * t;
+        return;
+      }
+      i += a < 0 ? -1 : 1;
+      if (i < 0 || i > this.n - 2) return;
+    }
   }
 
   private projectSegment(i: number, px: number, pz: number, out: Nearest) {
