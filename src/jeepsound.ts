@@ -29,8 +29,10 @@ export const SIG = {
   /** where you listen from: in the cab, behind it (1) or in front (0), to one side (-1..1), how loud from there */
   cab: 16, behind: 17, pan: 18, near: 19,
   horn: 20, handbrake: 21,
+  /** 1 while the engine is switched on */
+  engine: 22,
 } as const;
-export const SIGNALS = 22;
+export const SIGNALS = 23;
 
 const LEVEL = 0.8; // the whole mix
 // no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes
@@ -85,7 +87,7 @@ export class JeepSound {
   private follow = new Float64Array(SIGNALS);
   private seed = 20261;
   // the engine
-  private state: 'off' | 'cranking' | 'running' = 'off';
+  private state: 'off' | 'cranking' | 'running' | 'stopped' = 'off';
   private crankT = 0; private rpm = 0; private rpm1 = 0; private flare = 0; private fire = 0;
   private ph = 0; private cyl = -1; private piloted = false;
   private amp = new Float64Array(4).fill(1); private luck = new Float64Array(4);
@@ -203,6 +205,15 @@ export class JeepSound {
 
   /** the engine's speed: the starter, the catch, then the game's */
   private crankshaft(dt: number) {
+    // switched off, it shakes to a stop; switched on again, the starter turns it
+    if (this.want[SIG.engine] < 0.5) this.state = 'stopped';
+    else if (this.state === 'stopped') { this.state = 'cranking'; this.crankT = 0; this.fire = 0; }
+    if (this.state === 'stopped') {
+      this.fire = Math.max(0, this.fire - dt / 0.3);
+      this.rpm = Math.max(0, this.rpm - dt * (900 + this.rpm * 0.8));
+      this.flare = 0;
+      return;
+    }
     if (this.state === 'cranking') {
       this.crankT += dt;
       this.rpm = 235 * Math.min(1, this.crankT / 0.08);
@@ -297,7 +308,7 @@ export class JeepSound {
     if (boost < this.spool - 0.25 && this.spool > 0.45) this.sigh = Math.max(this.sigh, this.spool * 0.8);
     this.spool += (boost - this.spool) * Math.min(1, dt / (boost > this.spool ? 0.55 : 0.32));
     this.sigh *= Math.exp(-dt / 0.11);
-    const sp = this.spool, tf = 1500 + 2100 * sp + 500 * rn, ta = 0.0004 + 0.0022 * sp * sp; // (barely a whistle: a loud one sounds like a mosquito)
+    const sp = this.spool, tf = 1500 + 2100 * sp + 500 * rn, ta = this.fire * (0.0004 + 0.0022 * sp * sp); // (barely a whistle: a loud one sounds like a mosquito)
     this.hiss.set(tf * 0.82, 1.1);
     this.intake.set(330 + 520 * rn, 0.9);
     this.fan.set(260 + 420 * rn, 0.55);

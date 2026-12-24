@@ -11,6 +11,8 @@ const _d = new THREE.Vector3(), _r = new THREE.Vector3();
 
 export class Sound {
   horn = false;
+  /** switched on */
+  engine = true;
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private out: GainNode | null = null;
@@ -97,7 +99,7 @@ export class Sound {
       p[SIG.bump] = this.bump; p[SIG.crash] = this.crash; p[SIG.scrape] = this.scrape;
       p[SIG.height] = smoothstep(altitude, 3300, 5400);
       p[SIG.cab] = cab ? 1 : 0; p[SIG.behind] = 0.5 - (0.5 * d.dot(V.fwd)) / far; p[SIG.pan] = clamp(side, -1, 1); p[SIG.near] = clamp((8 / far) ** 0.7, 0.3, 1.25);
-      p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake ? 1 : 0;
+      p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake ? 1 : 0; p[SIG.engine] = this.engine ? 1 : 0;
       this.node.port.postMessage(p);
     }
     this.bump = this.crash = this.scrape = this.load = this.steps = 0;

@@ -28,7 +28,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Doing (the arrival is built) |
 | 14 | Saving the trip | Small | To do |
 | 20 | Summits to climb, and wheel tracks | Medium | Built, waiting for your look |
-| 15 | Camping | Large | To do |
+| 15 | Camping | Large | Doing (one night is built, waiting for your look; saving is not) |
 | 16 | Flat tyres, overheating and fuel | Large | To do |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
@@ -234,11 +234,19 @@ Found and fixed on the way:
 
 ### 15. Camping
 
-- [ ] Stop anywhere flat, pitch the tent, light the stove.
-- [ ] The night goes by as a short time-lapse under the Milky Way.
-- [ ] Waking up saves the trip. (Needs steps 8 and 14.)
+- [x] Stop anywhere flat, pitch the tent, light the stove. (`E`, from the golden hour until dawn. The tent looks for its own place beside the jeep: dry, level, off the road, clear of stones and out of the fields.)
+- [x] The night goes by as a short time-lapse under the Milky Way. (First the clock waits under the stars for as long as you like.)
+- [ ] Waking up saves the trip. (Needs step 14.)
+
+**Tested without a browser** (the game's own code on its own map): 88% of the road has a place to camp within 36 m, at most 150 m apart; the camera keeps the tent in the picture through the night; the engine stops and starts again; driving sounds as before.
+
+**Still to look at in the game:** how bright the lantern and the glowing tent are at dusk and at night, the camera's swing from the sunset to the stars to the sunrise, and the speed in camp.
+
+**Files:** `src/camp.ts`, with small parts in `src/clock.ts`, `src/hud.ts`, `src/main.ts`, `src/jeepsound.ts`, `src/scatter.ts`
 
 ### 16. Flat tyres, overheating and fuel
+
+**Suggested order:** the flat tyre next, then the hot engine (its bonnet has to be made to open first).
 
 - [ ] A flat tyre on sharp stones: stop, jack up, change the wheel by hand.
 - [ ] Overheating on long climbs: stop, open the bonnet, top up the water.

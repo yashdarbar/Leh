@@ -16,8 +16,11 @@ export class Clock {
   /** the time of day, in stages (daytime.ts), 0 to DAY_LENGTH */
   time: number;
   stopped = localStorage.getItem('jullay.sun') === 'stopped';
-  /** N was pressed: it slides on to this stage */
+  /** the camp sits under the stars (camp.ts): no time passes until it says so */
+  held = false;
+  /** N was pressed, or the camp's night goes by: it slides on to this stage, so many stages a second (0: N's own pace) */
   private to: number | null = null;
+  private pace = 0;
   /** still on the way out from Leh, with the sun in step with the road */
   private trip: boolean;
 
@@ -31,8 +34,17 @@ export class Clock {
     let k = Math.floor(from + 0.15) + 1;
     while (k < DAY_LENGTH && !STAGES[k]) k++;
     this.to = k;
+    this.pace = 0;
     this.trip = false;
     return STAGES[k % DAY_LENGTH];
+  }
+
+  /** run on to this stage, tomorrow's if today's has passed */
+  runTo(stage: number, pace = 0) {
+    while (stage <= this.time) stage += DAY_LENGTH;
+    this.to = stage;
+    this.pace = pace;
+    this.trip = false;
   }
 
   toggle() {
@@ -44,9 +56,9 @@ export class Clock {
   /** road: how far along it the jeep has come, 0..1. Returns whether the time has moved. */
   tick(dt: number, road: number) {
     if (this.to !== null) {
-      this.time = Math.min(this.to, this.time + dt * (this.time < 4 ? 0.22 : 0.4));
+      this.time = Math.min(this.to, this.time + dt * (this.pace || (this.time < 4 ? 0.22 : 0.4)));
       if (this.time >= this.to) this.to = null;
-    } else if (this.stopped) return false;
+    } else if (this.stopped || this.held) return false;
     else {
       let k = 1 / SECS[Math.floor(this.time)];
       if (this.trip) {

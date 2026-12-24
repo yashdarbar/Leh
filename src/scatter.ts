@@ -84,6 +84,18 @@ export class Scatter {
     return this.group;
   }
 
+  /** whether nothing taller than `tall` stands within r of a place (for the tent) */
+  clear(x: number, z: number, r: number, tall: number) {
+    for (const p of this.patches) {
+      if (x < p.box.min.x - r || x > p.box.max.x + r || z < p.box.min.z - r || z > p.box.max.z + r) continue;
+      for (const i of p.items) {
+        const K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
+        if (K.top * s > tall && Math.hypot(this.at[i * 4] - x, this.at[i * 4 + 2] - z) < r + K.radius * s * 0.6) return false;
+      }
+    }
+    return true;
+  }
+
   update(camera: THREE.PerspectiveCamera) {
     const f = _f.set(0, 0, -1).transformDirection(camera.matrixWorld), e = camera.position;
     // (it also looks again now and then for what has come out from behind a hill)

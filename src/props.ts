@@ -15,6 +15,7 @@ import type { Peak } from './peaks';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture } from './noisetex';
 import { atNight } from './daytime';
+import { tentCloth } from './camp';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group();
@@ -359,17 +360,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
       colliders.add(x, z, 2);
     }
     // at night the tents glow from the lamps inside, each in its own fabric's colour
-    const tentMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const glow = { value: new THREE.Color(0, 0, 0) };
     atNight(glow.value, 0xffb070, 0.22);
-    tentMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uGlow = glow;
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uGlow;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow;');
-    };
-    tentMat.customProgramCacheKey = () => 'tent';
-    const tm = M.build(tentMat);
+    const tm = M.build(tentCloth(glow));
     if (tm) group.add(tm);
   }
 

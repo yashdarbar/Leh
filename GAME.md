@@ -199,7 +199,11 @@ The first playable map, in this repo:
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
-Not in slice 1: breakdowns, camping, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
+- **Camp** (`src/camp.ts`): from the golden hour until dawn, `E` pitches the tent where the jeep stands, if there is dry, level ground beside it off the road and out of the fields.
+  - The engine and the headlamps go off, the stove is lit, and a lantern hangs on the roof rack. That lantern is the jeep's own headlight, borrowed, so camping adds no light to the scene.
+  - The camera looks to the sunset as the evening runs on, then turns to the Milky Way. The clock waits there until `E` lets the night go by to sunrise. A third `E` packs up and starts the engine.
+
+Not in slice 1: breakdowns, saving at a camp, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
 
 ### The jeep's sound
 
@@ -212,7 +216,7 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
-Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road and `C` for the camera. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 

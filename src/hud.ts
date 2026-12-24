@@ -15,6 +15,8 @@ export class Hud {
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
   private rpmText = $('rpm');
   private help = $('help');
+  private promptBox = $('prompt');
+  private promptWas: string | null = null;
   private clockText = $('clock');
   private clockWas = '';
   private thousands = new Intl.NumberFormat('en-IN');
@@ -98,6 +100,20 @@ export class Hud {
     this.msg.classList.add('on');
     this.msgTimer = secs;
   }
+
+  /** a line at the foot of the screen that stays: what a key would do now, or what is going on (null: nothing) */
+  prompt(text: string | null, key = '') {
+    if (text === this.promptWas) return;
+    this.promptWas = text;
+    this.promptBox.classList.toggle('on', text !== null);
+    if (text === null) return; // (it fades out with its words still on it)
+    const k = document.createElement('kbd');
+    k.textContent = key;
+    this.promptBox.replaceChildren(...(key ? [k, ` ${text}`] : [text]));
+  }
+
+  /** in camp: the gauges and the little map go away */
+  camped(on: boolean) { document.body.classList.toggle('camped', on); }
 
   toggleHelp() { this.help.classList.toggle('on'); }
 
