@@ -213,9 +213,13 @@ const FINISH = /* glsl */ `
   void main() {
     vec2 d = vUv - 0.5;
     float r2 = dot(d, d);
+#ifdef LOW
+    vec3 c = texture(tScene, vUv).rgb;
+#else
     // a faint colour fringe toward the corners
     vec2 off = d * r2 * 0.0012;
     vec3 c = vec3(texture(tScene, vUv + off).r, texture(tScene, vUv).g, texture(tScene, vUv - off).b);
+#endif
     if (!(all(greaterThanEqual(c, vec3(0.0))) && all(lessThanEqual(c, vec3(65000.0))))) c = vec3(0.0);
 
     // Pangong's air, marched at half size: brought back up weighting the four nearest by how close their
@@ -317,6 +321,7 @@ export class Post {
   private tmp = new THREE.Vector3();
   private sunW = new THREE.Vector3();
   exposure = 1.0;
+  private low: boolean;
   /** the size the scene is drawn at, as a part of the screen's (quality.ts) */
   scale = 0.75;
   /** the height the scene is drawn at, in pixels */
@@ -332,6 +337,7 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer, tier: Tier) {
     const high = tier === 'high';
+    this.low = !high;
     this.upscale = new Upscale(!high);
     const opts = { type: THREE.HalfFloatType, depthBuffer: false } as const;
     this.target = new THREE.WebGLRenderTarget(1, 1, {
@@ -339,6 +345,13 @@ export class Post {
       samples: high ? 4 : 0,
       depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType),
     });
+    if (!high) {
+      // eleven bits a colour, floating, in four bytes: half the memory traffic. (Too coarse for smooth gradients by
+      // itself; the sky adds a little noise, which the passes after this one average away.)
+      this.target.texture.format = THREE.RGBFormat;
+      this.target.texture.type = THREE.UnsignedInt101111Type;
+      this.target.texture.internalFormat = 'R11F_G11F_B10F';
+    }
     this.bA = new THREE.WebGLRenderTarget(1, 1, opts);
     this.bB = new THREE.WebGLRenderTarget(1, 1, opts);
     this.bC = new THREE.WebGLRenderTarget(1, 1, opts);
@@ -354,6 +367,7 @@ export class Post {
     const steps = high ? 36 : 24, fade = Math.pow(0.95, (high ? 24 : 14) / steps);
     this.rays = pass(RAYS, { tScene: { value: this.target.texture }, tDepth: { value: this.target.depthTexture }, uSun: { value: new THREE.Vector2() } }, { RAY_STEPS: steps, RAY_FADE: fade.toFixed(5) });
     const defs: Record<string, string | number> = { BEAM_STEPS: high ? 12 : 8 };
+    if (!high) defs.LOW = 1;
     this.finish = pass(FINISH, {
       tScene: { value: this.target.texture },
       tDepth: { value: this.target.depthTexture },
@@ -429,9 +443,10 @@ export class Post {
     this.upscale.unshift(camera);
 
     // Pangong's air, from the depth just drawn
-    const z = this.zone;
-    const airOn = !!this.air && z > 0.003;
-    if (airOn) this.air!.render(r, this.target.depthTexture!, camera, v.x, v.y, t, z);
+    // (on the low setting it comes in nearer the lake: it costs the same however faint it is)
+    const z = this.zone, breath = this.low ? THREE.MathUtils.smoothstep(z, 0.3, 1) : z;
+    const airOn = !!this.air && breath > 0.003;
+    if (airOn) this.air!.render(r, this.target.depthTexture!, camera, v.x, v.y, t, breath);
     else this.air?.idle();
 
     // bloom: 1/4 size, blurred (ends in bA); then down to 1/8 and blurred again, wider (ends in bD)

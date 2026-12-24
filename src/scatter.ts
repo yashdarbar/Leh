@@ -1,0 +1,133 @@
+import * as THREE from 'three';
+
+// Trees, bushes, boulders: thousands of things from a handful of shapes.
+//
+// Each shape is one instanced draw for the whole map. Which of its copies go into it is chosen on the way: those in
+// view, not behind a hill (hidden.ts looks at them a patch of land at a time) and near enough to be worth it, each with
+// its light stand-in from a distance on. The choice holds for a few metres or degrees of the camera's movement, then it
+// is made again; nothing about it is worked out per frame.
+
+const PATCH = 100; // m
+const RIM = 0.12; // how much wider than the view the choice is (radians), so it lasts through a small turn
+
+interface Kind { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; swap: number; n: number[]; radius: number; top: number }
+interface Patch { x: number; z: number; lo: number; hi: number; r: number; items: number[]; seen: { visible: boolean }; box: THREE.Box3 }
+
+export class Scatter {
+  readonly group = new THREE.Group();
+  readonly patches: Patch[] = [];
+  private kinds: Kind[] = [];
+  private kindOf = new Map<THREE.BufferGeometry, number>();
+  private count: number[] = [];
+  // the copies: their kind, place, size, how far off they are still drawn, and which of the two shapes they wear
+  private kind: number[] = [];
+  private at: number[] = [];
+  private reach: number[] = [];
+  private isFar: number[] = [];
+  private mats: number[] = [];
+  private cols: number[] = [];
+
+  private eye = new THREE.Vector3(1e9, 0, 0);
+  private look = new THREE.Vector3();
+  private fov = 0;
+  private age = 0;
+  private wide = new THREE.PerspectiveCamera();
+  private frustum = new THREE.Frustum();
+  private pm = new THREE.Matrix4();
+
+  /** shadows: whether these throw them (then what stands near by is kept even out of view) */
+  constructor(private material: (g: THREE.BufferGeometry) => THREE.Material, private shadows: boolean, private receive: (g: THREE.BufferGeometry) => boolean, private lod: number) {}
+
+  /** reach: how far off it is still drawn (m) */
+  add(geo: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color, reach = 1e9) {
+    let k = this.kindOf.get(geo);
+    if (k === undefined) { this.kindOf.set(geo, (k = this.count.length)); this.count.push(0); }
+    this.count[k]++;
+    const e = m.elements;
+    this.kind.push(k); this.at.push(e[12], e[13], e[14], m.getMaxScaleOnAxis()); this.reach.push(reach); this.isFar.push(0);
+    this.mats.push(...e); this.cols.push(c.r, c.g, c.b);
+  }
+
+  build() {
+    const make = (geo: THREE.BufferGeometry, n: number) => {
+      const im = new THREE.InstancedMesh(geo, this.material(geo), n);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      im.castShadow = this.shadows;
+      im.receiveShadow = this.receive(geo);
+      im.frustumCulled = false;
+      im.matrixAutoUpdate = false;
+      im.count = 0;
+      this.group.add(im);
+      return im;
+    };
+    for (const [geo, k] of this.kindOf) {
+      const far = geo.userData.far as THREE.BufferGeometry | undefined;
+      if (far) { far.userData.shape = geo.userData.shape; far.userData.small = geo.userData.small; }
+      geo.computeBoundingSphere();
+      const s = geo.boundingSphere!;
+      this.kinds[k] = { near: make(geo, this.count[k]), far: far ? make(far, this.count[k]) : null, swap: (geo.userData.small ? 120 : 190) * this.lod, n: [0, 0], radius: s.radius + s.center.length(), top: s.center.y + s.radius };
+    }
+    const byPlace = new Map<string, Patch>();
+    for (let i = 0; i < this.kind.length; i++) {
+      const x = this.at[i * 4], y = this.at[i * 4 + 1], z = this.at[i * 4 + 2], K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
+      const px = Math.floor(x / PATCH), pz = Math.floor(z / PATCH), key = `${px}:${pz}`;
+      let p = byPlace.get(key);
+      if (!p) byPlace.set(key, (p = { x: (px + 0.5) * PATCH, z: (pz + 0.5) * PATCH, lo: 1e9, hi: -1e9, r: 0, items: [], seen: { visible: true }, box: new THREE.Box3() }));
+      p.items.push(i);
+      p.lo = Math.min(p.lo, y - 1); p.hi = Math.max(p.hi, y + K.top * s);
+      p.box.expandByPoint(this.look.set(x - K.radius * s, y, z - K.radius * s)).expandByPoint(this.look.set(x + K.radius * s, y + K.top * s, z + K.radius * s));
+    }
+    // (those seen from furthest first, so that a patch far off is soon done with)
+    for (const p of byPlace.values()) { p.items.sort((a, b) => this.reach[b] - this.reach[a]); this.patches.push(p); }
+    this.look.set(0, 0, 0);
+    return this.group;
+  }
+
+  update(camera: THREE.PerspectiveCamera) {
+    const f = _f.set(0, 0, -1).transformDirection(camera.matrixWorld), e = camera.position;
+    // (it also looks again now and then for what has come out from behind a hill)
+    if (++this.age < 12 && e.distanceToSquared(this.eye) < 9 && f.dot(this.look) > Math.cos(RIM * 0.6) && Math.abs(camera.fov - this.fov) < 2) return;
+    this.age = 0;
+    this.eye.copy(e); this.look.copy(f); this.fov = camera.fov;
+    const w = this.wide;
+    w.position.copy(e); w.quaternion.copy(camera.quaternion);
+    w.fov = camera.fov + THREE.MathUtils.radToDeg(RIM) * 2; w.aspect = camera.aspect * 1.06; w.near = camera.near; w.far = camera.far;
+    w.updateProjectionMatrix(); w.updateMatrixWorld(true);
+    this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(w.projectionMatrix, w.matrixWorldInverse));
+    const P = this.frustum.planes, { at, kind, kinds, reach, isFar, mats, cols } = this;
+    for (const K of kinds) K.n[0] = K.n[1] = 0;
+    for (const p of this.patches) {
+      if (!p.seen.visible) continue;
+      const close = this.shadows && Math.hypot(p.x - e.x, p.z - e.z) < 140;
+      if (!close && !this.frustum.intersectsBox(p.box)) continue;
+      const least = p.box.distanceToPoint(e);
+      for (const i of p.items) {
+        if (reach[i] < least) break;
+        const K = kinds[kind[i]], x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], s = at[i * 4 + 3];
+        const d = Math.hypot(x - e.x, y - e.y, z - e.z);
+        if (d > reach[i]) continue;
+        if (!close || d > 75) {
+          const r = K.radius * s + 3;
+          let out = false;
+          for (let q = 0; q < 5; q++) { const n = P[q].normal; if (n.x * x + n.y * y + n.z * z + P[q].constant < -r) { out = true; break; } }
+          if (out) continue;
+        }
+        let which = 0;
+        if (K.far) { which = d > K.swap * (isFar[i] ? 0.95 : 1.05) ? 1 : 0; isFar[i] = which; }
+        const m = which ? K.far! : K.near, n = K.n[which]++, M = m.instanceMatrix.array, C = m.instanceColor!.array;
+        for (let q = 0; q < 16; q++) M[n * 16 + q] = mats[i * 16 + q];
+        C[n * 3] = cols[i * 3]; C[n * 3 + 1] = cols[i * 3 + 1]; C[n * 3 + 2] = cols[i * 3 + 2];
+      }
+    }
+    for (const K of kinds) for (const w of [0, 1]) {
+      const m = w ? K.far : K.near;
+      if (!m) continue;
+      const n = K.n[w];
+      m.count = n; m.visible = n > 0;
+      if (!n) continue;
+      for (const [a, size] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, n * size); a.needsUpdate = true; }
+    }
+  }
+}
+const _f = new THREE.Vector3();

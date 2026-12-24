@@ -15,11 +15,15 @@ export class Hud {
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
   private rpmText = $('rpm');
   private help = $('help');
+  private clockText = $('clock');
+  private clockWas = '';
+  private thousands = new Intl.NumberFormat('en-IN');
   private map = $('minimap') as HTMLCanvasElement;
   private base = document.createElement('canvas');
   private bannerTimer = 0;
   private msgTimer = 0;
   private proj: (x: number, z: number) => [number, number];
+  private land = document.createElement('canvas');
 
   constructor(private L: Layout) {
     const W = 260, H = 130, dpr = Math.min(2, devicePixelRatio);
@@ -63,7 +67,22 @@ export class Hud {
       ctx.fillStyle = '#ffd36b';
       ctx.beginPath(); ctx.arc(px, pz, 2.6 * dpr, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.fillText(p.name, px + 5 * dpr, pz - 4 * dpr);
+      const w = ctx.measureText(p.name).width, room = px + 5 * dpr + w < (W - 4) * dpr;
+      ctx.fillText(p.name, room ? px + 5 * dpr : Math.min(px - 5 * dpr, (W - 4) * dpr) - w, pz - 4 * dpr);
+    }
+  }
+
+  /** the summits on the little map: outlined, and filled in once you have been there */
+  drawMap(peaks: { x: number; z: number; reached: boolean }[]) {
+    const dpr = this.base.width / 260, c = this.base.getContext('2d')!;
+    if (!this.land.width || this.land.width !== this.base.width) { this.land.width = this.base.width; this.land.height = this.base.height; this.land.getContext('2d')!.drawImage(this.base, 0, 0); }
+    c.clearRect(0, 0, this.base.width, this.base.height);
+    c.drawImage(this.land, 0, 0);
+    for (const p of peaks) {
+      const [x, y] = this.proj(p.x, p.z), r = 3.6 * dpr;
+      c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath();
+      c.lineWidth = 1.1 * dpr; c.strokeStyle = p.reached ? '#ffd36b' : 'rgba(255,255,255,0.65)'; c.stroke();
+      if (p.reached) { c.fillStyle = '#ffd36b'; c.fill(); }
     }
   }
 
@@ -82,8 +101,15 @@ export class Hud {
 
   toggleHelp() { this.help.classList.toggle('on'); }
 
+  /** the time of day, as on a watch */
+  clock(watch: string, stopped: boolean) {
+    const t = stopped ? `${watch} (stopped)` : watch;
+    if (t !== this.clockWas) this.clockText.textContent = this.clockWas = t;
+  }
+
   /** the gear and the engine speed, as a bar that turns red near the limiter */
   drive(gear: string, rpm: number) {
+    if (!this.fresh) return;
     this.gear.textContent = gear;
     this.rpmText.textContent = String(Math.round(rpm / 50) * 50);
     const k = Math.min(1, rpm / 4400);
@@ -91,12 +117,20 @@ export class Hud {
     this.rpmBar.style.background = rpm > 3900 ? '#ff5a3c' : 'var(--gold)';
   }
 
+  /** the page is only touched some ten times a second: every change to it costs the browser a layout and a repaint */
+  private fresh = true;
+  private wait = 0;
+
   update(dt: number, kmh: number, altM: number, s: number, x: number, z: number, yaw: number) {
-    this.speed.textContent = String(Math.round(kmh));
-    this.alt.textContent = Math.round(altM).toLocaleString('en-IN');
-    this.remain.textContent = Math.max(0, toRealKm(this.L.road.length - s)).toFixed(0);
     if (this.bannerTimer > 0 && (this.bannerTimer -= dt) <= 0) this.banner.classList.remove('on');
     if (this.msgTimer > 0 && (this.msgTimer -= dt) <= 0) this.msg.classList.remove('on');
+    this.fresh = (this.wait -= dt) <= 0;
+    if (!this.fresh) return;
+    this.wait = 0.09;
+    const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+    put(this.speed, String(Math.round(kmh)));
+    put(this.alt, this.thousands.format(Math.round(altM)));
+    put(this.remain, Math.max(0, toRealKm(this.L.road.length - s)).toFixed(0));
 
     const ctx = this.map.getContext('2d')!;
     ctx.clearRect(0, 0, this.map.width, this.map.height);

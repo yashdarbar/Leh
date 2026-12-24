@@ -125,6 +125,10 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
         }
         // below the horizon (seen past the edge of the world): the haze
         col = mix(col, uHorizon * 0.9, smoothstep(0.0, -0.06, d.y));
+#ifdef LOW
+        // (a grain of noise, as fine as the steps of the picture it is drawn into)
+        col *= 1.0 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * mod(floor(uTime * 60.0), 64.0), vec2(0.06711056, 0.00583715)))) - 0.5) * vec3(0.02, 0.02, 0.04);
+#endif
         gl_FragColor = vec4(col, 1.0);
       }`,
   });

@@ -12,7 +12,7 @@ import { shadeTex, boxNear } from './light';
 //
 // Techniques ported from One Revolution (github.com/crossps/one-revolution-3js, MIT, © 2026 crossps),
 // web/air.js and web/post.js, cut down to run in real time and only round the lake:
-//   - a ray march through the air at half resolution: height haze broken up by a baked 3D noise,
+//   - a ray march through the air at half resolution (a third on the low setting): height haze broken up by a baked 3D noise,
 //     two-lobe Henyey-Greenstein scattering, steps packed near the eye, interleaved-gradient jitter
 //   - mist lying on the water ("mist sleeping on the river"), marched separately inside its thin slab
 //   - light shafts: each step asks whether the sun reaches it. The film taps its shadow map; here the mountains'
@@ -234,6 +234,8 @@ export class PangongAir {
   private prevPos = new THREE.Vector3(1e9, 0, 0);
   private camPos = new THREE.Vector3();
   private lastStrength = 0;
+  /** drawn at one part in this many of the scene's size */
+  private part: number;
   /** this frame's air (rgb: light added, a: what's left of the scene behind) */
   get target() { return this.rts[0]; }
 
@@ -243,6 +245,7 @@ export class PangongAir {
     const n3 = bakeNoise3();
     console.info(`[pangong] baked in ${(performance.now() - t0).toFixed(0)} ms`);
     const high = tier === 'high';
+    this.part = high ? 2 : 3;
     const mk = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.rts = [mk(), mk()];
     const lin = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
@@ -294,7 +297,7 @@ export class PangongAir {
   }
 
   render(r: THREE.WebGLRenderer, depth: THREE.Texture, camera: THREE.PerspectiveCamera, w: number, h: number, t: number, strength: number) {
-    const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
+    const hw = Math.max(1, Math.round(w / this.part)), hh = Math.max(1, Math.round(h / this.part));
     let fresh = false;
     if (this.rts[0].width !== hw || this.rts[0].height !== hh) { for (const rt of this.rts) rt.setSize(hw, hh); fresh = true; }
     // the one written last frame becomes the history

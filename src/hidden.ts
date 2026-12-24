@@ -8,7 +8,7 @@ import type { Terrain } from './terrain';
 const STEP = 2; // grid cells to a square
 const ROUND = 6; // each thing is looked at again every so many frames
 
-interface Item { obj: THREE.Object3D; pts: Float32Array; box: THREE.Box3; seen: number }
+interface Item { obj: { visible: boolean }; pts: Float32Array; box: THREE.Box3; seen: number }
 
 export class Hidden {
   private items: Item[] = [];
@@ -29,7 +29,7 @@ export class Hidden {
   }
 
   /** box: where the thing is, in the world */
-  add(obj: THREE.Object3D, box: THREE.Box3) {
+  add(obj: { visible: boolean }, box: THREE.Box3) {
     const pts = new Float32Array(27), { min, max } = box;
     for (let k = 0; k < 9; k++) {
       pts[k * 3] = THREE.MathUtils.lerp(min.x, max.x, (k % 3) / 2);

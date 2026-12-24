@@ -7,7 +7,9 @@ import { Simplex2, smoothstep, lerp } from './noise';
 export const H_SCALE = 25;
 export const V_SCALE = 12;
 export const E0 = 3200;
-export const toRealAlt = (y: number) => y * V_SCALE + E0;
+// (the map's heights are smoothed, which takes 60 m off the top of Chang La: given back up there, so that the
+// altimeter and the signs agree on 5,360 m)
+export const toRealAlt = (y: number) => { const a = y * V_SCALE + E0; return a + 60 * smoothstep(4500, 5300, a); };
 export const toRealKm = (s: number) => (s * H_SCALE) / 1000;
 export const ROAD_HALF = 3.6;
 

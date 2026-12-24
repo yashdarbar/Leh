@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import type { Jeep } from './jeep';
 
-const { lerp } = THREE.MathUtils;
+const { lerp, clamp } = THREE.MathUtils;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// wheels: how far down the lower half of the screen the back wheels sit (1 is its bottom edge). The jeep goes low in the
+// picture and the horizon under the middle, so the mountains and the sky get the larger part of it.
 const MODES = [
-  { dist: 7.6, height: 2.7, look: 1.4 },
-  { dist: 15, height: 5.5, look: 1.2 },
+  { dist: 9.1, height: 2.35, look: 1.4, wheels: 0.88 },
+  { dist: 16, height: 5, look: 1.2, wheels: 0.66 },
 ];
+// the shake: a spring the size of a head on a neck (about 5 a second), knocked by the wheels and by crashes
+const SHAKE_K = 990, SHAKE_C = 17;
+const _want = new THREE.Vector3(), _at = new THREE.Vector3(), _seat = new THREE.Vector3();
 
 /** Chase camera with mouse orbit that drifts back behind the car, plus a hood view. */
 export class ChaseCam {
@@ -17,9 +23,18 @@ export class ChaseCam {
   private dragging = false;
   private idle = 0;
   private zoom = 1;
-  private shake = 0;
   private first = true;
   private tilt = 0;
+  // the look: how far up it points, how far round towards the road ahead, and how high the skyline stands (three
+  // directions, looked at in turn)
+  private pitch = 0;
+  private lead = 0;
+  private sky = [0, 0, 0];
+  private skyAt = 0;
+  // the shake: the hardest knock from a wheel (m/s) and from the body since the last frame, and the spring
+  private knock = 0;
+  private crash = 0;
+  private offY = 0; private velY = 0; private offX = 0; private velX = 0; private way = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     dom.addEventListener('pointerdown', (e) => { this.dragging = true; dom.setPointerCapture(e.pointerId); });
@@ -33,14 +48,66 @@ export class ChaseCam {
   }
 
   cycle() { this.mode = (this.mode + 1) % 3; this.first = true; }
-  bump(amount: number) { this.shake = Math.min(1, this.shake + amount); }
 
-  /** groundAt: the ground with the road on it; landAt: the bare land (quicker) */
-  update(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number, landAt: (x: number, z: number) => number) {
+  // somewhere else to look from for a while (the arrival at the lake): it swings round the jeep to get there, and back
+  private stagePos = new THREE.Vector3();
+  private stageAt = new THREE.Vector3();
+  private staged = false;
+  private stageK = 0;
+  stage(pos: THREE.Vector3 | null, at?: THREE.Vector3) {
+    this.staged = !!pos;
+    if (pos && at) { this.stagePos.copy(pos); this.stageAt.copy(at); }
+  }
+  private toStage(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number) {
+    this.stageK = this.staged ? Math.min(1, this.stageK + dt / 5) : Math.max(0, this.stageK - dt / 2.2);
+    if (this.stageK === 0) return;
+    const cam = this.camera, k = this.stageK * this.stageK * (3 - 2 * this.stageK), a = cam.position, b = this.stagePos, j = jeep.pos;
+    const ra = Math.hypot(a.x - j.x, a.z - j.z), rb = Math.hypot(b.x - j.x, b.z - j.z), wa = Math.atan2(a.x - j.x, a.z - j.z), wb = Math.atan2(b.x - j.x, b.z - j.z);
+    // (looking past the jeep all the way: from what it was looking at to what it will)
+    cam.getWorldDirection(_at).multiplyScalar(ra + 30).add(a).lerp(this.stageAt, k);
+    const w = wa + wrap(wb - wa) * k, r = lerp(Math.max(ra, 4), rb, k);
+    a.set(j.x + Math.sin(w) * r, lerp(a.y, b.y, k), j.z + Math.cos(w) * r);
+    a.y = Math.max(a.y, groundAt(a.x, a.z) + lerp(1.1, 2, k));
+    cam.up.set(0, 1, 0);
+    cam.lookAt(_at);
+    cam.fov += (46 - cam.fov) * k;
+    cam.updateProjectionMatrix();
+  }
+
+  /** after each step of the physics (a knock lasts only a step or two, so once a frame would miss most of them) */
+  feel(jeep: Jeep, dt: number) {
+    for (const w of jeep.phys.wheels) if (w.contact) this.knock = Math.max(this.knock, (w.prevLen - w.len) / dt);
+    this.crash = Math.max(this.crash, jeep.phys.crash);
+  }
+
+  private shake(dt: number, jeep: Jeep) {
+    const push = Math.min(5, Math.max(0, this.knock - 0.6)) * 24;
+    if (this.crash > 1) {
+      const k = Math.min(12, this.crash) * 0.13;
+      this.velY -= k; this.velX += (Math.random() < 0.5 ? -1 : 1) * k * 0.6;
+    }
+    this.knock = this.crash = 0;
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) {
+      const h = Math.min(left, 0.008);
+      this.velY += (-SHAKE_K * this.offY - SHAKE_C * this.velY - push) * h; this.offY += this.velY * h;
+      this.velX += (-SHAKE_K * this.offX - SHAKE_C * this.velX) * h; this.offX += this.velX * h;
+    }
+    // loose ground: a fine tremble that quickens with the speed
+    let loose = 0;
+    for (const w of jeep.phys.wheels) if (w.contact && w.g.water < 0.3) loose += (w.g.road ? w.g.dirt : 0.8) / 4;
+    this.way = (this.way + jeep.speed * dt) % 1000;
+    const a = loose * Math.min(1, jeep.speed / 16) * 0.01, d = this.way;
+    return [this.offX + a * (Math.sin(d * 1.9) + Math.sin(d * 3.1 + 1)), this.offY + a * (Math.sin(d * 2.3 + 2) + Math.sin(d * 3.7))];
+  }
+
+  /**
+   * groundAt: the ground with the road on it; landAt: the bare land (quicker). ahead: the way to the road some
+   * distance ahead (a yaw), or null off the road. view: 0..1, a big view is opening: stand back and look up a little.
+   */
+  update(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number, landAt: (x: number, z: number) => number, ahead: number | null = null, view = 0) {
     const cam = this.camera;
     const sp = jeep.speed;
-    this.shake *= Math.exp(-dt * 6);
-    const sx = (Math.random() - 0.5) * this.shake * 0.25, sy = (Math.random() - 0.5) * this.shake * 0.25;
+    const [sx, sy] = this.shake(dt, jeep);
 
     if (!this.dragging) {
       this.idle += dt;
@@ -56,31 +123,29 @@ export class ChaseCam {
     if (this.mode === 2) {
       // the driver's seat (right-hand drive): the dash, the wheel turning, the bonnet ahead, the head rolling
       // and pitching with the body
-      const p = new THREE.Vector3(-0.4 + sx * 0.1, 1.86 + sy * 0.1, -0.2);
+      const p = _seat.set(-0.4 + sx * 0.5, 1.78 + sy * 0.5, -0.04);
       jeep.group.localToWorld(p);
-      const t = new THREE.Vector3(-0.4 + this.orbitYaw * -8, 1.62 - this.orbitPitch * 6, 12);
+      const t = _at.set(-0.4 + this.orbitYaw * -8, 1.62 - this.orbitPitch * 6, 12);
       jeep.group.localToWorld(t);
       cam.position.copy(p);
       cam.up.set(0, 1, 0).applyQuaternion(jeep.group.quaternion);
       cam.lookAt(t);
       cam.up.set(0, 1, 0);
       if (cam.fov !== 70) { cam.fov = 70; cam.updateProjectionMatrix(); }
+      this.toStage(dt, jeep, groundAt);
       return;
     }
 
     // follow the direction of travel when moving forward, the heading otherwise
     let target = jeep.yaw;
     if (jeep.forwardSpeed > 2) target = Math.atan2(jeep.vel.x, jeep.vel.z);
-    let d = target - this.yaw;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.yaw += d * Math.min(1, dt * (this.first ? 100 : 3.2));
-
+    this.yaw += wrap(target - this.yaw) * Math.min(1, dt * (this.first ? 100 : 3.2));
 
     const m = MODES[this.mode];
-    const dist = (m.dist + sp * 0.06) * this.zoom;
+    const dist = (m.dist + sp * 0.05) * this.zoom * (1 + 0.14 * view);
     const yaw = this.yaw + this.orbitYaw;
     const pitch = 0.18 + this.orbitPitch;
-    const want = new THREE.Vector3(
+    const want = _want.set(
       jeep.pos.x - Math.sin(yaw) * Math.cos(pitch) * dist,
       jeep.pos.y + m.height * this.zoom + Math.sin(pitch) * dist * 0.6,
       jeep.pos.z - Math.cos(yaw) * Math.cos(pitch) * dist,
@@ -91,7 +156,8 @@ export class ChaseCam {
     const tilt = Math.sign(up) * Math.min(1.3, Math.max(0, Math.abs(up) - 0.18));
     this.tilt += (tilt - this.tilt) * Math.min(1, dt * (this.first ? 100 : 2));
     want.y -= this.tilt * dist * 0.9;
-    if (this.first) { this.pos.copy(want); this.first = false; }
+    const jump = this.first;
+    if (jump) { this.pos.copy(want); this.first = false; }
     this.pos.lerp(want, Math.min(1, dt * 7));
     const floor = groundAt(this.pos.x, this.pos.z) + 1.1;
     if (this.pos.y < floor) this.pos.y = floor;
@@ -102,9 +168,33 @@ export class ChaseCam {
       if (over > 0) this.pos.y += Math.min(over / (1 - f), 12);
     }
 
-    cam.position.set(this.pos.x + sx, this.pos.y + sy, this.pos.z);
-    cam.lookAt(jeep.pos.x + Math.sin(this.yaw) * 2, jeep.pos.y + m.look, jeep.pos.z + Math.cos(this.yaw) * 2);
-    const fov = 58 + Math.min(14, sp * 0.4);
-    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
+    const fov = 52 + Math.min(11, sp * 0.36);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * (jump ? 1 : Math.min(1, dt * 3)); cam.updateProjectionMatrix(); }
+
+    // --- where it looks. Round: at the jeep, and part of the way to where the road goes next, so a bend opens up
+    // before the jeep turns into it. (Not while the mouse has turned the camera.)
+    const free = 1 - Math.min(1, Math.abs(this.orbitYaw) * 1.6);
+    const lead = ahead === null ? 0 : clamp(wrap(ahead - this.yaw) * 0.42, -0.3, 0.3);
+    this.lead += (lead - this.lead) * (jump ? 1 : Math.min(1, dt * 2.2));
+    const dx = jeep.pos.x - this.pos.x, dz = jeep.pos.z - this.pos.z, flat = Math.max(2.5, Math.hypot(dx, dz));
+    const round = Math.atan2(dx, dz) + this.lead * free;
+    // Up: as far as keeps the wheels where they belong near the foot of the screen, and further, if there is room,
+    // where the skyline stands high
+    const half = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), down = Math.atan2(this.pos.y - jeep.pos.y, flat - 1.5);
+    for (let i = jump ? 3 : 1; i-- > 0;) {
+      const k = (this.skyAt = (this.skyAt + 1) % 3), a = round + (k - 1) * 0.35;
+      let top = -0.3;
+      for (let q = 70; q < 6000; q *= 1.17) top = Math.max(top, (landAt(this.pos.x + Math.sin(a) * q, this.pos.z + Math.cos(a) * q) - this.pos.y) / q);
+      this.sky[k] += (Math.atan(top) - this.sky[k]) * (jump ? 1 : Math.min(1, dt * 6));
+    }
+    const low = Math.atan(half * (m.wheels + 0.03 * view)) - down, most = Math.atan(half * 0.93) - down;
+    const high = Math.max(...this.sky) - Math.atan(half * 0.7);
+    const look = this.orbitPitch > 0.02 ? low : clamp(high, low, Math.max(low, most));
+    this.pitch += (look - this.pitch) * (jump ? 1 : Math.min(1, dt * 5));
+
+    cam.position.set(this.pos.x + sx * Math.cos(round), this.pos.y + sy, this.pos.z - sx * Math.sin(round));
+    cam.lookAt(_at.set(Math.sin(round), Math.tan(this.pitch + sy * 0.05), Math.cos(round)).add(cam.position));
+    if (Math.abs(sx) > 1e-4) cam.rotateZ(sx * 0.12);
+    this.toStage(dt, jeep, groundAt);
   }
 }

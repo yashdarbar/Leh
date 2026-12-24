@@ -10,11 +10,13 @@ import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
 import { buildingMaterial, K } from './buildmat';
 import { treeGeos, foliage, floraTime } from './flora';
+import { Scatter } from './scatter';
+import type { Peak } from './peaks';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture } from './noisetex';
 import { atNight } from './daytime';
 
-export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean) {
+export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group();
   const rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
@@ -281,6 +283,29 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     placeSign(sign, pt, -1, 7.6);
   }
 
+  // --- the summits: a cairn, a mast, and prayer flags down to the rocks round it -------------
+  const wood = new THREE.MeshLambertMaterial({ color: 0x5a4a3a });
+  const mastWithFlags = (x: number, z: number, high: number, n: number, near: number, far: number, sag: number) => {
+    const y = g(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, high + 1, 7), wood);
+    m.position.set(x, y + (high - 1) / 2, z);
+    m.castShadow = true;
+    group.add(m);
+    for (let k = 0; k < n; k++) {
+      const a = ((k + rnd() * 0.5) / n) * Math.PI * 2, r = near + rnd() * (far - near), ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r;
+      if (roadDist(ex, ez) < ROAD_HALF + 2 || lakeDist(ex, ez) < 2) continue;
+      flags.string(V(x, y + high - 0.1, z), V(ex, g(ex, ez) + 0.3, ez), sag);
+    }
+    colliders.add(x, z, 0.5);
+  };
+  for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05);
+  // and where the road ends, by the lake
+  {
+    L.road.at(L.road.length, pt);
+    const side = -L.riverSide, x = pt[0] + pt[3] * 7 - pt[4] * side * 9, z = pt[2] + pt[4] * 7 + pt[3] * side * 9;
+    const away = lakeDist(x, z) > 6 ? 1 : -1, ex = pt[0] + pt[3] * 7 - pt[4] * side * 9 * away, ez = pt[2] + pt[4] * 7 + pt[3] * side * 9 * away;
+    mastWithFlags(ex, ez, 8, 12, 9, 17, 0.05);
+  }
+
   // slogan boards up the climb, and the welcome board in Leh
   const slogans = [
     ['THIN AIR', 'GO EASY ON THE THROTTLE'],
@@ -349,7 +374,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   }
 
   // --- trees: poplar rows and willows where there is water ------------------------
-  const scatter = new Scatter();
+  const rockMat = rockMaterial();
+  // (on the low setting neither they throw shadows nor their leaves take them; small shrubs never do: they would mostly
+  // shadow themselves into black blots)
+  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low) : rockMat), !low,
+    (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
   const poplars = treeGeos('poplar', 2, low), willows = treeGeos('willow', 2, low);
   const bushes = treeGeos('bush', 2, low), shrubs = treeGeos('shrub', 2, low);
   const C = (h: number) => new THREE.Color(h);
@@ -392,7 +421,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const shrubAt = (x: number, z: number, set: THREE.BufferGeometry[], cols: THREE.Color[], sc: number) => {
     if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || T.slopeAt(x, z) > 0.42 || !colliders.free(x, z, 0.6)) return false;
     const s = sc * (0.7 + rnd() * 0.6);
-    scatter.add(pick(set), mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), pick(cols));
+    scatter.add(pick(set), mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), pick(cols), set === shrubs ? 330 : 800);
     return true;
   };
   for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
@@ -403,41 +432,71 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   }
   // dry shrubs dotted over the desert either side of the road
   const shrubNoise = new Simplex2(77);
-  for (let k = 0, placed = 0; k < 12000 && placed < (low ? 700 : 1600); k++) {
+  for (let k = 0, placed = 0; k < 30000 && placed < (low ? 1700 : 3200); k++) {
     const s = rnd() * L.road.length;
     L.road.at(s, pt);
     const side = rnd() < 0.5 ? -1 : 1;
     const off = ROAD_HALF + 4 + Math.pow(rnd(), 1.5) * 110;
     const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
-    if (shrubNoise.noise(x / 60, z / 60) < 0.05) continue;
+    // (in clumps, and along the stream beds, where there is water underneath)
+    if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 + T.bedAt(x + 5, z + 5) * 0.4 < 0.22) continue;
     if (T.heightAt(x, z) > 230) continue;
     if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
   }
 
   // --- boulders on the valley floors and scree ----------------------------------
   const rockGeos = makeRocks(3, low ? 1 : 2);
+  const stoneGeos = makeRocks(2, 0);
   const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map((h) => new THREE.Color(h));
   const noise = new Simplex2(4);
-  for (let k = 0, placed = 0; k < 6000 && placed < (low ? 450 : 900); k++) {
-    const s = rnd() * L.road.length;
-    L.road.at(s, pt);
+  const tint = new THREE.Color();
+  const boulder = (x: number, z: number, sc: number, clear: number) => {
+    // the road doubles back on itself at hairpins: keep clear of every leg, not just this one
+    if (roadDist(x, z) < ROAD_HALF + clear + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, sc > 1.1 ? 1.5 : 0.3)) return false;
+    // set deeper into a slope, so its lower side isn't left hanging in the air; on the steepest only small ones hold
+    const lean = T.slopeAt(x, z);
+    if (sc * lean > 0.75) return false;
+    // (a big one lies flat; a tilted one is sunk until its raised side is in the ground too) and it wears the dust of
+    // the ground it lies on
+    const tip = 0.5 * Math.min(1, 0.5 / sc), rx = (rnd() - 0.5) * tip * 2, rz = (rnd() - 0.5) * tip * 2;
+    const dusty: number[] = [];
+    T.skin(x, z, dusty, []);
+    const c = tint.setRGB(dusty[0], dusty[1], dusty[2]).multiplyScalar(0.92).lerp(pick(rockCols), 0.45);
+    scatter.add(pick(sc < 0.6 ? stoneGeos : rockGeos), mat(x, g(x, z) - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz), c, sc * 480);
+    if (sc > 1.1) colliders.add(x, z, sc * 0.8);
+    return true;
+  };
+  for (let k = 0, placed = 0; k < 9000 && placed < (low ? 700 : 1300); k++) {
+    L.road.at(rnd() * L.road.length, pt);
     const side = rnd() < 0.5 ? -1 : 1;
     const off = ROAD_HALF + 6 + Math.pow(rnd(), 1.6) * 140;
     const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
-    if (noise.noise(x / 80, z / 80) < -0.1) continue;
-    const sc = 0.35 + Math.pow(rnd(), 3) * 2.6;
-    // the road doubles back on itself at hairpins: keep clear of every leg, not just this one
-    if (roadDist(x, z) < ROAD_HALF + 2 + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, 1.5)) continue;
-    scatter.add(pick(rockGeos), mat(x, g(x, z) - sc * 0.22, z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.6 + rnd() * 0.4), sc, rnd() * 0.5, rnd() * 0.5), rockCols[Math.floor(rnd() * 4)]);
-    if (sc > 1.1) colliders.add(x, z, sc * 0.8);
-    placed++;
+    // thickest where they have rolled to: at the foot of the slopes, and in the stream beds
+    const lean = T.slopeAt(x, z);
+    if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12) continue;
+    if (boulder(x, z, 0.4 + Math.pow(rnd(), 3) * 2.6, 2)) placed++;
   }
-  group.add(scatter.build(low));
+  // the cairns under the summits' masts
+  for (const p of peaks) for (let k = 0; k < 26; k++) {
+    const up = Math.floor(k / 9), a = k * 2.4, r = (1.15 - up * 0.42) * (0.75 + rnd() * 0.4), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, sc = 0.42 + rnd() * 0.2;
+    scatter.add(pick(stoneGeos), mat(x, g(p.x, p.z) + up * 0.42, z, rnd() * 6.28, sc, sc * 0.9, sc, 0, 0), pick(rockCols), 500);
+  }
+  // stones, a fist to a football: strewn thickly in the stream beds and in patches, thinly everywhere else
+  for (let k = 0, placed = 0; k < 90000 && placed < (low ? 14000 : 26000); k++) {
+    L.road.at(rnd() * L.road.length, pt);
+    const side = rnd() < 0.5 ? -1 : 1;
+    const off = ROAD_HALF + 1.2 + Math.pow(rnd(), 1.4) * 95;
+    const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
+    const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.08;
+    if (rnd() > much) continue;
+    if (boulder(x, z, 0.12 + Math.pow(rnd(), 2.2) * 0.42, 0.7)) placed++;
+  }
+  group.add(scatter.build());
 
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, update: (t: number, eye: THREE.Vector3) => { flags.uniforms.uTime.value = t; floraTime.value = t; showSmallParts(eye, low ? 280 : 500); } };
+  return { group, scatter, update: (t: number, camera: THREE.PerspectiveCamera) => { flags.uniforms.uTime.value = t; floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Boulders: lumpy, with a few flat fracture faces, darker underneath. Several shapes. */
@@ -501,51 +560,4 @@ function rockMaterial() {
 }`);
   };
   return m;
-}
-
-/** Instanced props bucketed by area so culling works for each patch of map. */
-class Scatter {
-  private buckets = new Map<string, { geo: THREE.BufferGeometry; cell: number; mats: THREE.Matrix4[]; cols: THREE.Color[] }>();
-  add(geo: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color) {
-    const e = m.elements;
-    // plants with a distant stand-in go in smaller buckets so the switch happens close to each plant
-    const cell = geo.userData.far ? 200 : 400;
-    const key = `${geo.uuid}:${Math.floor(e[12] / cell)}:${Math.floor(e[14] / cell)}`;
-    let b = this.buckets.get(key);
-    if (!b) this.buckets.set(key, (b = { geo, cell, mats: [], cols: [] }));
-    b.mats.push(m);
-    b.cols.push(c);
-  }
-  build(low: boolean) {
-    const castShadow = !low;
-    const group = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const rockMat = rockMaterial();
-    const make = (geo: THREE.BufferGeometry, b: { mats: THREE.Matrix4[]; cols: THREE.Color[] }, origin: THREE.Vector3) => {
-      const im = new THREE.InstancedMesh(geo, geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low) : geo.userData.rock ? rockMat : mat, b.mats.length);
-      const off = new THREE.Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z);
-      b.mats.forEach((m, i) => { im.setMatrixAt(i, off.clone().multiply(m)); im.setColorAt(i, b.cols[i]); });
-      im.castShadow = castShadow;
-      // small shrubs would mostly shadow themselves into black blots
-      im.receiveShadow = !geo.userData.small && !(low && geo.attributes.leaf);
-      im.computeBoundingSphere();
-      return im;
-    };
-    for (const b of this.buckets.values()) {
-      const far = b.geo.userData.far as THREE.BufferGeometry | undefined;
-      if (!far) { group.add(make(b.geo, b, new THREE.Vector3())); continue; }
-      // full trees near the camera, the light stand-ins beyond
-      const o = new THREE.Vector3();
-      for (const m of b.mats) o.add(new THREE.Vector3().setFromMatrixPosition(m));
-      o.divideScalar(b.mats.length);
-      far.userData.shape = b.geo.userData.shape;
-      far.userData.small = b.geo.userData.small;
-      const lod = new THREE.LOD();
-      lod.position.copy(o);
-      lod.addLevel(make(b.geo, b, o), 0, 0.05);
-      lod.addLevel(make(far, b, o), (b.geo.userData.small ? 170 : 260) * (low ? 0.65 : 1), 0.05);
-      group.add(lod);
-    }
-    return group;
-  }
 }

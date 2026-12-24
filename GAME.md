@@ -121,7 +121,7 @@ Shapes are smooth and softly bevelled, not low-poly. Lighting comes from colour 
 - **Stack:** Three.js (r187), TypeScript, Vite. No physics engine: a custom vehicle model on the heightfield is lighter and easier to tune.
 - **Terrain:** a heightfield built from the GPX road spine. The road corridor is flattened, valleys widen and narrow by region, the mountains are shaped by simulated erosion, rivers and lakes are carved in, and hills are raised under landmarks. The ridges' shadows are worked out on the GPU and follow the sun. Each region is one chunked mesh.
 - **Props:** merged into one mesh per area (houses, monasteries), or instanced (trees, rocks, chortens, poles).
-- **Performance:** targets 60 fps on integrated graphics (Intel UHD), with quality tiers, dynamic resolution, one shadow map that follows the car, and no per-prop lights.
+- **Performance:** 60 fps where the machine can, a steady 30 on integrated graphics (Intel UHD), with quality tiers, dynamic resolution, one shadow map that follows the car, and no per-prop lights.
 - **Streaming (full map):** regions load as the car approaches. Each region is generated from its own GPX files and cached.
 
 ## Slice 1: Leh to Pangong (built)
@@ -143,6 +143,7 @@ The first playable map, in this repo:
   - **Suspension:** each wheel has a spring, a damper, a bump stop and anti-roll bars, so the body rolls in corners, dives under braking, squats as it pulls away and can land a jump.
   - **Tyres:** the grip curve peaks and then falls away, inside a friction circle, so you can slide. Grip and rolling drag change on tarmac, dirt on the tarmac, loose ground and water. Below walking pace the tyres hold, so the jeep parks on a slope without creeping.
   - **Engine and gearbox:** a diesel torque curve, an automatic 5-speed with reverse, a torque converter, engine braking and power loss with altitude. The HUD shows the gear and an rpm bar.
+  - **Brakes:** held a little under the point where the tyres let go, more so at the back, so it keeps its line when it brakes in a bend.
   - **Handbrake** (`Space`): locks the rear wheels for a slide or a hairpin turn.
   - **Crashes:** the body itself hits the ground, so the jeep can roll over. Hitting walls, rocks and trees pushes it back. `R` turns a rolled jeep back up where it lies; on its wheels, `R` puts it back on the road.
   - **Anywhere:** you can leave the road and drive over the whole land.
@@ -151,22 +152,31 @@ The first playable map, in this repo:
     - **Past the map:** the far ranges can be driven too, up to 4 km out (`ROAM` in `src/far.ts`). They are coarser than the map, with stones and the jeep's shadow drawn on the piece you are on.
     - **Camera:** on a mountainside the chase camera leans with the slope.
     - Tested without a browser, steering straight for the highest point near by: 297 of 300 tops reached from the road, 196 of 200 in the far ranges, no roll-overs (before: 2 of 40, with 11 roll-overs).
-  - Tested numbers: 0–100 km/h in about 10 s, a 132 km/h limit (100 off-road), 42 m to stop from 100, about 0.8 g in a corner with 4° of roll.
+  - Tested numbers: 0–100 km/h in about 10 s, a 132 km/h limit (100 off-road), 43 m to stop from 100, about 0.8 g in a corner with 4° of roll.
 - **The jeep's look** (`src/jeep.ts`, `src/envmap.ts`): a 4x4 in seven paints (black by default) with clear-coat that reflects a baked sky, mountains and sun.
   - **Body:** wheel arches with flares, door lines and hinges, round headlamps behind domed lenses, a grille, winch, snorkel, rock sliders, mud flaps and a Ladakh number plate.
   - **Roof and inside:** a soft top with clear windows, a dashboard, seats and a steering wheel that turns. The roof rack carries jerry cans, a bag, a tent roll and a string of prayer flags.
   - **Wheels and axles:** treaded tyres on spoked rims with brake calipers. Axles and shocks move with the suspension.
   - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
   - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.
-- **Marks and dust** (`src/skids.ts`): skidding leaves black marks on tarmac and brown ruts in dirt, which fade after a minute or two. Wheelspin throws dust off the road and tyre smoke on it.
-- **Cameras** (`C`): chase, far, and the driver's seat on the right-hand side, with the dashboard in view.
+- **Marks and dust** (`src/skids.ts`): on loose ground the jeep leaves two tracks wherever it goes, deeper where a wheel slides; on tarmac a slide leaves rubber. They only darken what they lie on, so they are right on sand, on snow and at night, and they fade after a few minutes. Wheelspin throws dust off the road and tyre smoke on it.
+- **Cameras** (`C`, `src/camera.ts`): chase, far, and the driver's seat on the right-hand side, with the dashboard in view.
+  - **Framing:** the jeep rides low in the picture and the horizon lies under the middle, so the mountains and the sky get the larger part. Where the skyline stands high it looks up further, and at the big views (Shey, Thiksey, Chang La, the lake) it stands back a little.
+  - **Bends:** it looks part of the way to where the road goes next, so a hairpin opens up before the jeep turns into it.
+  - **Shake:** every knock from the wheels, felt at each step of the physics, moves a spring; loose ground adds a fine tremble.
 - **Buildings** (`src/kit.ts`, `src/buildmat.ts`): one shader draws plaster, wood, brushwood, gold, rubble stone, glass, paint, tin and cloth, with fine detail worked out per pixel. No photo textures are used.
   - **Houses:** walls lean in a little on a rubble-stone footing, with a brushwood band under the roof edge. Windows sit in the Ladakhi black trapezoid frame, with a lintel and dentils. The whitewash has old patches, streaks and grime at the foot, and the mud bricks show where it has chipped.
   - **Rooftops:** fodder stacks, water tanks, solar panels, dishes and a flag pole with a string of flags. Some houses have a glazed sunroom.
   - **Monasteries:** a dark red top storey with a brushwood frieze and gold discs, a gold-roofed pavilion with victory banners, and the dharma wheel between two deer.
   - **Leh Palace:** dark open windows and wooden balconies on the upper floors.
   - **Lighting:** gold and glass reflect the sky, and at night that reflection dims away.
-- A HUD with speed, real altitude, km to Pangong, place names as you arrive and a minimap.
+- **The valley floors** (`src/terrain.ts`, `src/relief.ts`, `src/tracks.ts`, `src/scatter.ts`):
+  - **Dry streams:** water is followed from every point of the land down to the river. Where enough of it comes together there is a bed of pale cobbles with gravel bars in it, cut a little into the ground.
+  - **The ground:** sand, grey gravel and rust-coloured sand change over, with pavements of dark stones the wind has swept clean, and small rises.
+  - **Strewn over it:** stones in the beds, boulders at the foot of the slopes, scrub in clumps, and the ruts of jeeps that left the road before you.
+- **Trees, bushes and stones** (`src/scatter.ts`): each shape is one draw for the whole map. Every few metres the game picks which copies are in view, near enough and not behind a hill.
+- **The trip** (`src/trip.ts`, `src/peaks.ts`): where the road ends at Spangmik the jeep rolls to a stop, the camera swings out over the lake, and a card says how the trip went. Nine summits along the road have a name, a cairn and prayer flags; the little map shows them, and which you have stood on is kept between visits. All nine were reached by the test driver.
+- A HUD with speed, the time, real altitude, km to Pangong, place names as you arrive and a minimap.
 
 - **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. By day the lake lies in clear air, as in the photos, and a faint breath of mist comes with the evening. The ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
 
@@ -178,8 +188,9 @@ The first playable map, in this repo:
   - **The same colours on screen:** the bridge game shows its water through a softer curve than our finish pass, so the shader works out the colour as it looks there and undoes our curve (`UNFINISH_GLSL` in `src/post.ts`). If the grade in the finish pass changes, change that with it.
   - **Left out:** the bridge game's coral, which has no place in a Himalayan lake, and its view from under the water.
   - **Source:** the bridge game's water is a port of water-world (see Licensing).
-- **The time of day** (`src/daytime.ts`, `src/light.ts`, `src/sunshade.ts`, `src/sky.ts`): press `N` to move on through day, golden hour, sunset, dusk and night, a few seconds each, then back to day.
-  - **The sun moves:** it sinks into the north-west, up the length of Pangong and down the Indus valley. The ridges' shadows follow it, so you can watch the shade climb until only the summits are lit.
+- **The time of day** (`src/daytime.ts`, `src/light.ts`, `src/sunshade.ts`, `src/sky.ts`): it passes by itself (`src/clock.ts`), about 25 minutes from one afternoon to the next. On the way out from Leh the sun keeps step with the road, slower for someone who stops to look and quicker for someone in a hurry, so that the lake comes into sight near sunset. `N` moves on to the next stage (golden hour, sunset, dusk, night, sunrise, morning, day) and `T` stops the sun and starts it again.
+  - **The sun moves:** it sinks into the north-west, up the length of Pangong and down the Indus valley, and rises in the north-east behind the lake's ranges. The ridges' shadows follow it, so you can watch the shade climb until only the summits are lit. While the sun creeps, its shade is worked out a strip at a time in the background and blended in.
+  - **Clouds:** their shadows slide over the land, the road, the houses and the jeep alike.
   - **The air:** haze lies thick in the valleys and thin over the passes, turns the ranges blue with distance and glows toward the sun.
   - **The sky:** at sunset the west goes gold and the clouds catch it. In the east the pink band and the earth's blue shadow rise.
   - **In a ridge's shade:** the picture opens up a little, as your eyes would, so you can still see the road.
@@ -188,7 +199,7 @@ The first playable map, in this repo:
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
-Not in slice 1: breakdowns, camping, fuel, the passing of time (you choose the time of day; there is no clock), the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
+Not in slice 1: breakdowns, camping, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
 
 ### The jeep's sound
 
@@ -201,7 +212,7 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
-Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road and `C` for the camera. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road and `C` for the camera. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 

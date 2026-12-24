@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
 import { GROUND_H_GLSL } from './terrain';
+import { ROAD_HALF } from './layout';
 import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
 import { mulberry32 } from './noise';
@@ -93,8 +94,10 @@ void coverMain() {
       wid = 0.03; lean = 0.55;
       col = mix(vec3(0.42, 0.33, 0.17), vec3(0.62, 0.52, 0.30), r3);
     }
-    hgt *= fade;
-    y0 = groundH(xz);
+    vec2 gr = groundRoad(xz);
+    y0 = gr.x;
+    // nothing on the road, and it stands shorter at the road's edge
+    hgt *= fade * smoothstep(${(ROAD_HALF + 0.7).toFixed(1)}, ${(ROAD_HALF + 2).toFixed(1)}, gr.y + r2 * 0.6);
   }
   float ang = hh1(xz * 3.7 + bi) * 6.2832 + bi * 2.39996;
   vec2 dir = vec2(cos(ang), sin(ang));
@@ -137,7 +140,9 @@ void coverMain() {
     grd = texture2D(tGround, uv);
     float dens = cov.a * (0.55 + 0.45 * texture2D(tNoise, xz / 19.0).r);
     if (r1 < dens) size = (0.04 + 0.16 * pow(r2, 3.0)) * (r3 > 0.97 ? 2.2 : 1.0) * fade;
-    y0 = groundH(xz);
+    vec2 gr = groundRoad(xz);
+    y0 = gr.x;
+    size *= step(${(ROAD_HALF + 0.4).toFixed(1)}, gr.y);
   }
   float a = r3 * 6.2832, ca = cos(a), sa = sin(a);
   vec3 sc = size * vec3(1.0 + 0.6 * r2, 0.45 + 0.35 * r1, 0.8 + 0.5 * r3);
@@ -256,7 +261,7 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
   // light through the blades when looking towards the sun
   vec3 vd = normalize(vGW - cameraPosition);
   float tr = pow(max(dot(vd, uLightDir), 0.0), 4.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.3, 0.3, 0.22) * tr * vT * 1.4 * ridgeSun(vGW);
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.3, 0.3, 0.22) * tr * vT * 1.4 * ridgeSun(vGW) * cloudSun(vGW);
 }`);
   };
   m.customProgramCacheKey = () => 'cover-' + (grass ? 'g' : 'p');

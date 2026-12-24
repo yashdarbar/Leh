@@ -11,7 +11,7 @@ import type { ReliefMap } from './relief';
 // Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
 // of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges (with `close`,
 // the piece of them the jeep is driving on: stones underfoot there too).
-export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; time: { value: number }; fieldBase: THREE.Color }) {
+export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; fieldBase: THREE.Color }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: !o.grid });
   mat.defines = {};
   if (o.grid) mat.defines.GRID = 1;
@@ -21,7 +21,6 @@ export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; g
   const noise = noiseTexture();
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noise };
-    sh.uniforms.uTime = o.time;
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
     if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
     sh.uniforms.tRubble = o.rubble;
@@ -34,7 +33,6 @@ export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; g
       .replace('#include <common>', `#include <common>
 uniform sampler2D tNoise, tRelief, tRubble;
 uniform vec4 uRelBox;
-uniform float uTime;
 #ifndef FAR
 varying vec4 vCover; // how much of it is field; and three slow noises, known at the corners: broad, snow line, fold
 #endif
@@ -70,6 +68,8 @@ float tSnow;`)
   vec2 sl = lie0 + (rel.rg - 0.5) * 5.0;
   float s0 = 1.0 - up;                       // the slope at large
   float hill = smoothstep(0.03, 0.14, s0);     // off the flats
+  // on the flats: the beds of dry streams, full of pale cobbles, and pavements of dark stones
+  float bed = (1.0 - hill) * smoothstep(0.38, 0.16, g), pave = (1.0 - hill) * smoothstep(0.58, 0.9, g);
 #ifdef STONES
 #ifdef FAR
   const float farmed = 0.0;
@@ -83,7 +83,7 @@ float tSnow;`)
     float lie = smoothstep(0.35, 0.65, texture2D(tNoise, P.xz / 97.0).a);
     vec4 a = texture2D(tRubble, mat2(0.8, -0.6, 0.6, 0.8) * P.xz / 23.0);
     vec4 b = texture2D(tRubble, P.xz / 4.7);
-    float ka = mix(0.05, mix(0.55, 1.0, lie), hill), kb = mix(0.35, 0.8, max(lie, hill)) * (1.0 - 0.75 * smoothstep(20.0, 90.0, dist));
+    float ka = mix(0.05 + 0.6 * bed + 0.3 * pave, mix(0.55, 1.0, lie), hill), kb = mix(0.35, 0.8, max(max(lie, hill), max(bed, pave))) * (1.0 - 0.75 * smoothstep(20.0, 90.0, dist));
     sl += ((a.rg - 0.5) * mat2(0.8, -0.6, 0.6, 0.8) * ka * 1.5 + (b.rg - 0.5) * kb) * (1.0 - farmed);
     grit = 0.5 + (a.b - 0.5) * ka + (b.b - 0.5) * kb;
   }
@@ -118,9 +118,11 @@ float tSnow;`)
     sc = mix(sc, rk, 0.35 * smoothstep(0.52, 0.72, g) * hill);
     sc = mix(sc, rk, rock);
   }
+  sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 0.99, 0.84), bed * 0.55);
+  sc *= mix(vec3(1.0), vec3(0.74, 0.69, 0.67), pave);
   diffuseColor.rgb = sc;
 #ifdef STONES
-  diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.55, 0.85, hill);
+  diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.55, 0.85, max(hill, max(bed, pave)));
 #endif
   // the snow: the line wanders, stands higher on the sunny south, and reaches down the gullies
   tSnow = 0.0;
@@ -151,16 +153,9 @@ float tSnow;`)
 #endif
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);
-float cloudShade;
-{
-  // cloud shadows drifting over the mountains
-  vec2 cuv = (vWPos.xz + vec2(uTime * 7.0, uTime * 2.5)) / 2600.0;
-  float cl = texture2D(tNoise, cuv).a * 0.8 + texture2D(tNoise, cuv * 2.3 + 0.31).r * 0.2;
-  cloudShade = 1.0 - 0.5 * smoothstep(0.55, 0.64, cl) * smoothstep(0.1, 0.45, uLightDir.y);
-}`)
+normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
-        'directLight.color *= ridgeSun( fogWorld() );', 'directLight.color *= ridgeSun( vWPos ) * cloudShade;'))
+        'ridgeSun( fogWorld() ) * cloudSun( fogWorld() )', 'ridgeSun( vWPos ) * cloudSun( vWPos )'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 // the sky's fill, less of it deep in the valleys; and what the lit slopes across the valley send back
 reflectedLight.indirectDiffuse *= 0.3 + 0.75 * tOpen * tOpen;

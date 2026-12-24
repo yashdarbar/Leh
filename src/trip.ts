@@ -1,0 +1,97 @@
+import * as THREE from 'three';
+import type { Layout } from './layout';
+import { H_SCALE, toRealAlt } from './layout';
+import type { Jeep } from './jeep';
+import type { ChaseCam } from './camera';
+import type { Clock } from './clock';
+import type { Hud } from './hud';
+import { savePeaks, type Peak } from './peaks';
+import { eveningOf } from './daytime';
+import { makeNearest } from './polyline';
+
+// The trip: what you have done on the way, the summits you have stood on, and the arrival. Where the road ends at
+// Spangmik the jeep rolls to a stop, the camera swings out behind it over the lake, and a card says how it went. Any
+// key, and you drive on: over the water, if you like.
+
+const $ = (id: string) => document.getElementById(id)!;
+const ARRIVE = 42; // m before the end of the road
+/** keys that do something else than end the arrival */
+const OTHER = new Set(['KeyN', 'KeyT', 'KeyM', 'KeyV', 'KeyP', 'KeyB', 'KeyH', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'PrintScreen']);
+
+export class Trip {
+  /** the arrival is on: the jeep stops by itself */
+  arrived = false;
+  private secs = 0;
+  private metres = 0;
+  private top = 0;
+  private high = 0;
+  /** far enough from the end of the road for the next arrival to count */
+  private armed = true;
+  private since = 0;
+  private card = $('trip');
+  private nl = makeNearest();
+  private lake = new THREE.Vector3(1, 0, 0);
+  private ways = { pos: new THREE.Vector3(), at: new THREE.Vector3() };
+
+  constructor(private L: Layout, readonly peaks: Peak[], private hud: Hud, private chase: ChaseCam, private day: Clock) {
+    addEventListener('keydown', (e) => { if (!e.repeat && !OTHER.has(e.code)) this.goOn(); });
+    addEventListener('pointerdown', () => this.goOn());
+  }
+
+  update(dt: number, jeep: Jeep, s: number, off: number) {
+    const L = this.L;
+    if (this.arrived) { this.since += dt; this.look(jeep); return; }
+    if (jeep.speed > 0.5) { this.secs += dt; this.metres += jeep.speed * dt; }
+    this.top = Math.max(this.top, jeep.speed);
+    this.high = Math.max(this.high, toRealAlt(jeep.pos.y));
+    for (const p of this.peaks) {
+      if (Math.abs(p.x - jeep.pos.x) > 15 || Math.abs(p.z - jeep.pos.z) > 15 || p.y - jeep.pos.y > 8) continue;
+      if (p.reached) continue;
+      p.reached = true;
+      savePeaks(this.peaks);
+      const n = this.peaks.filter((q) => q.reached).length;
+      this.hud.showPlace(p.name, `${p.alt.toLocaleString('en-IN')} m · ${n === this.peaks.length ? 'every summit on the road is yours' : `summit ${n} of ${this.peaks.length}`}`);
+      this.hud.drawMap(this.peaks);
+    }
+    if (s < L.road.length - 250) this.armed = true;
+    else if (this.armed && off < 14 && s > L.road.length - ARRIVE) this.arrive(jeep);
+  }
+
+  private arrive(jeep: Jeep) {
+    this.arrived = true; this.armed = false; this.since = 0;
+    if (this.L.lake.nearest(jeep.pos.x, jeep.pos.z, 900, this.nl)) { const p = this.L.lake.at(this.nl.s); this.lake.set(p[0] - jeep.pos.x, 0, p[2] - jeep.pos.z).normalize(); }
+    const e = eveningOf(this.day.time), rising = this.day.time > 4.6;
+    const light = e < 0.8 ? '' : e < 1.5 ? (rising ? ', in the first warm light' : ', in the golden hour') : e < 2.5 ? (rising ? ', as the sun comes up' : ', as the sun goes down') : e < 3.4 ? (rising ? ', just before dawn' : ', in the last of the light') : ', under the stars';
+    const m = Math.floor(this.secs / 60), num = (v: number) => Math.round(v).toLocaleString('en-IN');
+    const rows: [string, string][] = [
+      ['Driven', `${num((this.metres * H_SCALE) / 1000)} km`],
+      ['At the wheel', m ? `${m} min` : `${Math.round(this.secs)} s`],
+      ['Highest point', `${num(this.high)} m`],
+      ['Top speed', `${num(this.top * 3.6)} km/h`],
+      ['Summits climbed', `${this.peaks.filter((p) => p.reached).length} of ${this.peaks.length}`],
+    ];
+    $('trip-sub').textContent = `You reached the lake at ${this.day.watch}${light}.`;
+    const grid = $('trip-rows');
+    grid.replaceChildren(...rows.flatMap(([k, v]) => [k, v].map((t, i) => { const d = document.createElement('div'); d.className = i ? 'val' : 'unit'; d.textContent = t; return d; })));
+    this.card.classList.add('on');
+    document.body.classList.add('arrived');
+  }
+
+  /** the camera's place in the arrival: across the road from the lake, going slowly round */
+  private look(jeep: Jeep) {
+    const { pos, at } = this.ways, a = Math.atan2(-this.lake.x, -this.lake.z) + 0.62 - this.since * 0.016, r = 19 + Math.min(14, this.since * 0.5);
+    pos.set(jeep.pos.x + Math.sin(a) * r, jeep.pos.y + 6.5 + Math.min(4, this.since * 0.15), jeep.pos.z + Math.cos(a) * r);
+    at.set(jeep.pos.x - Math.sin(a) * 60, jeep.pos.y + 3, jeep.pos.z - Math.cos(a) * 60);
+    this.chase.stage(pos, at);
+  }
+
+  private goOn() {
+    // (whoever is still holding the throttle has not asked to leave)
+    if (!this.arrived || this.since < 2.5) return;
+    this.arrived = false;
+    this.chase.stage(null);
+    this.card.classList.remove('on');
+    document.body.classList.remove('arrived');
+    this.hud.message('The road ends here. The lake doesn\'t: drive on over the water, or climb a summit', 6);
+  }
+}

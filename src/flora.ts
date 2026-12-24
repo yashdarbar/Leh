@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise';
 import { noiseTexture } from './noisetex';
+import { SUN_GLSL } from './light';
 
 export type TreeKind = 'poplar' | 'willow' | 'bush' | 'shrub';
 
@@ -301,7 +302,16 @@ attribute float leaf;
 attribute float sway;
 varying float vLeaf;
 varying vec3 vLeafW;
-varying vec3 vObjP;`)
+varying vec3 vObjP;
+#ifdef LOW
+varying float vSun;
+uniform vec4 uShadeA, uShadeB;
+uniform vec3 uLightDir;
+uniform highp sampler2D tShade[2];
+uniform sampler2D tCloud;
+uniform vec2 uCloudMove;
+${SUN_GLSL}
+#endif`)
       .replace('#include <color_vertex>', `
 vColor = vec4(1.0);
 #ifdef USE_COLOR
@@ -330,13 +340,22 @@ vObjP = position;
   im = instanceMatrix;
 #endif
   vLeafW = (modelMatrix * im * vec4(transformed, 1.0)).xyz;
+#ifdef LOW
+  vSun = ridgeSun(vLeafW) * cloudSun(vLeafW);
+#endif
 }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D tNoise;
 varying float vLeaf;
 varying vec3 vLeafW;
-varying vec3 vObjP;`)
+varying vec3 vObjP;
+#ifdef LOW
+varying float vSun; // (the leaves are small: their corners will do)
+#else
+#define vSun (ridgeSun(vLeafW) * cloudSun(vLeafW))
+#endif`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('ridgeSun( fogWorld() ) * cloudSun( fogWorld() )', 'vSun'))
       .replace('#include <alphatest_fragment>', `
 {
   // keep distant crowns full: mipmapped alpha fades, so the cut-off drops with distance
@@ -366,8 +385,9 @@ if (vLeaf > 0.5) normal = normalize(vNormal);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 {
   vec3 vd = normalize(vLeafW - cameraPosition);
-  float tr = pow(max(dot(vd, uLightDir), 0.0), 3.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.3, 0.29, 0.2) * tr * 1.1 * vLeaf * ridgeSun(vLeafW);
+  float tr = max(dot(vd, uLightDir), 0.0);
+  tr *= tr * tr;
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.3, 0.29, 0.2) * tr * 1.1 * vLeaf * vSun;
 }`);
   };
   m.customProgramCacheKey = () => 'foliage-' + key;

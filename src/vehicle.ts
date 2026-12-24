@@ -130,8 +130,7 @@ export class Vehicle {
   throttle = 0;
   /** 0..1, for the brake lights */
   braking = 0;
-  impact = 0;
-  /** for the sound (sound.ts): how hard the engine pulls, 0..1 and a little over (below 0 it holds the jeep back), how
+  /** for the sound (sound.ts) and the camera's shake: how hard the engine pulls, 0..1 and a little over (below 0 it holds the jeep back), how
    *  hard the body hit something, m/s, and how fast it scrapes along the ground, m/s */
   load = 0;
   crash = 0;
@@ -221,7 +220,7 @@ export class Vehicle {
     const { up, fwd } = this;
     this.F.set(0, -MASS * G, 0);
     this.T.set(0, 0, 0);
-    this.impact = this.crash = this.scrape = 0;
+    this.crash = this.scrape = 0;
     const sp = Math.hypot(this.v.x, this.v.z);
     const vf = this.v.dot(fwd);
 
@@ -327,7 +326,6 @@ export class Vehicle {
         // (soft on the way back out, so a hard landing doesn't throw it up again)
         const out = smooth(this.pointVel(w.hit, _p).dot(n), 0.2, 1.5);
         f += K_STOP * (BUMP - w.len) * (1 - 0.65 * out) - (rate < 0 ? 9000 * rate : 0);
-        this.impact = Math.max(this.impact, -rate * 1.5);
       }
       loads[i] = f;
     }
@@ -404,9 +402,12 @@ export class Vehicle {
 
         // along: engine, brakes, rolling resistance
         fx = wheelForce * (w.front || rearDrive ? (stood > 0 ? N / stood : driveShare) : 0);
-        const bw = bTotal * (w.front ? 0.31 : 0.19);
+        const bw = bTotal * (w.front ? 0.4 : 0.19);
         if (bw > 0) {
           fx += clamp(-M_EFF * (vl / dt) + M_EFF * G * _f.y - fx, -(bw + crr * N), bw + crr * N);
+          // (never quite all the grip there is, and less at the back, which goes light as the jeep stops: the tyres keep
+          // something for holding their line, or it would swap ends whenever it brakes in a bend)
+          if (brake > 0) { const most = lim * (w.front ? 0.97 : 0.84); fx = clamp(fx, -most, most); }
         } else {
           fx -= Math.sign(vl) * Math.min(crr * N, (M_EFF * vla) / dt);
         }
@@ -504,7 +505,6 @@ export class Vehicle {
       const k = 1 / MASS + n.dot(_a.crossVectors(this.invI(_u.crossVectors(_r, n), _u), _r));
       const j = (-1.15 * vn) / k;
       this.impulse(_b.copy(n).multiplyScalar(j), p);
-      if (-vn > 2) this.impact = Math.max(this.impact, -vn);
       this.crash = Math.max(this.crash, -vn);
       // scraping: Coulomb friction against the way the point slides
       const pv = this.pointVel(p, _t);
@@ -551,7 +551,6 @@ export class Vehicle {
         _t.copy(pv2).addScaledVector(_n, -pv2.dot(_n)).setY(0);
         const vt = _t.length();
         if (vt > 1e-3) this.impulse(_t.multiplyScalar(-Math.min(0.3 * j, (vt * MASS) / 4) / vt), p);
-        this.impact = Math.max(this.impact, -vn);
         this.crash = Math.max(this.crash, -vn);
       });
     }

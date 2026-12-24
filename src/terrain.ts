@@ -55,6 +55,9 @@ const PAL = {
   lakeBed: C(0xcfc6ad),
   riverBed: C(0x9a968a),
   shoulder: C(0xa3967f),
+  // the valley floors: grey gravel, sand off the red hills
+  grey: C(0x958e84),
+  rusty: C(0xb08e6c),
 };
 /** fields are drawn at this colour, and the shader swaps in each plot's crop */
 const FIELD_BASE = C(0x7a9a38);
@@ -77,7 +80,7 @@ function blur(a: Float32Array, nx: number, nz: number, r: number, passes: number
   }
 }
 
-/** GLSL twin of Terrain.heightAt; needs tHeight, tPatch, tPatchH and uGrid (x0, z0, nx, nz). */
+/** GLSL twin of Terrain.heightAt; needs tHeight, tPatch, tPatchH (height, distance to the road) and uGrid (x0, z0, nx, nz). */
 export const GROUND_H_GLSL = /* glsl */ `
 uniform highp sampler2D tPatch;
 uniform highp sampler2D tPatchH;
@@ -85,19 +88,23 @@ float triH(vec4 h, vec2 u) {
   if (u.x + u.y < 1.0) return h.x + (h.w - h.x) * u.x + (h.y - h.x) * u.y;
   return h.z + (h.y - h.z) * (1.0 - u.x) + (h.w - h.z) * (1.0 - u.y);
 }
+vec2 triH2(vec2 a, vec2 b, vec2 c, vec2 d, vec2 u) { return u.x + u.y < 1.0 ? a + (d - a) * u.x + (b - a) * u.y : c + (b - c) * (1.0 - u.x) + (d - c) * (1.0 - u.y); }
 vec4 quadH(highp sampler2D t, ivec2 i) {
   return vec4(texelFetch(t, i, 0).r, texelFetch(t, i + ivec2(0, 1), 0).r, texelFetch(t, i + ivec2(1, 1), 0).r, texelFetch(t, i + ivec2(1, 0), 0).r);
 }
-float groundH(vec2 xz) {
+// the ground's height, and how far it is to the middle of the road (99 if the road isn't near)
+vec2 groundRoad(vec2 xz) {
   vec2 f = clamp((xz - uGrid.xy) / ${CELL.toFixed(1)}, vec2(0.0), uGrid.zw - 1.001);
   ivec2 i = ivec2(floor(f));
   vec2 u = f - vec2(i);
   int p = int(texelFetch(tPatch, i, 0).r);
-  if (p < 0) return triH(quadH(tHeight, i), u);
+  if (p < 0) return vec2(triH(quadH(tHeight, i), u), 99.0);
   u *= ${SUB.toFixed(1)};
   ivec2 a = min(ivec2(u), ivec2(${SUB - 1}));
-  return triH(quadH(tPatchH, ivec2(p % ${PATCH_COLS}, p / ${PATCH_COLS}) * ${SV} + a), u - vec2(a));
+  ivec2 q = ivec2(p % ${PATCH_COLS}, p / ${PATCH_COLS}) * ${SV} + a;
+  return triH2(texelFetch(tPatchH, q, 0).rg, texelFetch(tPatchH, q + ivec2(0, 1), 0).rg, texelFetch(tPatchH, q + ivec2(1, 1), 0).rg, texelFetch(tPatchH, q + ivec2(1, 0), 0).rg, u - vec2(a));
 }
+float groundH(vec2 xz) { return groundRoad(xz).x; }
 `;
 
 export class Terrain {
@@ -109,6 +116,8 @@ export class Terrain {
   /** per grid cell: which fine patch covers it (-1: none), and the patches' heights, SV x SV each */
   readonly patchOf: Int32Array;
   patchH = new Float32Array(0);
+  /** how far each of those points is from the middle of the road */
+  private patchR = new Float32Array(0);
   patchTex!: THREE.DataTexture;
   patchHTex!: THREE.DataTexture;
   readonly group = new THREE.Group();
@@ -123,7 +132,6 @@ export class Terrain {
   /** the map's ground from some way off: its slope and colour from textures */
   readonly gridMaterial: THREE.MeshLambertMaterial;
   private gridU = { slope: { value: null as THREE.Texture | null }, ground: { value: null as THREE.Texture | null }, box: { value: new THREE.Vector4() } };
-  readonly uniforms = { uTime: { value: 0 } };
   /** the fine relief of the map and of the far ranges (relief.ts), baked once there is a renderer */
   readonly relief: { value: ReliefMap | null } = { value: null };
   readonly rubble: { value: THREE.Texture | null } = { value: null };
@@ -146,10 +154,10 @@ export class Terrain {
     this.nz = Math.ceil((b.z1 - b.z0) / CELL / 10) * 10 + 1;
     this.heights = new Float32Array(this.nx * this.nz);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
-    this.material = rockMaterial({ low, far: false, relief: this.relief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
-    this.gridMaterial = rockMaterial({ low, far: false, grid: this.gridU, relief: this.relief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
-    this.farMaterial = rockMaterial({ low, far: true, relief: this.farRelief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
-    this.roamMaterial = rockMaterial({ low, far: true, close: true, relief: this.farRelief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
+    this.material = rockMaterial({ low, far: false, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.gridMaterial = rockMaterial({ low, far: false, grid: this.gridU, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.farMaterial = rockMaterial({ low, far: true, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.roamMaterial = rockMaterial({ low, far: true, close: true, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
   }
 
   get width() { return (this.nx - 1) * CELL; }
@@ -210,7 +218,7 @@ export class Terrain {
 
         // valley floor: alluvial fans rising gently away from the road
         floorH[k] = base
-          + noise.fbm(x / 90, z / 90, 3) * 3 * smoothstep(12, 50, d)
+          + noise.fbm(x / 90, z / 90, 3) * 3 * smoothstep(12, 50, d) + noise2.noise(x / 37, z / 37) * 0.8 * smoothstep(14, 45, d)
           + Math.min(d, W) * 0.05;
 
         let r = smoothstep(W * 0.36, W * 1.15, d);
@@ -334,12 +342,52 @@ export class Terrain {
       }
     }
 
+    this.streams(dRoad, dRiver, dLake, ramp);
     const normals = this.computeNormals();
     this.refine();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     this.buildChunks(normals, colors);
     this.buildFar(noise, noise2);
     this.makeTextures(colors, normals);
+  }
+
+  /** per grid point: how much it lies in a dry stream bed, and whether the ground there is its own (not lake or river) */
+  floors!: Float32Array;
+
+  /**
+   * The dry streams that cross the valley floors: where the melt water of a whole side valley must run on its way down.
+   * Found as rivers are (erode.ts): every point drains to its lowest neighbour, and where enough of the land has come
+   * together there is a bed, cut a little into the ground.
+   */
+  private streams(dRoad: Float32Array, dRiver: Float32Array, dLake: Float32Array, ramp: Float32Array) {
+    const { nx, nz, heights: H } = this, N = nx * nz;
+    const g: Relief = { nx, nz, cell: CELL, h: H.slice(), fixed: new Uint8Array(N), uk: new Float32Array(N), talus: new Float32Array(N) };
+    for (let k = 0; k < N; k++) if (dRiver[k] < 14 || dLake[k] < 0) g.fixed[k] = 1;
+    const area = erode(g, 1, 0);
+    const bed = new Float32Array(N);
+    for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i, a = area[k];
+      if (a < 9000) continue;
+      const lean = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * CELL);
+      const b = smoothstep(9000, 60000, a) * (1 - smoothstep(0.24, 0.42, lean)) * smoothstep(8, 14, dRoad[k]) * smoothstep(12, 22, dRiver[k]) * smoothstep(2, 14, dLake[k]);
+      // (the big ones are wider)
+      const w = a > 220000 ? 1 : 0;
+      for (let q = -w; q <= w; q++) for (let p = -w; p <= w; p++) { const m = k + q * nx + p; bed[m] = Math.max(bed[m], b * (p || q ? 0.7 : 1)); }
+    }
+    blur(bed, nx, nz, 1, 1);
+    this.floors = new Float32Array(N * 2);
+    for (let k = 0; k < N; k++) {
+      const b = Math.min(1, bed[k] * 1.9);
+      this.floors[k * 2] = b;
+      this.floors[k * 2 + 1] = smoothstep(9, 16, dRiver[k]) * smoothstep(3, 22, dLake[k]);
+      if (b > 0.01 && ramp[k] < 1) H[k] -= 0.9 * smoothstep(0.2, 0.8, b);
+    }
+  }
+
+  /** how much a point lies in a dry stream bed, 0..1 */
+  bedAt(x: number, z: number) {
+    const i = Math.round((x - this.x0) / CELL), j = Math.round((z - this.z0) / CELL);
+    return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? 0 : this.floors[(j * this.nx + i) * 2];
   }
 
   /** Cut the cells along the road and the waterlines into 2 m ones; lay the ground flat under the tarmac. */
@@ -358,7 +406,7 @@ export class Terrain {
       const x = this.x0 + (i + 0.5) * CELL, z = this.z0 + (j + 0.5) * CELL;
       if (road.nearest(x, z, ROAD_OUT + CELL * 0.75, nr) || shoreDist(x, z) < SHORE_OUT + CELL * 0.75) { patchOf[j * nx + i] = cells.length; cells.push(j * nx + i); }
     }
-    const H = new Float32Array(cells.length * SV * SV);
+    const H = new Float32Array(cells.length * SV * SV), R = new Float32Array(H.length).fill(99);
     cells.forEach((k, p) => {
       const i = k % nx, j = (k / nx) | 0;
       for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
@@ -366,11 +414,12 @@ export class Terrain {
         let h = this.triMix(this.heights, 1, 0, i, j, u / SUB, v / SUB);
         const wk = shoreK(x, z);
         if (wk > 0) h = lerp(h, this.smoothAt(i, j, u / SUB, v / SUB), wk);
-        if (road.nearest(x, z, ROAD_OUT + 1, nr)) h = lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d));
+        if (road.nearest(x, z, 40, nr)) { R[(p * SV + v) * SV + u] = nr.d; h = lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d)); }
         H[(p * SV + v) * SV + u] = h;
       }
     });
     this.patchH = H;
+    this.patchR = R;
     this.shoreK = shoreK;
   }
   private shoreK: (x: number, z: number) => number = () => 0;
@@ -407,11 +456,12 @@ export class Terrain {
     this.patchTex.needsUpdate = true;
     // the fine patches, tiled PATCH_COLS across
     const n = this.patchH.length / (SV * SV), w = PATCH_COLS * SV, rows = Math.max(1, Math.ceil(n / PATCH_COLS));
-    const pd = new Float32Array(w * rows * SV);
+    const pd = new Float32Array(w * rows * SV * 2);
     for (let p = 0; p < n; p++) for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
-      pd[(((p / PATCH_COLS) | 0) * SV + v) * w + (p % PATCH_COLS) * SV + u] = this.patchH[(p * SV + v) * SV + u];
+      const o = ((((p / PATCH_COLS) | 0) * SV + v) * w + (p % PATCH_COLS) * SV + u) * 2, k = (p * SV + v) * SV + u;
+      pd[o] = this.patchH[k]; pd[o + 1] = this.patchR[k];
     }
-    this.patchHTex = new THREE.DataTexture(pd, w, rows * SV, THREE.RedFormat, THREE.FloatType);
+    this.patchHTex = new THREE.DataTexture(pd, w, rows * SV, THREE.RGFormat, THREE.FloatType);
     this.patchHTex.needsUpdate = true;
     this.coverTex = lin(new THREE.DataTexture(this.cover, nx, nz, THREE.RGBAFormat));
     const gd = new Uint8Array(nx * nz * 4);
@@ -536,8 +586,10 @@ export class Terrain {
     c.copy(this.t1).lerp(this.t2, smoothstep(0.35, 0.7, bb));
     // and some whole ranges are darker, a brown-grey granite (the near ranges at Pangong, the Chang La flanks)
     c.lerp(PAL.dark, smoothstep(0.58, 0.82, 0.5 + 0.5 * noise2.noise(x / 1300 + 11, z / 1300 - 4)) * 0.65);
-    // gentle ground is pale gravel
-    c.lerp(PAL.floor, (1 - smoothstep(0.02, 0.13, slope)) * 0.85);
+    // gentle ground is pale gravel and sand, here greyer, there redder
+    const f1 = 0.5 + 0.5 * noise.noise(x / 230 + 7, z / 230), f2 = 0.5 + 0.5 * noise2.noise(x / 85, z / 85 + 3);
+    this.t1.copy(PAL.floor).lerp(PAL.grey, smoothstep(0.45, 0.85, f1 * 0.65 + f2 * 0.35) * 0.85).lerp(PAL.rusty, smoothstep(0.45, 0.85, (1 - f1) * 0.65 + f2 * 0.35) * 0.75);
+    c.lerp(this.t1, (1 - smoothstep(0.02, 0.13, slope)) * 0.85);
     // up high the ground is frost-shattered grey-brown scree, not the valleys' sandy gravel (Chang La)
     c.lerp(PAL.scree, smoothstep(135, 190, h) * 0.5);
   }
@@ -715,11 +767,7 @@ export class Terrain {
         const col = new Float32Array(nv * 3);
         // how much of it is field, and the slow noises the ground's shader needs (rock.ts), which the corners can tell
         const cv = new Float32Array(nv * 4);
-        const slow = (l: number, x: number, z: number) => {
-          cv[l * 4 + 1] = noiseAt(0, x / 620 + 0.5, z / 620 + 0.5);
-          cv[l * 4 + 2] = noiseAt(3, x / 1900 + 0.3, z / 1900 + 0.3);
-          cv[l * 4 + 3] = noiseAt(3, x / 900, z / 900);
-        };
+        const slow = (l: number, x: number, z: number) => cv.set(this.slow(x, z), l * 4 + 1);
         for (let j = 0; j < d; j++) {
           for (let i = 0; i < w; i++) {
             const g = (cj + j) * nx + ci + i;
@@ -820,6 +868,19 @@ export class Terrain {
     const ha = H[j * nx + i], hb = H[(j + 1) * nx + i], hc = H[(j + 1) * nx + i + 1], hd = H[j * nx + i + 1];
     if (u + v < 1) return ha + (hd - ha) * u + (hb - ha) * v;
     return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
+  }
+
+  /** What the ground's shader (rock.ts) wants to know at a point: its colour, and `cover` as on the ground's own mesh. */
+  skin(x: number, z: number, col: number[], cover: number[]) {
+    const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001), fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), g = this.groundTex.image.data as Uint8Array;
+    for (let c = 0; c < 3; c++) col.push(this.triMix(g, 4, c, i, j, fx - i, fz - j) / 255);
+    cover.push(this.triMix(this.cover, 4, 0, i, j, fx - i, fz - j) / 255, ...this.slow(x, z));
+  }
+
+  /** the slow noises the ground's shader needs, which the corners can tell */
+  private slow(x: number, z: number) {
+    return [noiseAt(0, x / 620 + 0.5, z / 620 + 0.5), noiseAt(3, x / 1900 + 0.3, z / 1900 + 0.3), noiseAt(3, x / 900, z / 900)];
   }
 
   /** the ground anywhere: the map's, and past its edge the far ranges' */

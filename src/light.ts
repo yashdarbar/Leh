@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { LIGHT_DIR, SUN_POS, atTimes, numAtTimes } from './daytime';
+import { noiseTexture } from './noisetex';
 
 // What every material shares about the light, put into three.js's own shaders:
 //   - the mountains' shade: the sun (or moon) reaches a point only if it stands above the shadow the ridges throw
 //     over it (sunshade.ts). Land, houses, trees, the jeep and the water all go into the shade together.
+//   - the clouds' shadows, sliding over all of it.
 //   - the air: height fog that turns the ranges blue with distance and glows toward the sun.
 // These uniforms have to be the same objects in every material. three.js clones a material's uniforms, so these
 // clone to themselves.
@@ -15,6 +17,7 @@ const airBlue = share(new THREE.Color(0x6f92c9).multiplyScalar(0.95)); // the bl
 const airSun = share(new THREE.Color(0xffe2bc).multiplyScalar(1.25)); // the haze looking toward the sun
 const sunSky = share(new THREE.Vector4(0, 1, 0, 0.55)); // toward the sun, and how strongly the haze glows there
 const lightDir = share(new THREE.Vector3(0, 1, 0));
+const cloudMove = share(new THREE.Vector2()); // how far the clouds' shadows have drifted
 /** the shade maps' places in the world: x0, z0, 1/width, 1/depth */
 export const boxNear = share(new THREE.Vector4(0, 0, 1, 1)), boxFar = share(new THREE.Vector4(0, 0, 1, 1));
 /** the shade maps themselves (the map, the far ranges); filled in by SunShade before anything is drawn */
@@ -33,9 +36,14 @@ const uniforms = {
   uShadeA: { value: boxNear },
   uShadeB: { value: boxFar },
   tShade: { value: shadeTex },
+  uCloudMove: { value: cloudMove },
+  tCloud: { value: share(noiseTexture()) },
 };
 Object.assign(THREE.UniformsLib.fog, uniforms);
 for (const lib of Object.values(THREE.ShaderLib)) if (lib.uniforms.fogColor) Object.assign(lib.uniforms, uniforms);
+
+/** the clouds' shadows drift on; call once a frame */
+export const driftClouds = (t: number) => { cloudMove.set(t * 7, t * 2.5); };
 
 /** call after setTime */
 export function syncLight() {
@@ -48,6 +56,23 @@ export function syncLight() {
 // summits stay crisp against the sky while the valley floors far off sink into blue. Toward the sun the
 // haze warms. fogDensity is used as a plain (not squared) density.
 const FOG_FALL = 1 / 95; // per unit of height (a unit is 12 m of real altitude)
+/** how much of the sun reaches a point; needs the shade and cloud uniforms below */
+export const SUN_GLSL = /* glsl */ `
+  // how much of the sun gets past the ridges to a point: 0 in their shadow, 1 in the open
+  float ridgeSun(vec3 p) {
+    vec2 a = (p.xz - uShadeA.xy) * uShadeA.zw;
+    vec2 t = all(greaterThan(a, vec2(0.0))) && all(lessThan(a, vec2(1.0)))
+      ? textureLod(tShade[0], a, 0.0).rg
+      : textureLod(tShade[1], (p.xz - uShadeB.xy) * uShadeB.zw, 0.0).rg;
+    return smoothstep(-t.g, t.g, p.y - t.r);
+  }
+  // and how much of it the clouds let by
+  float cloudSun(vec3 p) {
+    vec2 uv = (p.xz + uCloudMove) / 2600.0;
+    float c = textureLod(tCloud, uv, 0.0).a * 0.8 + textureLod(tCloud, uv * 2.3 + 0.31, 0.0).r * 0.2;
+    return 1.0 - 0.5 * smoothstep(0.55, 0.64, c) * smoothstep(0.1, 0.45, uLightDir.y);
+  }
+`;
 THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
 #ifdef USE_FOG
   varying vec3 vFogView;
@@ -61,6 +86,8 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
   uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir;
   uniform vec4 uSunSky, uShadeA, uShadeB;
   uniform highp sampler2D tShade[2];
+  uniform sampler2D tCloud;
+  uniform vec2 uCloudMove;
   varying vec3 vFogView;
   #ifdef FOG_EXP2
     uniform float fogDensity;
@@ -68,15 +95,7 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
     uniform float fogNear;
     uniform float fogFar;
   #endif
-  // how much of the sun gets past the ridges to a point: 0 in their shadow, 1 in the open
-  float ridgeSun(vec3 p) {
-    vec2 a = (p.xz - uShadeA.xy) * uShadeA.zw;
-    vec2 t = all(greaterThan(a, vec2(0.0))) && all(lessThan(a, vec2(1.0)))
-      ? textureLod(tShade[0], a, 0.0).rg
-      : textureLod(tShade[1], (p.xz - uShadeB.xy) * uShadeB.zw, 0.0).rg;
-    return smoothstep(-t.g, t.g, p.y - t.r);
-  }
-  vec3 fogWorld() { return cameraPosition + (vec4(vFogView, 0.0) * viewMatrix).xyz; }
+${SUN_GLSL}  vec3 fogWorld() { return cameraPosition + (vec4(vFogView, 0.0) * viewMatrix).xyz; }
 #endif`;
 THREE.ShaderChunk.fog_fragment = /* glsl */ `
 #ifdef USE_FOG
@@ -108,5 +127,5 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
   'getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
 		#ifdef USE_FOG
-		directLight.color *= ridgeSun( fogWorld() );
+		directLight.color *= ridgeSun( fogWorld() ) * cloudSun( fogWorld() );
 		#endif`);

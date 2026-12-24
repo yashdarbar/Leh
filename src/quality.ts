@@ -15,8 +15,12 @@ export function detectTier(): Tier {
 
 /**
  * Sets how much of the screen's size the scene is drawn at (upscale.ts brings it up to the full size), to hold the
- * frame rate. The picture is what this game is for, so it gives up speed down to about 40 fps before it gives up
- * detail, and it always tries to climb back: a stretch of road that was too much once is tried again later.
+ * frame rate.
+ *
+ * Pictures reach the screen on its ticks, 60 a second: a frame that isn't ready for one waits for the next, so the
+ * choices are 60 a second, 30, 20, and unsteady mixtures of them. A machine that can keep to 60 is held there (or not
+ * far under: the picture is what this game is for). One that can't is held to a steady 30, with as much detail as
+ * leaves nearly every frame ready in time; drawing smaller than that would gain nothing but a restless picture.
  */
 export class DynamicResolution {
   scale: number;
@@ -29,10 +33,13 @@ export class DynamicResolution {
   /** a size that proved too much, and for how much longer it isn't tried again (s) */
   private bad = 9;
   private badFor = 0;
+  /** going for a steady 30 */
+  private steady: boolean;
 
   constructor(tier: Tier) {
     [this.low, this.high] = tier === 'low' ? [0.6, 0.85] : [0.6, 1];
-    this.scale = tier === 'low' ? 0.75 : 1;
+    this.scale = tier === 'low' ? 0.7 : 1;
+    this.steady = tier === 'low';
   }
 
   /** returns the size to draw at */
@@ -42,16 +49,20 @@ export class DynamicResolution {
     if (this.cool > 0) { this.acc = this.frames = 0; return this.scale; }
     this.acc += dt;
     this.frames++;
-    if (this.acc < 1) return this.scale;
+    if (this.acc < 1.5) return this.scale;
     const ms = (this.acc / this.frames) * 1000;
     this.acc = this.frames = 0;
-    if (ms > 25.5) {
+    // (a 60 Hz screen never shows a frame quicker than 16.7 ms, so there is no asking for less)
+    if (ms < 20.5) this.steady = false;
+    if (ms > (this.steady ? 34.5 : 25.5)) {
       this.bad = this.scale; this.badFor = 20;
-      this.set(this.scale - (ms > 32 ? 0.1 : 0.05));
+      // as small as it goes and still nowhere near 60: then 30, properly
+      if (!this.steady && this.scale <= this.low) { this.steady = true; this.bad = 9; }
+      this.set(this.scale - (ms > (this.steady ? 39 : 32) ? 0.1 : 0.05));
       this.wait = 0;
-    } else if (ms < 20.5) {
-      // (a few quiet seconds first; a 60 Hz screen never shows a frame quicker than 16.7 ms, so there is no asking for less)
-      if (++this.wait >= 3 && this.scale + 0.05 < this.bad - 0.001) { this.set(this.scale + 0.05); this.wait = 0; }
+    } else if (ms < (this.steady ? 32.4 : 20.5)) {
+      // (a few quiet seconds first)
+      if (++this.wait >= 2 && this.scale + 0.05 < this.bad - 0.001) { this.set(this.scale + 0.05); this.wait = 0; }
     } else this.wait = 0;
     return this.scale;
   }

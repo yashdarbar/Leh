@@ -11,22 +11,23 @@ The scenery is the point of this game, so the steps that make the views better c
 | # | Step | Size | Status |
 |---|---|---|---|
 | | **Part 1: the picture** | | |
-| 1 | Sharper picture, at a good speed | Large | Doing |
-| 2 | Small bugs | Small | To do |
-| 3 | Valley floors | Large | To do |
+| 1 | Sharper picture, at a good speed | Large | Doing (steady 30, not 40; see below) |
+| 2 | Small bugs | Small | Built, waiting for your look |
+| 3 | Valley floors | Large | Built, waiting for your look |
 | 4 | The road | Medium | To do |
-| 5 | Camera that shows the mountains | Small | To do |
+| 5 | Camera that shows the mountains | Small | Built, waiting for your look |
 | 6 | Snow and flags at Chang La | Medium | To do |
 | | **Part 2: a living place** | | |
 | 7 | Sound | Large | Doing (the jeep is done, the places are not) |
-| 8 | A sun that moves by itself | Medium | To do |
+| 8 | A sun that moves by itself | Medium | Built, waiting for your look |
 | 9 | Wind and weather | Medium | To do |
 | 10 | Life on the road | Large | To do |
 | 11 | Better dust, fields and trees | Medium | To do |
 | | **Part 3: things to do** | | |
 | 12 | Photo mode | Medium | To do |
-| 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | To do |
+| 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Doing (the arrival is built) |
 | 14 | Saving the trip | Small | To do |
+| 20 | Summits to climb, and wheel tracks | Medium | Built, waiting for your look |
 | 15 | Camping | Large | To do |
 | 16 | Flat tyres, overheating and fuel | Large | To do |
 | | **Part 4: bigger** | | |
@@ -34,7 +35,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 18 | Gamepad and phone controls | Medium | To do |
 | 19 | Khardung La and Nubra | Very large | To do |
 
-Status is one of: To do, Doing, Done.
+Status is one of: To do, Doing, Built (waiting for your look), Done.
 
 ---
 
@@ -51,14 +52,15 @@ Status is one of: To do, Doing, Done.
 | Chang La | 44 fps | 34 fps | 25 fps |
 | Lake road | 44 fps | 30 fps | 22 fps |
 
-**Do:**
-- [ ] Add a cheap edge-smoothing pass for the low setting.
-- [ ] Measure what each full-screen effect costs (haze, glow, finish). This has not been measured yet, and by the lake it is the likely main cost.
-- [ ] Draw far houses, trees and ground with less detail. Near villages, props cost about 7 ms a frame and the terrain about 7 ms.
-- [ ] Join more objects into single draws. There are about 200–500 separate draws now.
-- [ ] Use the time saved to draw at three-quarter size or more, with a sharper stretch to full screen.
+**Done so far:**
+- [x] Edges are smoothed, and the picture is put together at the full size of the screen over several frames.
+- [x] Every pass has been measured (December 2026, this laptop, three-quarter size): the scene 11–19 ms, putting the full-size picture together 7 ms, the finish 2–3 ms, the lake's air 2 ms.
+- [x] Fewer, bigger draws: all trees, bushes and stones are a handful of draws now, and the jeep's shadow is one.
+- [x] The lake's mirror and air cost nothing while the lake is out of sight.
 
-**Done when:** the game holds at least three-quarter size at 40 fps or more in all four places above, and no stair-steps show on the ridges at a normal look.
+**What stands in the way of 40:** the screen takes a new picture 60 times a second, so a frame that isn't ready waits for the next tick: the real choices are 60, 30, or an uneven mix. On this laptop the graphics chip needs about 20–26 ms a frame, and only 7 of those are left if the scene is drawn tiny. So the game now goes for a **steady 30** and spends what is left on detail: it drew at 60% to 85% of the screen's size in the last test, at 31 to 38 fps.
+
+**Done when:** you are happy with a steady 30. (40 fps at three-quarter size, the first goal, is out of this laptop's reach without giving up some of the scenery.)
 
 **Why first:** nearly every later step adds more to draw. The room has to be made before it is spent.
 
@@ -66,12 +68,18 @@ Status is one of: To do, Doing, Done.
 
 ### 2. Small bugs
 
-- [ ] **Grass grows through the road** (seen near Shey and on the dirt at Chang La). Likely cause: the map that says where grass grows is made of 8 m squares, so it spills over the road's edge, and the grass itself never checks for the road. `src/cover.ts`, `src/terrain.ts`
-- [ ] **Pale strip with a saw-toothed edge beside the road**, where the ground is grey (near Shey, and by the lake). Likely cause: the road's shoulder uses the plain ground colour, while the ground itself gets rock and scree colours on top. `src/road.ts`, `src/rock.ts`
-- [ ] **Chang La has two heights:** 5,300 m on the banner, 5,360 m on the signboard and start page. The banner comes from the map data; the other two are typed in. Use 5,360 m everywhere. `src/layout.ts`
-- [ ] **"Spangmik" is cut off** on the small map. The label is always drawn to the right of its dot, even at the edge. `src/hud.ts`
-- [ ] **Dust glows orange in the shade at sunset** (seen near Shey). The puffs take the sunset colour even where the sun doesn't reach. `src/jeep.ts`
-- [ ] **Look at the parts not checked yet:** the last stretch to Spangmik (about 15 km on the game's counter), the whole road at sunset and at night, and the high setting. Add anything found to this list.
+- [x] **Grass grows through the road** (seen near Shey and on the dirt at Chang La). Likely cause: the map that says where grass grows is made of 8 m squares, so it spills over the road's edge, and the grass itself never checks for the road. `src/cover.ts`, `src/terrain.ts`
+- [x] **Pale strip with a saw-toothed edge beside the road**, where the ground is grey (near Shey, and by the lake). Likely cause: the road's shoulder uses the plain ground colour, while the ground itself gets rock and scree colours on top. `src/road.ts`, `src/rock.ts`
+- [x] **Chang La has two heights:** 5,300 m on the banner, 5,360 m on the signboard and start page. The banner comes from the map data; the other two are typed in. Use 5,360 m everywhere. `src/layout.ts`
+- [x] **"Spangmik" is cut off** on the small map. The label is always drawn to the right of its dot, even at the edge. `src/hud.ts`
+- [x] **Dust glows orange in the shade at sunset** (seen near Shey). The puffs take the sunset colour even where the sun doesn't reach. `src/jeep.ts`
+- [x] **Look at the parts not checked yet:** the last stretch to Spangmik (about 15 km on the game's counter), the whole road at sunset and at night, and the high setting. Add anything found to this list.
+
+Found and fixed on the way:
+- [x] Skid marks were drawn facing into the ground, so nobody ever saw one.
+- [x] Braking in a bend at 70 km/h spun the jeep right round.
+- [x] A boulder hung in the air over the road below Chang La.
+- [x] The clouds' shadows fell on the ground only, not on the road, the houses, the trees or the jeep.
 
 **Done when:** all of these are gone in a drive from Leh to Spangmik.
 
@@ -80,13 +88,13 @@ Status is one of: To do, Doing, Done.
 **Now:** the mountains are detailed, but the ground in front of them is wide, flat, empty beige. It fills about half the screen for most of the road. This is the weakest part of the picture.
 
 **Do:**
-- [ ] Gravel fans spreading out from the side valleys.
-- [ ] Dry stream beds winding across the floor, with paler stones in them.
-- [ ] Boulders and loose stones, thicker near the slopes.
-- [ ] Low scrub in clumps.
-- [ ] Jeep tracks and footpaths leading off the road.
-- [ ] Colour that changes over the ground: sand, grey gravel, rust, damp dark patches near water.
-- [ ] Small rises and dips, so the floor isn't a flat sheet.
+- [x] Gravel fans spreading out from the side valleys.
+- [x] Dry stream beds winding across the floor, with paler stones in them.
+- [x] Boulders and loose stones, thicker near the slopes.
+- [x] Low scrub in clumps.
+- [x] Jeep tracks and footpaths leading off the road.
+- [x] Colour that changes over the ground: sand, grey gravel, rust, damp dark patches near water.
+- [x] Small rises and dips, so the floor isn't a flat sheet.
 
 **Done when:** a picture taken anywhere on the road has something to look at in its lower half, and the speed from step 1 still holds.
 
@@ -112,10 +120,10 @@ Status is one of: To do, Doing, Done.
 **Now:** the chase camera looks down at the jeep, so the ground gets more of the screen than the mountains.
 
 **Do:**
-- [ ] Lower the camera a little and aim it toward the horizon, with the jeep in the lower third.
-- [ ] Tilt up gently when a big view opens (the pass, first sight of the lake, the monasteries).
-- [ ] Widen the view a little with speed.
-- [ ] Keep the road ahead easy to see on hairpins and crests.
+- [x] Lower the camera a little and aim it toward the horizon, with the jeep in the lower third.
+- [x] Tilt up gently when a big view opens (the pass, first sight of the lake, the monasteries).
+- [x] Widen the view a little with speed.
+- [x] Keep the road ahead easy to see on hairpins and crests.
 
 **Done when:** mountains and sky fill more than half the screen on the open road, and the hairpins are still easy to drive.
 
@@ -162,9 +170,9 @@ Status is one of: To do, Doing, Done.
 **Now:** the time of day changes only when you press `N`.
 
 **Do:**
-- [ ] A slow clock. Leaving Leh in the afternoon should bring you to the lake around sunset.
-- [ ] Keep `N` for jumping ahead, and add a way to stop the clock.
-- [ ] Add sunrise and morning; the day now runs only from afternoon to night.
+- [x] A slow clock. Leaving Leh in the afternoon should bring you to the lake around sunset.
+- [x] Keep `N` for jumping ahead, and add a way to stop the clock (`T`).
+- [x] Add sunrise and morning; the day now runs only from afternoon to night.
 
 **Done when:** you can drive the whole road without touching a key and reach Pangong at sunset, with no jumps in the light and no drop in speed.
 
@@ -188,7 +196,7 @@ Status is one of: To do, Doing, Done.
 - [ ] Yaks, goats and wild asses (kiang) on the valley floors; a herd crossing the road.
 - [ ] People in the villages and at the pass.
 - [ ] Birds over the lake and the cliffs.
-- [ ] A horn key.
+- [x] A horn key (`B`).
 
 **Done when:** you meet something every minute or so, and nothing drives through you.
 
@@ -212,10 +220,9 @@ Status is one of: To do, Doing, Done.
 
 ### 13. Viewpoints, arriving at Pangong, and a logbook
 
-**Now:** nothing happens when you reach the lake. The road just ends.
 
 - [ ] Pull-over spots at the best views, with a small sign.
-- [ ] An arrival moment at Spangmik: the camera opens out over the lake, with a short summary of the trip.
+- [x] An arrival moment at Spangmik: the camera opens out over the lake, with a short summary of the trip.
 - [ ] A logbook page for each landmark, filled with the photo you took there. (Needs step 12.)
 
 ### 14. Saving the trip
@@ -239,6 +246,12 @@ Status is one of: To do, Doing, Done.
 - [ ] A switch to turn all of it off, for people who only want the views.
 
 **Needs a choice:** does a breakdown cost only time, or parts and money too?
+
+### 20. Summits to climb, and wheel tracks
+
+- [x] Nine summits along the road, each named after the place below it, with a cairn and prayer flags on top. They are on the little map, and stay filled in once you have been there.
+- [x] Wheel tracks behind the jeep on sand, gravel and snow, which fade after a few minutes.
+- [x] The camera shakes with every bump, not only with a few.
 
 ---
 

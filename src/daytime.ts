@@ -5,9 +5,15 @@ import * as THREE from 'three';
 // mountains' shadows are worked out again as it goes down (sunshade.ts).
 //
 // p runs through the stages: 0 a clear afternoon, 1 the golden hour, 2 sunset, 3 dusk (the sun is down and the
-// west still glows), 4 a clear moonlit night. The moon then stands where the afternoon's sun stood.
+// west still glows), 4 a clear moonlit night. The moon then stands where the afternoon's sun stood. Then back the same
+// way with the sun in the east: 5 dawn, 6 sunrise, 7 morning, 8 late morning, and over noon to the next afternoon (9).
+// The colours are given for 0 to 4 and used again in the morning.
 
-export const STAGES = ['Day', 'Golden hour', 'Sunset', 'Dusk', 'Night'] as const;
+/** the stages by name; the empty ones are only passed through */
+export const STAGES = ['Day', 'Golden hour', 'Sunset', 'Dusk', 'Night', '', 'Sunrise', 'Morning', ''];
+export const DAY_LENGTH = 9;
+/** the same light in the evening's terms, 0 day .. 4 night */
+export const eveningOf = (p: number) => (p <= 4 ? p : Math.max(0, 8 - p));
 
 const dirOf = (azDeg: number, elDeg: number, out = new THREE.Vector3()) => {
   const a = THREE.MathUtils.degToRad(azDeg), e = THREE.MathUtils.degToRad(elDeg);
@@ -16,8 +22,9 @@ const dirOf = (azDeg: number, elDeg: number, out = new THREE.Vector3()) => {
 // where the sun stands at each stage: azimuth (from east, through south; 180 is west) and height, in degrees.
 // The afternoon's is high enough that the valley floors are in the light, low enough that the ridges still model
 // each other with shadow. It sets in the north-west: up the length of Pangong, and down the Indus valley.
-const SUN_AZ = [160.1, 193, 213, 218, 220];
-const SUN_EL = [38, 15.5, 5.6, -5, -14];
+// It rises in the north-east, behind the Pangong range.
+const SUN_AZ = [160.1, 193, 213, 218, 220, 322, 330, 350, 380, 520.1];
+const SUN_EL = [38, 15.5, 5.6, -5, -14, -5, 5.6, 17, 38, 38];
 /** where the moon stands */
 export const MOON_DIR = dirOf(SUN_AZ[0], SUN_EL[0]);
 /** towards the light that casts the shadows: the sun, then (after dusk) the moon */
@@ -64,14 +71,15 @@ export const timeNow = () => now;
 
 export function setTime(p: number) {
   now = p;
-  const i = Math.min(3, Math.floor(p)), t = p - i;
+  const q = eveningOf(p), i = Math.min(3, Math.floor(q)), t = q - i;
   for (const k of cols) {
     const a = k.at[i], b = k.at[i + 1];
     k.c.setRGB(glerp(a.r, b.r, t), glerp(a.g, b.g, t), glerp(a.b, b.b, t));
   }
   for (const n of nums) n.set(glerp(n.at[i], n.at[i + 1], t));
-  dirOf(THREE.MathUtils.lerp(SUN_AZ[i], SUN_AZ[i + 1], t), THREE.MathUtils.lerp(SUN_EL[i], SUN_EL[i + 1], t), SUN_POS);
-  if (p < HANDOVER) {
+  const j = Math.min(DAY_LENGTH - 1, Math.floor(p)), f = p - j;
+  dirOf(THREE.MathUtils.lerp(SUN_AZ[j], SUN_AZ[j + 1], f), THREE.MathUtils.lerp(SUN_EL[j], SUN_EL[j + 1], f) + (j === 8 ? 20 * Math.sin(Math.PI * f) : 0), SUN_POS);
+  if (q < HANDOVER) {
     LIGHT_DIR.copy(SUN_POS);
     // the last light comes from just above the horizon
     if (LIGHT_DIR.y < 0.03) { LIGHT_DIR.y = 0.03; LIGHT_DIR.normalize(); }

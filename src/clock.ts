@@ -1,0 +1,69 @@
+import { clamp } from './noise';
+import { DAY_LENGTH, STAGES } from './daytime';
+
+// The clock that moves the sun. The day runs by itself (about 25 minutes from one afternoon to the next). On the trip
+// out from Leh it keeps an eye on the road: the sun goes slower for someone who stops to look around and quicker for
+// someone in a hurry, so that the lake comes into sight near sunset either way. After that it just runs.
+
+/** seconds from each stage to the next: afternoon, golden hour, sunset, dusk, night, dawn, sunrise, morning, noon */
+const SECS = [270, 210, 150, 70, 200, 90, 110, 130, 260];
+/** what a watch says at each stage (hours; past 24 is the next day) */
+const HOURS = [15.5, 17.75, 18.85, 19.5, 21, 29, 29.8, 31.2, 33.5, 39.5];
+/** the time of day (in stages) at the first sight of the lake, and the end of the road */
+const AT_LAKE = 1.75, LAKE = 0.9;
+
+export class Clock {
+  /** the time of day, in stages (daytime.ts), 0 to DAY_LENGTH */
+  time: number;
+  stopped = localStorage.getItem('jullay.sun') === 'stopped';
+  /** N was pressed: it slides on to this stage */
+  private to: number | null = null;
+  /** still on the way out from Leh, with the sun in step with the road */
+  private trip: boolean;
+
+  constructor(time: number, trip: boolean) { this.time = time; this.trip = trip; }
+
+  get sliding() { return this.to !== null; }
+
+  /** on to the next stage; returns its name */
+  next() {
+    const from = this.to ?? this.time;
+    let k = Math.floor(from + 0.15) + 1;
+    while (k < DAY_LENGTH && !STAGES[k]) k++;
+    this.to = k;
+    this.trip = false;
+    return STAGES[k % DAY_LENGTH];
+  }
+
+  toggle() {
+    this.stopped = !this.stopped;
+    localStorage.setItem('jullay.sun', this.stopped ? 'stopped' : 'moving');
+    return this.stopped ? 'The sun stands still' : 'The sun moves on';
+  }
+
+  /** road: how far along it the jeep has come, 0..1. Returns whether the time has moved. */
+  tick(dt: number, road: number) {
+    if (this.to !== null) {
+      this.time = Math.min(this.to, this.time + dt * (this.time < 4 ? 0.22 : 0.4));
+      if (this.time >= this.to) this.to = null;
+    } else if (this.stopped) return false;
+    else {
+      let k = 1 / SECS[Math.floor(this.time)];
+      if (this.trip) {
+        const want = road < LAKE ? (AT_LAKE * road) / LAKE : AT_LAKE + (2 - AT_LAKE) * ((road - LAKE) / (1 - LAKE));
+        k *= clamp(1 + 3.5 * (want - this.time), 0.15, 2.5);
+        if (this.time >= 2) this.trip = false;
+      }
+      this.time += dt * k;
+    }
+    if (this.time >= DAY_LENGTH) { this.time -= DAY_LENGTH; if (this.to !== null) this.to -= DAY_LENGTH; }
+    return true;
+  }
+
+  /** "5:40 pm" */
+  get watch() {
+    const i = Math.floor(this.time), h = HOURS[i] + (HOURS[i + 1] - HOURS[i]) * (this.time - i);
+    const m = Math.floor((h * 60) / 5) * 5, hr = Math.floor(m / 60) % 24;
+    return `${((hr + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${hr < 12 ? 'am' : 'pm'}`;
+  }
+}

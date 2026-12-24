@@ -50,14 +50,18 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
   const group = new THREE.Group();
   const R = L.road;
   const n = new Simplex2(31);
-  // the last strip each side is the shoulder, sloping down until it is under the ground beside the road
-  const across = [-ROAD_HALF - 1.5, -ROAD_HALF - 0.45, -ROAD_HALF, -ROAD_HALF + 0.5, 0, ROAD_HALF - 0.5, ROAD_HALF, ROAD_HALF + 0.45, ROAD_HALF + 1.5];
-  const us = [0, 0, 0.03, 0.1, 0.5, 0.9, 0.97, 1, 1];
-  const tar = new THREE.Color(0x6f6a64), dirt = new THREE.Color(0xa08a70), edge = new THREE.Color(0x8f8170);
+  // Two layers. The shoulders are ground, drawn by the ground's own shader, sloping down until they are under the
+  // ground beside the road. The tar lies over them: solid down the middle, its last metre each side worn away raggedly
+  // so the shoulder shows through.
+  const EDGE = ROAD_HALF - 0.8;
+  const across = [-ROAD_HALF - 0.5, -EDGE, 0, EDGE, ROAD_HALF + 0.5];
+  const beside = [-ROAD_HALF - 1.5, -ROAD_HALF - 0.45, -EDGE + 0.1, EDGE - 0.1, ROAD_HALF + 0.45, ROAD_HALF + 1.5];
+  const tar = new THREE.Color(0x6f6a64), dirt = new THREE.Color(0xa08a70);
   const c = new THREE.Color();
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
-  const W = across.length;
-  let rows = 0;
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], off: number[] = [];
+  const sPos: number[] = [], sNor: number[] = [], sCol: number[] = [], sCov: number[] = [];
+  const W = across.length, V = beside.length;
+  const rows = R.n;
   for (let i = 0; i < R.n; i++) {
     const i0 = Math.max(0, i - 1), i1 = Math.min(R.n - 1, i + 1);
     let tx = R.x[i1] - R.x[i0], tz = R.z[i1] - R.z[i0];
@@ -66,76 +70,96 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
     const s = R.s[i];
     const dirtAmt = L.dirt(s);
     const grade = (R.y[i1] - R.y[i0]) / tl, nl = Math.hypot(1, grade);
-    for (let k = 0; k < W; k++) {
-      let a = across[k];
-      // broken tarmac edges
-      if (k === 1 || k === W - 2) a += Math.sign(a) * (n.noise(s * 0.15, k) * 0.35 + dirtAmt * 0.3);
-      const x = R.x[i] - tz * a, z = R.z[i] + tx * a;
-      const skirt = k === 0 || k === W - 1;
-      const edgeK = skirt || k === 1 || k === W - 2;
-      const y = R.y[i] + ROAD_LIFT + (skirt ? -0.4 : edgeK ? -0.05 : 0);
-      pos.push(x, y, z);
+    for (const a of across) {
+      pos.push(R.x[i] - tz * a, R.y[i] + ROAD_LIFT, R.z[i] + tx * a);
       nor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
-      uv.push(us[k], s / 7);
-      const patch = Math.max(dirtAmt, edgeK ? 0.6 : 0);
-      c.copy(tar).lerp(dirt, patch * (0.75 + 0.25 * n.noise(s * 0.05, a * 0.4)));
-      if (edgeK) c.lerp(edge, 0.5);
+      uv.push(0.5 + a / (2 * ROAD_HALF), s / 7);
+      off.push(a);
+      c.copy(tar).lerp(dirt, dirtAmt * (0.75 + 0.25 * n.noise(s * 0.05, a * 0.4)));
       col.push(c.r, c.g, c.b);
     }
-    rows++;
+    for (let k = 0; k < V; k++) {
+      const a = beside[k], x = R.x[i] - tz * a, z = R.z[i] + tx * a;
+      sPos.push(x, R.y[i] + ROAD_LIFT - (k === 0 || k === V - 1 ? 0.4 : 0.015), z);
+      sNor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
+      T.skin(x, z, sCol, sCov);
+    }
   }
-  for (let r = 0; r < rows - 1; r++) for (let k = 0; k < W - 1; k++) {
-    const a = r * W + k, b = (r + 1) * W + k;
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  const mat = new THREE.MeshLambertMaterial({
-    map: asphaltTexture(), vertexColors: true,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-  });
-  // the tarmac's edges crumble into the ground beside them: blend to the terrain's own colour,
-  // with dust blown a little way onto the road
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.tGround = { value: T.groundTex };
-    sh.uniforms.tNoise = { value: noiseTexture() };
-    sh.uniforms.uGrid = { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadW;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tGround;\nuniform sampler2D tNoise;\nuniform vec4 uGrid;\nvarying vec3 vRoadW;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
+  const attrs = (g: THREE.BufferGeometry, list: [string, number[], number][]) => { for (const [k, v, size] of list) g.setAttribute(k, new THREE.Float32BufferAttribute(v, size)); return g; };
+  const geo = attrs(new THREE.BufferGeometry(), [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['aOff', off, 1]]);
+  const sGeo = attrs(new THREE.BufferGeometry(), [['position', sPos, 3], ['normal', sNor, 3], ['color', sCol, 3], ['cover', sCov, 4]]);
+  /** the triangles between row r0 and r1, for these strips across a row of w points */
+  const strip = (r0: number, r1: number, w: number, ks: number[]) => {
+    const idx: number[] = [];
+    for (let r = r0; r < r1; r++) for (const k of ks) { const a = r * w + k, b = a + w; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    return idx;
+  };
+  const surface = (edge: boolean) => {
+    const mat = new THREE.MeshLambertMaterial({
+      map, vertexColors: true, transparent: edge,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
+    if (edge) mat.defines = { EDGE: 1 };
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.tGround = { value: T.groundTex };
+      sh.uniforms.tNoise = { value: noiseTexture() };
+      sh.uniforms.uGrid = { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aOff;\nvarying float vOff;\nvarying vec3 vRoadW;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvOff = aOff;\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tGround;\nuniform sampler2D tNoise;\nuniform vec4 uGrid;\nvarying vec3 vRoadW;\nvarying float vOff;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 gc = texture2D(tGround, ((vRoadW.xz - uGrid.xy) / 8.0 + 0.5) / uGrid.zw).rgb;
-  float e = min(vMapUv.x, 1.0 - vMapUv.x);
+  float e = ${ROAD_HALF.toFixed(1)} - abs(vOff); // metres in from the road's edge (or its end)
+#ifdef EDGE
+  float along = vMapUv.y * 7.0;
+  e = min(e, min(along, ${R.length.toFixed(1)} - along) - 1.0);
+#endif
   float nz = texture2D(tNoise, vRoadW.xz * 0.09).r * 0.65 + texture2D(tNoise, vRoadW.xz * 0.37).r * 0.35;
-  float dust = 1.0 - smoothstep(0.015, 0.05 + 0.16 * nz, e);
-  diffuseColor.rgb = mix(diffuseColor.rgb, gc * (0.9 + 0.2 * nz), dust * 0.9);
+  // dust from the shoulders, blown a little way onto the road
+  float dust = 1.0 - smoothstep(0.0, 0.5 + 1.3 * nz, e);
+  diffuseColor.rgb = mix(diffuseColor.rgb, gc * (0.9 + 0.2 * nz), dust * 0.55);
   // repaired patches: darker, fresher tar
   float patchT = smoothstep(0.68, 0.71, texture2D(tNoise, vRoadW.xz * 0.013 + 0.5).a);
   diffuseColor.rgb *= 1.0 - 0.2 * patchT * (1.0 - dust);
+#ifdef EDGE
+  // the edge itself: bites and tongues a hand to a stride long
+  float bite = (nz - 0.5) * 1.5 + (texture2D(tNoise, vRoadW.xz * 1.3).r - 0.5) * 0.5;
+  diffuseColor.a = smoothstep(-0.1, 0.14, e - 0.18 + bite * 0.8);
+  if (diffuseColor.a < 0.01) discard;
+#endif
 }`);
+    };
+    mat.customProgramCacheKey = () => (edge ? 'road-edge' : 'road');
+    return mat;
   };
-  // split into pieces so off-screen road gets culled
-  const PIECE = 300;
+  const map = asphaltTexture(), mid = surface(false), rim = surface(true);
+  // in pieces, so that road out of sight isn't drawn
+  const PIECE = 300, TIP = 5;
   for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
     const r1 = Math.min(rows - 1, r0 + PIECE);
-    const g = geo.clone();
-    g.setIndex(idx.slice(r0 * (W - 1) * 6, r1 * (W - 1) * 6));
     const box = new THREE.Box3();
     for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(pos[r * W * 3], pos[r * W * 3 + 1], pos[r * W * 3 + 2]));
     box.expandByScalar(8);
-    g.boundingBox = box;
-    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    group.add(m);
+    const piece = (from: THREE.BufferGeometry, idx: number[], mat: THREE.Material, order: number) => {
+      const g = new THREE.BufferGeometry();
+      for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+      g.setIndex(idx);
+      g.boundingBox = box;
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(g, mat);
+      m.renderOrder = order;
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      group.add(m);
+    };
+    // (the first and last few metres are worn away all across)
+    const a0 = Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
+    piece(geo, strip(a0, a1, W, [1, 2]), mid, 0);
+    piece(sGeo, strip(r0, r1, V, [0, 1, 3, 4]).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
+    piece(geo, [...strip(r0, r1, W, [0, 3]), ...strip(r0, a0, W, [1, 2]), ...strip(a1, r1, W, [1, 2])], rim, -1); // (after everything solid, before the skid marks)
   }
 
   // --- BRO parapet blocks where the road edge drops away, snow poles near the pass

@@ -3,7 +3,8 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // The finer carving the ground's mesh is too coarse to hold, baked once on the GPU into a map over the land:
 //   rg  the slope it adds (dh/dx, dh/dz), ±2.5
-//   b   where in it a point lies: 0 the bed of a gully .. 1 the back of a rib
+//   b   where in it a point lies: 0 the bed of a gully .. 1 the back of a rib. On the valley floors: 0 the bed of a dry
+//       stream, 0.5 sand, 1 a pavement of dark stones
 //   a   how much of the sky the point sees over the ridges round it
 // The gullies run straight down whatever slope they are on, and smaller ones branch into bigger ones: stripes laid
 // across the contour in every cell of a jittered grid and blended, each size following the slope the last one left
@@ -35,6 +36,9 @@ const CARVE = /* glsl */ `
   ${COMMON}
   uniform float uWave, uDeep;
   uniform highp sampler2D tCrag;
+#ifdef FLOORS
+  uniform highp sampler2D tBed;
+#endif
   vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
   float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h2(i).x, h2(i + vec2(1, 0)).x, f.x), mix(h2(i + vec2(0, 1)).x, h2(i + vec2(1, 1)).x, f.x), f.y); }
@@ -49,6 +53,26 @@ const CARVE = /* glsl */ `
     }
     return va / wt;
   }
+#ifdef FLOORS
+  // The valley floors. x: how much a point lies in a dry stream bed: the streams' lines (terrain.ts) pulled about,
+  // with bars of gravel left standing in the wide ones. y: whether the ground here is its own (not lake, not river)
+  vec2 bedAt(vec2 p) {
+    vec2 w = (vec2(vn(p / 26.0), vn(p / 26.0 + 31.0)) - 0.5) * 17.0 + (vec2(vn(p / 8.0), vn(p / 8.0 + 9.0)) - 0.5) * 5.0;
+    vec2 f = clamp((p + w - uO) / uCell, vec2(0.0), uN - 1.001); ivec2 i = ivec2(f); vec2 u = f - vec2(i);
+    vec2 b = mix(mix(texelFetch(tBed, i, 0).rg, texelFetch(tBed, i + ivec2(1, 0), 0).rg, u.x),
+                 mix(texelFetch(tBed, i + ivec2(0, 1), 0).rg, texelFetch(tBed, i + ivec2(1, 1), 0).rg, u.x), u.y);
+    float c = smoothstep(0.3, 0.5, b.x + (vn(p / 13.0 + 77.0) - 0.5) * 0.3);
+    c *= 1.0 - 0.9 * smoothstep(0.55, 0.66, vn(p / 11.0 + 5.0) * 0.72 + vn(p / 4.3) * 0.28) * smoothstep(0.35, 0.6, b.x);
+    return vec2(c, b.y);
+  }
+  // (height, and what lies there: -1 a stream bed .. 0 sand .. 1 a pavement of dark stones the wind has swept clean)
+  vec2 floorAt(vec2 p) {
+    vec2 b = bedAt(p);
+    float hum = (vn(p / 23.0 + 3.0) - 0.5) * 1.0 + (vn(p / 9.0) - 0.5) * 0.35;
+    float pave = smoothstep(0.47, 0.6, vn(p / 52.0 + 13.0) * 0.58 + vn(p / 19.0) * 0.27 + vn(p / 5.5) * 0.15);
+    return vec2(hum * (1.0 - b.x) - 0.6 * b.x, mix(pave, -1.0, b.x)) * b.y;
+  }
+#endif
   void main() {
     vec2 p = uO + gl_FragCoord.xy * uTexel - 0.5 * uTexel;
     float e = uCell * 0.8;
@@ -81,6 +105,10 @@ const CARVE = /* glsl */ `
     }
     float rough = (vn(p * 3.1 / uWave) + vn(p * 7.3 / uWave) * 0.5 + vn(p * 15.0 / uWave) * 0.25 - 0.87) * uDeep * 0.3 * smoothstep(0.25, 0.6, s0);
     outColor = vec4(h * cut * (1.0 - 0.4 * crag) + rough + (cr - 0.6) * uDeep * 0.95 * crag, sum / tot * cut + crag * (0.25 + 0.55 * (cr - 0.5)), s0, 1.0);
+#ifdef FLOORS
+    float lie = 1.0 - smoothstep(0.2, 0.48, s0);
+    if (lie > 0.0) { vec2 f = floorAt(p); outColor.rg = mix(outColor.rg, vec2(outColor.r + f.x, f.y * 0.8), lie); }
+#endif
   }`;
 
 const FINISH = /* glsl */ `
@@ -110,6 +138,8 @@ export interface ReliefMap { tex: THREE.Texture; /** x0, z0, 1/width, 1/depth */
 export function bakeRelief(
   renderer: THREE.WebGLRenderer, hTex: THREE.Texture, crag: Float32Array,
   o: { nx: number; nz: number; x0: number; z0: number; cell: number; texel: number; wave: number; deep: number },
+  /** for the map: its dry stream beds, and where the ground is its own, two numbers a grid point */
+  floors?: Float32Array,
 ): ReliefMap {
   const W = (o.nx - 1) * o.cell, D = (o.nz - 1) * o.cell;
   const w = Math.min(4096, Math.ceil(W / o.texel)), h = Math.min(4096, Math.ceil(D / o.texel));
@@ -127,11 +157,17 @@ export function bakeRelief(
   const cTex = new THREE.DataTexture(crag as Float32Array<ArrayBuffer>, o.nx, o.nz, THREE.RedFormat, THREE.FloatType);
   cTex.needsUpdate = true;
   const m1 = mat(CARVE, { tCrag: { value: cTex }, uWave: { value: o.wave }, uDeep: { value: o.deep } });
+  let bTex: THREE.DataTexture | null = null;
+  if (floors) {
+    bTex = new THREE.DataTexture(floors as Float32Array<ArrayBuffer>, o.nx, o.nz, THREE.RGFormat, THREE.FloatType);
+    bTex.needsUpdate = true;
+    m1.defines.FLOORS = 1; m1.uniforms.tBed = { value: bTex };
+  }
   const m2 = mat(FINISH, { tC: { value: a.texture }, uReach: { value: o.cell * 45 } });
   quad.material = m1; renderer.setRenderTarget(a); quad.render(renderer);
   quad.material = m2; renderer.setRenderTarget(b); quad.render(renderer);
   renderer.setRenderTarget(prev);
-  a.dispose(); cTex.dispose(); m1.dispose(); m2.dispose(); quad.dispose();
+  a.dispose(); cTex.dispose(); bTex?.dispose(); m1.dispose(); m2.dispose(); quad.dispose();
   return { tex: b.texture, box: new THREE.Vector4(o.x0, o.z0, 1 / W, 1 / D) };
 }
 

@@ -562,21 +562,24 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
   let frame = 0;
   const lakeMesh = group.children[0] as THREE.Mesh;
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sphere = new THREE.Sphere();
+  /** whether the lake can be seen at all, or stands behind a hill (hidden.ts keeps this up to date) */
+  const lakeSeen = { visible: true };
   return {
-    group,
-    update(t: number) {
+    group, lakeSeen, lakeBox: new THREE.Box3().setFromBufferAttribute(lakeMesh.geometry.attributes.position as THREE.BufferAttribute),
+    /** near: whether there is water close enough to see its ripples */
+    update(t: number, near: boolean) {
       frame++;
       clock = t;
       ringsOn.value = rings.some((r) => r.w > 0 && t - r.z < 6) ? 1 : 0;
       lake.uniforms.uTime.value = river.uniforms.uTime.value = t;
-      waves.update(t);
+      if (near) waves.update(t);
     },
     /** draw what the lake mirrors (call before the frame is drawn); k: how much of the mirror to use (0 off) */
     mirror(scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[], k: number, force = false) {
       lake.uniforms.uMirror.value = k;
       if (k <= 0) return;
       if (!force) {
-        if (low && frame % 2 === 0) return;
+        if ((low && frame % 2 === 0) || !lakeSeen.visible) return;
         pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         frustum.setFromProjectionMatrix(pv);
         if (!frustum.intersectsSphere(sphere.copy(lakeMesh.geometry.boundingSphere!))) return;

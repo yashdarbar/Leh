@@ -46,7 +46,7 @@ class Parts {
   addM(mat: THREE.Material, geo: THREE.BufferGeometry, m: THREE.Matrix4) {
     let g = geo.clone().applyMatrix4(m);
     if (g.index) g = g.toNonIndexed();
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     let list = this.map.get(mat);
     if (!list) this.map.set(mat, (list = []));
@@ -63,6 +63,30 @@ class Parts {
     }
     this.map.clear();
   }
+}
+
+/**
+ * One mesh that throws the shadow of everything solid under `o`, in its place: the shadow needs no materials, so what is
+ * dozens of draws for the eye is one for the sun. (In the picture itself it draws nothing.)
+ */
+function castAsOne(o: THREE.Object3D) {
+  const list: THREE.BufferGeometry[] = [], at = new THREE.Matrix4();
+  o.updateMatrixWorld(true);
+  const inv = o.matrixWorld.clone().invert();
+  o.traverse((m) => {
+    if (!(m instanceof THREE.Mesh) || !m.castShadow || m.userData.forSun) return;
+    m.castShadow = false;
+    const g = new THREE.BufferGeometry(), from = m.geometry as THREE.BufferGeometry;
+    g.setAttribute('position', (from.index ? from.toNonIndexed() : from).attributes.position.clone());
+    list.push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
+  });
+  const geo = mergeGeometries(list, false)!;
+  geo.setDrawRange(0, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  mesh.castShadow = mesh.userData.forSun = true;
+  mesh.onBeforeShadow = () => geo.setDrawRange(0, Infinity);
+  mesh.onAfterShadow = () => geo.setDrawRange(0, 0);
+  o.add(mesh);
 }
 
 /** a little woven texture for the canvas top (used as a bump map) */
@@ -182,7 +206,6 @@ export class Jeep {
   forwardSpeed = 0;
   onGround = true;
   surface: Ground = { h: 0, road: true, water: 0, dirt: 0 };
-  impact = 0;
   upsideDownTime = 0;
   get steer() { return this.phys.steer; }
   get rpm() { return this.phys.rpm; }
@@ -470,13 +493,14 @@ export class Jeep {
     {
       const cols = [0x2f6fd0, 0xf1f0ea, 0xd2352c, 0x2f9a4a, 0xf0c02e];
       const a = V(SX - 0.05, 2.31, 0.64), b = V(0.8, 2.25, -1.85);
-      const fm = cols.map((c) => std({ color: c, roughness: 0.9, side: THREE.DoubleSide }, 0.2));
+      const cloth = std({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }, 0.2);
       for (let k = 0; k < 10; k++) {
         const t = (k + 0.5) / 10;
         const p = a.clone().lerp(b, t);
         p.y -= Math.sin(t * Math.PI) * 0.12;
-        const m = fm[k % 5];
-        P.add(m, new THREE.PlaneGeometry(0.11, 0.15), p.x, p.y - 0.08, p.z, 0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2);
+        const flag = new THREE.PlaneGeometry(0.11, 0.15), c = new THREE.Color(cols[k % 5]);
+        flag.setAttribute('color', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [c.r, c.g, c.b]), 3));
+        P.add(cloth, flag, p.x, p.y - 0.08, p.z, 0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2);
       }
     }
     P.build(this.body);
@@ -515,6 +539,7 @@ export class Jeep {
       cal.castShadow = true;
       pivot.add(cal);
       this.group.add(pivot);
+      castAsOne(sp);
       this.wheelPivots.push(pivot);
       this.wheelSpins.push(sp);
     }
@@ -551,6 +576,7 @@ export class Jeep {
       this.body.add(s);
       this.shocks.push(s);
     }
+    castAsOne(this.body);
   }
 
   place(x: number, z: number, yaw: number, world: World) {
@@ -562,7 +588,6 @@ export class Jeep {
 
   step(dt: number, ctl: Controls, world: World) {
     this.phys.step(dt, ctl, world);
-    this.impact = this.phys.impact;
     this.sync(world);
     // dust settles on the body off the tarmac; a river crossing washes it off
     const p = this.phys;
@@ -686,7 +711,7 @@ export class Dust {
           float d = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.5, 0.1, d) * (1.0 - vA) * uOpacity;
           if (a < 0.01) discard;
-          gl_FragColor = vec4(mix(uShade, uColor, ridgeSun(fogWorld())), a);
+          gl_FragColor = vec4(mix(uShade, uColor, ridgeSun(fogWorld()) * cloudSun(fogWorld())), a);
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
