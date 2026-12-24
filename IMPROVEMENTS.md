@@ -29,7 +29,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 14 | Saving the trip | Small | To do |
 | 20 | Summits to climb, and wheel tracks | Medium | Built, waiting for your look |
 | 15 | Camping | Large | Doing (one night is built, waiting for your look; saving is not) |
-| 16 | Flat tyres, overheating and fuel | Large | To do |
+| 16 | Flat tyres, overheating and fuel | Large | Doing (the flat tyre is built, waiting for your look; heat and fuel are not) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -246,14 +246,20 @@ Found and fixed on the way:
 
 ### 16. Flat tyres, overheating and fuel
 
-**Suggested order:** the flat tyre next, then the hot engine (its bonnet has to be made to open first).
+**Suggested order:** the hot engine next (its bonnet has to be made to open first).
 
-- [ ] A flat tyre on sharp stones: stop, jack up, change the wheel by hand.
+- [x] A flat tyre on sharp stones: stop, jack up, change the wheel by hand. (Driving fast over the stones you see off the road wears at the tyres until one is cut. Slowly over them, or on the road, never. Stopped on level ground, `E` starts the job; hold it for the nuts and the jack.)
 - [ ] Overheating on long climbs: stop, open the bonnet, top up the water.
 - [ ] Fuel, with a can on the roof and pumps in a few towns.
-- [ ] A switch to turn all of it off, for people who only want the views.
+- [x] A switch to turn all of it off, for people who only want the views. (`F`, remembered between visits. With a tyre flat it also mends it.)
 
-**Needs a choice:** does a breakdown cost only time, or parts and money too?
+**Chosen for now:** a breakdown costs only time, about 23 seconds of holding `E`. The old tyre is plugged and becomes the spare.
+
+**Tested without a browser** (the game's own code on its own map): with whole tyres the jeep drives and sounds exactly as before, to the last digit; a tyre going flat at up to 80 km/h never throws it off the road; it still gets over Chang La on a flat; the wheel changed at 79 of 89 places, all four corners, by day and by night (the others were too steep, wet or tight, and say so); about one flat in 7 minutes of fast driving over stones, none on the road.
+
+**Still to look at in the game:** how the jeep feels with a flat, the hiss, the slap and the tools to the ear, the lantern at night, the camera's swing to the wheel, and the speed. `?flat=1` (to `4`) cuts a tyre as soon as you set off.
+
+**Files:** `src/flat.ts`, with small parts in `src/vehicle.ts` (what a flat does to the wheel), `src/jeep.ts` (the jack, the spare), `src/scatter.ts` (which stone is under a wheel), `src/jeepsound.ts`, `src/sound.ts`, `src/camera.ts`, `src/main.ts`
 
 ### 20. Summits to climb, and wheel tracks
 

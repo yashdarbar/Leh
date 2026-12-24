@@ -96,6 +96,34 @@ export class Scatter {
     return true;
   }
 
+  // where the stones lie, for the wheels: which copies are in each square of the ground
+  private stones: Map<number, number[]> | null = null;
+  /** the biggest stone a wheel rolls over on its way from one place to the next (-1: none), and how big one is (m) */
+  stoneOn(x0: number, z0: number, x1: number, z1: number) {
+    const Q = 6, key = (i: number, j: number) => (i + 8192) * 16384 + j + 8192, { at } = this;
+    if (!this.stones) {
+      this.stones = new Map();
+      const rock = new Set([...this.kindOf].filter(([geo]) => geo.userData.rock).map(([, k]) => k));
+      for (let i = 0; i < this.kind.length; i++) {
+        if (!rock.has(this.kind[i])) continue;
+        const k = key(Math.floor(at[i * 4] / Q), Math.floor(at[i * 4 + 2] / Q)), l = this.stones.get(k);
+        if (l) l.push(i); else this.stones.set(k, [i]);
+      }
+    }
+    const R = 1.2, dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz;
+    let best = -1;
+    for (let a = Math.floor((Math.min(x0, x1) - R) / Q), a1 = Math.floor((Math.max(x0, x1) + R) / Q); a <= a1; a++) {
+      for (let b = Math.floor((Math.min(z0, z1) - R) / Q), b1 = Math.floor((Math.max(z0, z1) + R) / Q); b <= b1; b++) {
+        for (const i of this.stones.get(key(a, b)) ?? []) {
+          const px = at[i * 4] - x0, pz = at[i * 4 + 2] - z0, s = at[i * 4 + 3], t = l2 > 0 ? THREE.MathUtils.clamp((px * dx + pz * dz) / l2, 0, 1) : 0;
+          if (Math.hypot(px - dx * t, pz - dz * t) < 0.1 + 0.6 * s && (best < 0 || s > at[best * 4 + 3])) best = i;
+        }
+      }
+    }
+    return best;
+  }
+  stoneSize(i: number) { return this.at[i * 4 + 3]; }
+
   update(camera: THREE.PerspectiveCamera) {
     const f = _f.set(0, 0, -1).transformDirection(camera.matrixWorld), e = camera.position;
     // (it also looks again now and then for what has come out from behind a hill)

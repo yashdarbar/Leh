@@ -16,6 +16,8 @@
 // jeep is pressed onto the slope, a little more the steeper it gets: that gives the tyres the grip to climb and keeps
 // it from tipping over backwards or sideways. In deep water it floats, and its wheels paddle it along.
 //
+// A tyre can lose its air (flat.ts says when): its wheel then rides lower, drags to its side and holds less.
+//
 // Body frame: +x left, +y up, +z forward; the model's origin is on the ground between the wheels.
 import * as THREE from 'three';
 import { clamp } from './noise';
@@ -52,6 +54,8 @@ export const STATIC_LEN = REST - (MASS * G) / 4 / K_SPRING;
 const ARB = [5500, 2800]; // anti-roll bars, front and rear (front stiffer: it pushes a little wide before the tail goes)
 const ROLL_K = 0.12; // tyre forces act this far up from the ground towards the centre of mass (less roll moment)
 const M_EFF = MASS / 4;
+/** a flat tyre: how much lower its wheel rides (m) and how unevenly it rolls (m) */
+export const SAG = 0.09, LUMP = 0.012;
 // afloat: water holds it up from FLOOR (the floor pan's height) and it sits DRAFT deeper than that
 const FLOOR = 0.5, DRAFT = 0.36, K_FLOAT = (MASS * G) / 4 / DRAFT, C_FLOAT = 2200, PADDLE = 9000;
 
@@ -84,6 +88,8 @@ export interface WheelState {
   spin: number; rate: number;
   /** how hard the tyre is sliding, m/s (skid marks, smoke, dust) */
   slip: number;
+  /** how much of its air has gone, 0..1 (flat.ts) */
+  flat: number;
   locked: boolean;
   g: Ground;
   hit: THREE.Vector3;
@@ -120,7 +126,7 @@ export class Vehicle {
 
   readonly wheels: WheelState[] = WHEELS.map(([lx, lz], i) => ({
     lx, lz, front: i < 2, len: STATIC_LEN, prevLen: STATIC_LEN, contact: true, load: 0, steer: 0,
-    spin: 0, rate: 0, slip: 0, locked: false, g: { h: 0, road: true, water: 0, dirt: 0 }, hit: new THREE.Vector3(),
+    spin: 0, rate: 0, slip: 0, flat: 0, locked: false, g: { h: 0, road: true, water: 0, dirt: 0 }, hit: new THREE.Vector3(),
   }));
 
   steer = 0;
@@ -295,7 +301,7 @@ export class Vehicle {
         const f = m.y - up.y * t - world.ground(m.x - up.x * t, m.z - up.z * t, w.g).h;
         if (Math.abs(gap - f) > 1e-3) t += clamp((f * t) / (gap - f), -0.6, 0.6);
         w.hit.set(m.x - up.x * t, m.y - up.y * t, m.z - up.z * t);
-        const len = t - WR;
+        const len = t - (WR - w.flat * (SAG + LUMP * Math.cos(w.spin)));
         // a leg buried far past its bump stop means the body is on the ground: the hull points take that
         // (and it is lifted out again below, or it would sit there with no wheel to drive on)
         w.contact = len < MAX_LEN && len > -0.25;
@@ -370,6 +376,8 @@ export class Vehicle {
       let mu = gw.road ? 1.0 - 0.28 * gw.dirt : 0.78;
       let crr = gw.road ? 0.015 + 0.035 * gw.dirt : 0.16;
       if (gw.water > 0.3) { mu *= 0.65; crr += 0.08 * Math.min(gw.water, 1.2); }
+      // a flat one drags, the more the faster it goes, and holds less
+      if (w.flat > 0) { mu *= 1 - 0.25 * w.flat; crr += w.flat * Math.min(0.07 + 0.014 * Math.abs(vl), 0.3); }
       const peak = gw.road ? 0.13 : 0.18;
       const lim = mu * N;
 

@@ -20,6 +20,7 @@ import { Clock } from './clock';
 import { findPeaks } from './peaks';
 import { Trip } from './trip';
 import { Camp } from './camp';
+import { Flat } from './flat';
 import { driftClouds, syncLight } from './light';
 import { SunShade } from './sunshade';
 import { bakeRelief, bakeRubble } from './relief';
@@ -178,15 +179,15 @@ async function init() {
 
   // --- input ------------------------------------------------------------------
   const keys = new Set<string>();
-  /** what these keys do has to wait until the tent is packed */
+  /** what these keys do has to wait until the tent is packed, or the wheel is on */
   const STILL = new Set(['KeyR', 'KeyC', 'KeyN', 'KeyT']);
   const sound = new Sound();
   addEventListener('pointerdown', () => sound.start());
   addEventListener('keydown', (e) => {
     keys.add(e.code);
     sound.start();
-    if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived) camp.press();
-    if (camp.on && STILL.has(e.code)) return;
+    if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && (camp.on || !flat.press())) camp.press();
+    if ((camp.on || flat.on) && STILL.has(e.code)) return;
     if (e.code === 'KeyM' && !e.repeat) hud.message(sound.toggleMute());
     if (!e.ctrlKey && !e.metaKey) { // (with Ctrl they zoom the page)
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') hud.message(sound.louder(-0.1));
@@ -194,6 +195,7 @@ async function init() {
     }
     if (e.code === 'KeyR') recover();
     if (e.code === 'KeyC') chase.cycle();
+    if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH') hud.toggleHelp();
     if (e.code === 'KeyN') hud.message(day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
@@ -238,6 +240,10 @@ async function init() {
   hud.drawMap(peaks);
   const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud);
   scene.add(camp.group);
+  // flat tyres (flat.ts); ?flat=1..4 cuts that one as soon as you are on your way, to try it
+  const flat = new Flat(world, colliders, props.scatter, jeep, day, chase, hud, sound);
+  scene.add(flat.work);
+  let cutFirst = +(params.get('flat') ?? 0) - 1;
   const rn = makeNearest();
   let righted = -9;
   function recover() {
@@ -288,7 +294,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, tracks, trip, camp, peaks, shade, sound, day, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, tracks, trip, camp, flat, peaks, shade, sound, day, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -329,7 +335,7 @@ async function init() {
     t += dt;
     acc += dt;
     // (at the end of the road it is brought to a stop for you)
-    const ctl = trip.arrived ? { throttle: jeep.forwardSpeed > 0.6 ? -0.65 : 0, steer: roadTurn(), handbrake: jeep.speed < 0.7 } : started && !camp.on ? controls() : { throttle: 0, steer: 0, handbrake: false };
+    const ctl = trip.arrived ? { throttle: jeep.forwardSpeed > 0.6 ? -0.65 : 0, steer: roadTurn(), handbrake: jeep.speed < 0.7 } : started && !camp.on && !flat.on ? controls() : { throttle: 0, steer: 0, handbrake: false };
     let n = 0;
     while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); sound.feel(jeep, STEP); chase.feel(jeep, STEP); acc -= STEP; n++; }
     if (n === 10) acc = 0;
@@ -370,17 +376,20 @@ async function init() {
       if (!quick) shade.creep(); else if (frameNo % 2 === 0) shade.update();
     }
     reflect(dt);
-    const lampK = THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps;
+    const lampK = THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps;
     jeep.setLamps(lampK);
     post.lampOn = lampK;
     if (lampK > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir);
-    camp.update(dt, started && !trip.arrived);
+    const open = started && !trip.arrived;
+    camp.update(dt, open && !flat.busy);
+    if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
+    flat.update(dt, open && !camp.on, keys.has('KeyE'));
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
     dust.setHeight(post.height); smoke.setHeight(post.height);
 
     chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
     sound.horn = started && keys.has('KeyB');
-    sound.engine = !camp.quiet;
+    sound.engine = !camp.quiet && !flat.on;
     sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2);
     sky.update(t, jeep.pos);
     water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);
@@ -414,9 +423,9 @@ async function init() {
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
     water.mirror(scene, camera, [sky.dome, cover.group, dust.points, smoke.points, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
-    const open = eve < 2.9 ? sunInSight() : 1;
-    post.sunOpen += (open - post.sunOpen) * Math.min(1, dt * 8);
-    eye += (1 + eyeGain * (1 - open) - eye) * Math.min(1, dt * 1.5);
+    const sun = eve < 2.9 ? sunInSight() : 1;
+    post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
+    eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);
     post.exposure = exposure * eye;
     post.render(scene, camera, jeep.group.matrixWorld, t);
   };

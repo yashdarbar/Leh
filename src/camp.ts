@@ -17,8 +17,7 @@ import { makeNearest } from './polyline';
 // the clock waits for as long as you like to sit. E again, and the night goes by until sunrise; once more, and the tent
 // is packed and the engine starts.
 //
-// The lantern on the roof rack is the jeep's own headlight, borrowed while the headlamps are out: one more real light
-// would cost every surface in the game something, all day long.
+// The lantern on the roof rack is the jeep's own headlight, borrowed while the headlamps are out (Jeep.lend).
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -57,20 +56,20 @@ export function tentCloth(glow: { value: THREE.Color }, side: THREE.Side = THREE
 
 // --- the things ----------------------------------------------------------------------------------------
 /** one colour all over (hex, times k), and nothing but what the merged meshes need */
-function paint(g: THREE.BufferGeometry, hex: number, k = 1) {
+export function paint(g: THREE.BufferGeometry, hex: number, k = 1) {
   const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex).multiplyScalar(k), n = q.attributes.position.count, col = new Float32Array(n * 3);
   for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal') q.deleteAttribute(a);
   for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
   q.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return q;
 }
-function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, hex: number) {
+export function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, hex: number) {
   const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), 5);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   return paint(g, hex);
 }
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
-const can = (r: number, h: number, x: number, y: number, z: number, hex: number, r1 = r) => paint(new THREE.CylinderGeometry(r1, r, h, 14).translate(x, y, z), hex);
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+export const can = (r: number, h: number, x: number, y: number, z: number, hex: number, r1 = r) => paint(new THREE.CylinderGeometry(r1, r, h, 14).translate(x, y, z), hex);
 
 /** a ridge tent: x across, z along it with the door at +z, y = 0 on the ground. The cloth, and what holds it up. */
 export function tentGeometry() {
@@ -130,9 +129,10 @@ export function kitchenGeometry() {
   return { solid: mergeGeometries(g, false)!, flame: paint(new THREE.CylinderGeometry(0.075, 0.03, 0.045, 12, 1, true).translate(-0.12, 0.51, 0), 0x3f86ff) };
 }
 
-/** y = 0 is the middle of its glass; it hangs by an arm reaching back (-x) to the rack */
-export function lanternGeometry() {
-  const metal = 0x2c3a30, g = [can(0.055, 0.03, 0, -0.085, 0, metal), can(0.06, 0.02, 0, 0.075, 0, metal), can(0.05, 0.05, 0, 0.11, 0, metal, 0.02), rod(V(0, 0.13, 0), V(0, 0.22, 0), 0.006, metal), rod(V(0.02, 0.22, 0), V(-0.28, 0.22, 0), 0.012, metal)];
+/** y = 0 is the middle of its glass; it hangs by an arm reaching back (-x) to the rack, or stands without one */
+export function lanternGeometry(arm = true) {
+  const metal = 0x2c3a30, g = [can(0.055, 0.03, 0, -0.085, 0, metal), can(0.06, 0.02, 0, 0.075, 0, metal), can(0.05, 0.05, 0, 0.11, 0, metal, 0.02), rod(V(0, 0.13, 0), V(0, 0.22, 0), 0.006, metal)];
+  if (arm) g.push(rod(V(0.02, 0.22, 0), V(-0.28, 0.22, 0), 0.012, metal));
   for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.78; g.push(rod(V(Math.cos(a) * 0.056, -0.08, Math.sin(a) * 0.056), V(Math.cos(a) * 0.056, 0.07, Math.sin(a) * 0.056), 0.004, metal)); }
   return { solid: mergeGeometries(g, false)!, glass: paint(new THREE.CylinderGeometry(0.042, 0.042, 0.13, 14), 0xffb468) };
 }
@@ -154,6 +154,7 @@ export class Camp {
   private spot: Spot | null = null;
   private still = 0;
   private asked = false;
+  private offered: boolean | null = null;
   private since = 0;
   // the camera: the way it looks, where to, how fast it is turning, and what for
   private az = 0;
@@ -164,7 +165,7 @@ export class Camp {
   private mid = V(0, 0, 0);
   private pos = V(0, 0, 0);
   private at = V(0, 0, 0);
-  private own: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number } | null = null;
+  private borrowed = false;
   private warm = 4;
   private nr = makeNearest();
   private g: Ground = { h: 0, road: false, water: 0, dirt: 0 };
@@ -212,7 +213,7 @@ export class Camp {
       this.day.runTo(SUNRISE, 0.2);
     } else if (this.state === 'morning') {
       this.go('off');
-      this.still = 0; this.spot = null; this.asked = false;
+      this.still = 0; this.spot = null; this.asked = false; this.offered = null;
       this.chase.stage(null);
       this.hud.camped(false);
     }
@@ -295,7 +296,9 @@ export class Camp {
       this.still = open && jeep.speed < 0.3 && jeep.phys.contacts >= 3 && day.time >= FROM && day.time < UNTIL ? this.still + dt : 0;
       if (this.still === 0) this.asked = false;
       else if (this.still > 0.8 && !this.asked) { this.asked = true; this.spot = null; const s = this.find(); if (typeof s !== 'string') this.spot = s; }
-      hud.prompt(this.asked && this.spot ? 'Camp here for the night' : null, 'E');
+      // (only when it changes: the flat tyre has the same line to write on)
+      const offer = this.asked && !!this.spot;
+      if (offer !== this.offered) { this.offered = offer; hud.prompt(offer ? 'Camp here for the night' : null, 'E'); }
     } else if (this.state === 'evening') {
       if (!day.sliding && this.since > 4) this.go('stars');
       else hud.prompt(day.sliding ? 'Night is falling…' : 'Pitching the tent…');
@@ -324,24 +327,15 @@ export class Camp {
 
   /** the lantern: its glass, the tent's glow, and the light it throws (call after the jeep's lamps are set) */
   private light() {
-    const hl = this.jeep.headlight, t = this.since, waver = 1 + 0.025 * Math.sin(t * 9.1) + 0.02 * Math.sin(t * 13.7 + 1), k = this.lamp * smoothstep(this.dark, 0.5, 1);
+    const t = this.since, waver = 1 + 0.025 * Math.sin(t * 9.1) + 0.02 * Math.sin(t * 13.7 + 1), k = this.lamp * smoothstep(this.dark, 0.5, 1);
     this.glow.value.set(0xffb070).multiplyScalar(0.34 * k * waver);
     this.glass.color.setScalar(0.35 + 8 * k * waver);
     this.flame.color.setScalar(this.state === 'sleep' ? 0 : 2.6);
     if (this.dark > 0.5 && this.spot) {
-      this.own ??= { pos: hl.position.clone(), to: hl.target.position.clone(), color: hl.color.clone(), angle: hl.angle, penumbra: hl.penumbra };
       const s = this.spot.side;
-      hl.position.set(1.12 * s, 2.0, -0.35);
-      hl.target.position.set(3.3 * s, 0, 0.1);
-      hl.color.set(0xffb066);
-      hl.angle = 1.2; hl.penumbra = 0.85;
-      hl.intensity = 11 * k * waver;
-    } else if (this.own) {
-      const o = this.own;
-      hl.position.copy(o.pos); hl.target.position.copy(o.to); hl.color.copy(o.color);
-      hl.angle = o.angle; hl.penumbra = o.penumbra;
-      this.own = null;
-    }
+      this.jeep.lend([1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
+      this.borrowed = true;
+    } else if (this.borrowed) { this.jeep.giveBack(); this.borrowed = false; }
   }
 
   /** the camera: low behind the camp, toward the sunset, then the Milky Way, then the sunrise */

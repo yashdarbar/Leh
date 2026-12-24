@@ -54,12 +54,15 @@ export class ChaseCam {
   private stageAt = new THREE.Vector3();
   private staged = false;
   private stageK = 0;
-  stage(pos: THREE.Vector3 | null, at?: THREE.Vector3) {
+  private stageSecs = 5;
+  private stageLow = 2;
+  /** secs: how long it takes to get there; low: how near the ground it may come (m) */
+  stage(pos: THREE.Vector3 | null, at?: THREE.Vector3, secs = 5, low = 2) {
     this.staged = !!pos;
-    if (pos && at) { this.stagePos.copy(pos); this.stageAt.copy(at); }
+    if (pos && at) { this.stagePos.copy(pos); this.stageAt.copy(at); this.stageSecs = secs; this.stageLow = low; }
   }
   private toStage(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number) {
-    this.stageK = this.staged ? Math.min(1, this.stageK + dt / 5) : Math.max(0, this.stageK - dt / 2.2);
+    this.stageK = this.staged ? Math.min(1, this.stageK + dt / this.stageSecs) : Math.max(0, this.stageK - dt / 2.2);
     if (this.stageK === 0) return;
     const cam = this.camera, k = this.stageK * this.stageK * (3 - 2 * this.stageK), a = cam.position, b = this.stagePos, j = jeep.pos;
     const ra = Math.hypot(a.x - j.x, a.z - j.z), rb = Math.hypot(b.x - j.x, b.z - j.z), wa = Math.atan2(a.x - j.x, a.z - j.z), wb = Math.atan2(b.x - j.x, b.z - j.z);
@@ -67,7 +70,7 @@ export class ChaseCam {
     cam.getWorldDirection(_at).multiplyScalar(ra + 30).add(a).lerp(this.stageAt, k);
     const w = wa + wrap(wb - wa) * k, r = lerp(Math.max(ra, 4), rb, k);
     a.set(j.x + Math.sin(w) * r, lerp(a.y, b.y, k), j.z + Math.cos(w) * r);
-    a.y = Math.max(a.y, groundAt(a.x, a.z) + lerp(1.1, 2, k));
+    a.y = Math.max(a.y, groundAt(a.x, a.z) + lerp(1.1, this.stageLow, k));
     cam.up.set(0, 1, 0);
     cam.lookAt(_at);
     cam.fov += (46 - cam.fov) * k;

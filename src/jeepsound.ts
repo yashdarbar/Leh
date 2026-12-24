@@ -31,8 +31,13 @@ export const SIG = {
   horn: 20, handbrake: 21,
   /** 1 while the engine is switched on */
   engine: 22,
+  /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it: the number changes with
+   *  every knock, and the last digit says which (TAP) */
+  flat: 23, leak: 24, tool: 25,
 } as const;
-export const SIGNALS = 23;
+export const SIGNALS = 26;
+/** the sounds of changing a wheel */
+export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5 } as const;
 
 const LEVEL = 0.8; // the whole mix
 // no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes
@@ -105,6 +110,7 @@ export class JeepSound {
   private thumpA = 0; private thumpPh = 0; private thumpF = 60; private bumpWait = 0; private crashEnv = 0; private debris = 0; private crashWait = 0; private busy = 0;
   private lastGear = 1; private lastHand = 0; private ratchet = 0; private ratchetT = 0; private clunkIn = 0;
   private hornA = 0; private h1 = 0; private h2 = 0;
+  private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
   // buses for one block
   private bay = new Float64Array(N); private ex = new Float64Array(N); private hit = new Float64Array(N); private far = new Float64Array(N);
@@ -169,6 +175,16 @@ export class JeepSound {
     if (w[SIG.gear] !== this.lastGear) { this.clunkIn = w[SIG.gear] === 0 || this.lastGear === 0 ? 0.9 : w[SIG.gear] < 0 || this.lastGear < 0 ? 0.8 : 0.42; this.lastGear = w[SIG.gear]; }
     // the handbrake's ratchet, and the lever dropping again
     if (w[SIG.handbrake] !== this.lastHand) { this.lastHand = w[SIG.handbrake]; if (this.lastHand) { this.ratchet = 5; this.ratchetT = 0; } else this.clunkIn = Math.max(this.clunkIn, 0.35); }
+    // the tools
+    if (w[SIG.tool] !== this.lastTool) {
+      this.lastTool = w[SIG.tool];
+      const k = this.lastTool % 10;
+      if (k === TAP.nut) { this.ratchet = 2; this.ratchetT = 0; }
+      else if (k === TAP.jack) { this.clunkIn = Math.max(this.clunkIn, 0.3); this.creak = 1; }
+      else if (k === TAP.wheel) { this.thump(0.17, 88); this.clunkIn = Math.max(this.clunkIn, 0.25); }
+      else if (k === TAP.iron) { this.clunkIn = Math.max(this.clunkIn, 0.7); this.crashEnv = Math.max(this.crashEnv, 0.16); }
+      else if (k === TAP.down) { this.thump(0.15, 62); this.creak = 0.7; }
+    }
     // into the water at speed
     if (w[SIG.depth] > 0.12 && this.wasDepth <= 0.12) this.splash = Math.max(this.splash, Math.min(1, w[SIG.speed] / 11));
     this.wasDepth = w[SIG.depth];
@@ -196,6 +212,7 @@ export class JeepSound {
     this.engine(n);
     this.extras(n);
     this.tyres(n);
+    this.air(n);
     this.wind(n, dt);
     this.water(n, dt);
     this.knocks(n, dt);
@@ -391,6 +408,39 @@ export class JeepSound {
         this.sq1 += (f * j) / sr; this.sq1 -= this.sq1 | 0; this.sq2 += (f * 1.135 * (2 - j)) / sr; this.sq2 -= this.sq2 | 0;
         const x = this.sq1 + this.sq2 - 1 + 0.5 * w, y = qa * (0.75 * this.sqA.tick(x) + 0.45 * this.sqB.tick(x) + 0.12 * x);
         rl[i] += y; rr[i] += y * 0.9;
+      }
+    }
+  }
+
+  /** a flat tyre: the air whistling out, and the rubber slapping the ground once a turn; and the jack's creak */
+  private air(n: number) {
+    const { s, sr, rl, rr, hit } = this, leak = s[SIG.leak], v = s[SIG.speed], fl = s[SIG.flat] * smooth(v, 0.3, 3);
+    if (leak > 0.003) {
+      const a = 0.17 * Math.sqrt(leak), k = 1 - Math.exp((-TAU * (2600 + 1500 * leak)) / sr);
+      for (let i = 0; i < n; i++) {
+        const w = this.rnd();
+        this.airWob += (Math.abs(w) - this.airWob) * 0.002;
+        this.airLp += (w - this.airLp) * k; this.airLp2 += (this.airLp - this.airLp2) * k;
+        const y = a * (0.45 + 1.1 * this.airWob) * (w - this.airLp2);
+        rl[i] += y; rr[i] += y;
+      }
+    }
+    if (fl > 0.01) {
+      const inc = s[SIG.wheel] / 0.42 / TAU / sr, kE = Math.exp(-1 / ((0.02 + 0.03 / (1 + v * 0.2)) * sr)), kL = 1 - Math.exp((-TAU * (300 + 18 * v)) / sr), a = fl * (5.4 + 1.6 * smooth(v, 2, 16));
+      for (let i = 0; i < n; i++) {
+        this.flapPh += inc;
+        if (this.flapPh >= 1) { this.flapPh -= 1; this.flapEnv = 0.75 + 0.5 * this.r01(); }
+        this.flapEnv *= kE;
+        this.flapLp += (this.rnd() * (0.06 + this.flapEnv) - this.flapLp) * kL;
+        const y = a * this.flapLp;
+        rl[i] += y; rr[i] += y;
+      }
+    }
+    if (this.creak > 0.004) {
+      const kC = Math.exp(-1 / (0.09 * sr));
+      for (let i = 0; i < n; i++) {
+        this.creak *= kC;
+        this.creakPh += (46 + 60 * this.creak) / sr; if (this.creakPh >= 1) { this.creakPh -= 1; hit[i] += 0.035 * this.creak * (0.6 + 0.8 * this.r01()); }
       }
     }
   }

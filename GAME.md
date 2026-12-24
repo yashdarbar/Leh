@@ -71,7 +71,7 @@ Short, hands-on tasks. The world pauses around you; it is not a menu.
 
 | Problem | Trigger | Fix |
 |---|---|---|
-| Flat tyre | sharp scree off-road, potholes at speed | stop, jack up, undo the nuts, swap the spare, tighten. One spare only; a puncture kit later. |
+| Flat tyre (built) | fast over sharp stones off the road | stop, undo the nuts, jack up, swap the spare, tighten, let down. The old tyre is plugged and becomes the spare. |
 | Overheating | long climbs in low gear | idle with the bonnet open, top up coolant from the jerry can |
 | Fuel | distance and climbing | jerry can on the roof; real fuel stops only in a few towns |
 | Stuck | sand, mud, a stream crossing | low range, reverse and rock it, recovery boards, winch later |
@@ -203,7 +203,12 @@ The first playable map, in this repo:
   - The engine and the headlamps go off, the stove is lit, and a lantern hangs on the roof rack. That lantern is the jeep's own headlight, borrowed, so camping adds no light to the scene.
   - The camera looks to the sunset as the evening runs on, then turns to the Milky Way. The clock waits there until `E` lets the night go by to sunrise. A third `E` packs up and starts the engine.
 
-Not in slice 1: breakdowns, saving at a camp, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
+- **Flat tyres** (`src/flat.ts`): the stones off the road that you see are the ones that count. Each one taken fast wears at the tyres, the bigger the more, until one is cut. On the road, or slowly over the stones, nothing happens.
+  - The air hisses out, that wheel sags, drags to its side and slaps the ground. The jeep limps on for as long as you like.
+  - Stopped on level ground, `E` changes the wheel: hold it to undo the nuts, work the jack, tighten the nuts and let the jack down. At night a lantern stands by, again the jeep's own headlight.
+  - It costs time and nothing else, and there is always a spare. `F` turns flat tyres off and on.
+
+Not in slice 1: overheating, saving at a camp, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
 
 ### The jeep's sound
 
@@ -216,12 +221,12 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
-Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), or `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 
 1. **Slice 1:** the Leh-Pangong road, driving, scenery. *(done)*
-2. **Trouble:** flat tyres and the jack-and-spare repair, overheating, fuel and jerry can.
+2. **Trouble:** flat tyres and the jack-and-spare repair *(built)*, overheating, fuel and jerry can.
 3. **Camping and night:** day/night cycle, headlights, pitching camp, the night sky, saving.
 4. **Second region:** Khardung La and Nubra, using the same terrain-from-GPX pipeline. Add region streaming.
 5. **Feel pass:** sound, camera, surfaces, water crossings, weather.

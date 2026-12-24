@@ -13,6 +13,9 @@ export class Sound {
   horn = false;
   /** switched on */
   engine = true;
+  /** the air rushing out of a tyre, 0..1; and the last knock of the tools (jeepsound.ts, TAP) */
+  leak = 0;
+  private tool = 0;
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private out: GainNode | null = null;
@@ -69,6 +72,9 @@ export class Sound {
     return `Sound: ${Math.round(this.volume * 100)}%`;
   }
 
+  /** a knock of the tools (TAP) */
+  tap(kind: number) { this.tool = ((Math.floor(this.tool / 10) + 1) % 1000) * 10 + kind; }
+
   /** after each step of the physics */
   feel(jeep: Jeep, dt: number) {
     const p = jeep.phys;
@@ -82,11 +88,12 @@ export class Sound {
   update(jeep: Jeep, ctl: Controls, altitude: number, camera: THREE.Camera, cab: boolean) {
     if (this.node && this.ctx?.state === 'running') {
       const p = this.p, V = jeep.phys;
-      let tar = 0, gravel = 0, land = 0, squeal = 0, slide = 0, depth = 0, wheel = 0;
+      let tar = 0, gravel = 0, land = 0, squeal = 0, slide = 0, depth = 0, wheel = 0, flat = 0;
       for (const w of V.wheels) {
         depth = Math.max(depth, w.g.water);
         wheel += (Math.abs(w.rate) * WR) / 4;
         if (!w.contact) continue;
+        flat = Math.max(flat, w.flat);
         const loose = smoothstep(w.g.dirt, 0.2, 0.7);
         if (!w.g.road) land += 0.25; else { tar += 0.25 * (1 - loose); gravel += 0.25 * loose; }
         if (w.g.road && w.g.dirt < 0.45) squeal = Math.max(squeal, w.slip); else slide = Math.max(slide, w.slip);
@@ -100,6 +107,7 @@ export class Sound {
       p[SIG.height] = smoothstep(altitude, 3300, 5400);
       p[SIG.cab] = cab ? 1 : 0; p[SIG.behind] = 0.5 - (0.5 * d.dot(V.fwd)) / far; p[SIG.pan] = clamp(side, -1, 1); p[SIG.near] = clamp((8 / far) ** 0.7, 0.3, 1.25);
       p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake ? 1 : 0; p[SIG.engine] = this.engine ? 1 : 0;
+      p[SIG.flat] = flat; p[SIG.leak] = this.leak; p[SIG.tool] = this.tool;
       this.node.port.postMessage(p);
     }
     this.bump = this.crash = this.scrape = this.load = this.steps = 0;

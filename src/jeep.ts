@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { atTimes } from './daytime';
-import { Vehicle, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, type Ground, type World, type Controls } from './vehicle';
+import { Vehicle, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
 
 export type { Ground, World, Controls };
 
@@ -192,7 +192,13 @@ export class Jeep {
   private body = this.group;
   readonly phys = new Vehicle();
   private wheelPivots: THREE.Group[] = [];
-  private wheelSpins: THREE.Group[] = [];
+  /** the four wheels as they turn, and the spare on the tailgate */
+  readonly wheelSpins: THREE.Group[] = [];
+  readonly spare = new THREE.Group();
+  /** the sides of a flat tyre, squeezed out at its foot */
+  private bulges: THREE.Mesh[] = [];
+  /** a wheel up on the jack: which one, how far (m) it stands off the ground, and how far the body is raised there */
+  readonly jack = { wheel: 0, lift: 0, body: 0 };
   private axles: THREE.Object3D[] = [];
   private shocks: THREE.Object3D[] = [];
   private steeringWheel = new THREE.Group();
@@ -221,6 +227,7 @@ export class Jeep {
   private paintMat!: THREE.MeshPhysicalMaterial;
   private envMats: THREE.MeshStandardMaterial[] = [];
   private lampK = 0;
+  private lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number } | null = null;
   /** which of PAINTS the body wears */
   paintIndex = 0;
 
@@ -255,6 +262,37 @@ export class Jeep {
     this.lampK = k;
     this.headlight.intensity = 1300 * k;
     this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(0.6 + 24 * k);
+  }
+
+  /**
+   * The headlamps' light, lent to a lantern while they are out (from, to: in the jeep's own frame). One more real light
+   * would cost every surface in the game something, all day long. Call after setLamps, every frame, then giveBack once.
+   */
+  lend(from: number[], to: number[], angle: number, intensity: number) {
+    const h = this.headlight;
+    this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra };
+    h.position.fromArray(from); h.target.position.fromArray(to);
+    h.color.set(0xffb066);
+    h.angle = angle; h.penumbra = 0.85; h.intensity = intensity;
+  }
+  giveBack() {
+    const h = this.headlight, o = this.lent;
+    if (!o) return;
+    h.position.copy(o.pos); h.target.position.copy(o.to); h.color.copy(o.color);
+    h.angle = o.angle; h.penumbra = o.penumbra;
+    this.lent = null;
+  }
+
+  /** another wheel just like the spare, for the hands to carry (it shares its shapes and materials) */
+  wheelCopy() {
+    const g = new THREE.Group();
+    for (const m of this.spare.children as THREE.Mesh[]) {
+      const c = new THREE.Mesh(m.geometry, m.material);
+      c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow;
+      c.onBeforeShadow = m.onBeforeShadow; c.onAfterShadow = m.onAfterShadow;
+      g.add(c);
+    }
+    return g;
   }
 
   /** repaint the body with PAINTS[i] (wraps around); returns the paint's name */
@@ -540,17 +578,25 @@ export class Jeep {
       pivot.add(cal);
       this.group.add(pivot);
       castAsOne(sp);
+      const B = new Parts();
+      for (const s of [-1, 1]) B.add(tyreM, new THREE.SphereGeometry(1, 14, 8).scale(0.055, 0.075, 0.24), s * 0.122, -WR + SAG + 0.05, 0);
+      const bulge = new THREE.Group();
+      B.build(bulge, false);
+      this.bulges.push(bulge.children[0] as THREE.Mesh);
+      this.bulges[this.bulges.length - 1].visible = false;
+      pivot.add(bulge);
       this.wheelPivots.push(pivot);
       this.wheelSpins.push(sp);
     }
     // the spare, on the tailgate
     {
-      const spare = new THREE.Group();
+      const spare = this.spare;
       spare.position.set(0, 1.12, -2.27);
       spare.rotation.y = Math.PI / 2;
       const Q = new Parts();
       wheelParts(1, Q);
       Q.build(spare);
+      castAsOne(spare); // (a shadow of its own: it comes off)
       this.body.add(spare);
     }
 
@@ -611,12 +657,26 @@ export class Jeep {
     const p = this.phys;
     this.group.position.copy(this.pos);
     this.group.quaternion.copy(p.q);
+    // up on the jack: the body tilts away from that corner, most of it there and a little less than nothing at the far one
+    const { wheel, lift: off, body } = this.jack;
+    let a = 0, b = 0, c = 0;
+    if (body > 0) {
+      const [x, z] = WHEELS[wheel];
+      b = (0.3 * body) / x; c = (0.6 * body) / (z - WHEELS[(wheel + 2) % 4][1]); a = body - b * x - c * z;
+      this.group.quaternion.multiply(_tilt.setFromUnitVectors(V(0, 1, 0), V(-b, 1, -c).normalize()));
+      this.group.position.addScaledVector(p.up, a);
+    }
     const wy = [0, 0, 0, 0];
     for (let i = 0; i < 4; i++) {
       const w = p.wheels[i];
       const pv = this.wheelPivots[i];
       wy[i] = MOUNT_Y - clamp(w.len, 0, 0.36);
+      // (the other wheels stay on the ground: their springs let them down)
+      if (body > 0) wy[i] += (i === wheel ? off : 0) - (a + b * w.lx + c * w.lz);
       pv.position.y = wy[i];
+      const bulge = this.bulges[i], sat = w.flat * (body > 0 && i === wheel ? clamp(1 - off / 0.05, 0, 1) : 1);
+      bulge.visible = sat > 0.05 && w.contact;
+      if (bulge.visible) bulge.scale.set(0.8 + 0.2 * sat, 1, 0.5 + 0.5 * sat);
       pv.rotation.y = w.steer;
       this.wheelSpins[i].rotation.x = w.spin;
     }
@@ -659,6 +719,8 @@ export class Jeep {
     return out;
   }
 }
+
+const _tilt = new THREE.Quaternion();
 
 /** Dust kicked up behind the wheels on gravel and dirt (and, in white, tyre smoke on tarmac). */
 export class Dust {
