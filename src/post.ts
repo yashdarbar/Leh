@@ -4,11 +4,14 @@ import type { Tier } from './quality';
 import { SUN_POS, MOON_DIR, atTimes, numAtTimes } from './daytime';
 import { nightU } from './night';
 import type { PangongAir } from './pangong';
+import { Upscale } from './upscale';
 
 // The scene is drawn once, in linear HDR, into a half-float target. Then:
 //   bloom: the brightest bits (sun, glints on water, sunlit snow) at 1/4 and 1/8 size, blurred
 //   finish: one full-screen pass that does sun shafts through the ridges, a little ambient occlusion
-//   (high tier), the lens glare, ACES, a colour grade, vignette and grain, straight to the screen.
+//   (high tier), the lens glare, ACES, a colour grade and vignette.
+// All that at a part of the screen's size (scale). upscale.ts then brings it up to the full size over time, sharpens it
+// and adds the grain.
 // Ideas taken from Spacify's finish pass (post.ts) and the three.js AAA graphics checklist.
 
 const VERT = /* glsl */ `
@@ -115,7 +118,6 @@ const FINISH = /* glsl */ `
   in vec2 vUv;
   out vec4 outColor;
 
-  float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453); }
   // distance along the view of a (standard, 0 near .. 1 far) depth
   float viewW(float d) {
     float n = uNearFar.x, f = uNearFar.y;
@@ -270,12 +272,8 @@ const FINISH = /* glsl */ `
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.1);
     c = c * vec3(1.025, 1.0, 0.975) + vec3(0.0, 0.008, 0.02) * (1.0 - c);
     c = mix(c, vec3(0.02, 0.03, 0.05), smoothstep(0.18, 0.7, r2) * 0.3); // vignette
-    // a whisper of grain, easing off in deep shade and bright sky, and a 1/255 dither so the big smooth
-    // gradients (sky, water) don't band
-    float gl = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c += (rand(fract(vUv + uTime)) - 0.5) * 0.008 * (1.0 - 0.55 * abs(gl * 2.0 - 1.0));
-    c += (rand(fract(vUv.yx * 1.37 + uTime * 0.71)) - 0.5) / 255.0;
-    outColor = vec4(c, 1.0);
+    // (how far off it is goes along: upscale.ts asks where it was a frame ago)
+    outColor = vec4(c, viewW(texture(tDepth, vUv).r));
   }`;
 
 /**
@@ -319,6 +317,11 @@ export class Post {
   private tmp = new THREE.Vector3();
   private sunW = new THREE.Vector3();
   exposure = 1.0;
+  /** the size the scene is drawn at, as a part of the screen's (quality.ts) */
+  scale = 0.75;
+  /** the height the scene is drawn at, in pixels */
+  get height() { return this.target.height; }
+  readonly upscale: Upscale;
   /** whether the sun's disc itself is in view past the ridges (0..1; set by main each frame) */
   sunOpen = 1;
   /** the jeep's headlamps (world space; set by main each frame) and how strongly they're on (0..1) */
@@ -329,6 +332,7 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer, tier: Tier) {
     const high = tier === 'high';
+    this.upscale = new Upscale(!high);
     const opts = { type: THREE.HalfFloatType, depthBuffer: false } as const;
     this.target = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
@@ -402,15 +406,27 @@ export class Post {
     this.quad.render(this.renderer);
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, t: number) {
+  /** the size to draw the scene at, for the screen as it is now; call before anything of the frame is drawn */
+  fit() {
+    const v = this.renderer.getDrawingBufferSize(this.out);
+    const w = Math.max(1, Math.round(v.x * this.scale)), h = Math.max(1, Math.round(v.y * this.scale));
+    if (w !== this.size.x || h !== this.size.y) this.resize(w, h);
+    this.upscale.setSize(w, h, v.x, v.y);
+  }
+  private out = new THREE.Vector2();
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, jeep: THREE.Matrix4, t: number) {
     const r = this.renderer;
     r.info.autoReset = false;
     r.info.reset();
-    const v = r.getDrawingBufferSize(new THREE.Vector2());
-    if (v.x !== this.size.x || v.y !== this.size.y) this.resize(v.x, v.y);
+    this.fit();
+    const v = this.size;
 
     r.setRenderTarget(this.target);
+    camera.updateMatrixWorld();
+    this.upscale.shiftCamera(camera);
     r.render(scene, camera);
+    this.upscale.unshift(camera);
 
     // Pangong's air, from the depth just drawn
     const z = this.zone;
@@ -478,6 +494,7 @@ export class Post {
     f.uTexel.value.set(1 / v.x, 1 / v.y);
     f.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
     f.uNearFar.value.set(camera.near, camera.far);
-    this.run(this.finish, null);
+    this.run(this.finish, this.upscale.input);
+    this.upscale.render(r, camera, jeep);
   }
 }

@@ -7,9 +7,13 @@ import type { ReliefMap } from './relief';
 // each pixel takes its fine shape from the relief map (relief.ts) and decides from that what lies there:
 // pale loose scree in the gullies, dark banded rock on the ribs, gravel on the flats, and snow above the snow line,
 // caught in the gullies and on the shaded side, off the steep ribs.
-export function rockMaterial(o: { low: boolean; far: boolean; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; time: { value: number }; fieldBase: THREE.Color }) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+//
+// Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
+// of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges.
+export function rockMaterial(o: { low: boolean; far: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; time: { value: number }; fieldBase: THREE.Color }) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: !o.grid });
   mat.defines = {};
+  if (o.grid) mat.defines.GRID = 1;
   if (o.low) mat.defines.LOW = 1;
   if (o.far) mat.defines.FAR = 1;
   const noise = noiseTexture();
@@ -17,19 +21,28 @@ export function rockMaterial(o: { low: boolean; far: boolean; relief: { value: R
     sh.uniforms.tNoise = { value: noise };
     sh.uniforms.uTime = o.time;
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
+    if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
     sh.uniforms.tRubble = o.rubble;
     sh.uniforms.uRelBox = { value: o.relief.value!.box };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 cover;\nvarying vec2 vCover;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvCover = cover;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normal;');
+      .replace('#include <common>', '#include <common>\n#ifndef FAR\nattribute vec4 cover;\nvarying vec4 vCover;\n#endif\nvarying vec3 vWPos;\n#ifndef GRID\nvarying vec3 vWNorm;\n#endif')
+      .replace('#include <beginnormal_vertex>', '#ifdef GRID\nvec3 objectNormal = vec3(0.0, 1.0, 0.0);\n#else\n#include <beginnormal_vertex>\n#endif')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifndef FAR\nvCover = cover;\n#endif\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifndef GRID\nvWNorm = normal;\n#endif');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D tNoise, tRelief, tRubble;
 uniform vec4 uRelBox;
 uniform float uTime;
-varying vec2 vCover;
+#ifndef FAR
+varying vec4 vCover; // how much of it is field; and three slow noises, known at the corners: broad, snow line, fold
+#endif
 varying vec3 vWPos;
+#ifdef GRID
+uniform sampler2D tSlope, tGround;
+uniform vec4 uGrid;
+#else
 varying vec3 vWNorm;
+#endif
 ${FIELD_GLSL}
 // height and its slope from the baked noise: (h, dh/du, dh/dv)
 vec3 nz3(vec2 uv) { vec4 t = texture2D(tNoise, uv); return vec3(t.r, (t.g * 2.0 - 1.0) * 32.0, (t.b * 2.0 - 1.0) * 32.0); }
@@ -40,17 +53,26 @@ float tSnow;`)
 {
   vec3 P = vWPos;
   float dist = length(P - cameraPosition);
+#ifdef GRID
+  vec2 cell = (P.xz - uGrid.xy) * uGrid.zw;
+  vec2 lie0 = texture2D(tSlope, cell).rg;      // how the ground leans here (dh/dx, dh/dz)
+  float up = inversesqrt(1.0 + dot(lie0, lie0));
+  diffuseColor.rgb = texture2D(tGround, cell).rgb;
+#else
   vec3 n0 = normalize(vWNorm);
+  float up = n0.y;
+  vec2 lie0 = -n0.xz / max(n0.y, 0.2);
+#endif
   vec4 rel = texture2D(tRelief, (P.xz - uRelBox.xy) * uRelBox.zw);
   float g = rel.b;
-  vec2 sl = -n0.xz / max(n0.y, 0.2) + (rel.rg - 0.5) * 5.0;
-  float s0 = 1.0 - n0.y;                       // the slope at large
+  vec2 sl = lie0 + (rel.rg - 0.5) * 5.0;
+  float s0 = 1.0 - up;                       // the slope at large
   float hill = smoothstep(0.03, 0.14, s0);     // off the flats
 #ifndef FAR
   // stones and rubble, near enough to see: small ones underfoot, thicker in some places than in others, and blocks
   // among them on the slopes
   float grit = 0.5;
-  {
+  if (dist < 260.0) { // (further off they are finer than a pixel)
     float lie = smoothstep(0.35, 0.65, texture2D(tNoise, P.xz / 97.0).a);
     vec4 a = texture2D(tRubble, mat2(0.8, -0.6, 0.6, 0.8) * P.xz / 23.0);
     vec4 b = texture2D(tRubble, P.xz / 4.7);
@@ -64,28 +86,47 @@ float tSnow;`)
   tOpen = rel.a;
 
   // rock on the ribs, loose scree between and below them
+#ifdef FAR
   float broad = texture2D(tNoise, P.xz / 620.0 + 0.5).r;
+#else
+  float broad = vCover.y;
+#endif
   float rock = smoothstep(0.17, 0.36, steep + (g - 0.5) * 0.22 + (broad - 0.5) * 0.34
     // and the crests, which nothing covers, are bare crag
     + 0.13 * smoothstep(0.86, 0.985, rel.a)) * hill;
-  // the beds the rock was laid down in, tilted and folded: bands of colour along the crags
-  float fold = texture2D(tNoise, P.xz / 900.0).a * 95.0 + texture2D(tNoise, P.xz / 210.0 + 0.2).r * 16.0;
-  float bed = P.y + dot(P.xz, vec2(0.16, -0.11)) + fold;
-  float b1 = texture2D(tNoise, vec2(bed / 260.0, 0.37)).r, b2 = texture2D(tNoise, vec2(bed / 57.0, 0.71)).a;
   vec3 base = diffuseColor.rgb;
-  vec3 rk = base * mix(vec3(0.5, 0.46, 0.46), vec3(0.84, 0.76, 0.68), smoothstep(0.35, 0.65, b1));
-  rk *= 0.8 + 0.42 * smoothstep(0.36, 0.64, b2);
   vec3 sc = base * mix(0.9, 1.13, smoothstep(0.65, 0.3, g)) * mix(vec3(1.0), vec3(1.05, 1.0, 0.95), broad);
-  // long streaks of different stone run down the scree from the crags they fell off
-  sc = mix(sc, rk, 0.35 * smoothstep(0.52, 0.72, g) * hill);
-  diffuseColor.rgb = mix(sc, rk, rock);
+  if (hill > 0.0) {
+    // the beds the rock was laid down in, tilted and folded: bands of colour along the crags
+#ifdef FAR
+    float fold = texture2D(tNoise, P.xz / 900.0).a * 95.0 + texture2D(tNoise, P.xz / 210.0 + 0.2).r * 16.0;
+#else
+    float fold = vCover.w * 95.0 + texture2D(tNoise, P.xz / 210.0 + 0.2).r * 16.0;
+#endif
+    float bed = P.y + dot(P.xz, vec2(0.16, -0.11)) + fold;
+    float b1 = texture2D(tNoise, vec2(bed / 260.0, 0.37)).r, b2 = texture2D(tNoise, vec2(bed / 57.0, 0.71)).a;
+    vec3 rk = base * mix(vec3(0.5, 0.46, 0.46), vec3(0.84, 0.76, 0.68), smoothstep(0.35, 0.65, b1));
+    rk *= 0.8 + 0.42 * smoothstep(0.36, 0.64, b2);
+    // long streaks of different stone run down the scree from the crags they fell off
+    sc = mix(sc, rk, 0.35 * smoothstep(0.52, 0.72, g) * hill);
+    sc = mix(sc, rk, rock);
+  }
+  diffuseColor.rgb = sc;
 #ifndef FAR
   diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.55, 0.85, hill);
 #endif
   // the snow: the line wanders, stands higher on the sunny south, and reaches down the gullies
-  float line = 212.0 + 60.0 * (texture2D(tNoise, P.xz / 1900.0 + 0.3).a - 0.5) + 34.0 * tN.z + 80.0 * (g - 0.42);
-  tSnow = smoothstep(line - 5.0, line + 12.0, P.y) * (1.0 - smoothstep(0.24, 0.4, steep - 0.0011 * max(P.y - 230.0, 0.0)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), tSnow);
+  tSnow = 0.0;
+  if (P.y > 90.0) {
+#ifdef FAR
+    float wander = texture2D(tNoise, P.xz / 1900.0 + 0.3).a;
+#else
+    float wander = vCover.z;
+#endif
+    float line = 212.0 + 60.0 * (wander - 0.5) + 34.0 * tN.z + 80.0 * (g - 0.42);
+    tSnow = smoothstep(line - 5.0, line + 12.0, P.y) * (1.0 - smoothstep(0.24, 0.4, steep - 0.0011 * max(P.y - 230.0, 0.0)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), tSnow);
+  }
 #ifndef FAR
   // village fields: each plot its own crop, rows across it, earth bunds between plots
   if (vCover.x > 0.01) {
@@ -118,6 +159,6 @@ float cloudShade;
 reflectedLight.indirectDiffuse *= 0.3 + 0.75 * tOpen * tOpen;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * uAirSun * (1.0 - tOpen) * 0.1;`);
   };
-  mat.customProgramCacheKey = () => `rock-${o.low ? 1 : 0}${o.far ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `rock-${o.low ? 1 : 0}${o.far ? 1 : 0}${o.grid ? 1 : 0}`;
   return mat;
 }

@@ -445,7 +445,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
 
   // Pangong: a grid over the basin, triangles above dry ground dropped
   const waves = makeWaves(renderer, LIGHT_DIR, low);
-  const mirror = new Mirror(L.lakeLevel, low ? 1 / 3 : 1 / 2);
+  const mirror = new Mirror(L.lakeLevel, low ? 1 / 4 : 1 / 2);
   let lake: THREE.ShaderMaterial, river: THREE.ShaderMaterial;
   {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;

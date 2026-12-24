@@ -666,17 +666,17 @@ export class Dust {
       transparent: true,
       depthWrite: false,
       fog: true,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: c }, uShade: { value: shade }, uOpacity: { value: opacity }, uGrow: { value: grow } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: c }, uShade: { value: shade }, uOpacity: { value: opacity }, uGrow: { value: grow }, uH: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute float aAge;
-        uniform float uGrow;
+        uniform float uGrow, uH;
         varying float vA;
         #include <fog_pars_vertex>
         void main() {
           vA = aAge;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mvPosition;
-          gl_PointSize = (90.0 + aAge * 380.0 * uGrow) / -mvPosition.z;
+          gl_PointSize = (90.0 + aAge * 380.0 * uGrow) * uH / -mvPosition.z;
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */ `
@@ -696,6 +696,9 @@ export class Dust {
     }));
     this.points.frustumCulled = false;
   }
+
+  /** the height the scene is drawn at, in pixels, so the puffs keep their size in the world */
+  setHeight(h: number) { (this.points.material as THREE.ShaderMaterial).uniforms.uH.value = h / 540; }
 
   update(dt: number, emitters: THREE.Vector3[], rate: number, carVel: THREE.Vector3) {
     this.acc += rate * dt;

@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { LIGHT_DIR } from './daytime';
+
+// The picture at full size, put together over time.
+//
+// The scene is drawn smaller than the screen (quality.ts decides how much), and each frame is shifted by a different
+// fraction of a pixel, so over some frames every spot of the full-size picture has been looked at. This pass keeps
+// that full-size picture: it finds where each pixel's surface stood in the last one (from its depth and how the
+// camera moved; the jeep moves on its own), takes the old colour from there and folds the new sample in. Edges come
+// out smooth and fine detail comes back, for far less than drawing every pixel.
+//
+// What has come into view since, or changed colour, must not drag its old picture along: the old colour is held to
+// the range of the new samples round it.
+const VERT = /* glsl */ `
+  out vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+// Where a pixel's surface was a frame ago is a matrix times (its ray × its distance, 1). The ray part is the same
+// straight ramp over the whole screen, so the corners work it out and the pixels only scale and add.
+const RESOLVE_VERT = /* glsl */ `
+  uniform mat4 uRe, uReJeep, uToJeep; // from this frame's view to the last one's screen: the land, the jeep; to the jeep
+  uniform vec2 uProj;
+  out vec2 vUv;
+  out vec3 vLand, vJeep, vBox;
+  void main() {
+    vUv = uv;
+    vec4 ray = vec4((uv * 2.0 - 1.0) / uProj, -1.0, 0.0);
+    vLand = (uRe * ray).xyw; vJeep = (uReJeep * ray).xyw; vBox = (uToJeep * ray).xyz;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }`;
+
+const RESOLVE = /* glsl */ `
+  uniform sampler2D tCur;    // the finished picture, small; a: distance along the view
+  uniform sampler2D tHist;   // the last full-size picture
+  uniform vec2 uIn, uOut, uJit;
+  uniform mat4 uRe, uReJeep, uToJeep;
+  uniform vec3 uBoxMid, uBoxHalf, uLean; // uLean: how far the jeep's shadow slides sideways per metre down; z: how fast the jeep goes
+  uniform float uKeep, uFrame;
+  in vec2 vUv;
+  in vec3 vLand, vJeep, vBox;
+  out vec4 outColor;
+
+  // the last picture, read with a sharp (Catmull-Rom) filter so that it doesn't soften a little more every frame
+  vec3 history(vec2 uv) {
+    vec2 p = uv * uOut, c = floor(p - 0.5) + 0.5, f = p - c;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w12 = 1.0 - w0 - w3;
+    vec2 t = 1.0 / uOut, t0 = (c - 1.0) * t, t12 = (c + w2 / w12) * t, t3 = (c + 2.0) * t;
+    vec2 a = vec2(w0.x, w3.x) * w12.y, b = vec2(w0.y, w3.y) * w12.x;
+    float m = w12.x * w12.y;
+    vec3 s = textureLod(tHist, t12, 0.0).rgb * m
+      + textureLod(tHist, vec2(t0.x, t12.y), 0.0).rgb * a.x + textureLod(tHist, vec2(t3.x, t12.y), 0.0).rgb * a.y
+      + textureLod(tHist, vec2(t12.x, t0.y), 0.0).rgb * b.x + textureLod(tHist, vec2(t12.x, t3.y), 0.0).rgb * b.y;
+    return s / (m + a.x + a.y + b.x + b.y);
+  }
+
+  #define TAP(o) { vec4 s = texelFetch(tCur, clamp(c + o, ivec2(0), hi), 0); vec2 d = at + vec2(o); \
+    float w = max(1.0 - 0.36 * dot(d, d), 0.0); w *= w; w *= w; \
+    sum += s.rgb * w; ws += w; m1 += s.rgb; m2 += s.rgb * s.rgb; near = min(near, s.a); }
+
+  void main() {
+    vec2 q = vUv * uIn;
+    ivec2 hi = ivec2(uIn) - 1, c = ivec2(q + uJit);
+    vec2 at = vec2(c) + 0.5 - uJit - q;   // from this pixel to the nearest sample, in small pixels
+    vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
+    float ws = 0.0, near = 1e9;
+    TAP(ivec2(0))
+    float wc = ws;
+    TAP(ivec2(1, 0)) TAP(ivec2(-1, 0)) TAP(ivec2(0, 1)) TAP(ivec2(0, -1))
+  #if TAPS > 5
+    TAP(ivec2(1, 1)) TAP(ivec2(-1, 1)) TAP(ivec2(1, -1)) TAP(ivec2(-1, -1))
+  #endif
+    vec3 cur = sum / ws;
+
+    // where this was a frame ago (by the nearest thing round here, so that edges take their front's motion)
+    vec3 B = vBox * near + uToJeep[3].xyz - uBoxMid, J = abs(B);
+    bool onJeep = J.x < uBoxHalf.x && J.y < uBoxHalf.y && J.z < uBoxHalf.z;
+    vec3 was = onJeep ? vJeep * near + uReJeep[3].xyw : vLand * near + uRe[3].xyw;
+    vec2 h = was.xy / was.z * 0.5 + 0.5, off = abs(h - 0.5);
+    if (uKeep < 0.5 || was.z <= 0.0 || max(off.x, off.y) > 0.5) { outColor = vec4(cur, 1.0); return; }
+
+    vec3 old = history(h);
+    vec2 go = (h - vUv) * uOut;
+    float moved = min(dot(go, go) * 0.01, 1.0);
+    // The jeep's shadow goes with the jeep, over ground that stays: there the old picture is soon wrong and would leave
+    // streaks, so it counts for less. (In its shadow: slid towards the sun to the jeep's middle, it's inside the jeep.)
+    vec2 S = abs(B.xz - uLean.xy * B.y) - uBoxHalf.xz - uBoxHalf.y * abs(uLean.xy);
+    float shade = onJeep ? 0.0 : uLean.z * clamp(1.0 - 1.5 * max(S.x, S.y), 0.0, 1.0);
+    // hold it to what the samples round here allow: loosely while the view stands still, tightly in motion
+    m1 *= 1.0 / float(TAPS);
+    vec3 sd = sqrt(max(m2 * (1.0 / float(TAPS)) - m1 * m1, 0.0)) * mix(2.0, 1.1, moved) * (1.0 - 0.4 * shade) + 0.004;
+    vec3 far = old - m1, r = abs(far) / sd;
+    old = m1 + far / max(1.0, max(r.x, max(r.y, r.z)));
+    // a sample that fell close to this pixel counts for more than one that fell between
+    vec3 col = mix(old, cur, mix(mix(0.05, 0.11, moved) * (0.25 + 1.1 * wc), 0.5, shade));
+    // (ten bits a colour: a little noise keeps slow changes from sticking)
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715))));
+    outColor = vec4(col + (n - 0.5) / 1023.0, 1.0);
+  }`;
+
+const PRESENT = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform float uFrame, uSharp;
+  out vec4 outColor;
+  void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 c = texelFetch(tSrc, p, 0).rgb;
+    // sharpened where there is room for it, after AMD's contrast-adaptive sharpening: least at edges that are strong already
+    // (past the picture's rim a fetch gives 0; the vignette hides that one pixel)
+    vec3 n = texelFetchOffset(tSrc, p, 0, ivec2(0, 1)).rgb, s = texelFetchOffset(tSrc, p, 0, ivec2(0, -1)).rgb;
+    vec3 e = texelFetchOffset(tSrc, p, 0, ivec2(1, 0)).rgb, w = texelFetchOffset(tSrc, p, 0, ivec2(-1, 0)).rgb;
+    float lo = min(c.g, min(min(n.g, s.g), min(e.g, w.g))), up = max(c.g, max(max(n.g, s.g), max(e.g, w.g)));
+    float k = -uSharp * sqrt(clamp(min(lo, 1.0 - up) / max(up, 1e-3), 0.0, 1.0));
+    c = (c + (n + s + e + w) * k) / (1.0 + 4.0 * k);
+    // a whisper of grain, easing off in deep shade and bright sky; it also keeps the big smooth gradients (sky, water)
+    // from banding
+    float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(5.588238, 3.17) * uFrame, vec2(0.06711056, 0.00583715))));
+    outColor = vec4(c + (g - 0.5) * (0.0095 - 0.0045 * abs(c.g * 2.0 - 1.0)), 1.0);
+  }`;
+
+const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+const STEPS = 32;
+const SHIFTS = Array.from({ length: STEPS }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5] as const);
+
+/** ten bits a colour in four bytes: half the memory traffic of half floats, which is what the small chips lack */
+function tenBit() {
+  const rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  rt.texture.internalFormat = 'RGB10_A2';
+  rt.texture.type = 'UNSIGNED_INT_2_10_10_10_REV' as unknown as THREE.TextureDataType;
+  return rt;
+}
+
+export class Upscale {
+  /** the finished picture at the scene's size, for resolve() to take in */
+  readonly input = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  private hist = [tenBit(), tenBit()];
+  private quad = new FullScreenQuad();
+  private resolve: THREE.ShaderMaterial;
+  private present: THREE.ShaderMaterial;
+  private frame = 0;
+  private keep = false;
+  private shift = [0, 0] as readonly [number, number];
+  private prevVP = new THREE.Matrix4();
+  private prevJeep = new THREE.Matrix4();
+  private prevPos = new THREE.Vector3();
+  private vp = new THREE.Matrix4();
+  private inv = new THREE.Matrix4();
+  private pos = new THREE.Vector3();
+  private jeepPos = new THREE.Vector3();
+  private jeepWas = new THREE.Vector3();
+  private sun = new THREE.Vector3();
+  private p8 = 0;
+  private p9 = 0;
+
+  constructor(low: boolean) {
+    const mk = (vert: string, frag: string, uniforms: Record<string, THREE.IUniform>, defines = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, defines, vertexShader: vert, fragmentShader: frag });
+    this.resolve = mk(RESOLVE_VERT, RESOLVE, {
+      tCur: { value: this.input.texture }, tHist: { value: null },
+      uIn: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uProj: { value: new THREE.Vector2() },
+      uRe: { value: new THREE.Matrix4() }, uReJeep: { value: new THREE.Matrix4() }, uToJeep: { value: new THREE.Matrix4() },
+      // the jeep with its roof rack and flags, down to just above where its tyres meet the ground
+      uBoxMid: { value: new THREE.Vector3(0, 1.48, -0.12) }, uBoxHalf: { value: new THREE.Vector3(1.15, 1.43, 2.63) }, uLean: { value: new THREE.Vector3() },
+      uKeep: { value: 0 }, uFrame: { value: 0 },
+    }, { TAPS: low ? 5 : 9 });
+    this.present = mk(VERT, PRESENT, { tSrc: { value: null }, uFrame: { value: 0 }, uSharp: { value: 0.15 } });
+  }
+
+  /** the next frame's picture has nothing to do with the last one's */
+  cut() { this.keep = false; }
+
+  setSize(iw: number, ih: number, w: number, h: number) {
+    if (this.input.width !== iw || this.input.height !== ih) this.input.setSize(iw, ih);
+    if (this.hist[0].width !== w || this.hist[0].height !== h) { for (const t of this.hist) t.setSize(w, h); this.keep = false; }
+  }
+
+  /** shift the camera by this frame's fraction of a pixel; unshift() after the scene is drawn */
+  shiftCamera(camera: THREE.PerspectiveCamera) {
+    this.shift = SHIFTS[this.frame++ % STEPS];
+    const e = camera.projectionMatrix.elements;
+    this.p8 = e[8]; this.p9 = e[9];
+    e[8] -= (2 * this.shift[0]) / this.input.width;
+    e[9] -= (2 * this.shift[1]) / this.input.height;
+  }
+  unshift(camera: THREE.PerspectiveCamera) {
+    const e = camera.projectionMatrix.elements;
+    e[8] = this.p8; e[9] = this.p9;
+  }
+
+  render(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, jeep: THREE.Matrix4) {
+    const u = this.resolve.uniforms;
+    this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.pos.setFromMatrixPosition(camera.matrixWorld);
+    if (this.pos.distanceTo(this.prevPos) > 12) this.keep = false; // a jump (R, another camera), not a move
+    this.hist.reverse();
+    u.tHist.value = this.hist[1].texture;
+    u.uIn.value.set(this.input.width, this.input.height);
+    u.uOut.value.set(this.hist[0].width, this.hist[0].height);
+    u.uJit.value.set(this.shift[0], this.shift[1]);
+    u.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
+    u.uRe.value.multiplyMatrices(this.prevVP, camera.matrixWorld);
+    this.inv.copy(jeep).invert();
+    u.uToJeep.value.multiplyMatrices(this.inv, camera.matrixWorld);
+    u.uReJeep.value.multiplyMatrices(this.prevVP, this.prevJeep).multiply(u.uToJeep.value);
+    this.jeepPos.setFromMatrixPosition(jeep);
+    this.sun.copy(LIGHT_DIR).transformDirection(this.inv);
+    // (a low sun throws it a long way; four metres out for each one up is enough)
+    const down = Math.max(this.sun.y, 0.25 * Math.hypot(this.sun.x, this.sun.z), 1e-3);
+    u.uLean.value.set(this.sun.x / down, this.sun.z / down, THREE.MathUtils.smoothstep(this.jeepPos.distanceTo(this.jeepWas), 0.01, 0.12));
+    this.jeepWas.copy(this.jeepPos);
+    u.uKeep.value = this.keep ? 1 : 0;
+    u.uFrame.value = this.frame % 64;
+    this.quad.material = this.resolve;
+    r.setRenderTarget(this.hist[0]);
+    this.quad.render(r);
+    this.present.uniforms.tSrc.value = this.hist[0].texture;
+    this.present.uniforms.uFrame.value = this.frame % 64;
+    this.quad.material = this.present;
+    r.setRenderTarget(null);
+    this.quad.render(r);
+    this.prevVP.copy(this.vp);
+    this.prevJeep.copy(jeep);
+    this.prevPos.copy(this.pos);
+    this.keep = true;
+  }
+}

@@ -10,6 +10,9 @@ import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
 import { mulberry32 } from './noise';
 
+/** a ring's tiles (their places round the camera), and the instances that draw those in view */
+interface Ring { tile: number; all: Float32Array; geo: THREE.InstancedBufferGeometry }
+
 const CELL = 8;
 
 interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, number]; roots: number; blades: number; levels: number; wide: number }
@@ -260,6 +263,7 @@ export class GroundCover {
   readonly group = new THREE.Group();
   private uniforms: ReturnType<typeof material>['u'][] = [];
   private fwd = new THREE.Vector3();
+  private rings: Ring[] = [];
 
   constructor(T: Terrain, low: boolean) {
     const rings: RingOpts[] = low
@@ -279,9 +283,7 @@ export class GroundCover {
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(t.pos.length), 3));
       geo.setAttribute('aRoot', new THREE.Float32BufferAttribute(t.root, 4));
       geo.setIndex(t.idx);
-      const tl = tiles(o.tile, o.fadeOut[1]);
-      geo.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(tl), 2));
-      geo.instanceCount = tl.length / 2;
+      this.ring(geo, o.tile, o.fadeOut[1]);
       const { m, u } = material(T, GRASS_MAIN, o, true);
       this.uniforms.push(u);
       this.group.add(this.mesh(geo, m));
@@ -293,13 +295,20 @@ export class GroundCover {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(t.nor, 3));
       geo.setAttribute('aRoot', new THREE.Float32BufferAttribute(t.root, 4));
-      const tl = tiles(tile, range);
-      geo.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(tl), 2));
-      geo.instanceCount = tl.length / 2;
+      this.ring(geo, tile, range);
       const { m, u } = material(T, PEBBLE_MAIN, { tile, fadeIn: [-2, -1], fadeOut: [range - 8, range], wide: 1 }, false);
       this.uniforms.push(u);
       this.group.add(this.mesh(geo, m));
     }
+  }
+
+  private ring(geo: THREE.InstancedBufferGeometry, tile: number, range: number) {
+    const all = new Float32Array(tiles(tile, range));
+    const a = new THREE.InstancedBufferAttribute(all.slice(), 2);
+    a.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aTile', a);
+    geo.instanceCount = all.length / 2;
+    this.rings.push({ tile, all, geo });
   }
 
   private mesh(geo: THREE.BufferGeometry, m: THREE.Material) {
@@ -310,9 +319,29 @@ export class GroundCover {
     return mesh;
   }
 
-  update(t: number, camera: THREE.Camera) {
+  update(t: number, camera: THREE.PerspectiveCamera) {
     camera.getWorldDirection(this.fwd);
     const fl = Math.hypot(this.fwd.x, this.fwd.z) || 1;
+    // the tiles between the two sides of the view (when it looks steeply down, all of them)
+    const fx = this.fwd.x / fl, fz = this.fwd.z / fl;
+    const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect / Math.max(0.2, fl)), cs = Math.cos(half), sn = Math.sin(half);
+    const steep = Math.abs(this.fwd.y) > 0.7;
+    for (const { tile, all, geo } of this.rings) {
+      const a = geo.getAttribute('aTile') as THREE.InstancedBufferAttribute, out = a.array as Float32Array;
+      const ox = Math.floor(camera.position.x / tile) * tile - camera.position.x, oz = Math.floor(camera.position.z / tile) * tile - camera.position.z;
+      const r = tile * 0.95;
+      let n = 0;
+      for (let k = 0; k < all.length; k += 2) {
+        const x = ox + (all[k] + 0.5) * tile, z = oz + (all[k + 1] + 0.5) * tile;
+        const f = x * fx + z * fz, s = Math.abs(x * fz - z * fx);
+        if (!steep && s * cs - f * sn > r) continue;
+        out[n++] = all[k]; out[n++] = all[k + 1];
+      }
+      geo.instanceCount = n / 2;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n);
+      a.needsUpdate = true;
+    }
     for (const u of this.uniforms) {
       u.uTime.value = t;
       u.uCam.value.copy(camera.position);

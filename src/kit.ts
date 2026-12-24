@@ -9,6 +9,8 @@ import { K } from './buildmat';
 /** the low tier leaves out the smallest pieces (block ends over the lintels, sills) */
 let LOW = false;
 export function setKitQuality(low: boolean) { LOW = low; }
+/** the low tier's plainer shapes for some of the parts below */
+const PLAIN: { [k: string]: THREE.BufferGeometry | undefined } = {};
 
 export const COL = {
   white: 0xeee8dc,
@@ -68,7 +70,10 @@ const cache = {
     10,
   ),
 };
-for (const g of Object.values(cache)) {
+PLAIN.rbox = new RoundedBoxGeometry(1, 1, 1, 1, 0.1);
+PLAIN.cyl = new THREE.CylinderGeometry(1, 1, 1, 9, 1);
+PLAIN.sphere = new THREE.SphereGeometry(1, 11, 7);
+for (const g of [...Object.values(cache), ...(Object.values(PLAIN) as THREE.BufferGeometry[])]) {
   g.deleteAttribute('uv');
   if (!g.index) {
     const idx: number[] = [];
@@ -90,18 +95,26 @@ export function mat(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz 
 
 export type Ground = (x: number, z: number) => number;
 
+/** the meshes of small parts, shown only from near by */
+const smallParts: THREE.Mesh[] = [];
+export function showSmallParts(eye: THREE.Vector3, reach: number) {
+  for (const m of smallParts) { const s = m.geometry.boundingSphere!; m.visible = s.center.distanceTo(eye) - s.radius < reach; }
+}
+
 export class Merge {
   private geos: THREE.BufferGeometry[] = [];
+  /** window frames, block ends, rails: thinner than a pixel from a few hundred metres, and not drawn from there on */
+  private small: THREE.BufferGeometry[] = [];
   tris = 0;
   /** the ground level of whatever is being built (the foot of its walls gets the mud splash) */
   base = -1e4;
 
   add(kind: keyof typeof cache, color: number, m: THREE.Matrix4, jitter = 0, matKind?: number) {
-    this.addGeometry(cache[kind].clone().applyMatrix4(m), color, jitter, matKind);
+    this.addGeometry(((LOW && PLAIN[kind]) || cache[kind]).clone().applyMatrix4(m), color, jitter, matKind, kind === 'winFrame');
   }
 
   /** a geometry already in place (indexed, no uv) */
-  addGeometry(g: THREE.BufferGeometry, color: number, jitter = 0, matKind?: number) {
+  addGeometry(g: THREE.BufferGeometry, color: number, jitter = 0, matKind?: number, small = false) {
     const n = g.attributes.position.count;
     if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
     const col = new Float32Array(n * 3);
@@ -112,7 +125,9 @@ export class Merge {
     g.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(n).fill(matKind ?? KIND_OF.get(color) ?? K.plaster), 1));
     g.setAttribute('aBase', new THREE.BufferAttribute(new Float32Array(n).fill(this.base), 1));
     this.tris += (g.index ? g.index.count : n) / 3;
-    this.geos.push(g);
+    g.computeBoundingBox();
+    const s = g.boundingBox!.getSize(new THREE.Vector3()).toArray().sort((a, b) => a - b);
+    (small || (s[1] < 0.34 && s[2] < 2.4) ? this.small : this.geos).push(g);
   }
 
   /** Box placed by its local frame: centre (lx, ly, lz) relative to an origin rotated by ry. */
@@ -123,15 +138,24 @@ export class Merge {
   }
 
   build(material: THREE.Material, castShadow = true): THREE.Mesh | null {
-    if (!this.geos.length) return null;
-    const geo = mergeGeometries(this.geos, false)!;
-    this.geos.forEach((g) => g.dispose());
-    this.geos = [];
-    geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
+    const make = (geos: THREE.BufferGeometry[]) => {
+      const geo = mergeGeometries(geos, false)!;
+      geos.forEach((g) => g.dispose());
+      geos.length = 0;
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      return mesh;
+    };
+    if (!this.geos.length) return this.small.length ? make(this.small) : null;
+    const mesh = make(this.geos);
+    if (this.small.length) {
+      const fine = make(this.small);
+      smallParts.push(fine);
+      mesh.add(fine);
+    }
     return mesh;
   }
 }

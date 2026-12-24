@@ -72,6 +72,14 @@ export function noiseTexture(): THREE.DataTexture {
   return tex;
 }
 
+/** The same picture read on the CPU (bilinear, tiling), for what only has to be known at the corners. */
+export function noiseAt(channel: 0 | 1 | 2 | 3, u: number, v: number) {
+  const d = noiseTexture().image.data as Uint8Array;
+  const x = u * N - 0.5, y = v * N - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+  const at = (a: number, b: number) => d[((b & (N - 1)) * N + (a & (N - 1))) * 4 + channel];
+  return (at(i, j) * (1 - fx) * (1 - fy) + at(i + 1, j) * fx * (1 - fy) + at(i, j + 1) * (1 - fx) * fy + at(i + 1, j + 1) * fx * fy) / 255;
+}
+
 let white: THREE.DataTexture | null = null;
 
 /** Plain white noise, tiling: the bridge game's sand, weed and froth are painted with this very picture. */

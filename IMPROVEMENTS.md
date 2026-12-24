@@ -11,7 +11,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | # | Step | Size | Status |
 |---|---|---|---|
 | | **Part 1: the picture** | | |
-| 1 | Sharper picture, at a good speed | Large | To do |
+| 1 | Sharper picture, at a good speed | Large | Doing |
 | 2 | Small bugs | Small | To do |
 | 3 | Valley floors | Large | To do |
 | 4 | The road | Medium | To do |
@@ -70,6 +70,7 @@ Status is one of: To do, Doing, Done.
 - [ ] **Pale strip with a saw-toothed edge beside the road**, where the ground is grey (near Shey, and by the lake). Likely cause: the road's shoulder uses the plain ground colour, while the ground itself gets rock and scree colours on top. `src/road.ts`, `src/rock.ts`
 - [ ] **Chang La has two heights:** 5,300 m on the banner, 5,360 m on the signboard and start page. The banner comes from the map data; the other two are typed in. Use 5,360 m everywhere. `src/layout.ts`
 - [ ] **"Spangmik" is cut off** on the small map. The label is always drawn to the right of its dot, even at the edge. `src/hud.ts`
+- [ ] **Dust glows orange in the shade at sunset** (seen near Shey). The puffs take the sunset colour even where the sun doesn't reach. `src/jeep.ts`
 - [ ] **Look at the parts not checked yet:** the last stretch to Spangmik (about 15 km on the game's counter), the whole road at sunset and at night, and the high setting. Add anything found to this list.
 
 **Done when:** all of these are gone in a drive from Leh to Spangmik.

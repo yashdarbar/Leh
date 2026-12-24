@@ -23,6 +23,7 @@ import { FAR_CELL } from './far';
 import { buildNightLights } from './nightlights';
 import { bakeEnvironment } from './envmap';
 import { Skids } from './skids';
+import { Hidden } from './hidden';
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -33,7 +34,8 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the finish pass (post.ts)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const dynres = new DynamicResolution(renderer, low ? 1 : 1.75, tier);
+renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.75));
+const dynres = new DynamicResolution(tier);
 const post = new Post(renderer, tier);
 post.exposure = 1.0;
 
@@ -42,6 +44,7 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.4, 13
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.75));
   renderer.setSize(innerWidth, innerHeight);
 });
 
@@ -74,6 +77,9 @@ async function init() {
   await say('Building villages and monasteries…');
   const props = buildProps(L, T, colliders, low);
   scene.add(props.group);
+  const hidden = new Hidden(T);
+  for (const c of T.chunks) hidden.add(c.mesh, c.box);
+  hidden.addAll(props.group);
   const cover = new GroundCover(T, low);
   scene.add(cover.group);
   const lights = buildNightLights();
@@ -188,7 +194,6 @@ async function init() {
   };
   applyTime();
   shade.update(true);
-  const viewSize = new THREE.Vector2();
 
   const rn = makeNearest();
   function recover() {
@@ -228,7 +233,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, skids, shade, time: (k: number) => { timeTo = k; time = k; applyTime(); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, shade, time: (k: number) => { timeTo = k; time = k; applyTime(); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -291,13 +296,16 @@ async function init() {
     jeep.setLamps(lampK);
     post.lampOn = lampK;
     if (lampK > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir);
-    lights.update(THREE.MathUtils.smoothstep(time, 2.3, 3.2), renderer.getDrawingBufferSize(viewSize).y, camera.fov);
+    lights.update(THREE.MathUtils.smoothstep(time, 2.3, 3.2), post.height, camera.fov);
+    dust.setHeight(post.height); smoke.setHeight(post.height);
 
     chase.update(dt, jeep, groundAt);
     sky.update(t, jeep.pos);
     water.update(t);
     T.uniforms.uTime.value = t;
-    props.update(t);
+    T.detail(camera.position);
+    hidden.update(camera.position);
+    props.update(t, camera.position);
     cover.update(t, camera);
 
     // where are we on the road: place banners and the HUD
@@ -314,6 +322,8 @@ async function init() {
     hud.drive(jeep.gearLabel, jeep.rpm);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
+    post.scale = dynres.sample(dt);
+    post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
     sky.zone.value = zone;
@@ -323,8 +333,7 @@ async function init() {
     post.sunOpen += (open - post.sunOpen) * Math.min(1, dt * 8);
     eye += (1 + eyeGain * (1 - open) - eye) * Math.min(1, dt * 1.5);
     post.exposure = exposure * eye;
-    dynres.sample(dt);
-    post.render(scene, camera, t);
+    post.render(scene, camera, jeep.group.matrixWorld, t);
   });
 }
 

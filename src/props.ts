@@ -7,7 +7,7 @@ import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
 import { makeNearest } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
-import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock } from './kit';
+import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
 import { buildingMaterial, K } from './buildmat';
 import { treeGeos, foliage, floraTime } from './flora';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -415,7 +415,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   }
 
   // --- boulders on the valley floors and scree ----------------------------------
-  const rockGeos = makeRocks(3);
+  const rockGeos = makeRocks(3, low ? 1 : 2);
   const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map((h) => new THREE.Color(h));
   const noise = new Simplex2(4);
   for (let k = 0, placed = 0; k < 6000 && placed < (low ? 450 : 900); k++) {
@@ -437,15 +437,15 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, update: (t: number) => { flags.uniforms.uTime.value = t; floraTime.value = t; } };
+  return { group, update: (t: number, eye: THREE.Vector3) => { flags.uniforms.uTime.value = t; floraTime.value = t; showSmallParts(eye, low ? 280 : 500); } };
 }
 
 /** Boulders: lumpy, with a few flat fracture faces, darker underneath. Several shapes. */
-function makeRocks(n: number) {
+function makeRocks(n: number, detail: number) {
   return Array.from({ length: n }, (_, variant) => {
     const rnd = mulberry32(300 + variant * 17);
     const noise = new Simplex2(17 + variant);
-    let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 2);
+    let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail);
     geo.deleteAttribute('uv');
     geo.deleteAttribute('normal');
     geo = mergeVertices(geo);
@@ -543,7 +543,7 @@ class Scatter {
       const lod = new THREE.LOD();
       lod.position.copy(o);
       lod.addLevel(make(b.geo, b, o), 0, 0.05);
-      lod.addLevel(make(far, b, o), b.geo.userData.small ? 170 : 260, 0.05);
+      lod.addLevel(make(far, b, o), (b.geo.userData.small ? 170 : 260) * (low ? 0.65 : 1), 0.05);
       group.add(lod);
     }
     return group;

@@ -102,6 +102,10 @@ vec3 bumpN(vec3 pos, vec3 n, vec2 dH, float face) {
   } else if (kind == 4) {
     // rubble stone laid in mud: irregular stones (jittered cells, wider than tall), dark joints, each stone its
     // own shade, a little proud of the joints
+    if (distance(vW, cameraPosition) > 110.0) {
+      // (from here the joints are finer than a pixel: the stones' colours are enough)
+      c *= 0.66 + 0.42 * texture2D(tNoise, uv * vec2(0.42, 0.7)).r;
+    } else {
     vec2 sp = uv / vec2(0.48, 0.28);
     vec2 ip = floor(sp), fp = fract(sp);
     float d1 = 8.0, d2 = 8.0;
@@ -119,6 +123,7 @@ vec3 bumpN(vec3 pos, vec3 n, vec2 dH, float face) {
     st *= mix(vec3(1.0), vec3(1.1, 0.97, 0.84), hash12(id + 3.1));
     c = mix(c * vec3(0.5, 0.45, 0.38), st, joint);
     bH += joint * 0.03 + (0.6 - sqrt(d1)) * 0.025 * joint;
+    }
     kSpec = 0.03;
   } else if (kind == 5) {
     c *= 0.4;

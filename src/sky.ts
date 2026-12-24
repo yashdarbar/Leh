@@ -130,7 +130,7 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(11000, 48, 24), skyMat);
   sky.frustumCulled = false;
-  sky.renderOrder = -1;
+  sky.renderOrder = 9; // after everything solid: only what shows past the ridges has to be worked out
   scene.add(sky);
 
   const hemi = new THREE.HemisphereLight(0x9fc2ff, 0x9a7656, 1.25);
