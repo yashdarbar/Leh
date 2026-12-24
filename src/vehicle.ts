@@ -12,6 +12,10 @@
 // power with altitude. Under ~2 m/s the tyres switch to a static-friction model so the jeep parks on a slope
 // without creeping and steers like it is on rails at walking pace.
 //
+// It can go anywhere. Off the road a low gear pulls it up slopes no road would take, and past about 30 degrees the
+// jeep is pressed onto the slope, a little more the steeper it gets: that gives the tyres the grip to climb and keeps
+// it from tipping over backwards or sideways. In deep water it floats, and its wheels paddle it along.
+//
 // Body frame: +x left, +y up, +z forward; the model's origin is on the ground between the wheels.
 import * as THREE from 'three';
 import { clamp } from './noise';
@@ -48,9 +52,11 @@ export const STATIC_LEN = REST - (MASS * G) / 4 / K_SPRING;
 const ARB = [5500, 2800]; // anti-roll bars, front and rear (front stiffer: it pushes a little wide before the tail goes)
 const ROLL_K = 0.12; // tyre forces act this far up from the ground towards the centre of mass (less roll moment)
 const M_EFF = MASS / 4;
+// afloat: water holds it up from FLOOR (the floor pan's height) and it sits DRAFT deeper than that
+const FLOOR = 0.5, DRAFT = 0.36, K_FLOAT = (MASS * G) / 4 / DRAFT, C_FLOAT = 2200, PADDLE = 9000;
 
 // drivetrain: five forward gears, reverse, a final drive; diesel torque curve (Nm against rpm)
-const GEARS = [0, 3.0, 1.9, 1.35, 1.0, 0.78];
+const GEARS = [4.6, 3.0, 1.9, 1.35, 1.0, 0.78]; // (the first is low range, for the mountains)
 const REV = 3.4;
 const FD = 6.6;
 const ETA = 0.85;
@@ -118,14 +124,23 @@ export class Vehicle {
   }));
 
   steer = 0;
-  /** -1 reverse, 1..5 */
+  /** -1 reverse, 0 low range, 1..5 */
   gear = 1;
   rpm = IDLE;
   throttle = 0;
   /** 0..1, for the brake lights */
   braking = 0;
   impact = 0;
+  /** for the sound (sound.ts): how hard the engine pulls, 0..1 and a little over (below 0 it holds the jeep back), how
+   *  hard the body hit something, m/s, and how fast it scrapes along the ground, m/s */
+  load = 0;
+  crash = 0;
+  scrape = 0;
+  /** how much of its weight the water carries, 0..1 */
+  afloat = 0;
   private shiftT = 0;
+  /** the slope it is on, smoothed */
+  private lean = new THREE.Vector3(0, 1, 0);
   private hold = new THREE.Vector3();
   private lastGood = new THREE.Vector3();
 
@@ -141,11 +156,16 @@ export class Vehicle {
   place(x: number, z: number, yaw: number, world: World) {
     const g: Ground = { h: 0, road: true, water: 0, dirt: 0 };
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    const h = WHEELS.map(([lx, lz]) => world.ground(x + lx * c + lz * s, z - lx * s + lz * c, g).h);
+    let level = -Infinity;
+    const h = WHEELS.map(([lx, lz]) => {
+      world.ground(x + lx * c + lz * s, z - lx * s + lz * c, g);
+      if (g.water > 0) level = Math.max(level, g.h + g.water);
+      return g.h;
+    });
     const ps = ((h[0] + h[1]) - (h[2] + h[3])) / 2 / WHEELBASE;
     const rs = ((h[0] + h[2]) - (h[1] + h[3])) / 2 / TRACK;
     this.q.setFromEuler(_e.set(-Math.atan(ps), yaw, Math.atan(rs), 'YXZ'));
-    const y = (h[0] + h[1] + h[2] + h[3]) / 4;
+    const y = Math.max((h[0] + h[1] + h[2] + h[3]) / 4, level - FLOOR - DRAFT); // (afloat, if it is deep there)
     this.x.copy(COM).applyQuaternion(this.q).add(_p.set(x, y + 0.01, z));
     this.v.set(0, 0, 0);
     this.w.set(0, 0, 0);
@@ -157,7 +177,9 @@ export class Vehicle {
     for (const w of this.wheels) { w.len = w.prevLen = STATIC_LEN; w.contact = true; w.rate = 0; w.slip = 0; }
     this.hold.copy(this.x);
     this.lastGood.copy(this.x);
+    this.afloat = 0;
     this.axes();
+    this.lean.copy(this.up);
   }
 
   private axes() {
@@ -199,7 +221,7 @@ export class Vehicle {
     const { up, fwd } = this;
     this.F.set(0, -MASS * G, 0);
     this.T.set(0, 0, 0);
-    this.impact = 0;
+    this.impact = this.crash = this.scrape = 0;
     const sp = Math.hypot(this.v.x, this.v.z);
     const vf = this.v.dot(fwd);
 
@@ -214,21 +236,35 @@ export class Vehicle {
     if (ctl.throttle > 0) {
       if (this.gear < 0) { if (vf < -0.8) brake = 1; else { this.gear = 1; drive = 1; } } else drive = 1;
     } else if (ctl.throttle < 0) {
-      if (this.gear > 0) { if (vf > 0.8) brake = 1; else { this.gear = -1; this.shiftT = 0; drive = 1; } } else drive = 1;
+      if (this.gear >= 0) { if (vf > 0.8) brake = 1; else { this.gear = -1; this.shiftT = 0; drive = 1; } } else drive = 1;
     }
     this.throttle += (drive - this.throttle) * Math.min(1, dt * (drive > this.throttle ? 4.5 : 10));
     // parked: hold it on the brakes (an automatic's hill-hold)
-    const parked = drive === 0 && sp < 0.45 && this.contacts >= 3;
+    const parked = drive === 0 && sp < 0.45 && this.contacts >= (up.y < 0.9 ? 2 : 3);
+    // on a mountainside it brakes by itself when you let go of the pedals, or it would run away down the slope
+    if (drive === 0 && !parked && this.lean.y < 0.84) brake = Math.max(brake, 0.7);
     this.braking = Math.max(brake, ctl.handbrake ? 0.5 : 0);
 
     // --- engine and gearbox ----------------------------------------------------------------
     const alt = world.altitude(this.x.y);
-    const power = 1 - 0.27 * clamp((alt - 3200) / 2200, 0, 1); // thin air: about a quarter gone at the top of a pass
-    const ratio = this.gear > 0 ? GEARS[this.gear] : REV;
-    const dirSign = this.gear > 0 ? 1 : -1;
+    const offRoad = !this.wheels.some((w) => w.contact && w.g.road);
+    // the pull the slope and the loose ground ask for, and what first gear has: beyond that it takes low range
+    const dirSign = this.gear >= 0 ? 1 : -1;
+    const need = offRoad ? MASS * G * (clamp((-dirSign * (this.lean.x * fwd.x + this.lean.z * fwd.z)) / Math.max(this.lean.y, 0.3), 0, 1) + 0.17) : 0;
+    const thin = 1 - 0.27 * clamp((alt - 3200) / 2200, 0, 1); // thin air: about a quarter gone at the top of a pass
+    const pull = (g: number, rpm: number) => (engineTorque(rpm) * g * FD * ETA * thin) / WR;
+    const steep = need > 0.7 * pull(GEARS[1], 2400);
+    const lowRange = this.gear === 0 || (this.gear < 0 && steep);
+    const power = lowRange ? 1 : thin;
+    const ratio = this.gear >= 0 ? GEARS[this.gear] : steep ? GEARS[0] : REV;
     const coupled = (Math.max(0, vf * dirSign) / WR) * (30 / Math.PI) * ratio * FD;
-    if (this.gear > 0 && this.shiftT <= 0) {
-      if (this.gear < 5 && coupled > (this.throttle > 0.6 ? 3650 : 2400)) { this.gear++; this.shiftT = 0.22; }
+    if (this.gear >= 0 && this.shiftT <= 0) {
+      const next = GEARS[Math.min(5, this.gear + 1)], after = (coupled * next) / ratio;
+      // (off the road it only changes up if the next gear can hold the slope)
+      const holds = !offRoad || pull(next, after) > need * 1.1;
+      if (this.gear === 1 && steep && (coupled * GEARS[0]) / ratio < 3600) { this.gear = 0; this.shiftT = 0.15; }
+      else if (this.gear === 0) { if (!steep && holds && coupled > 1500) { this.gear = 1; this.shiftT = 0.15; } }
+      else if (this.gear < 5 && holds && coupled > (this.throttle > 0.6 ? 3650 : 2400)) { this.gear++; this.shiftT = 0.22; }
       else if (this.gear > 1 && (coupled < 1250 || (this.throttle > 0.95 && coupled < 1900 && (coupled * GEARS[this.gear - 1]) / GEARS[this.gear] < 3300))) { this.gear--; this.shiftT = 0.2; }
     }
     if (this.gear > 1 && sp < 1) this.gear = 1;
@@ -242,24 +278,29 @@ export class Vehicle {
     if (this.shiftT > 0) crank *= 0.15;
     // off the throttle, the engine holds the jeep back (going down Chang La in gear)
     if (this.throttle < 0.05 && coupled > IDLE * 1.15) crank = -(18 + coupled * 0.012);
+    this.load = crank / 380;
     const wheelForce = (crank * ratio * FD * ETA * dirSign) / WR; // all four wheels together
 
     // --- suspension: a ray down each leg -----------------------------------------------------
-    const upright = up.y > 0.45;
-    let maxH = -Infinity;
+    const upright = up.y > 0.45 || (up.y > 0.2 && up.dot(this.lean) > 0.7);
+    let maxH = -Infinity, buried = 0;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       const m = this.toWorld(w.lx, MOUNT_Y, w.lz, _a);
       w.prevLen = w.len;
       if (upright) {
-        const h0 = world.ground(m.x, m.z, w.g).h;
-        const t0 = (m.y - h0) / up.y;
-        const hx = m.x - up.x * t0, hz = m.z - up.z * t0;
-        const h = world.ground(hx, hz, w.g).h;
-        w.hit.set(hx, h, hz);
-        const len = (m.y - h) / up.y - WR;
+        // where the leg meets the ground: from the ground under its top and under a point part-way down it, straight
+        // on to where the two cross (exact on a flat slope, however steep)
+        const gap = m.y - world.ground(m.x, m.z, w.g).h;
+        let t = gap * up.y;
+        const f = m.y - up.y * t - world.ground(m.x - up.x * t, m.z - up.z * t, w.g).h;
+        if (Math.abs(gap - f) > 1e-3) t += clamp((f * t) / (gap - f), -0.6, 0.6);
+        w.hit.set(m.x - up.x * t, m.y - up.y * t, m.z - up.z * t);
+        const len = t - WR;
         // a leg buried far past its bump stop means the body is on the ground: the hull points take that
+        // (and it is lifted out again below, or it would sit there with no wheel to drive on)
         w.contact = len < MAX_LEN && len > -0.25;
+        if (len <= -0.25 && up.dot(this.lean) > 0.6) buried = Math.max(buried, -0.2 - len);
         w.len = w.contact ? Math.max(len, -0.04) : Math.min(MAX_LEN, w.prevLen + dt * 3);
       } else {
         w.hit.set(m.x, world.ground(m.x, m.z, w.g).h, m.z);
@@ -274,6 +315,7 @@ export class Vehicle {
     const n = this.ground.crossVectors(_a, _b).normalize();
     if (n.y < 0) n.negate();
     if (!(n.y > 0.2)) n.set(0, 1, 0);
+    this.lean.lerp(n, Math.min(1, dt * 7)).normalize();
 
     const loads = [0, 0, 0, 0];
     for (let i = 0; i < 4; i++) {
@@ -282,7 +324,9 @@ export class Vehicle {
       const rate = clamp((w.len - w.prevLen) / dt, -6, 6);
       let f = K_SPRING * (REST - w.len) - (rate < 0 ? C_BUMP : C_REB) * rate;
       if (w.len < BUMP) {
-        f += K_STOP * (BUMP - w.len) - (rate < 0 ? 9000 * rate : 0);
+        // (soft on the way back out, so a hard landing doesn't throw it up again)
+        const out = smooth(this.pointVel(w.hit, _p).dot(n), 0.2, 1.5);
+        f += K_STOP * (BUMP - w.len) * (1 - 0.65 * out) - (rate < 0 ? 9000 * rate : 0);
         this.impact = Math.max(this.impact, -rate * 1.5);
       }
       loads[i] = f;
@@ -297,6 +341,9 @@ export class Vehicle {
     // --- tyres ---------------------------------------------------------------------------------
     const rearDrive = ctl.handbrake ? 0 : 1;
     const driveShare = 1 / (2 + 2 * rearDrive);
+    // off the road the axles are locked together: the pull goes to the wheels that stand on something
+    let stood = 0;
+    if (offRoad) for (const [i, w] of this.wheels.entries()) if (w.contact && (w.front || rearDrive)) stood += Math.max(0, loads[i]);
     const bTotal = (parked ? 1.4 : brake) * 1.05 * MASS * G;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
@@ -356,7 +403,7 @@ export class Vehicle {
         if (Math.abs(alpha) > peak * 1.3) w.slip = Math.abs(vs) * smooth(Math.abs(alpha), peak * 1.3, peak * 3);
 
         // along: engine, brakes, rolling resistance
-        fx = wheelForce * (w.front ? driveShare : driveShare * rearDrive);
+        fx = wheelForce * (w.front || rearDrive ? (stood > 0 ? N / stood : driveShare) : 0);
         const bw = bTotal * (w.front ? 0.31 : 0.19);
         if (bw > 0) {
           fx += clamp(-M_EFF * (vl / dt) + M_EFF * G * _f.y - fx, -(bw + crr * N), bw + crr * N);
@@ -379,11 +426,52 @@ export class Vehicle {
       this.force(_u.copy(_f).multiplyScalar(fx).addScaledVector(_s, fy), _p);
     }
 
+    // --- a steep slope: pressed onto it --------------------------------------------------------
+    const cosL = this.lean.y, sinL = Math.sqrt(Math.max(0, 1 - cosL * cosL));
+    const press = clamp(1.85 * sinL - cosL, 0, 1.6) * Math.min(1, this.contacts / 2);
+    if (press > 0 && up.dot(this.lean) > 0.4) this.F.addScaledVector(this.lean, -press * MASS * G);
+    // off the road, a jeep tipping over or flying is turned gently back to lie along the ground
+    if (offRoad && this.contacts < 4 && upright && !ctl.handbrake) {
+      _a.crossVectors(up, n);
+      const tilt = _a.length();
+      if (tilt > 0.12) {
+        const k = this.contacts ? 45 : 9;
+        _b.copy(this.w).addScaledVector(n, -this.w.dot(n)).multiplyScalar(-3.2);
+        _b.addScaledVector(_a, (k * (tilt - 0.12)) / tilt).applyQuaternion(_q.copy(this.q).invert()).divide(INV_I).applyQuaternion(this.q);
+        this.T.add(_b);
+      }
+    }
+
     // --- air, water ---------------------------------------------------------------------------
     const vv = this.v.length();
     this.F.addScaledVector(this.v, -0.85 * vv);
-    const wet = this.wheels.reduce((a, w) => Math.max(a, w.g.water), 0);
+    let wet = 0, held = 0;
+    for (const w of this.wheels) {
+      if (w.g.water <= 0) continue;
+      const level = w.g.h + w.g.water;
+      const p = this.toWorld(w.lx, 0, w.lz, _p);
+      wet = Math.max(wet, Math.min(w.g.water, level - p.y));
+      // the hull pushes back up once the water is over the floor
+      this.toWorld(w.lx, FLOOR, w.lz, p);
+      const sub = clamp(level - p.y, 0, 1.4);
+      if (sub <= 0) continue;
+      const f = Math.max(0, K_FLOAT * sub - C_FLOAT * this.pointVel(p, _t).y);
+      held += K_FLOAT * sub;
+      this.force(_u.set(0, f, 0), p);
+    }
     if (wet > 0.15) this.F.addScaledVector(this.v, -1500 * Math.min(wet, 1.2));
+    this.afloat = clamp(held / (MASS * G), 0, 1);
+    if (this.afloat > 0.2) {
+      const k = this.afloat;
+      _f.set(fwd.x, 0, fwd.z).normalize();
+      this.F.addScaledVector(_f, PADDLE * k * this.throttle * dirSign);
+      // no sliding sideways like a puck, and the front wheels steer it
+      _s.set(_f.z, 0, -_f.x);
+      this.F.addScaledVector(_s, -2600 * k * this.v.dot(_s));
+      const turn = clamp(vf * 0.35, -0.7, 0.7) * (this.steer / 0.5);
+      this.T.y += ((turn - this.w.y) * 2.5 * k) / INV_I.y;
+      this.T.x -= (this.w.x * 1.4 * k) / INV_I.x; this.T.z -= (this.w.z * 1.4 * k) / INV_I.z;
+    }
 
     // --- stability aid: damps a spin the driver did not ask for (off with the handbrake) -----
     if (!ctl.handbrake && sp > 6 && this.contacts >= 3) {
@@ -417,10 +505,12 @@ export class Vehicle {
       const j = (-1.15 * vn) / k;
       this.impulse(_b.copy(n).multiplyScalar(j), p);
       if (-vn > 2) this.impact = Math.max(this.impact, -vn);
+      this.crash = Math.max(this.crash, -vn);
       // scraping: Coulomb friction against the way the point slides
       const pv = this.pointVel(p, _t);
       _a.copy(pv).addScaledVector(n, -pv.dot(n));
       const vt = _a.length();
+      this.scrape = Math.max(this.scrape, vt);
       if (vt < 1e-4) continue;
       _a.divideScalar(vt);
       _r.subVectors(p, this.x);
@@ -428,6 +518,7 @@ export class Vehicle {
       this.impulse(_a.multiplyScalar(-Math.min(0.55 * j, vt / kt)), p);
     }
     if (deepest > 0) this.x.addScaledVector(n, Math.min(deepest, 0.2) * 0.25);
+    if (buried > 0) this.x.addScaledVector(n, Math.min(buried, dt * 2.5));
     this.x.addScaledVector(this.v, dt);
     const wx = this.w.x * dt * 0.5, wy = this.w.y * dt * 0.5, wz = this.w.z * dt * 0.5;
     const q = this.q;
@@ -461,6 +552,7 @@ export class Vehicle {
         const vt = _t.length();
         if (vt > 1e-3) this.impulse(_t.multiplyScalar(-Math.min(0.3 * j, (vt * MASS) / 4) / vt), p);
         this.impact = Math.max(this.impact, -vn);
+        this.crash = Math.max(this.crash, -vn);
       });
     }
     const clamped = world.clampToMap(this.x.x, this.x.z);

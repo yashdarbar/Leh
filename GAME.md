@@ -144,7 +144,13 @@ The first playable map, in this repo:
   - **Tyres:** the grip curve peaks and then falls away, inside a friction circle, so you can slide. Grip and rolling drag change on tarmac, dirt on the tarmac, loose ground and water. Below walking pace the tyres hold, so the jeep parks on a slope without creeping.
   - **Engine and gearbox:** a diesel torque curve, an automatic 5-speed with reverse, a torque converter, engine braking and power loss with altitude. The HUD shows the gear and an rpm bar.
   - **Handbrake** (`Space`): locks the rear wheels for a slide or a hairpin turn.
-  - **Crashes:** the body itself hits the ground, so the jeep can roll over. Hitting walls, rocks and trees pushes it back. `R` puts it back on the road.
+  - **Crashes:** the body itself hits the ground, so the jeep can roll over. Hitting walls, rocks and trees pushes it back. `R` turns a rolled jeep back up where it lies; on its wheels, `R` puts it back on the road.
+  - **Anywhere:** you can leave the road and drive over the whole land.
+    - **Climbing:** low range (`L` on the HUD) and locked axles pull it up. Past about 30° it is pressed onto the slope, more the steeper it gets, so it grips and does not tip over. It climbs slopes of 60°. Let go of the pedals on a mountainside and it brakes by itself.
+    - **Water:** the jeep floats in the Indus and Pangong. `W` and `S` paddle, about 25 km/h.
+    - **Past the map:** the far ranges can be driven too, up to 4 km out (`ROAM` in `src/far.ts`). They are coarser than the map, with stones and the jeep's shadow drawn on the piece you are on.
+    - **Camera:** on a mountainside the chase camera leans with the slope.
+    - Tested without a browser, steering straight for the highest point near by: 297 of 300 tops reached from the road, 196 of 200 in the far ranges, no roll-overs (before: 2 of 40, with 11 roll-overs).
   - Tested numbers: 0–100 km/h in about 10 s, a 132 km/h limit (100 off-road), 42 m to stop from 100, about 0.8 g in a corner with 4° of roll.
 - **The jeep's look** (`src/jeep.ts`, `src/envmap.ts`): a 4x4 in seven paints (black by default) with clear-coat that reflects a baked sky, mountains and sun.
   - **Body:** wheel arches with flares, door lines and hinges, round headlamps behind domed lenses, a grille, winch, snorkel, rock sliders, mud flaps and a Ladakh number plate.
@@ -182,7 +188,18 @@ The first playable map, in this repo:
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
-Not in slice 1: breakdowns, camping, fuel, the passing of time (you choose the time of day; there is no clock), sound, other routes. Those are the next phases.
+Not in slice 1: breakdowns, camping, fuel, the passing of time (you choose the time of day; there is no clock), the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
+
+### The jeep's sound
+
+Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there are no recordings to download or credit. It starts with your first key or click, because browsers don't allow it before that.
+
+- **Engine:** a four-cylinder turbo diesel. The starter cranks it, it catches and settles to an idle. Each cylinder's puff goes down an exhaust pipe and its bang rings the block, so it knocks at idle, growls when it pulls and goes hollow when you lift off. Gear changes, the turbo's breath and the whine of low range and reverse are there too. Its tone started from measured recordings of a real four-cylinder diesel truck, then was made deeper and softer. Much of its bass sits at 150-500 Hz, because laptop speakers play almost nothing lower.
+- **Tyres:** a roar on tar, stones ticking and pinging on gravel, a rougher crunch on open ground, a squeal when they slide.
+- **The rest:** wind that grows with speed and height, splashes and bubbles, springs, crashes, scraping, the handbrake, and a horn that comes back off the mountains.
+- **Where you listen from:** muffled and boomy in the driver's seat, more exhaust from behind, more engine from in front.
+- **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
+- **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
 Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road and `C` for the camera. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, or `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 

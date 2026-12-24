@@ -46,7 +46,11 @@ vec2 rootXZ(out float behind) {
   vec2 c = tileO + 0.5 * uTile - uCam.xz;
   behind = dot(c, uFwd) < -uTile * 1.5 && dot(c, c) > uTile * uTile * 4.0 ? 1.0 : 0.0;
   vec2 j = vec2(hh1(tileO + aRoot.xy * 3.1), hh1(tileO.yx + aRoot.yx * 2.7)) - 0.5;
-  return tileO + aRoot.xy + j * 0.6;
+  vec2 xz = tileO + aRoot.xy + j * 0.6;
+  // nothing grows past the map's edge
+  vec2 cell = (xz - uGrid.xy) / 8.0;
+  if (min(cell.x, cell.y) < 0.0 || cell.x > uGrid.z - 1.0 || cell.y > uGrid.w - 1.0) behind = 1.0;
+  return xz;
 }
 `;
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Jeep } from './jeep';
 
+const { lerp } = THREE.MathUtils;
 const MODES = [
   { dist: 7.6, height: 2.7, look: 1.4 },
   { dist: 15, height: 5.5, look: 1.2 },
@@ -18,6 +19,7 @@ export class ChaseCam {
   private zoom = 1;
   private shake = 0;
   private first = true;
+  private tilt = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     dom.addEventListener('pointerdown', (e) => { this.dragging = true; dom.setPointerCapture(e.pointerId); });
@@ -33,7 +35,8 @@ export class ChaseCam {
   cycle() { this.mode = (this.mode + 1) % 3; this.first = true; }
   bump(amount: number) { this.shake = Math.min(1, this.shake + amount); }
 
-  update(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number) {
+  /** groundAt: the ground with the road on it; landAt: the bare land (quicker) */
+  update(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number, landAt: (x: number, z: number) => number) {
     const cam = this.camera;
     const sp = jeep.speed;
     this.shake *= Math.exp(-dt * 6);
@@ -82,10 +85,22 @@ export class ChaseCam {
       jeep.pos.y + m.height * this.zoom + Math.sin(pitch) * dist * 0.6,
       jeep.pos.z - Math.cos(yaw) * Math.cos(pitch) * dist,
     );
+    // on a mountainside it leans with the slope: from lower down looking up a climb, from higher up looking down one
+    // (not on the road, which climbs 0.177 at its steepest)
+    const g = jeep.phys.ground, up = -(g.x * Math.sin(yaw) + g.z * Math.cos(yaw)) / Math.max(g.y, 0.35);
+    const tilt = Math.sign(up) * Math.min(1.3, Math.max(0, Math.abs(up) - 0.18));
+    this.tilt += (tilt - this.tilt) * Math.min(1, dt * (this.first ? 100 : 2));
+    want.y -= this.tilt * dist * 0.9;
     if (this.first) { this.pos.copy(want); this.first = false; }
     this.pos.lerp(want, Math.min(1, dt * 7));
     const floor = groundAt(this.pos.x, this.pos.z) + 1.1;
     if (this.pos.y < floor) this.pos.y = floor;
+    // no ridge between it and the jeep
+    for (const f of [0.3, 0.55, 0.8]) {
+      const land = landAt(lerp(this.pos.x, jeep.pos.x, f), lerp(this.pos.z, jeep.pos.z, f)) + 0.5;
+      const over = land - lerp(this.pos.y, jeep.pos.y + m.look, f);
+      if (over > 0) this.pos.y += Math.min(over / (1 - f), 12);
+    }
 
     cam.position.set(this.pos.x + sx, this.pos.y + sy, this.pos.z);
     cam.lookAt(jeep.pos.x + Math.sin(this.yaw) * 2, jeep.pos.y + m.look, jeep.pos.z + Math.cos(this.yaw) * 2);

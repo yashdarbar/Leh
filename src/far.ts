@@ -6,6 +6,10 @@ import { Simplex2, smoothstep, lerp, clamp } from './noise';
 
 export const FAR_CELL = 40;
 const PAD = 180; // cells beyond the map on each side
+export const FAR_PIECE = 60; // cells to a piece of its mesh
+const FINE = 1500; // pieces within this far of the map keep every cell, the others every second one
+/** how far past the map the jeep can go, m: there are still ranges ahead of it at the end */
+export const ROAM = 4000;
 const FAR_COARSE = 2;
 
 export class Far {
@@ -76,6 +80,32 @@ export class Far {
     const fx = clamp((x - this.x0) / FAR_CELL, 0, this.nx - 1.001), fz = clamp((z - this.z0) / FAR_CELL, 0, this.nz - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * this.nx + i, h = this.h;
     return lerp(lerp(h[k], h[k + 1], u), lerp(h[k + this.nx], h[k + this.nx + 1], u), v);
+  }
+  /** cells between the mesh's points in the piece that starts at ci, cj */
+  step(ci: number, cj: number) {
+    const P = FAR_PIECE;
+    return Math.hypot(Math.max(this.i0 - ci - P, 0, ci - this.i1), Math.max(this.j0 - cj - P, 0, cj - this.j1)) * FAR_CELL < FINE ? 1 : 2;
+  }
+  /** height of a point i, j of the piece at ci, cj: a fine piece beside a coarse one lays its edge along that one's */
+  point(ci: number, cj: number, i: number, j: number) {
+    const { nx, nz, h } = this, P = FAR_PIECE, k = j * nx + i, a = i - ci, b = j - cj;
+    if (this.step(ci, cj) === 1) {
+      const lr = a === 0 ? this.step(ci - P, cj) : a === P ? this.step(ci + P, cj) : 1;
+      if (lr === 2 && b % 2 === 1 && j < nz - 1) return (h[k - nx] + h[k + nx]) / 2;
+      const tb = b === 0 ? this.step(ci, cj - P) : b === P ? this.step(ci, cj + P) : 1;
+      if (tb === 2 && a % 2 === 1 && i < nx - 1) return (h[k - 1] + h[k + 1]) / 2;
+    }
+    return h[k];
+  }
+  /** height of the mesh as it is drawn, for the wheels: the same triangles */
+  surface(x: number, z: number) {
+    const { nx, nz } = this, P = FAR_PIECE;
+    const fx = clamp((x - this.x0) / FAR_CELL, 0, nx - 1.001), fz = clamp((z - this.z0) / FAR_CELL, 0, nz - 1.001);
+    const ci = Math.floor(fx / P) * P, cj = Math.floor(fz / P) * P, st = this.step(ci, cj);
+    const i = ci + Math.floor((fx - ci) / st) * st, j = cj + Math.floor((fz - cj) / st) * st;
+    const u = (fx - i) / st, v = (fz - j) / st, i1 = Math.min(nx - 1, i + st), j1 = Math.min(nz - 1, j + st);
+    const a = this.point(ci, cj, i, j), b = this.point(ci, cj, i, j1), c = this.point(ci, cj, i1, j1), d = this.point(ci, cj, i1, j);
+    return u + v < 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
   cubic(x: number, z: number) {
     return cubicAt(this.h, this.nx, this.nz, (x - this.x0) / FAR_CELL, (z - this.z0) / FAR_CELL);

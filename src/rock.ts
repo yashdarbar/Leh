@@ -9,13 +9,15 @@ import type { ReliefMap } from './relief';
 // caught in the gullies and on the shaded side, off the steep ribs.
 //
 // Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
-// of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges.
-export function rockMaterial(o: { low: boolean; far: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; time: { value: number }; fieldBase: THREE.Color }) {
+// of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges (with `close`,
+// the piece of them the jeep is driving on: stones underfoot there too).
+export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; time: { value: number }; fieldBase: THREE.Color }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: !o.grid });
   mat.defines = {};
   if (o.grid) mat.defines.GRID = 1;
   if (o.low) mat.defines.LOW = 1;
   if (o.far) mat.defines.FAR = 1;
+  if (!o.far || o.close) mat.defines.STONES = 1;
   const noise = noiseTexture();
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noise };
@@ -68,7 +70,12 @@ float tSnow;`)
   vec2 sl = lie0 + (rel.rg - 0.5) * 5.0;
   float s0 = 1.0 - up;                       // the slope at large
   float hill = smoothstep(0.03, 0.14, s0);     // off the flats
-#ifndef FAR
+#ifdef STONES
+#ifdef FAR
+  const float farmed = 0.0;
+#else
+  float farmed = vCover.x;
+#endif
   // stones and rubble, near enough to see: small ones underfoot, thicker in some places than in others, and blocks
   // among them on the slopes
   float grit = 0.5;
@@ -77,7 +84,7 @@ float tSnow;`)
     vec4 a = texture2D(tRubble, mat2(0.8, -0.6, 0.6, 0.8) * P.xz / 23.0);
     vec4 b = texture2D(tRubble, P.xz / 4.7);
     float ka = mix(0.05, mix(0.55, 1.0, lie), hill), kb = mix(0.35, 0.8, max(lie, hill)) * (1.0 - 0.75 * smoothstep(20.0, 90.0, dist));
-    sl += ((a.rg - 0.5) * mat2(0.8, -0.6, 0.6, 0.8) * ka * 1.5 + (b.rg - 0.5) * kb) * (1.0 - vCover.x);
+    sl += ((a.rg - 0.5) * mat2(0.8, -0.6, 0.6, 0.8) * ka * 1.5 + (b.rg - 0.5) * kb) * (1.0 - farmed);
     grit = 0.5 + (a.b - 0.5) * ka + (b.b - 0.5) * kb;
   }
 #endif
@@ -112,7 +119,7 @@ float tSnow;`)
     sc = mix(sc, rk, rock);
   }
   diffuseColor.rgb = sc;
-#ifndef FAR
+#ifdef STONES
   diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.55, 0.85, hill);
 #endif
   // the snow: the line wanders, stands higher on the sunny south, and reaches down the gullies
@@ -159,6 +166,6 @@ float cloudShade;
 reflectedLight.indirectDiffuse *= 0.3 + 0.75 * tOpen * tOpen;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * uAirSun * (1.0 - tOpen) * 0.1;`);
   };
-  mat.customProgramCacheKey = () => `rock-${o.low ? 1 : 0}${o.far ? 1 : 0}${o.grid ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `rock-${o.low ? 1 : 0}${o.far ? 1 : 0}${o.grid ? 1 : 0}${o.close ? 1 : 0}`;
   return mat;
 }

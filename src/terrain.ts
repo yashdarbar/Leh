@@ -5,7 +5,7 @@ import { makeNearest } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
 import { rockMaterial } from './rock';
 import type { ReliefMap } from './relief';
-import { Far, FAR_CELL } from './far';
+import { Far, FAR_CELL, FAR_PIECE } from './far';
 import { noiseAt } from './noisetex';
 import { erode, settle, cubicAt, type Relief } from './erode';
 
@@ -116,6 +116,10 @@ export class Terrain {
   far!: Far;
   readonly material: THREE.MeshLambertMaterial;
   readonly farMaterial: THREE.MeshLambertMaterial;
+  /** the far ranges under the jeep, when it has gone out past the map */
+  readonly roamMaterial: THREE.MeshLambertMaterial;
+  private farPieces: THREE.Mesh[] = [];
+  private frames = 0;
   /** the map's ground from some way off: its slope and colour from textures */
   readonly gridMaterial: THREE.MeshLambertMaterial;
   private gridU = { slope: { value: null as THREE.Texture | null }, ground: { value: null as THREE.Texture | null }, box: { value: new THREE.Vector4() } };
@@ -145,6 +149,7 @@ export class Terrain {
     this.material = rockMaterial({ low, far: false, relief: this.relief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
     this.gridMaterial = rockMaterial({ low, far: false, grid: this.gridU, relief: this.relief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
     this.farMaterial = rockMaterial({ low, far: true, relief: this.farRelief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
+    this.roamMaterial = rockMaterial({ low, far: true, close: true, relief: this.farRelief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
   }
 
   get width() { return (this.nx - 1) * CELL; }
@@ -547,26 +552,20 @@ export class Terrain {
 
   /** The far ranges' mesh: 40 m cells near the map, 80 m ones further out, in pieces that can be culled. */
   private buildFar(noise: Simplex2, noise2: Simplex2) {
-    const F = this.far, { nx, nz, h } = F, P = 60, NEAR = 1500;
+    const F = this.far, { nx, nz, h } = F, P = FAR_PIECE;
     const nor = (i: number, j: number) => {
       const a = (q: number, w: number) => h[clamp(w, 0, nz - 1) * nx + clamp(q, 0, nx - 1)];
       return [(a(i - 1, j) - a(i + 1, j)) / (2 * FAR_CELL), 1, (a(i, j - 1) - a(i, j + 1)) / (2 * FAR_CELL)];
     };
     const inMap = (i: number, j: number) => i >= F.i0 && i < F.i1 && j >= F.j0 && j < F.j1;
-    const near = (ci: number, cj: number) => Math.hypot(Math.max(F.i0 - ci - P, 0, ci - F.i1), Math.max(F.j0 - cj - P, 0, cj - F.j1)) * FAR_CELL < NEAR;
     const c = new THREE.Color();
     for (let cj = 0; cj < nz - 1; cj += P) for (let ci = 0; ci < nx - 1; ci += P) {
-      const fine = near(ci, cj), st = fine ? 1 : 2;
+      const st = F.step(ci, cj);
       const ei = Math.min(nx - 1, ci + P), ej = Math.min(nz - 1, cj + P);
       const w = Math.ceil((ei - ci) / st) + 1, d = Math.ceil((ej - cj) / st) + 1;
       const pos = new Float32Array(w * d * 3), no = new Float32Array(w * d * 3), col = new Float32Array(w * d * 3);
-      // a fine piece beside a coarse one lays its edge along the coarse one's
-      const edge = { l: fine && !near(ci - P, cj), r: fine && !near(ci + P, cj), t: fine && !near(ci, cj - P), b: fine && !near(ci, cj + P) };
       for (let b = 0; b < d; b++) for (let a = 0; a < w; a++) {
-        const i = Math.min(ei, ci + a * st), j = Math.min(ej, cj + b * st), k = j * nx + i, q = (b * w + a) * 3;
-        let y = h[k];
-        if (((a === 0 && edge.l) || (a === w - 1 && edge.r)) && b % 2 === 1 && b < d - 1) y = (h[k - nx] + h[k + nx]) / 2;
-        if (((b === 0 && edge.t) || (b === d - 1 && edge.b)) && a % 2 === 1 && a < w - 1) y = (h[k - 1] + h[k + 1]) / 2;
+        const i = Math.min(ei, ci + a * st), j = Math.min(ej, cj + b * st), q = (b * w + a) * 3, y = F.point(ci, cj, i, j);
         const x = F.x0 + i * FAR_CELL, z = F.z0 + j * FAR_CELL, n = nor(i, j), l = Math.hypot(n[0], n[1], n[2]);
         pos[q] = x; pos[q + 1] = y; pos[q + 2] = z;
         no[q] = n[0] / l; no[q + 1] = n[1] / l; no[q + 2] = n[2] / l;
@@ -590,6 +589,7 @@ export class Terrain {
       const mesh = new THREE.Mesh(geo, this.farMaterial);
       mesh.renderOrder = 6;
       mesh.matrixAutoUpdate = false;
+      this.farPieces.push(mesh);
       this.group.add(mesh);
     }
   }
@@ -607,6 +607,15 @@ export class Terrain {
       c.mesh.material = k ? this.gridMaterial : this.material;
       c.mesh.receiveShadow = k === 0; // (the shadow map reaches 55 m)
     }
+    // past the map's edge: stones underfoot and the jeep's shadow on the piece it is on (the stones stop at 260 m).
+    // One piece wears it for the first frames whatever happens, so the shader is ready before it is needed.
+    const warm = this.frames < 3 ? this.frames++ : -1;
+    this.farPieces.forEach((m, n) => {
+      const close = (warm >= 0 && n === 0) || m.geometry.boundingBox!.distanceToPoint(eye) < 270;
+      m.frustumCulled = !(warm >= 0 && n === 0);
+      m.material = close ? this.roamMaterial : this.farMaterial;
+      m.receiveShadow = close;
+    });
   }
 
   /**
@@ -812,6 +821,9 @@ export class Terrain {
     if (u + v < 1) return ha + (hd - ha) * u + (hb - ha) * v;
     return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
   }
+
+  /** the ground anywhere: the map's, and past its edge the far ranges' */
+  groundAt(x: number, z: number) { return this.inBounds(x, z) ? this.heightAt(x, z) : this.far.surface(x, z); }
 
   slopeAt(x: number, z: number): number {
     const e = 2;

@@ -1,0 +1,105 @@
+// The jeep's sound, from the game's side: it reads the physics, tells the audio thread (sound.worklet.ts) what the jeep
+// is doing, and keeps the volume. What it all sounds like is in jeepsound.ts.
+import * as THREE from 'three';
+import url from './sound.worklet.ts?worker&url';
+import { SIG, SIGNALS } from './jeepsound';
+import { WR } from './vehicle';
+import type { Jeep, Controls } from './jeep';
+
+const { clamp, smoothstep } = THREE.MathUtils;
+const _d = new THREE.Vector3(), _r = new THREE.Vector3();
+
+export class Sound {
+  horn = false;
+  private ctx: AudioContext | null = null;
+  private node: AudioWorkletNode | null = null;
+  private out: GainNode | null = null;
+  private p = new Float32Array(SIGNALS);
+  // the hardest knocks since the last frame (the physics runs several steps a frame)
+  private bump = 0;
+  private crash = 0;
+  private scrape = 0;
+  // the engine's pull, over the frame: at its rev limit it cuts in and out many times a second, and one reading a frame
+  // of that comes out as a stutter
+  private load = 0;
+  private steps = 0;
+  // kept between visits
+  private volume = clamp(Number(localStorage.getItem('jullay.volume') ?? 0.8) || 0, 0, 1);
+  private muted = localStorage.getItem('jullay.muted') === '1';
+
+  constructor() {
+    document.addEventListener('visibilitychange', () => this.wake());
+  }
+
+  /** browsers only allow sound after a key or a click: call this on each one */
+  start() {
+    if (this.ctx) return this.wake();
+    if (this.muted || !window.AudioContext) return;
+    // (a little delay is fine for an engine, and keeps it from crackling when the laptop is busy)
+    const ctx = (this.ctx = new AudioContext({ latencyHint: 0.03 }));
+    if (!ctx.audioWorklet) return; // (only on https and on this computer)
+    ctx.audioWorklet.addModule(url).then(() => {
+      this.node = new AudioWorkletNode(ctx, 'jeep', { numberOfInputs: 0, outputChannelCount: [2] });
+      this.out = new GainNode(ctx, { gain: this.volume ** 2 });
+      this.node.connect(this.out).connect(ctx.destination);
+      this.wake();
+    }).catch((e) => console.warn('no sound:', e));
+  }
+
+  /** run or rest: no sound from a hidden tab, and no work for a muted one */
+  private wake() {
+    if (!this.ctx) return;
+    if (this.muted || document.hidden) void this.ctx.suspend(); else void this.ctx.resume();
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    localStorage.setItem('jullay.muted', this.muted ? '1' : '0');
+    this.start();
+    return this.muted ? 'Sound: off' : `Sound: ${Math.round(this.volume * 100)}%`;
+  }
+
+  louder(by: number) {
+    if (this.muted) return by > 0 ? this.toggleMute() : 'Sound: off';
+    this.volume = clamp(Math.round((this.volume + by) * 10) / 10, 0, 1);
+    localStorage.setItem('jullay.volume', String(this.volume));
+    if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.volume ** 2, this.ctx.currentTime, 0.03); // (squared: even steps to the ear)
+    return `Sound: ${Math.round(this.volume * 100)}%`;
+  }
+
+  /** after each step of the physics */
+  feel(jeep: Jeep, dt: number) {
+    const p = jeep.phys;
+    for (const w of p.wheels) if (w.contact) this.bump = Math.max(this.bump, Math.min(6, (w.prevLen - w.len) / dt));
+    this.crash = Math.max(this.crash, p.crash);
+    this.scrape = Math.max(this.scrape, p.scrape);
+    this.load += p.load; this.steps++;
+  }
+
+  /** once a frame */
+  update(jeep: Jeep, ctl: Controls, altitude: number, camera: THREE.Camera, cab: boolean) {
+    if (this.node && this.ctx?.state === 'running') {
+      const p = this.p, V = jeep.phys;
+      let tar = 0, gravel = 0, land = 0, squeal = 0, slide = 0, depth = 0, wheel = 0;
+      for (const w of V.wheels) {
+        depth = Math.max(depth, w.g.water);
+        wheel += (Math.abs(w.rate) * WR) / 4;
+        if (!w.contact) continue;
+        const loose = smoothstep(w.g.dirt, 0.2, 0.7);
+        if (!w.g.road) land += 0.25; else { tar += 0.25 * (1 - loose); gravel += 0.25 * loose; }
+        if (w.g.road && w.g.dirt < 0.45) squeal = Math.max(squeal, w.slip); else slide = Math.max(slide, w.slip);
+      }
+      const d = _d.subVectors(camera.position, jeep.pos), far = Math.max(d.length(), 1);
+      const side = -d.dot(_r.setFromMatrixColumn(camera.matrixWorld, 0)) / far;
+      p[SIG.rpm] = V.rpm; if (this.steps) p[SIG.load] = this.load / this.steps; p[SIG.speed] = V.v.length(); p[SIG.wheel] = wheel; p[SIG.gear] = V.gear;
+      p[SIG.tar] = tar; p[SIG.gravel] = gravel; p[SIG.land] = land; p[SIG.squeal] = squeal; p[SIG.slide] = slide;
+      p[SIG.depth] = Math.max(0, depth); p[SIG.afloat] = V.afloat;
+      p[SIG.bump] = this.bump; p[SIG.crash] = this.crash; p[SIG.scrape] = this.scrape;
+      p[SIG.height] = smoothstep(altitude, 3300, 5400);
+      p[SIG.cab] = cab ? 1 : 0; p[SIG.behind] = 0.5 - (0.5 * d.dot(V.fwd)) / far; p[SIG.pan] = clamp(side, -1, 1); p[SIG.near] = clamp((8 / far) ** 0.7, 0.3, 1.25);
+      p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake ? 1 : 0;
+      this.node.port.postMessage(p);
+    }
+    this.bump = this.crash = this.scrape = this.load = this.steps = 0;
+  }
+}

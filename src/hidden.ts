@@ -58,7 +58,7 @@ export class Hidden {
     const ox = (e.x - this.T.x0) / c, oz = (e.z - this.T.z0) / c, ux = dx / c, uz = dz / c;
     for (let t = 14; t < d - 10; t += Math.max(10, t * 0.035)) {
       const f = t / d, i = Math.floor(ox + ux * f), j = Math.floor(oz + uz * f);
-      if (i < 0 || j < 0 || i >= nx || j >= nz) return true;
+      if (i < 0 || j < 0 || i >= nx || j >= nz) continue; // (the eye is out past the map's edge)
       if (e.y + dy * f < low[j * nx + i]) return false;
     }
     return true;

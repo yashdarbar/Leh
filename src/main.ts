@@ -19,11 +19,12 @@ import { numAtNight, numAtTimes, setTime, STAGES, SUN_POS } from './daytime';
 import { syncLight } from './light';
 import { SunShade } from './sunshade';
 import { bakeRelief, bakeRubble } from './relief';
-import { FAR_CELL } from './far';
+import { FAR_CELL, ROAM } from './far';
 import { buildNightLights } from './nightlights';
 import { bakeEnvironment } from './envmap';
 import { Skids } from './skids';
 import { Hidden } from './hidden';
+import { Sound } from './sound';
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -103,7 +104,7 @@ async function init() {
   const nr = makeNearest(), nl = makeNearest(), nv = makeNearest();
   const world: World = {
     ground(x, z, out: Ground) {
-      const th = T.heightAt(x, z);
+      const th = T.groundAt(x, z);
       if (L.road.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4) {
         // the shoulder is a ramp from the tarmac down to the ground, not a step that would trip a wheel
         out.h = THREE.MathUtils.lerp(nr.y + ROAD_LIFT, th, THREE.MathUtils.smoothstep(nr.d, ROAD_HALF + 0.3, ROAD_HALF + 1.4));
@@ -112,6 +113,7 @@ async function init() {
         out.h = th; out.road = false; out.dirt = 1;
       }
       let w = 0;
+      if (!T.inBounds(x, z)) { out.water = 0; return out; }
       if (L.lake.nearest(x, z, L.lakeHalfWidth + 30, nl) && nl.d < L.lakeHalfWidth + 20) w = Math.max(w, L.lakeLevel - th);
       if (L.river.nearest(x, z, 16, nv)) w = Math.max(w, nv.y - 0.7 - th);
       out.water = w;
@@ -120,9 +122,10 @@ async function init() {
     altitude: toRealAlt,
     collide(x, z, r, fn) { colliders.query(x, z, r, (_c, nx, nz, pen) => fn(nx, nz, pen)); },
     clampToMap(x, z) {
-      const m = 380, b = L.bounds;
-      const cx = THREE.MathUtils.clamp(x, b.x0 + m, b.x1 - m), cz = THREE.MathUtils.clamp(z, b.z0 + m, b.z1 - m);
-      return cx !== x || cz !== z ? [cx, cz] : null;
+      const cx = THREE.MathUtils.clamp(x, T.x0 - ROAM, T.x0 + T.width + ROAM), cz = THREE.MathUtils.clamp(z, T.z0 - ROAM, T.z0 + T.depth + ROAM);
+      if (cx === x && cz === z) return null;
+      hud.message('As far as this land goes. Turn back!');
+      return [cx, cz];
     },
   };
 
@@ -160,8 +163,16 @@ async function init() {
 
   // --- input ------------------------------------------------------------------
   const keys = new Set<string>();
+  const sound = new Sound();
+  addEventListener('pointerdown', () => sound.start());
   addEventListener('keydown', (e) => {
     keys.add(e.code);
+    sound.start();
+    if (e.code === 'KeyM' && !e.repeat) hud.message(sound.toggleMute());
+    if (!e.ctrlKey && !e.metaKey) { // (with Ctrl they zoom the page)
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract') hud.message(sound.louder(-0.1));
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') hud.message(sound.louder(0.1));
+    }
     if (e.code === 'KeyR') recover();
     if (e.code === 'KeyC') chase.cycle();
     if (e.code === 'KeyH') hud.toggleHelp();
@@ -196,8 +207,18 @@ async function init() {
   shade.update(true);
 
   const rn = makeNearest();
+  let righted = -9;
   function recover() {
-    L.road.nearest(jeep.pos.x, jeep.pos.z, 5000, rn);
+    // rolled over: back on its wheels where it is, so a climb isn't lost. Otherwise back to the road.
+    if (jeep.phys.up.dot(jeep.phys.ground) < 0.5) {
+      jeep.place(jeep.pos.x, jeep.pos.z, jeep.yaw, world);
+      skids.reset();
+      hud.message('Back on its wheels');
+      righted = t;
+      return;
+    }
+    if (t - righted < 1.5) return;
+    L.road.nearest(jeep.pos.x, jeep.pos.z, 12000, rn);
     placeOnRoad(rn.s, jeep.yaw);
     skids.reset();
     hud.message('Back on the road');
@@ -233,11 +254,11 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, shade, time: (k: number) => { timeTo = k; time = k; applyTime(); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, shade, sound, time: (k: number) => { timeTo = k; time = k; applyTime(); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
-  const landAt = (x: number, z: number) => (T.inBounds(x, z) ? T.heightAt(x, z) : T.far.linear(x, z));
+  const landAt = (x: number, z: number) => T.groundAt(x, z);
   const sunInSight = () => {
     const p = camera.position, d = SUN_POS;
     if (d.y > 0.95) return 1;
@@ -246,22 +267,23 @@ async function init() {
     return Math.max(0, open);
   };
 
-  let stuckTime = 0, splashT = 0, splashW = 0;
+  let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
   renderer.setAnimationLoop(() => {
     const dt = Math.min(0.1, clock.getDelta());
     t += dt;
     acc += dt;
     const ctl = started ? controls() : { throttle: 0, steer: 0, handbrake: false };
     let n = 0;
-    while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); acc -= STEP; n++; }
+    while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); sound.feel(jeep, STEP); acc -= STEP; n++; }
     if (n === 10) acc = 0;
     jeep.syncObject();
     if (jeep.impact > 2) chase.bump(Math.min(1, jeep.impact / 10));
-    if (jeep.inWaterTime > 2.5) { hud.message('Too deep! Towed back to the road.'); recover(); }
+    // out of its depth: it floats
+    if (jeep.phys.afloat > 0.9) { if (!afloat) hud.message('Afloat! W and S paddle, A and D steer'); afloat = true; } else if (jeep.phys.afloat < 0.1) afloat = false;
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
-    if (jeep.upsideDownTime > 2) { hud.message('Rolled over! Press R to get back on the road', 4); jeep.upsideDownTime = -30; }
+    if (jeep.upsideDownTime > 2) { hud.message('Rolled over! Press R to turn it back up', 4); jeep.upsideDownTime = -30; }
 
     // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
@@ -277,7 +299,7 @@ async function init() {
     // wheels in the water throw up rings and froth
     if ((splashT -= dt) < 0 && jeep.speed > 0.8) {
       const w = jeep.phys.wheels[(splashW = (splashW + 1) % 4)];
-      if (w.contact && w.g.water > 0.04) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
+      if ((w.contact || jeep.phys.afloat > 0.5) && w.g.water > 0.04) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
     }
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
@@ -299,7 +321,9 @@ async function init() {
     lights.update(THREE.MathUtils.smoothstep(time, 2.3, 3.2), post.height, camera.fov);
     dust.setHeight(post.height); smoke.setHeight(post.height);
 
-    chase.update(dt, jeep, groundAt);
+    chase.update(dt, jeep, groundAt, landAt);
+    sound.horn = started && keys.has('KeyB');
+    sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2);
     sky.update(t, jeep.pos);
     water.update(t);
     T.uniforms.uTime.value = t;
@@ -317,7 +341,7 @@ async function init() {
         }
       }
       lastS = s;
-    }
+    } else if (frameNo % 30 === 0 && L.road.nearest(jeep.pos.x, jeep.pos.z, 12000, sNear)) lastS = sNear.s; // (far off it: roughly, for the kilometres)
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm);
 

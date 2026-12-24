@@ -1,0 +1,500 @@
+// What the jeep sounds like, worked out sample by sample. Nothing is recorded: every sound is built from what makes it.
+//
+// The engine is a four-cylinder turbo diesel. Each cylinder fires in its turn (twice per turn of the crank for the
+// four of them), and every firing does two things: the hot gas leaves as a puff down the exhaust, a pipe with its own
+// echo and a silencer at the end, and the bang rings the iron of the block, which is the diesel's knock. No two
+// cylinders are quite alike and no two bangs are the same, which is what keeps it from sounding like an organ.
+// The turbo, the fan, the gears and the starter motor sit on top.
+//
+// The tyres hum on tar, crunch on gravel (hundreds of small stones a second, each a tick of its own), knock over
+// rocks and squeal when they slide. Then the wind, the water, the springs, the body hitting things, and the horn.
+//
+// This file knows nothing of the browser: sound.worklet.ts runs it on the browser's audio thread, so a slow frame
+// never makes it stutter, and it can be run and measured on its own.
+// the same as in vehicle.ts (not imported: that would bring the whole of three.js onto the audio thread)
+const IDLE = 850, REDLINE = 4200;
+
+/** what the game tells it, every frame */
+export const SIG = {
+  rpm: 0, load: 1, speed: 2, wheel: 3, gear: 4,
+  /** how much of the jeep stands on each kind of ground, 0..1 */
+  tar: 5, gravel: 6, land: 7,
+  /** tyres sliding, m/s: on tar, on loose ground */
+  squeal: 8, slide: 9,
+  depth: 10, afloat: 11,
+  /** the hardest knock since the last frame: the springs (m/s), the body (m/s); and the body scraping (m/s) */
+  bump: 12, crash: 13, scrape: 14,
+  /** 0 in the valley .. 1 on the highest passes */
+  height: 15,
+  /** where you listen from: in the cab, behind it (1) or in front (0), to one side (-1..1), how loud from there */
+  cab: 16, behind: 17, pan: 18, near: 19,
+  horn: 20, handbrake: 21,
+} as const;
+export const SIGNALS = 22;
+
+const LEVEL = 0.8; // the whole mix
+// no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes
+// differ in length
+const STRONG = [1.2, 0.85, 1.08, 0.87], LATE = [0, 0.0009, 0.0014, 0.0004];
+// the body's panels: note, how long it rings, how loud
+const PLATE = [[205, 0.05, 0.8], [331, 0.042, 0.75], [517, 0.036, 0.7], [866, 0.028, 0.6], [1430, 0.02, 0.5], [2510, 0.012, 0.4]];
+const IRON = [0.95, 0.75, 0.4, 0.38, 0.2];
+const N = 32; // worked out in blocks of this many samples
+const TAU = Math.PI * 2;
+const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** soft limit: straight through when quiet, never past 1 */
+const soft = (x: number) => { const c = x < -3 ? -3 : x > 3 ? 3 : x; return (c * (27 + c * c)) / (27 + 9 * c * c); };
+
+/** something that rings when struck: a damped sine, `decay` seconds down to a third */
+class Ring {
+  private a1 = 0; private a2 = 0; private g = 0; private y1 = 0; private y2 = 0;
+  constructor(private sr: number, f: number, decay: number, gain = 1) { this.tune(f, decay, gain); }
+  tune(f: number, decay: number, gain = 1) {
+    const r = Math.exp(-1 / (decay * this.sr)), w = (TAU * Math.min(f, this.sr * 0.45)) / this.sr;
+    this.a1 = 2 * r * Math.cos(w); this.a2 = -r * r; this.g = gain * Math.sin(w);
+  }
+  tick(x: number) {
+    const y = x + 1e-18 + this.a1 * this.y1 + this.a2 * this.y2; // (never quite silent: numbers too small to hold are slow)
+    this.y2 = this.y1; this.y1 = y;
+    return y * this.g;
+  }
+}
+
+/** a band of sound round f, wide for a small q; `low` is everything under f */
+class Band {
+  private a1 = 0; private a2 = 0; private a3 = 0; private k = 1; private c1 = 0; private c2 = 0;
+  low = 0;
+  constructor(private sr: number, f = 1000, q = 0.7) { this.set(f, q); }
+  set(f: number, q: number) {
+    const g = Math.tan((Math.PI * clamp(f, 10, this.sr * 0.45)) / this.sr);
+    this.k = 1 / q; this.a1 = 1 / (1 + g * (g + this.k)); this.a2 = g * this.a1; this.a3 = g * this.a2;
+  }
+  tick(x: number) {
+    const v3 = x - this.c2, v1 = this.a1 * this.c1 + this.a2 * v3, v2 = this.c2 + this.a2 * this.c1 + this.a3 * v3;
+    this.c1 = 2 * v1 - this.c1; this.c2 = 2 * v2 - this.c2;
+    this.low = v2;
+    return v1 * this.k;
+  }
+}
+
+export class JeepSound {
+  private want = new Float32Array(SIGNALS);
+  private s = new Float64Array(SIGNALS);
+  private follow = new Float64Array(SIGNALS);
+  private seed = 20261;
+  // the engine
+  private state: 'off' | 'cranking' | 'running' = 'off';
+  private crankT = 0; private rpm = 0; private rpm1 = 0; private flare = 0; private fire = 0;
+  private ph = 0; private cyl = -1; private piloted = false;
+  private amp = new Float64Array(4).fill(1); private luck = new Float64Array(4);
+  private knock = 0;
+  private spool = 0; private ph1 = 0; private ph2 = 0; private ph3 = 0; private ph4 = 0;
+  private pipe: Float32Array; private pipeAt = 0; private pipeLp = 0; private hdrLp = 0;
+  private exHp = 0; private exHp2 = 0;
+  private sigh = 0;
+  // the rest
+  private stoneEnv = 0; private rockEnv = 0; private tl = 0; private tr = 0; private lowN = 0; private lowN2 = 0; private wob = 0; private wobTo = 0;
+  private gust = 0; private gustTo = 0; private gustT = 0;
+  private surge = 0; private splash = 0; private wasDepth = 0;
+  private bub = Array.from({ length: 6 }, () => ({ f: 0, ph: 0, a: 0, d: 0, up: 0 })); private bubNext = 0;
+  private stoneNext = 0; private stoneAt = new Int32Array(5); private stoneA = new Float64Array(5); private sq1 = 0; private sq2 = 0; private sqJ = 0;
+  private thumpA = 0; private thumpPh = 0; private thumpF = 60; private bumpWait = 0; private crashEnv = 0; private debris = 0; private crashWait = 0; private busy = 0;
+  private lastGear = 1; private lastHand = 0; private ratchet = 0; private ratchetT = 0; private clunkIn = 0;
+  private hornA = 0; private h1 = 0; private h2 = 0;
+  private quiet = 1; private since = 0;
+  // buses for one block
+  private bay = new Float64Array(N); private ex = new Float64Array(N); private hit = new Float64Array(N); private far = new Float64Array(N);
+  private rl = new Float64Array(N); private rr = new Float64Array(N); private wl = new Float64Array(N); private wr = new Float64Array(N);
+  // the mix
+  private bLp = 0; private bLp2 = 0; private eLp = 0; private eLp2 = 0; private rlLp = 0; private rrLp = 0; private wlLp = 0; private wrLp = 0;
+  private yard: Float32Array; private yardAt = 0; private yLp = 0; private yLp2 = 0;
+  private hills: Float32Array; private hillsAt = 0; private hLp = 0; private hLp2 = 0;
+
+  private iron: Band[]; private body: Band[]; private plate: Ring[]; private stones: Ring[]; private rattle: Ring[]; private boxes: Ring[]; private tick2: Ring[];
+  private muff: Band; private mech: Band; private intake: Band; private fan: Band; private hiss: Band; private boom: Band; private chest: Band; private warm: Band;
+  private tarL: Band; private tarR: Band; private gr1: Band; private gr2: Band; private gr3: Band; private lnd1: Band; private lnd2: Band; private scr: Band;
+  private sqA: Band; private sqB: Band; private wA: Band; private wB: Band; private wistle: Band; private wat1: Band; private wat2: Band; private slosh: Band; private crunch: Band; private hornB: Band;
+
+  constructor(readonly sr: number) {
+    const ring = (f: number, d: number, g: number) => new Ring(sr, f, d, g), band = (f: number, q: number) => new Band(sr, f, q);
+    // how fast each reading is followed (seconds)
+    const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
+    for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
+    this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
+    // the iron of the block: the knock (broad bands, or it would ring like bells)
+    this.iron = [band(880, 1.5), band(1480, 1.8), band(1960, 5), band(2700, 1.5), band(4600, 1.2)];
+    // the hollow of the body and floor over the exhaust
+    this.body = [band(140, 1.2), band(290, 1.3), band(520, 1.3)];
+    this.plate = PLATE.map(([f, d, g]) => ring(f, d, g));
+    this.stones = Array.from({ length: 5 }, () => ring(1500, 0.006, 1));
+    this.rattle = [ring(1180, 0.022, 0.5), ring(1830, 0.016, 0.45), ring(2740, 0.012, 0.35)];
+    this.boxes = [ring(215, 0.028, 0.8), ring(365, 0.02, 0.5)];
+    this.tick2 = [ring(2650, 0.004, 0.8), ring(3800, 0.003, 0.5), ring(120, 0.03, 0.9), ring(690, 0.009, 0.35)];
+    this.muff = band(700, 0.6); this.mech = band(1800, 0.8); this.intake = band(520, 0.9); this.fan = band(430, 0.6); this.hiss = band(5200, 1.2); this.boom = band(92, 1.6); this.chest = band(105, 0.8); this.warm = band(270, 0.75);
+    this.tarL = band(800, 0.55); this.tarR = band(830, 0.55); this.gr1 = band(1500, 0.9); this.gr2 = band(2900, 1.0); this.gr3 = band(4900, 1.0); this.lnd1 = band(420, 0.8); this.lnd2 = band(1100, 0.8); this.scr = band(1100, 0.6);
+    this.sqA = band(980, 3.5); this.sqB = band(2150, 4); this.wA = band(400, 0.6); this.wB = band(400, 0.6); this.wistle = band(1250, 9); this.wat1 = band(850, 0.5); this.wat2 = band(3000, 0.6); this.slosh = band(420, 0.9); this.crunch = band(1300, 0.6); this.hornB = band(1900, 0.8);
+  }
+
+  /** noise, -1..1 */
+  private rnd() { return (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0) * 4.656612873077393e-10; }
+  /** 0..1 */
+  private r01() { return this.rnd() * 0.5 + 0.5; }
+
+  /** the newest readings; the first ones start the engine */
+  set(p: ArrayLike<number>) {
+    this.want.set(p);
+    this.since = 0;
+    const w = this.want;
+    if (this.state === 'off') { this.state = 'cranking'; this.crankT = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.lastGear = w[SIG.gear]; this.lastHand = w[SIG.handbrake]; this.wasDepth = w[SIG.depth]; }
+    // the springs: a thump, and what hangs on the jeep rattles
+    if (w[SIG.bump] > 0.55 && this.bumpWait <= 0) {
+      const k = Math.min(1, (w[SIG.bump] - 0.4) / 4.5);
+      this.thump(0.5 * k ** 1.15, 74 - 18 * k);
+      this.bumpWait = 0.1;
+    }
+    if (w[SIG.crash] > 0.6 && this.crashWait <= 0) {
+      const k = Math.min(1, w[SIG.crash] / 11);
+      this.crashEnv = Math.max(this.crashEnv, k ** 0.8);
+      // (a different dent each time, or it would sound like a gong)
+      for (const [j, [f, d, g]] of PLATE.entries()) this.plate[j].tune(f * (1 + 0.16 * this.rnd()), d, g);
+      this.debris = Math.max(this.debris, k);
+      this.thump(0.75 * k, 58);
+      this.crashWait = 0.12;
+    }
+    // a gear going in: a little clunk through the frame, more for low range
+    if (w[SIG.gear] !== this.lastGear) { this.clunkIn = w[SIG.gear] === 0 || this.lastGear === 0 ? 0.9 : w[SIG.gear] < 0 || this.lastGear < 0 ? 0.8 : 0.42; this.lastGear = w[SIG.gear]; }
+    // the handbrake's ratchet, and the lever dropping again
+    if (w[SIG.handbrake] !== this.lastHand) { this.lastHand = w[SIG.handbrake]; if (this.lastHand) { this.ratchet = 5; this.ratchetT = 0; } else this.clunkIn = Math.max(this.clunkIn, 0.35); }
+    // into the water at speed
+    if (w[SIG.depth] > 0.12 && this.wasDepth <= 0.12) this.splash = Math.max(this.splash, Math.min(1, w[SIG.speed] / 11));
+    this.wasDepth = w[SIG.depth];
+  }
+
+  private thump(a: number, f: number) { if (a > this.thumpA) { this.thumpA = a; this.thumpPh = 0; this.thumpF = f; } }
+
+  render(L: Float32Array, R: Float32Array) {
+    if (this.state === 'off') { L.fill(0); R.fill(0); return; }
+    for (let o = 0; o < L.length; o += N) this.block(L, R, o, Math.min(N, L.length - o));
+  }
+
+  private block(L: Float32Array, R: Float32Array, o: number, n: number) {
+    const { s, want, follow, sr } = this, dt = n / sr;
+    for (let i = 0; i < SIGNALS; i++) s[i] += (want[i] - s[i]) * follow[i];
+    for (const b of [this.bay, this.ex, this.hit, this.far, this.rl, this.rr, this.wl, this.wr]) b.fill(0);
+    // the game has gone quiet (a hidden tab, a long stop): so does this
+    this.since += dt;
+    this.quiet += ((this.since > 0.7 ? 0 : 1) - this.quiet) * Math.min(1, dt / 0.12);
+    this.bumpWait -= dt; this.crashWait -= dt;
+    if (Math.abs(this.wob - this.wobTo) < 0.05) this.wobTo = this.rnd();
+    this.wob += (this.wobTo - this.wob) * Math.min(1, dt * 7);
+
+    this.crankshaft(dt);
+    this.engine(n);
+    this.extras(n);
+    this.tyres(n);
+    this.wind(n, dt);
+    this.water(n, dt);
+    this.knocks(n, dt);
+    this.horn(n);
+    this.mix(L, R, o, n);
+  }
+
+  /** the engine's speed: the starter, the catch, then the game's */
+  private crankshaft(dt: number) {
+    if (this.state === 'cranking') {
+      this.crankT += dt;
+      this.rpm = 235 * Math.min(1, this.crankT / 0.08);
+      if (this.crankT > 0.72) { this.state = 'running'; this.flare = 620; this.rpm1 = this.rpm; }
+      return;
+    }
+    this.fire = Math.min(1, this.fire + dt / 0.09);
+    this.flare *= Math.exp(-dt / 0.42);
+    const want = this.s[SIG.rpm] + this.flare;
+    this.rpm1 += (want - this.rpm1) * Math.min(1, dt / (this.flare > 60 ? 0.07 : 0.018));
+    // idling, it hunts a little
+    this.rpm += (this.rpm1 * (1 + 0.012 * this.wob * clamp(1.6 - this.rpm1 / 1000, 0.15, 1)) - this.rpm) * Math.min(1, dt / 0.018);
+  }
+
+  private engine(n: number) {
+    const { s, sr, bay, ex, amp, luck, pipe, iron, body } = this;
+    const rpm = this.rpm, rn = clamp((rpm - IDLE) / (REDLINE - IDLE), 0, 1);
+    const load = s[SIG.load], pull = clamp(load, 0, 1.15), over = clamp(-load * 9, 0, 1) * smooth(rpm, 1100, 1900);
+    const inc = rpm / 120 / sr;
+    // the puff: sharper the harder it pulls
+    const a = (0.15 + 0.07 * rn) * (1 - 0.22 * pull), puff = (this.state === 'cranking' ? 0.2 : this.fire * (0.64 + 0.36 * pull)) * (1 - 0.05 * over);
+    const hiss = 0.12 + 0.3 * pull + 0.12 * rn;
+    const bang = this.fire * (1 + 0.2 * pull) * (1 - 0.82 * over) * (1 - 0.34 * rn), bangK = Math.exp(-1 / ((0.0032 - 0.0014 * rn) * sr));
+    const rough = 0.1 + 0.05 * (1 - rn);
+    const D1 = Math.round(sr * 0.0102), D2 = Math.round(sr * 0.0027), P = pipe.length;
+    const wet = s[SIG.afloat];
+    this.muff.set(lerp(380, 900, pull * 0.7 + rn * 0.3) * (1 - 0.5 * wet), 0.62);
+    const kP = 1 - Math.exp((-TAU * 950) / sr), kH = 1 - Math.exp((-TAU * 60) / sr), kH2 = 1 - Math.exp((-TAU * 30) / sr);
+    const warm = 0.58 - 0.28 * pull, growl = 1.1 + 1.1 * pull, late = rpm / 30;
+    let { ph, cyl, knock, pipeAt, pipeLp, hdrLp, exHp, exHp2 } = this;
+    for (let i = 0; i < n; i++) {
+      ph += inc;
+      if (ph >= 1) ph -= 1;
+      const turn = ph * 4, c = turn | 0, x = turn - c;
+      if (c !== cyl) {
+        // the next cylinder fires: each has its own strength, and each bang its own luck
+        cyl = c;
+        amp[c] = STRONG[c] * (1 + rough * this.rnd());
+        this.luck[c] = Math.max(0, late * LATE[c] + 0.035 * this.r01());
+        knock += bang * STRONG[(c + 1) & 3] * (0.78 + 0.44 * this.r01());
+        this.piloted = false;
+      } else if (x > 0.93 && !this.piloted) { this.piloted = true; knock += bang * 0.3 * this.r01(); } // the first small squirt of fuel
+      const nz = this.rnd();
+      // the puff leaving the cylinder, the tail of the one before it, and the gas rushing with them
+      const c0 = (c + 3) & 3, x1 = Math.max(0, x - luck[c]) / a, x2 = (x + 1 - luck[c0]) / a;
+      const p = puff * (amp[c] * (x1 * Math.exp(1 - x1) + 0.2 * Math.sin(Math.PI * x)) + amp[c0] * x2 * Math.exp(1 - x2));
+      let y = p + nz * p * hiss;
+      // down the pipe and back: a short one at the engine, a long one to the tail
+      const d1 = pipe[(pipeAt - D1 + P) % P], d2 = pipe[(pipeAt - D2 + P) % P];
+      pipeLp += (d1 - pipeLp) * kP; hdrLp += (d2 - hdrLp) * kP;
+      y -= 0.22 * pipeLp + 0.14 * hdrLp;
+      pipe[pipeAt] = y;
+      if (++pipeAt === P) pipeAt = 0;
+      this.muff.tick(y);
+      y = this.muff.low;
+      exHp += (y - exHp) * kH; y -= 0.6 * exHp;
+      exHp2 += (y - exHp2) * kH2; y -= exHp2;
+      const e = soft(y * growl);
+      // (the warm part is the bass a small speaker can still play: the puffs' overtones between 150 and 500 Hz)
+      ex[i] += 0.17 * e + 0.14 * this.chest.tick(e) + warm * this.warm.tick(soft(y * 5));
+      // the knock in the iron
+      knock *= bangK;
+      const k = knock * (0.06 + 0.94 * nz);
+      let b = 0;
+      for (let j = 0; j < 5; j++) b += iron[j].tick(k) * IRON[j];
+      let h = 0;
+      for (let j = 0; j < 3; j++) h += body[j].tick(e);
+      bay[i] += (0.36 + 0.3 * pull) * b + 0.16 * h;
+    }
+    this.ph = ph; this.cyl = cyl; this.knock = knock; this.pipeAt = pipeAt; this.pipeLp = pipeLp; this.hdrLp = hdrLp; this.exHp = exHp; this.exHp2 = exHp2;
+  }
+
+  /** what turns with the engine: valve gear, fan, turbo, gears; and the starter motor */
+  private extras(n: number) {
+    const { s, sr, bay } = this;
+    const rpm = this.rpm, rn = clamp((rpm - IDLE) / (REDLINE - IDLE), 0, 1), pull = clamp(s[SIG.load], 0, 1.15);
+    if (this.state === 'cranking') {
+      // it labours against each compression
+      const up = Math.min(1, this.crankT / 0.03), out = clamp((0.76 - this.crankT) / 0.05, 0, 1), inc = rpm / 120 / sr;
+      for (let i = 0; i < n; i++) {
+        const c = 0.5 + 0.5 * Math.cos(TAU * 4 * (this.ph + i * inc));
+        const f = 590 * (1 - 0.17 * c) * (0.55 + 0.45 * up);
+        this.ph1 += f / sr; this.ph1 -= this.ph1 | 0;
+        this.ph2 += (f * 2.94) / sr; this.ph2 -= this.ph2 | 0;
+        const saw = this.ph1 * 2 - 1;
+        bay[i] += up * out * (0.014 + 0.03 * c) * (soft(2 * saw) + 0.45 * Math.sin(TAU * this.ph2) + 3.4 * this.mech.tick(this.rnd()) + 1.6 * this.fan.tick(this.rnd()));
+      }
+      return;
+    }
+    // the turbo takes a moment to spin up, and sighs when you lift off
+    const boost = clamp(pull * 1.05, 0, 1) * smooth(rpm, 1150, 2500), dt = n / sr;
+    if (boost < this.spool - 0.25 && this.spool > 0.45) this.sigh = Math.max(this.sigh, this.spool * 0.8);
+    this.spool += (boost - this.spool) * Math.min(1, dt / (boost > this.spool ? 0.55 : 0.32));
+    this.sigh *= Math.exp(-dt / 0.11);
+    const sp = this.spool, tf = 1500 + 2100 * sp + 500 * rn, ta = 0.0004 + 0.0022 * sp * sp; // (barely a whistle: a loud one sounds like a mosquito)
+    this.hiss.set(tf * 0.82, 1.1);
+    this.intake.set(330 + 520 * rn, 0.9);
+    this.fan.set(260 + 420 * rn, 0.55);
+    // the gears: loud in low range and reverse, where they are cut straight; the final drive hums at speed
+    const shaft = (s[SIG.wheel] / 0.42 / TAU) * 6.6, straight = this.want[SIG.gear] <= 0 ? 1 : 0;
+    const gf = shaft * (straight ? 31 : 12), ga = (straight ? 0.016 : 0.004) * smooth(s[SIG.wheel], 0.6, straight ? 3.5 : 16) * (0.45 + 0.55 * Math.min(1, Math.abs(s[SIG.load]) * 1.3)) * (1 - 0.6 * s[SIG.afloat]);
+    const mechA = this.fire * (0.022 + 0.045 * rn * rn), fanA = this.fire * (0.012 + 0.11 * rn * rn), inA = this.fire * (0.012 + 0.2 * pull * (0.25 + 0.75 * rn));
+    const hs = 0.012 * sp * sp + 0.035 * this.sigh;
+    for (let i = 0; i < n; i++) {
+      const suck = 0.5 + 0.5 * Math.cos(TAU * (this.ph * 4 + 0.35));
+      let y = this.mech.tick(this.rnd()) * mechA * (0.7 + 0.6 * suck) + this.fan.tick(this.rnd()) * fanA + this.intake.tick(this.rnd()) * inA * suck + this.hiss.tick(this.rnd()) * hs;
+      this.ph1 += tf / sr; this.ph1 -= this.ph1 | 0; this.ph2 += (tf * 1.503) / sr; this.ph2 -= this.ph2 | 0;
+      y += ta * (Math.sin(TAU * this.ph1) + 0.35 * Math.sin(TAU * this.ph2));
+      if (ga > 1e-5) {
+        this.ph3 += gf / sr; this.ph3 -= this.ph3 | 0;
+        const w = TAU * this.ph3;
+        y += ga * (Math.sin(w) + 0.45 * Math.sin(2 * w + 0.6) + 0.2 * Math.sin(3 * w));
+      }
+      bay[i] += y;
+    }
+  }
+
+  private tyres(n: number) {
+    const { s, sr, rl, rr } = this, v = s[SIG.speed], tar = s[SIG.tar], gravel = s[SIG.gravel], land = s[SIG.land], dry = 1 - 0.7 * clamp(s[SIG.depth] * 3, 0, 1);
+    // tar: a broad roar that rises with speed, and the hum of the tread blocks
+    const roar = tar * dry * 0.62 * Math.pow(clamp(v / 28, 0, 1.3), 1.45);
+    if (roar > 1e-5) {
+      this.tarL.set(560 + 17 * v, 0.55); this.tarR.set(585 + 17 * v, 0.55);
+      const hf = (s[SIG.wheel] / 0.42 / TAU) * 27, ha = tar * dry * 0.034 * smooth(v, 4, 24), dark = 1 - Math.exp((-TAU * 900) / sr);
+      for (let i = 0; i < n; i++) {
+        this.lowN += (this.rnd() - this.lowN) * 0.004;
+        this.ph4 += (hf * (1 + 0.5 * this.lowN)) / sr; this.ph4 -= this.ph4 | 0;
+        const w = TAU * this.ph4, hum = ha * (1 + 5 * this.lowN) * (Math.sin(w) + 0.5 * Math.sin(2 * w + 1));
+        this.tl += (this.tarL.tick(this.rnd()) - this.tl) * dark; this.tr += (this.tarR.tick(this.rnd()) - this.tr) * dark;
+        rl[i] += roar * this.tl + hum; rr[i] += roar * this.tr + hum;
+      }
+    }
+    // gravel and open ground: every stone is a tick, and there are more of them the faster you go
+    const loose = gravel + land, sl = s[SIG.slide];
+    if (loose > 0.004 && (v > 0.15 || sl > 0.3)) {
+      const go = v + sl * 1.2, rate = clamp(go * 34, 0, 620) * loose * dry, each = 0.62 * (0.45 + 0.55 * smooth(go, 0, 12)) / Math.sqrt(1 + rate / 90);
+      const kS = Math.exp(-1 / (0.0026 * sr)), kR = Math.exp(-1 / (0.011 * sr)), rocks = clamp(go * 5, 0, 55) * (land + 0.25 * gravel) * dry;
+      const pS = rate / sr, pR = rocks / sr, pT = (clamp(v - 2.5, 0, 14) * 0.42 * loose * dry) / sr;
+      const bed = loose * dry * 0.13 * smooth(go, 0.5, 20), rum = loose * 5 * smooth(v, 0.5, 15), crunch = 0.5 * gravel;
+      const shh = 0.32 * loose * smooth(sl, 0.8, 9), stones = this.stones;
+      this.scr.set(900 + 60 * Math.min(sl, 12), 0.6);
+      for (let i = 0; i < n; i++) {
+        const u = this.r01();
+        if (u < pS) this.stoneEnv += each * (0.25 + this.r01() ** 2 * 1.5);
+        if (u > 1 - pR) this.rockEnv += 0.55 * this.r01() ** 2 + 0.08;
+        if (u > 0.5 && u < 0.5 + pT) {
+          // one thrown up against the wheel arch or the floor
+          const r = stones[(this.stoneNext = (this.stoneNext + 1) % stones.length)];
+          r.tune(620 + 1900 * this.r01() ** 1.5, 0.004 + 0.009 * this.r01(), 1);
+          this.stoneAt[this.stoneNext] = i; this.stoneA[this.stoneNext] = (0.05 + 0.16 * this.r01() ** 2) * smooth(v, 2, 14);
+        }
+        this.stoneEnv *= kS; this.rockEnv *= kR;
+        const w1 = this.rnd(), w2 = this.rnd(), e = this.stoneEnv;
+        const g1 = this.gr1.tick(w1 * e + w2 * bed), g2 = this.gr2.tick(w1 * e), g3 = this.gr3.tick(w2 * e);
+        const r1 = this.lnd1.tick(w2 * (this.rockEnv + crunch * e) + w1 * bed), r2 = this.lnd2.tick(w1 * (this.rockEnv + crunch * e));
+        this.lowN2 += (w2 - this.lowN2) * 0.012;
+        const m = 1.1 * r1 + 0.5 * r2 + rum * this.lowN2 * 0.16 + shh * this.scr.tick(w1);
+        rl[i] += 0.55 * g1 + 0.26 * g2 + 0.09 * g3 + m; rr[i] += 0.5 * g1 + 0.16 * g2 + 0.2 * g3 + m;
+      }
+    }
+    for (const [j, r] of this.stones.entries()) {
+      const at = this.stoneAt[j], a = this.stoneA[j];
+      for (let i = 0; i < n; i++) this.hit[i] += r.tick(i === at ? a : 0);
+      this.stoneA[j] = 0;
+    }
+    // sliding on tar: the rubber sticks and lets go hundreds of times a second
+    const q = s[SIG.squeal], qa = 0.46 * smooth(q, 2.2, 7.5) * dry;
+    if (qa > 1e-4) {
+      const f = 560 + 30 * Math.min(q, 13);
+      this.sqA.set(f * 1.6, 3); this.sqB.set(f * 3.4, 3.5);
+      for (let i = 0; i < n; i++) {
+        const w = this.rnd();
+        this.sqJ += (w - this.sqJ) * 0.003;
+        const j = 1 + 2.2 * this.sqJ;
+        this.sq1 += (f * j) / sr; this.sq1 -= this.sq1 | 0; this.sq2 += (f * 1.135 * (2 - j)) / sr; this.sq2 -= this.sq2 | 0;
+        const x = this.sq1 + this.sq2 - 1 + 0.5 * w, y = qa * (0.75 * this.sqA.tick(x) + 0.45 * this.sqB.tick(x) + 0.12 * x);
+        rl[i] += y; rr[i] += y * 0.9;
+      }
+    }
+  }
+
+  private wind(n: number, dt: number) {
+    const { s, wl, wr } = this, v = s[SIG.speed], h = s[SIG.height];
+    // it blows in gusts, harder on the passes
+    if ((this.gustT -= dt) < 0) { this.gustT = 0.7 + 2.4 * this.r01(); this.gustTo = this.r01() ** 1.6; }
+    this.gust += (this.gustTo - this.gust) * Math.min(1, dt * 1.1);
+    const blow = (0.03 + 0.12 * h * h) * (0.4 + 1.1 * this.gust), own = 0.3 * Math.pow(clamp(v / 32, 0, 1.4), 2);
+    const f = 260 + 260 * this.gust * (0.4 + h) + 9 * v, w = blow * 0.05 * h + own * 0.05;
+    this.wA.set(f, 0.62); this.wB.set(f * 1.13, 0.62); this.wistle.set(f * 2.2 + 300, 11);
+    for (let i = 0; i < n; i++) {
+      const a = this.rnd(), b = this.rnd(), k = blow + own * (1 + 0.35 * this.wob), t = w * 9 * this.wistle.tick(a);
+      const x = this.wA.tick(a), y = this.wB.tick(0.35 * a + 0.8 * b);
+      wl[i] += k * (0.6 * x + this.wA.low) + t; wr[i] += k * (0.6 * y + this.wB.low) + t;
+    }
+  }
+
+  private water(n: number, dt: number) {
+    const { s, sr, rl, rr } = this, depth = s[SIG.depth], fl = s[SIG.afloat], v = s[SIG.speed];
+    this.splash *= Math.exp(-dt / 0.34);
+    const run = clamp(depth / 0.35, 0, 1) * (1 - 0.55 * fl) * Math.pow(clamp(v / 9, 0, 1), 1.2);
+    const pad = fl * (0.25 + 0.75 * smooth(v, 0.3, 5)) * 0.12, all = 0.5 * run + 0.95 * this.splash;
+    if (all + pad < 1e-4) return;
+    // drops and froth come in bursts; bubbles go up and get shorter, so their note rises
+    const pB = (fl * (14 + 5 * v) + 60 * run + 90 * this.splash) / sr;
+    this.slosh.set(330 + 130 * this.wob, 0.9);
+    this.wat1.set(700 + 420 * this.splash + 25 * v, 0.5);
+    for (let i = 0; i < n; i++) {
+      const a = this.rnd(), b = this.rnd();
+      this.surge += (Math.abs(a) - this.surge) * 0.0011;
+      const g = all * clamp(0.4 + (this.surge - 0.5) * 9, 0.08, 2.2), x = this.wat1.tick(a) * g, y = this.wat2.tick(b) * g;
+      let z = pad * (1 + 0.8 * this.wob) * this.slosh.tick(b);
+      if (this.r01() < pB) {
+        const u = this.bub[(this.bubNext = (this.bubNext + 1) % this.bub.length)], q = this.r01();
+        u.f = 260 + 1250 * q * q; u.a = (0.035 + 0.05 * this.r01()) * (0.5 + 0.5 * Math.max(fl, run)); u.ph = 0; u.d = Math.exp(-1 / ((0.012 + 0.03 * (1 - q)) * sr)); u.up = 1 + (0.35 + 0.8 * this.r01()) / (0.05 * sr);
+      }
+      for (const u of this.bub) if (u.a > 1e-5) { u.ph += u.f / sr; u.ph -= u.ph | 0; u.f *= u.up; u.a *= u.d; z += u.a * Math.sin(TAU * u.ph); }
+      rl[i] += 0.8 * x + 0.42 * y + z; rr[i] += 0.7 * x + 0.5 * y + z;
+    }
+  }
+
+  /** the springs, the body, the gear lever */
+  private knocks(n: number, dt: number) {
+    const { s, sr, hit, plate, rattle, boxes, tick2 } = this;
+    let tk = 0, cl = 0;
+    if (this.ratchet > 0 && (this.ratchetT -= dt) <= 0) { this.ratchet--; this.ratchetT = 0.032; tk = 0.05 + 0.02 * this.r01(); }
+    if (this.clunkIn > 0) { cl = this.clunkIn * 0.16; tk = Math.max(tk, this.clunkIn * 0.035); this.clunkIn = 0; }
+    const drag = clamp(s[SIG.scrape] / 9, 0, 1), dragA = drag > 0.01 ? 0.028 * Math.sqrt(drag) : 0;
+    if (tk + cl + dragA + this.thumpA + this.crashEnv + this.debris > 0.002) this.busy = 0.8;
+    if ((this.busy -= dt) < 0) return;
+    const thK = Math.exp(-1 / (0.075 * sr)), crK = Math.exp(-1 / (0.05 * sr)), start = this.thumpA;
+    this.debris *= Math.exp(-dt / 0.3);
+    for (let i = 0; i < n; i++) {
+      const w = this.rnd(), fresh = this.thumpPh === 0 && start > 0.001;
+      this.thumpPh += this.thumpF / sr;
+      this.thumpA *= thK;
+      let y = this.thumpA * Math.sin(TAU * Math.min(this.thumpPh, 40)) * 0.8;
+      const kick = fresh ? this.thumpA : 0;
+      for (const r of boxes) y += r.tick(kick * 1.0);
+      for (const r of rattle) y += r.tick(kick * 0.34 + (this.r01() < (14 * this.thumpA + 60 * this.debris) / sr ? 0.2 * this.r01() * Math.min(1, this.thumpA * 3 + this.debris) : 0));
+      // the panels: struck, or dragged along the ground
+      this.crashEnv *= crK;
+      const grit = dragA > 0 && this.r01() < 0.02 + 0.05 * drag ? dragA * w * 2.2 : 0, hitIt = this.crashEnv * this.crashEnv * w * 0.24 + grit;
+      for (const r of plate) y += r.tick(hitIt * 0.5);
+      this.crunch.tick(w * (this.crashEnv * 0.75 + dragA * 1.6));
+      y += this.crunch.low + 0.1 * this.crashEnv * w;
+      y += tick2[0].tick(i === 0 ? tk : 0) + tick2[1].tick(i === 0 ? tk : 0) + tick2[2].tick(i === 0 ? cl : 0) + tick2[3].tick(i === 0 ? cl : 0);
+      hit[i] += y;
+      this.far[i] += y * 0.25;
+    }
+  }
+
+  /** two trumpets, a third apart */
+  private horn(n: number) {
+    const { s, sr, bay, far } = this;
+    if (s[SIG.horn] < 0.002 && this.hornA < 0.002) return;
+    this.hornA = s[SIG.horn];
+    for (let i = 0; i < n; i++) {
+      this.h1 += 396 / sr; this.h1 -= this.h1 | 0; this.h2 += 498 / sr; this.h2 -= this.h2 | 0;
+      const x = soft(2.6 * Math.sin(TAU * this.h1) + 0.9 * Math.sin(2 * TAU * this.h1)) + soft(2.6 * Math.sin(TAU * this.h2) + 0.9 * Math.sin(2 * TAU * this.h2));
+      const y = this.hornA * (0.1 * x + 0.34 * this.hornB.tick(x));
+      bay[i] += y; far[i] += y * 0.45;
+    }
+  }
+
+  /** from the jeep to your ears: through the cab's walls or round the body, off the ground, and back off the mountains */
+  private mix(L: Float32Array, R: Float32Array, o: number, n: number) {
+    const { s, sr, bay, ex, hit, far, rl, rr, wl, wr, yard, hills } = this;
+    const cab = s[SIG.cab], rear = s[SIG.behind], near = lerp(s[SIG.near], 1, cab), pan = s[SIG.pan] * (1 - cab);
+    const k = (f: number) => 1 - Math.exp((-TAU * f) / sr);
+    const kB = k(lerp(lerp(6500, 3000, rear), 1100, cab)), kE = k(lerp(lerp(1500, 2600, rear), 520, cab)), kR = k(lerp(12000, 1150, cab)), kW = k(lerp(9000, 900, cab));
+    const gB = lerp(lerp(1, 0.66, rear), 0.95, cab) * near, gE = lerp(lerp(0.62, 1, rear), 0.62, cab) * near, gR = lerp(1, 1.1, cab) * near, gW = lerp(1, 0.75, cab), gH = lerp(1, 1.15, cab) * near;
+    const pl = Math.min(1, 1 - pan * 0.7), pr = Math.min(1, 1 + pan * 0.7), Y = yard.length, H = hills.length;
+    const t1 = Math.round(sr * 0.0043), t2 = Math.round(sr * 0.0061), t3 = Math.round(sr * 0.0173), t4 = Math.round(sr * 0.0229), e1 = Math.round(sr * 0.41), e2 = Math.round(sr * 0.67), e3 = Math.round(sr * 1.03);
+    const kY = k(2600), kH = k(1100), bounce = (1 - 0.6 * cab) * 0.24, boomG = cab * 0.9, open = 0.5 * (1 - 0.7 * cab), q = this.quiet, V = LEVEL;
+    for (let i = 0; i < n; i++) {
+      this.bLp += (bay[i] - this.bLp) * kB; this.bLp2 += (this.bLp - this.bLp2) * kB;
+      this.eLp += (ex[i] - this.eLp) * kE; this.eLp2 += (this.eLp - this.eLp2) * kE;
+      let m = gB * this.bLp2 + gE * this.eLp2 + gH * hit[i];
+      if (boomG > 0.001) m += boomG * this.boom.tick(ex[i]);
+      yard[this.yardAt] = m;
+      const y = (t: number) => yard[(this.yardAt - t + Y) % Y];
+      this.yLp += (y(t1) - 0.55 * y(t3) - this.yLp) * kY; this.yLp2 += (y(t2) - 0.55 * y(t4) - this.yLp2) * kY;
+      if (++this.yardAt === Y) this.yardAt = 0;
+      // the mountains answer the horn and a crash, and the engine very faintly
+      const hh = (t: number) => hills[(this.hillsAt - t + H) % H];
+      const b1 = hh(e1), b2 = hh(e2), b3 = hh(e3);
+      this.hLp += (b1 + 0.35 * b3 - this.hLp) * kH; this.hLp2 += (0.75 * b2 + 0.35 * b3 - this.hLp2) * kH;
+      hills[this.hillsAt] = far[i] + 0.05 * ex[i] + 0.28 * b2;
+      if (++this.hillsAt === H) this.hillsAt = 0;
+      this.rlLp += (rl[i] - this.rlLp) * kR; this.rrLp += (rr[i] - this.rrLp) * kR; this.wlLp += (wl[i] - this.wlLp) * kW; this.wrLp += (wr[i] - this.wrLp) * kW;
+      L[o + i] = q * soft(V * (pl * (m + bounce * this.yLp + gR * this.rlLp) + gW * this.wlLp + open * this.hLp));
+      R[o + i] = q * soft(V * (pr * (m + bounce * this.yLp2 + gR * this.rrLp) + gW * this.wrLp + open * this.hLp2));
+    }
+  }
+}

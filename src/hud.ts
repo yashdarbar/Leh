@@ -101,8 +101,9 @@ export class Hud {
     const ctx = this.map.getContext('2d')!;
     ctx.clearRect(0, 0, this.map.width, this.map.height);
     ctx.drawImage(this.base, 0, 0);
-    const [px, pz] = this.proj(x, z);
-    const dpr = this.map.width / 260;
+    const dpr = this.map.width / 260, rim = 9 * dpr;
+    // (off the little map's edge, the arrow waits at its rim)
+    const q = this.proj(x, z), px = Math.min(this.map.width - rim, Math.max(rim, q[0])), pz = Math.min(this.map.height - rim, Math.max(rim, q[1]));
     ctx.save();
     ctx.translate(px, pz);
     ctx.rotate(-yaw + Math.PI);

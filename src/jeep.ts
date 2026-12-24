@@ -183,11 +183,10 @@ export class Jeep {
   onGround = true;
   surface: Ground = { h: 0, road: true, water: 0, dirt: 0 };
   impact = 0;
-  inWaterTime = 0;
   upsideDownTime = 0;
   get steer() { return this.phys.steer; }
   get rpm() { return this.phys.rpm; }
-  get gearLabel() { return this.phys.gear < 0 ? 'R' : this.speed < 0.3 && this.phys.throttle < 0.05 ? 'N' : String(this.phys.gear); }
+  get gearLabel() { return this.phys.gear < 0 ? 'R' : this.speed < 0.3 && this.phys.throttle < 0.05 ? 'N' : this.phys.gear === 0 ? 'L' : String(this.phys.gear); }
   get dirt() { return dirtU.uDirt.value; }
 
   /** the headlamps' light on the ground (one spot between the two lamps: at any distance they light the same
@@ -556,7 +555,6 @@ export class Jeep {
 
   place(x: number, z: number, yaw: number, world: World) {
     this.phys.place(x, z, yaw, world);
-    this.inWaterTime = 0;
     this.upsideDownTime = 0;
     this.sync(world);
     this.syncObject();
@@ -571,7 +569,6 @@ export class Jeep {
     const loose = !this.surface.road || this.surface.dirt > 0.45;
     if (this.surface.water > 0.35) dirtU.uDirt.value = Math.max(0, dirtU.uDirt.value - dt * 0.25 * Math.min(1, this.speed / 3 + 0.3));
     else if (loose && p.contacts > 0) dirtU.uDirt.value = Math.min(1, dirtU.uDirt.value + dt * Math.min(1, this.speed / 12) * 0.012);
-    this.inWaterTime = this.surface.water > 1.1 ? this.inWaterTime + dt : 0;
     this.upsideDownTime = p.up.y < 0.35 && this.speed < 2 ? this.upsideDownTime + dt : 0;
   }
 

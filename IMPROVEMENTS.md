@@ -18,7 +18,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 5 | Camera that shows the mountains | Small | To do |
 | 6 | Snow and flags at Chang La | Medium | To do |
 | | **Part 2: a living place** | | |
-| 7 | Sound | Large | To do |
+| 7 | Sound | Large | Doing (the jeep is done, the places are not) |
 | 8 | A sun that moves by itself | Medium | To do |
 | 9 | Wind and weather | Medium | To do |
 | 10 | Life on the road | Large | To do |
@@ -142,20 +142,20 @@ Status is one of: To do, Doing, Done.
 
 ### 7. Sound
 
-**Now:** none at all. Of everything on this list, this would probably change the feel the most.
+**Now:** the jeep has all its sounds (`src/jeepsound.ts`). The places are still silent.
 
 **Do:**
-- [ ] Engine that follows the revs and the load, with gear changes.
-- [ ] Tyres: a hum on tar, a crunch on gravel, a splash in water, a squeal in a slide.
-- [ ] Wind that grows with height and speed.
+- [x] Engine that follows the revs and the load, with gear changes.
+- [x] Tyres: a hum on tar, a crunch on gravel, a splash in water, a squeal in a slide.
+- [x] Wind that grows with height and speed.
 - [ ] Places: flags flapping at the pass, the Indus, small waves at Pangong, monastery bells and horns, birds and dogs in villages.
-- [ ] Bumps and crashes.
-- [ ] A mute key and a volume setting.
+- [x] Bumps and crashes.
+- [x] A mute key (`M`) and a volume setting (`-` and `+`).
 - [ ] Maybe later: quiet music when a big view opens.
 
 **Done when:** with your eyes closed you can tell tar from gravel, and the valley from the pass.
 
-**Needs a choice:** make all sounds in code (nothing to download, no licences) or use free recordings (more real, but each needs its licence checked and credited).
+**The jeep's sounds are made in code:** nothing to download and no licences. The places can go the same way, or use free recordings (more real, but each needs its licence checked and credited).
 
 ### 8. A sun that moves by itself
 
