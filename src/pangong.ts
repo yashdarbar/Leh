@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { Layout } from './layout';
 import type { Terrain } from './terrain';
-import { SUN_DIR } from './terrain';
 import { makeNearest } from './polyline';
 import { mulberry32 } from './noise';
 import type { Tier } from './quality';
-import { atNight } from './night';
+import { atTimes, LIGHT_DIR } from './daytime';
+import { shadeTex, boxNear } from './light';
 
 // Pangong Tso: the air over the lake, drawn as a volume.
 //
@@ -15,9 +15,9 @@ import { atNight } from './night';
 //   - a ray march through the air at half resolution: height haze broken up by a baked 3D noise,
 //     two-lobe Henyey-Greenstein scattering, steps packed near the eye, interleaved-gradient jitter
 //   - mist lying on the water ("mist sleeping on the river"), marched separately inside its thin slab
-//   - light shafts: each step asks whether the sun reaches it. The film taps its shadow map; here the sun
-//     never moves, so the answer is baked once per 8-unit cell as the height below which the ridges
-//     towards the sun hide it. One texture read a step, and the shafts are a whole range wide.
+//   - light shafts: each step asks whether the sun reaches it. The film taps its shadow map; here the mountains'
+//     shade is already known everywhere as the height below which the ridges towards the sun hide it
+//     (sunshade.ts). One texture read a step, and the shafts are a whole range wide.
 //   - a depth-aware bilateral upsample back to full size (in post.ts's finish pass)
 // The finish pass also takes, round the lake only: a Karis-weighted bright pass, the anamorphic streak,
 // luma-weighted grain with a 1/255 dither, and a grade of its own. The sky takes their self-shadowed clouds.
@@ -37,10 +37,8 @@ const HALF = (v: number) => {
 };
 
 /**
- * One RGBA texture over the lake and the ranges round it:
- *   r: the height below which the sun is hidden by the ground towards it (the shafts)
- *   g: water (1 over the lake, softening onto the shore), where the mist lies
- *   b: the ground's height
+ * A texture over the lake and the ranges round it: water (1 over the lake, softening onto the shore), where
+ * the mist lies.
  */
 function bakeZone(L: Layout, T: Terrain) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -53,26 +51,12 @@ function bakeZone(L: Layout, T: Terrain) {
   x1 = Math.min(T.x0 + T.width, x1 + pad); z1 = Math.min(T.z0 + T.depth, z1 + pad);
   const nx = Math.ceil((x1 - x0) / C) + 1, nz = Math.ceil((z1 - z0) / C) + 1;
 
-  let hMax = -1e9;
-  for (let k = 0; k < T.heights.length; k++) hMax = Math.max(hMax, T.heights[k]);
-  const hl = Math.hypot(SUN_DIR.x, SUN_DIR.z), dx = SUN_DIR.x / hl, dz = SUN_DIR.z / hl, rise = SUN_DIR.y / hl;
-
-  const top = new Float32Array(nx * nz), water = new Float32Array(nx * nz), ground = new Float32Array(nx * nz);
+  const water = new Float32Array(nx * nz);
   const nl = makeNearest();
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * C, z = z0 + j * C, k = j * nx + i;
       const h = T.heightAt(x, z);
-      ground[k] = h;
-      // the highest ground along the line to the sun, brought down by how far the sun's ray climbs to it
-      let t = 4, m = -1e3;
-      while (true) {
-        const c = T.heightAt(x + dx * t, z + dz * t) - rise * t;
-        if (c > m) m = c;
-        if (hMax - rise * t < m || t > 1400) break;
-        t += 6;
-      }
-      top[k] = m;
       const near = L.lake.nearest(x, z, L.lakeHalfWidth + 120, nl) && nl.d < L.lakeHalfWidth + 100;
       water[k] = near ? THREE.MathUtils.smoothstep(L.lakeLevel - h, -1.5, 0.6) : 0;
     }
@@ -87,13 +71,12 @@ function bakeZone(L: Layout, T: Terrain) {
     }
     water.set(soft);
   }
-  const data = new Uint16Array(nx * nz * 4);
-  for (let k = 0; k < nx * nz; k++) {
-    data[k * 4] = HALF(top[k]); data[k * 4 + 1] = HALF(water[k]); data[k * 4 + 2] = HALF(ground[k]); data[k * 4 + 3] = HALF(1);
-  }
-  const tex = new THREE.DataTexture(data, nx, nz, THREE.RGBAFormat, THREE.HalfFloatType);
+  const data = new Uint16Array(nx * nz);
+  for (let k = 0; k < nx * nz; k++) data[k] = HALF(water[k]);
+  const tex = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.unpackAlignment = 1;
   tex.needsUpdate = true;
   return { tex, origin: new THREE.Vector2(x0, z0), size: new THREE.Vector2((nx - 1) * C, (nz - 1) * C) };
 }
@@ -133,7 +116,8 @@ function bakeNoise3() {
 
 const AIR = /* glsl */ `
   precision highp sampler3D;
-  uniform sampler2D tDepth, tZone, tHist;
+  uniform sampler2D tDepth, tZone, tHist, tShade;
+  uniform vec4 uShadeA;
   uniform sampler3D tNoise3;
   uniform mat4 uCamWorld, uPrevVP;
   uniform float uHistK;
@@ -148,11 +132,12 @@ const AIR = /* glsl */ `
   float viewW(float d) { float n = uNearFar.x, f = uNearFar.y; return n * f / (f - d * (f - n)); }
   vec4 zone(vec3 p) {
     vec2 uv = (p.xz - uZoneO) / uZoneS;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(-1e3, 0.0, -1e3, 0.0);
-    return textureLod(tZone, uv, 0.0);
+    vec2 sh = textureLod(tShade, (p.xz - uShadeA.xy) * uShadeA.zw, 0.0).rg;
+    float w = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) ? 0.0 : textureLod(tZone, uv, 0.0).r;
+    return vec4(sh.r, w, sh.g, 0.0);
   }
   // sunlit, or under the shadow a ridge throws towards it
-  float sunVis(vec4 z, float y) { return smoothstep(z.r - 2.5, z.r + 2.5, y); }
+  float sunVis(vec4 z, float y) { return smoothstep(z.r - z.b, z.r + z.b, y); }
 
   void main() {
     vec3 rv = normalize(vec3((vUv * 2.0 - 1.0) / uProj, -1.0));
@@ -275,7 +260,9 @@ export class PangongAir {
         tNoise3: { value: n3 },
         uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() },
-        uSun: { value: SUN_DIR.clone() },
+        uSun: { value: LIGHT_DIR },
+        tShade: { value: shadeTex[0] },
+        uShadeA: { value: boxNear },
         uSunCol: { value: lin(0xfff0de, 3.4) },
         uAmb: { value: lin(0xb4cbe6, 0.06) },
         uMistCol: { value: lin(0xdbe6f5, 0.8) },
@@ -297,11 +284,11 @@ export class PangongAir {
       fragmentShader: AIR,
     });
     this.quad = new FullScreenQuad(this.mat);
-    // by moonlight the same air: the shafts and the mist lit cold and dim
+    // the same air in the evening's gold and red, and by moonlight, cold and dim
     const u = this.mat.uniforms;
-    atNight(u.uSunCol.value, 0xaec2ff, 0.34);
-    atNight(u.uAmb.value, 0x1b2645, 0.03);
-    atNight(u.uMistCol.value, 0x4a5a80, 0.12);
+    atTimes(u.uSunCol.value, [0xffc98c, 3.6], [0xff8a48, 3.4], [0xff7a50, 0.001], [0xaec2ff, 0.34]);
+    atTimes(u.uAmb.value, [0xc4bcc8, 0.055], [0x8f80a8, 0.045], [0x4a5a90, 0.03], [0x1b2645, 0.03]);
+    atTimes(u.uMistCol.value, [0xf0d8c4, 0.65], [0xc09aa8, 0.4], [0x6474a0, 0.2], [0x4a5a80, 0.12]);
   }
 
   render(r: THREE.WebGLRenderer, depth: THREE.Texture, camera: THREE.PerspectiveCamera, w: number, h: number, t: number, strength: number) {

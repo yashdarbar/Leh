@@ -5,14 +5,12 @@
 // whether a blade grows there, how tall, what colour, and where the ground is.
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
-import { SUN_DIR, GROUND_H_GLSL } from './terrain';
+import { GROUND_H_GLSL } from './terrain';
 import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
 import { mulberry32 } from './noise';
-import { nightU } from './night';
 
 const CELL = 8;
-const S3 = `vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})`;
 
 interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, number]; roots: number; blades: number; levels: number; wide: number }
 
@@ -31,7 +29,6 @@ uniform vec2 uIn;        // fade in over this distance range (far rings)
 uniform vec2 uOut;       // fade out over this range
 attribute vec2 aTile;
 attribute vec4 aRoot;
-varying float vSun;
 varying float vT;
 varying vec3 vGW;
 vec3 gPos;
@@ -112,7 +109,6 @@ void coverMain() {
   c *= mix(0.45, 1.0, smoothstep(0.0, 0.85, t));
   c = mix(c, c * vec3(1.3, 1.2, 0.85), t * t * 0.45);
   vColor = vec4(c, 1.0);
-  vSun = grd.a;
   vT = t;
   vGW = p;
 }
@@ -148,7 +144,6 @@ void coverMain() {
   vec3 c = mix(grd.rgb, vec3(lum), 0.3) * mix(0.55, 1.05, hh1(xz * 7.3));
   c *= mix(vec3(1.0), vec3(1.08, 0.95, 0.88), step(0.8, r2));
   vColor = vec4(c, 1.0);
-  vSun = grd.a;
   vT = 0.0;
   vGW = gPos;
 }
@@ -241,25 +236,20 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.uniforms.uNight = nightU.uNight;
     sh.vertexShader = sh.vertexShader
       .replace('#include <clipping_planes_pars_vertex>', `#include <clipping_planes_pars_vertex>\nuniform float uWide;\n${COMMON}\n${main}`)
       .replace('#include <color_vertex>', 'coverMain();')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = gNrm;')
       .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vSun;\nvarying float vT;\nvarying vec3 vGW;')
-      // the ground's sun shade dims the sun (or moon) only, not the headlamps
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
-        'getDirectionalLightInfo( directionalLight, directLight );',
-        'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= vSun;'))
+      .replace('#include <common>', '#include <common>\nvarying float vT;\nvarying vec3 vGW;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 {
   // light through the blades when looking towards the sun
   vec3 vd = normalize(vGW - cameraPosition);
-  float tr = pow(max(dot(vd, ${S3}), 0.0), 4.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.6) * tr * vT * 1.4 * vSun * (1.0 - uNight);
+  float tr = pow(max(dot(vd, uLightDir), 0.0), 4.0);
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.3, 0.3, 0.22) * tr * vT * 1.4 * ridgeSun(vGW);
 }`);
   };
   m.customProgramCacheKey = () => 'cover-' + (grass ? 'g' : 'p');

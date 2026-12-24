@@ -4,8 +4,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise';
 import { noiseTexture } from './noisetex';
-import { SUN_DIR } from './terrain';
-import { nightU } from './night';
 
 export type TreeKind = 'poplar' | 'willow' | 'bush' | 'shrub';
 
@@ -293,11 +291,9 @@ export function foliage(shape: 'round' | 'narrow', low = false): THREE.Material 
   if (low) m.defines = { LOW: 1 };
   // the high tier draws into a multisampled target: soft leaf edges from alpha-to-coverage
   else m.alphaToCoverage = true;
-  const S = `vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})`;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = floraTime;
     sh.uniforms.tNoise = { value: noiseTexture() };
-    sh.uniforms.uNight = nightU.uNight;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 uniform float uTime;
@@ -338,7 +334,6 @@ vObjP = position;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D tNoise;
-uniform float uNight;
 varying float vLeaf;
 varying vec3 vLeafW;
 varying vec3 vObjP;`)
@@ -371,8 +366,8 @@ if (vLeaf > 0.5) normal = normalize(vNormal);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 {
   vec3 vd = normalize(vLeafW - cameraPosition);
-  float tr = pow(max(dot(vd, ${S}), 0.0), 3.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.92, 0.55) * tr * 1.1 * vLeaf * (1.0 - uNight);
+  float tr = pow(max(dot(vd, uLightDir), 0.0), 3.0);
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.3, 0.29, 0.2) * tr * 1.1 * vLeaf * ridgeSun(vLeafW);
 }`);
   };
   m.customProgramCacheKey = () => 'foliage-' + key;

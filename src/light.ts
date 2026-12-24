@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { LIGHT_DIR, SUN_POS, atTimes, numAtTimes } from './daytime';
+
+// What every material shares about the light, put into three.js's own shaders:
+//   - the mountains' shade: the sun (or moon) reaches a point only if it stands above the shadow the ridges throw
+//     over it (sunshade.ts). Land, houses, trees, the jeep and the water all go into the shade together.
+//   - the air: height fog that turns the ranges blue with distance and glows toward the sun.
+// These uniforms have to be the same objects in every material. three.js clones a material's uniforms, so these
+// clone to themselves.
+const share = <T extends { clone(): unknown }>(o: T): T => { (o as { clone(): unknown }).clone = () => o; return o; };
+
+/** the haze: at the horizon, and what the far valleys sink into */
+export const HAZE = new THREE.Color(0xb4cbe6);
+const airBlue = share(new THREE.Color(0x6f92c9).multiplyScalar(0.95)); // the blue the far ranges take on
+const airSun = share(new THREE.Color(0xffe2bc).multiplyScalar(1.25)); // the haze looking toward the sun
+const sunSky = share(new THREE.Vector4(0, 1, 0, 0.55)); // toward the sun, and how strongly the haze glows there
+const lightDir = share(new THREE.Vector3(0, 1, 0));
+/** the shade maps' places in the world: x0, z0, 1/width, 1/depth */
+export const boxNear = share(new THREE.Vector4(0, 0, 1, 1)), boxFar = share(new THREE.Vector4(0, 0, 1, 1));
+/** the shade maps themselves (the map, the far ranges); filled in by SunShade before anything is drawn */
+export const shadeTex: THREE.Texture[] = [share(new THREE.Texture()), share(new THREE.Texture())];
+export const shareTexture = (i: number, t: THREE.Texture) => { shadeTex[i] = share(t); };
+
+atTimes(airBlue, [0x7f93c4, 0.72], [0x6470ac, 0.42], [0x3a4a80, 0.28], [0x1b2645, 0.4]);
+atTimes(airSun, [0xffc27c, 1.3], [0xff8c44, 1.0], [0xc86848, 0.34], [0x2a3866, 0.6]);
+numAtTimes([0.55, 0.75, 0.95, 0.8, 0.3], (v) => { sunSky.w = v; });
+
+const uniforms = {
+  uAirBlue: { value: airBlue },
+  uAirSun: { value: airSun },
+  uSunSky: { value: sunSky },
+  uLightDir: { value: lightDir },
+  uShadeA: { value: boxNear },
+  uShadeB: { value: boxFar },
+  tShade: { value: shadeTex },
+};
+Object.assign(THREE.UniformsLib.fog, uniforms);
+for (const lib of Object.values(THREE.ShaderLib)) if (lib.uniforms.fogColor) Object.assign(lib.uniforms, uniforms);
+
+/** call after setTime */
+export function syncLight() {
+  lightDir.copy(LIGHT_DIR);
+  sunSky.x = SUN_POS.x; sunSky.y = Math.max(SUN_POS.y, 0.0); sunSky.z = SUN_POS.z;
+}
+
+// --- aerial perspective, for every material that uses fog ------------------------------------------
+// Exponential height fog integrated along the view ray: thick in the valleys, thin over the passes, so
+// summits stay crisp against the sky while the valley floors far off sink into blue. Toward the sun the
+// haze warms. fogDensity is used as a plain (not squared) density.
+const FOG_FALL = 1 / 95; // per unit of height (a unit is 12 m of real altitude)
+THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
+#ifdef USE_FOG
+  varying vec3 vFogView;
+#endif`;
+THREE.ShaderChunk.fog_vertex = /* glsl */ `
+#ifdef USE_FOG
+  vFogView = mvPosition.xyz;
+#endif`;
+THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
+#ifdef USE_FOG
+  uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir;
+  uniform vec4 uSunSky, uShadeA, uShadeB;
+  uniform highp sampler2D tShade[2];
+  varying vec3 vFogView;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear;
+    uniform float fogFar;
+  #endif
+  // how much of the sun gets past the ridges to a point: 0 in their shadow, 1 in the open
+  float ridgeSun(vec3 p) {
+    vec2 a = (p.xz - uShadeA.xy) * uShadeA.zw;
+    vec2 t = all(greaterThan(a, vec2(0.0))) && all(lessThan(a, vec2(1.0)))
+      ? textureLod(tShade[0], a, 0.0).rg
+      : textureLod(tShade[1], (p.xz - uShadeB.xy) * uShadeB.zw, 0.0).rg;
+    return smoothstep(-t.g, t.g, p.y - t.r);
+  }
+  vec3 fogWorld() { return cameraPosition + (vec4(vFogView, 0.0) * viewMatrix).xyz; }
+#endif`;
+THREE.ShaderChunk.fog_fragment = /* glsl */ `
+#ifdef USE_FOG
+  {
+    float fd = length(vFogView);
+    vec3 fdir = (vec4(vFogView / max(fd, 1e-3), 0.0) * viewMatrix).xyz;
+    #ifdef FOG_EXP2
+      float k = ${FOG_FALL.toFixed(6)};
+      float dy = fdir.y * fd;
+      float hf = exp(-k * max(cameraPosition.y, 0.0)) * (abs(k * dy) > 1e-3 ? (1.0 - exp(-k * dy)) / (k * dy) : 1.0);
+      float fogFactor = 1.0 - exp(-fogDensity * fd * hf);
+    #else
+      float fogFactor = smoothstep(fogNear, fogFar, fd);
+    #endif
+    float fsun = max(dot(fdir, uSunSky.xyz), 0.0);
+    float fglow = uSunSky.w * (0.75 * pow(fsun, 6.0) + 0.25 * fsun * fsun);
+    #ifdef FOG_EXP2
+      // aerial perspective first: thin dry air scatters blue, so the ranges go blue-grey with distance well
+      // before they go pale (every far shot of the route: Pangong's far shore, the Stok range from Leh)
+      float blueF = 1.0 - exp(-fogDensity * 2.6 * fd * hf);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uAirBlue, uAirSun * 0.6, fglow * 0.7), blueF * 0.62);
+    #endif
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uAirSun, fglow), fogFactor * 0.85);
+  }
+#endif`;
+
+// the ridges' shade dims the sun (or moon) only, never the jeep's headlamps
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  `getDirectionalLightInfo( directionalLight, directLight );
+		#ifdef USE_FOG
+		directLight.color *= ridgeSun( fogWorld() );
+		#endif`);

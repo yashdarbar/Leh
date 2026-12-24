@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { Tier } from './quality';
-import { SUN_DIR } from './terrain';
+import { SUN_POS, MOON_DIR, atTimes, numAtTimes } from './daytime';
 import { nightU } from './night';
 import type { PangongAir } from './pangong';
 
@@ -84,11 +84,34 @@ const STREAK = /* glsl */ `
     outColor = vec4(s / ws, 1.0);
   }`;
 
+// sun shafts: the bright sky carried along the line from the sun, cut off by anything standing in front of it, so
+// light streams through the notches between ridges and past the poplars. They are soft, so they are drawn at 1/4
+// size with jittered steps and then blurred; at full size this was the dearest thing in a view of the sunset.
+const RAYS = /* glsl */ `
+  uniform sampler2D tScene, tDepth;
+  uniform vec2 uSun;
+  in vec2 vUv;
+  out vec4 outColor;
+  void main() {
+    vec2 st = (uSun - vUv) / float(RAY_STEPS);
+    vec2 uv = vUv + st * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float acc = 0.0, w = 1.0;
+    for (int i = 0; i < RAY_STEPS; i++) {
+      vec2 q = clamp(uv, vec2(0.002), vec2(0.998));
+      float sky = step(0.99999, textureLod(tDepth, q, 0.0).r);
+      float l = dot(textureLod(tScene, q, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+      acc += sky * smoothstep(0.9, 3.0, l) * w;
+      w *= RAY_FADE;
+      uv += st;
+    }
+    outColor = vec4(acc / float(RAY_STEPS), 0.0, 0.0, 1.0);
+  }`;
+
 const FINISH = /* glsl */ `
-  uniform sampler2D tScene, tDepth, tBloomA, tBloomB, tAir, tStreak;
+  uniform sampler2D tScene, tDepth, tBloomA, tBloomB, tAir, tStreak, tRays;
   uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn, uNight, uLampOn;
   uniform vec2 uSun, uTexel, uProj, uNearFar;
-  uniform vec3 uRaysCol, uLampA, uLampB, uLampD, uLampCol;
+  uniform vec3 uRaysCol, uGlareCol, uLampA, uLampB, uLampD, uLampCol;
   in vec2 vUv;
   out vec4 outColor;
 
@@ -223,30 +246,15 @@ const FINISH = /* glsl */ `
     c += (texture(tBloomA, vUv).rgb * 0.55 + texture(tBloomB, vUv).rgb * 0.45) * uBloom;
     if (uZone > 0.001) c += texture(tStreak, vUv).rgb * vec3(0.28, 0.5, 1.0) * 0.9 * uZone;
 
-    // sun shafts: the bright sky carried along the line from the sun, cut off by anything standing in front of it,
-    // so light streams through the notches between ridges and past the poplars. Jittered steps.
-    if (uRays > 0.001) {
-      vec2 dir = uSun - vUv;
-      vec2 st = dir / float(RAY_STEPS);
-      vec2 uv = vUv + st * rand(vUv * 31.7 + fract(uTime));
-      float acc = 0.0, w = 1.0;
-      for (int i = 0; i < RAY_STEPS; i++) {
-        vec2 q = clamp(uv, vec2(0.002), vec2(0.998));
-        float sky = step(0.99999, texture(tDepth, q).r);
-        float l = dot(texture(tScene, q).rgb, vec3(0.2126, 0.7152, 0.0722));
-        acc += sky * smoothstep(0.9, 3.0, l) * w;
-        w *= 0.95;
-        uv += st;
-      }
-      c += uRaysCol * acc * uRays * exp(-length(dir * vec2(uAspect, 1.0)) * 1.6) / float(RAY_STEPS);
-    }
+    // sun shafts (RAYS)
+    if (uRays > 0.001) c += uRaysCol * texture(tRays, vUv).r * uRays * exp(-length((uSun - vUv) * vec2(uAspect, 1.0)) * 1.6);
 
     // glare when looking toward the sun
     if (uSunSeen > 0.001) {
       vec2 sd = (vUv - uSun) * vec2(uAspect, 1.0);
       float glare = exp(-length(sd) * 3.2) * 0.12 + exp(-length(sd) * 12.0) * 0.25;
       float streak = exp(-abs(sd.y) * 260.0) * exp(-abs(sd.x) * 3.0) * 0.35;
-      c += (vec3(1.0, 0.86, 0.68) * glare + vec3(0.7, 0.8, 1.0) * streak) * uSunSeen;
+      c += (uGlareCol * glare + uGlareCol * vec3(0.7, 0.93, 1.47) * streak) * uSunSeen;
     }
 
     c = toSRGB(aces(max(c, 0.0)));
@@ -279,6 +287,9 @@ export class Post {
   private sA: THREE.WebGLRenderTarget;
   private sB: THREE.WebGLRenderTarget;
   private streak: THREE.ShaderMaterial;
+  private rA: THREE.WebGLRenderTarget;
+  private rB: THREE.WebGLRenderTarget;
+  private rays: THREE.ShaderMaterial;
   /** the Pangong air pass, and how far into its zone the camera is (0..1) */
   air: PangongAir | null = null;
   zone = 0;
@@ -290,6 +301,8 @@ export class Post {
   private tmp = new THREE.Vector3();
   private sunW = new THREE.Vector3();
   exposure = 1.0;
+  /** whether the sun's disc itself is in view past the ridges (0..1; set by main each frame) */
+  sunOpen = 1;
   /** the jeep's headlamps (world space; set by main each frame) and how strongly they're on (0..1) */
   readonly lampA = new THREE.Vector3();
   readonly lampB = new THREE.Vector3();
@@ -313,7 +326,12 @@ export class Post {
     this.streak = pass(STREAK, { tSrc: { value: null }, uStep: { value: 0.01 } });
     this.bright = pass(BRIGHT, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: 1.6 }, uKaris: { value: 0 } });
     this.blur = pass(BLUR, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
-    const defs: Record<string, string | number> = { RAY_STEPS: high ? 24 : 14, BEAM_STEPS: high ? 12 : 8 };
+    this.rA = new THREE.WebGLRenderTarget(1, 1, opts);
+    this.rB = new THREE.WebGLRenderTarget(1, 1, opts);
+    // (the light fades by the same share over the whole way, however many steps it takes)
+    const steps = high ? 36 : 24, fade = Math.pow(0.95, (high ? 24 : 14) / steps);
+    this.rays = pass(RAYS, { tScene: { value: this.target.texture }, tDepth: { value: this.target.depthTexture }, uSun: { value: new THREE.Vector2() } }, { RAY_STEPS: steps, RAY_FADE: fade.toFixed(5) });
+    const defs: Record<string, string | number> = { BEAM_STEPS: high ? 12 : 8 };
     this.finish = pass(FINISH, {
       tScene: { value: this.target.texture },
       tDepth: { value: this.target.depthTexture },
@@ -321,6 +339,7 @@ export class Post {
       tBloomB: { value: this.bD.texture },
       tAir: { value: null },
       tStreak: { value: this.sB.texture },
+      tRays: { value: this.rA.texture },
       uZone: { value: 0 },
       uAirOn: { value: 0 },
       uNight: nightU.uNight,
@@ -337,10 +356,15 @@ export class Post {
       uSunSeen: { value: 0 },
       uRays: { value: 0.55 },
       uRaysCol: { value: new THREE.Color(1.0, 0.82, 0.62) },
+      uGlareCol: { value: new THREE.Color(1.0, 0.86, 0.68) },
       uTexel: { value: new THREE.Vector2() },
       uProj: { value: new THREE.Vector2(1, 1) },
       uNearFar: { value: new THREE.Vector2(0.1, 1000) },
     }, defs);
+    const u = this.finish.uniforms;
+    atTimes(u.uRaysCol.value, [0xffc070, 1], [0xff7a38, 1.1], [0xb05040, 0.3], [0xa0b0e0, 0.6]);
+    atTimes(u.uGlareCol.value, [0xffc684, 1.2], [0xff8a44, 1.3], [0xb05040, 0.2], [0xffeed8, 0.9]);
+    numAtTimes([0.32, 0.4, 0.5, 0.42, 0.32], (v) => { u.uBloom.value = v; });
   }
 
   private resize(w: number, h: number) {
@@ -351,6 +375,7 @@ export class Post {
     this.bA.setSize(qw, qh); this.bB.setSize(qw, qh);
     this.bC.setSize(ew, eh); this.bD.setSize(ew, eh);
     this.sA.setSize(qw, eh); this.sB.setSize(qw, eh);
+    this.rA.setSize(qw, qh); this.rB.setSize(qw, qh);
   }
 
   private run(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -400,7 +425,7 @@ export class Post {
 
     // where the sun is on screen, and how much of it you're facing
     const f = this.finish.uniforms;
-    this.sunW.copy(SUN_DIR).multiplyScalar(5000).add(camera.position);
+    this.sunW.copy(nightU.uNight.value > 0.6 ? MOON_DIR : SUN_POS).multiplyScalar(5000).add(camera.position);
     this.tmp.copy(this.sunW).project(camera);
     const facing = this.tmp.z < 1 ? 1 : 0;
     const sx = this.tmp.x * 0.5 + 0.5, sy = this.tmp.y * 0.5 + 0.5;
@@ -408,9 +433,17 @@ export class Post {
     const edge = Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5));
     // the glare only while the sun itself is on screen; the shafts fade out a little past the edge
     // (fading out as the sun nears the edge; by night the moon's glare is a fraction of it)
-    const dayK = 1 - 0.85 * nightU.uNight.value;
+    const dayK = (1 - 0.85 * nightU.uNight.value) * this.sunOpen;
     f.uSunSeen.value = facing * (1 - THREE.MathUtils.smoothstep(edge, 0.45, 0.62)) * dayK;
     f.uRays.value = facing * (1 - THREE.MathUtils.smoothstep(edge, 0.55, 1.3)) * 0.6 * dayK;
+    if (f.uRays.value > 0.001) {
+      this.rays.uniforms.uSun.value.copy(f.uSun.value);
+      this.run(this.rays, this.rA);
+      u.tSrc.value = this.rA.texture; u.uDir.value.set(1 / this.rA.width, 0);
+      this.run(this.blur, this.rB);
+      u.tSrc.value = this.rB.texture; u.uDir.value.set(0, 1 / this.rA.height);
+      this.run(this.blur, this.rA);
+    }
     // the headlamps, into view space
     f.uLampOn.value = this.lampOn;
     if (this.lampOn > 0.001) {

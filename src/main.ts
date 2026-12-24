@@ -14,7 +14,12 @@ import { detectTier, DynamicResolution } from './quality';
 import { Post } from './post';
 import { GroundCover } from './cover';
 import { PangongAir, pangongZone } from './pangong';
-import { atNight, numAtNight, setNight, bakeGalaxy, nightU } from './night';
+import { bakeGalaxy, nightU } from './night';
+import { numAtNight, numAtTimes, setTime, STAGES, SUN_POS } from './daytime';
+import { syncLight } from './light';
+import { SunShade } from './sunshade';
+import { bakeRelief, bakeRubble } from './relief';
+import { FAR_CELL } from './far';
 import { buildNightLights } from './nightlights';
 import { bakeEnvironment } from './envmap';
 import { Skids } from './skids';
@@ -51,6 +56,13 @@ async function init() {
   const T = new Terrain(L, low);
   T.build();
   scene.add(T.group);
+  await say('Carving the gullies…');
+  const farTex = new THREE.DataTexture(T.far.h, T.far.nx, T.far.nz, THREE.RedFormat, THREE.FloatType);
+  farTex.needsUpdate = true;
+  T.relief.value = bakeRelief(renderer, T.heightTex, T.crag, { nx: T.nx, nz: T.nz, x0: T.x0, z0: T.z0, cell: 8, texel: low ? 2.6 : 1.7, wave: 66, deep: 6.5 });
+  T.farRelief.value = bakeRelief(renderer, farTex, T.farCrag(), { nx: T.far.nx, nz: T.far.nz, x0: T.far.x0, z0: T.far.z0, cell: FAR_CELL, texel: low ? 12 : 8, wave: 270, deep: 21 });
+  T.rubble.value = bakeRubble(renderer, low ? 512 : 1024);
+  const shade = new SunShade(renderer, T, farTex);
 
   await say('Laying the road and the water…');
   const colliders = new Colliders();
@@ -67,11 +79,14 @@ async function init() {
   const lights = buildNightLights();
   scene.add(lights.group);
 
-  const center = new THREE.Vector3((L.bounds.x0 + L.bounds.x1) / 2, 0, (L.bounds.z0 + L.bounds.z1) / 2);
-  const sky = buildSky(scene, center, low);
+  const sky = buildSky(scene, low);
   nightU.uGalaxy.value = bakeGalaxy(renderer, low ? 512 : 1024);
-  // the night is drawn a little brighter than it is: the eye adapts, and a game has to be seen
-  numAtNight(1.0, 1.75, (v) => { post.exposure = v; });
+  // the evening and the night are drawn a little brighter than they are: the eye adapts, and a game has to be seen
+  let exposure = 1, eyeGain = 0, eye = 1;
+  numAtTimes([1.0, 1.05, 1.22, 1.8, 1.75], (v) => { exposure = v; });
+  // and it opens up in the ridges' shade: by this much when the sun is hidden
+  numAtTimes([0.12, 0.3, 0.4, 0, 0], (v) => { eyeGain = v; });
+  numAtTimes([0, 0, 0, 0.35, 1], (v) => { nightU.uNight.value = v; });
   // Pangong Tso's own look (pangong.ts): fades in near the lake. ?pangong=0 or the V key turns it off to compare.
   post.air = new PangongAir(L, T, tier);
   const zoneAt = pangongZone(L);
@@ -110,8 +125,10 @@ async function init() {
   const paintParam = new URLSearchParams(location.search).get('paint');
   jeep.setPaint(Number(paintParam ?? localStorage.getItem('jullay.paint') ?? 0) || 0);
   scene.add(jeep.group, jeep.shade);
-  // the sky the paint and glass reflect, dimmed to almost nothing at night
-  jeep.setEnv(bakeEnvironment(renderer));
+  // the skies the paint and glass reflect, the afternoon's and the evening's, dimmed to almost nothing at night
+  const envDay = bakeEnvironment(renderer, SUN_POS), envEve = bakeEnvironment(renderer, new THREE.Vector3(-0.83, 0.1, -0.54), true);
+  let env = envDay;
+  jeep.setEnv(env);
   numAtNight(1, 0.05, (v) => jeep.setEnvIntensity(v));
   const dust = new Dust();
   scene.add(dust.points);
@@ -120,7 +137,6 @@ async function init() {
   scene.add(smoke.points);
   const skids = new Skids();
   scene.add(skids.mesh);
-  atNight((dust.points.material as THREE.ShaderMaterial).uniforms.uColor.value, 0x8a92a8, 0.1);
   const params = new URLSearchParams(location.search);
   const startS = params.has('km') ? L.sKm(+params.get('km')!) : 14;
   const placeOnRoad = (s: number, dirHint?: number) => {
@@ -143,7 +159,7 @@ async function init() {
     if (e.code === 'KeyR') recover();
     if (e.code === 'KeyC') chase.cycle();
     if (e.code === 'KeyH') hud.toggleHelp();
-    if (e.code === 'KeyN') { nightTo = nightTo > 0.5 ? 0 : 1; hud.message(nightTo ? 'Night falls' : 'Day'); }
+    if (e.code === 'KeyN') { timeTo = (timeTo + 1) % STAGES.length; hud.message(STAGES[timeTo]); }
     if (e.code === 'KeyP') {
       hud.message(`Paint: ${jeep.setPaint(jeep.paintIndex + 1)}`);
       localStorage.setItem('jullay.paint', String(jeep.paintIndex));
@@ -159,8 +175,19 @@ async function init() {
     handbrake: keys.has('Space'),
   });
 
-  // day and night: N turns one into the other over three seconds; ?night=1 starts at night
-  let nightTo = params.get('night') === '1' ? 1 : 0, nightK = -1;
+  // the time of day: N moves on to the next stage (day, golden hour, sunset, dusk, night), the sun sliding down over
+  // some seconds. ?time=sunset starts there (day, golden, sunset, dusk, night); ?night=1 is the old way to say night
+  const timeParam = params.get('time');
+  let timeTo = params.get('night') === '1' ? 4 : timeParam ? Math.max(0, STAGES.findIndex((n) => n.toLowerCase().startsWith(timeParam.toLowerCase()))) : 0;
+  let time = timeTo;
+  const applyTime = () => {
+    setTime(time);
+    syncLight();
+    const want = time > 1.4 && time < 3.6 ? envEve : envDay;
+    if (want !== env) jeep.setEnv((env = want));
+  };
+  applyTime();
+  shade.update(true);
   const viewSize = new THREE.Vector2();
 
   const rn = makeNearest();
@@ -201,7 +228,18 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, skids, night: (k: number) => { nightTo = k; nightK = k; setNight(k); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, dust, skids, shade, time: (k: number) => { timeTo = k; time = k; applyTime(); } };
+
+  // is the sun's disc in sight past the ridges? (for the glare on the lens)
+  let frameNo = 0;
+  const landAt = (x: number, z: number) => (T.inBounds(x, z) ? T.heightAt(x, z) : T.far.linear(x, z));
+  const sunInSight = () => {
+    const p = camera.position, d = SUN_POS;
+    if (d.y > 0.95) return 1;
+    let open = 1;
+    for (let q = 12; q < 8000 && p.y + d.y * q < 520; q *= 1.07) open = Math.min(open, (p.y + d.y * q - landAt(p.x + d.x * q, p.z + d.z * q)) / (q * 0.012) + 0.5);
+    return Math.max(0, open);
+  };
 
   let stuckTime = 0, splashT = 0, splashW = 0;
   renderer.setAnimationLoop(() => {
@@ -240,17 +278,20 @@ async function init() {
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
     skids.update(dt, jeep.phys.wheels, jeep.phys.ground);
 
-    // the night: slide every registered colour, switch the lamps on as the dusk deepens
-    const nk = nightK < 0 ? nightTo : THREE.MathUtils.clamp(nightK + Math.sign(nightTo - nightK) * dt / 3, Math.min(nightK, nightTo), Math.max(nightK, nightTo));
-    if (nk !== nightK) {
-      nightK = nk;
-      setNight(nightK * nightK * (3 - 2 * nightK));
+    // the time of day: slide the sun and every registered colour; the lamps come on in the dusk
+    if (time !== timeTo) {
+      // from night on to day again: straight back up, quickly
+      const step = dt * (timeTo < time ? 1.3 : 0.22);
+      time = timeTo < time ? Math.max(timeTo, time - step) : Math.min(timeTo, time + step);
+      applyTime();
     }
-    const lampK = THREE.MathUtils.smoothstep(nightK, 0.3, 0.6);
+    // (while the sun moves its shade is redrawn every other frame)
+    if (++frameNo % 2 === 0) shade.update();
+    const lampK = THREE.MathUtils.smoothstep(time, 2.5, 2.9);
     jeep.setLamps(lampK);
     post.lampOn = lampK;
     if (lampK > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir);
-    lights.update(nightK, renderer.getDrawingBufferSize(viewSize).y, camera.fov);
+    lights.update(THREE.MathUtils.smoothstep(time, 2.3, 3.2), renderer.getDrawingBufferSize(viewSize).y, camera.fov);
 
     chase.update(dt, jeep, groundAt);
     sky.update(t, jeep.pos);
@@ -278,6 +319,10 @@ async function init() {
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
     water.mirror(scene, camera, [sky.dome, cover.group, dust.points, smoke.points, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    const open = time < 2.9 ? sunInSight() : 1;
+    post.sunOpen += (open - post.sunOpen) * Math.min(1, dt * 8);
+    eye += (1 + eyeGain * (1 - open) - eye) * Math.min(1, dt * 1.5);
+    post.exposure = exposure * eye;
     dynres.sample(dt);
     post.render(scene, camera, t);
   });

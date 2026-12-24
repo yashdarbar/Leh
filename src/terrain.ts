@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import { ROAD_HALF } from './layout';
-import { FIELD_GLSL } from './fields';
 import { makeNearest } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
-import { noiseTexture } from './noisetex';
+import { rockMaterial } from './rock';
+import type { ReliefMap } from './relief';
+import { Far, FAR_CELL } from './far';
+import { erode, settle, cubicAt, type Relief } from './erode';
 
-// a late-morning sun, about 38° up: high enough that the valley floors are in the light, as in nearly
-// every photo of the route, low enough that the ridges still model each other with shadow
-export const SUN_DIR = new THREE.Vector3(-0.845, 0.7, 0.306).normalize();
 const CELL = 8;
 const CHUNK = 80;
 // The banks of the river and the lake shore are cut finer too, and rounded, so the waterline is a curve.
@@ -103,24 +102,35 @@ export class Terrain {
   patchTex!: THREE.DataTexture;
   patchHTex!: THREE.DataTexture;
   readonly group = new THREE.Group();
+  /** the ranges beyond the map */
+  far!: Far;
   readonly material: THREE.MeshLambertMaterial;
+  readonly farMaterial: THREE.MeshLambertMaterial;
   readonly uniforms = { uTime: { value: 0 } };
+  /** the fine relief of the map and of the far ranges (relief.ts), baked once there is a renderer */
+  readonly relief: { value: ReliefMap | null } = { value: null };
+  readonly rubble: { value: THREE.Texture | null } = { value: null };
+  readonly farRelief: { value: ReliefMap | null } = { value: null };
   /** per grid point: field, meadow, dry tufts, pebbles (0..255) */
   cover!: Uint8Array;
-  /** grid textures for things placed on the GPU (ground cover): height, cover, ground colour + sun */
+  /** per grid point: cragginess (0..1) */
+  crag!: Float32Array;
+  /** grid textures for things placed on the GPU (ground cover): height, cover, ground colour */
   heightTex!: THREE.DataTexture;
   coverTex!: THREE.DataTexture;
   groundTex!: THREE.DataTexture;
 
-  constructor(private L: Layout, private low = false) {
+  constructor(private L: Layout, low = false) {
     const b = L.bounds;
     this.x0 = b.x0;
     this.z0 = b.z0;
-    this.nx = Math.ceil((b.x1 - b.x0) / CELL) + 1;
-    this.nz = Math.ceil((b.z1 - b.z0) / CELL) + 1;
+    // (a whole number of the far ranges' 40 m cells, and an even number of its own)
+    this.nx = Math.ceil((b.x1 - b.x0) / CELL / 10) * 10 + 1;
+    this.nz = Math.ceil((b.z1 - b.z0) / CELL / 10) * 10 + 1;
     this.heights = new Float32Array(this.nx * this.nz);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
-    this.material = this.makeMaterial();
+    this.material = rockMaterial({ low, far: false, relief: this.relief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
+    this.farMaterial = rockMaterial({ low, far: true, relief: this.farRelief, rubble: this.rubble, time: this.uniforms.uTime, fieldBase: FIELD_BASE });
   }
 
   get width() { return (this.nx - 1) * CELL; }
@@ -133,7 +143,6 @@ export class Terrain {
     const noise2 = new Simplex2(98);
     const H = this.heights;
     const dRoad = new Float32Array(N);
-    const sRoad = new Float32Array(N);
     const dRiver = new Float32Array(N);
     const dLake = new Float32Array(N);
     const nr = makeNearest(), nv = makeNearest(), nl = makeNearest();
@@ -147,13 +156,10 @@ export class Terrain {
     while (by.length < bx.length) by.push(L.lakeLevel + 6);
 
     const hills = Object.values(L.hills);
-    const b = L.bounds;
 
-    // pass 1: valley floor and the raw mountain layer
+    // pass 1: the valley floors, and how far up the mountains' flank each point lies (0 on the floor .. 1)
     const floorH = new Float32Array(N);
-    const mount = new Float32Array(N);
-    const ridge = new Float32Array(N);
-    const mfac = new Float32Array(N);
+    const ramp = new Float32Array(N);
     const roadY = new Float32Array(N);
     // where two legs of a hairpin run side by side: the other leg's height, and how much
     // a point lies between the two (0 = beside one leg only, 1 = squarely between them)
@@ -161,6 +167,16 @@ export class Terrain {
     const road2W = new Float32Array(N);
     const nr2 = makeNearest(), qa = [0, 0, 0, 0, 0], qb = [0, 0, 0, 0, 0];
     const RS = L.road.s;
+    const baseAt = (x: number, z: number) => {
+      let ws = 0, wy = 0;
+      for (let m = 0; m < bx.length; m++) {
+        const dx = bx[m] - x, dz = bz[m] - z;
+        const q = dx * dx + dz * dz + 22500;
+        const w = 1 / (q * q);
+        ws += w; wy += w * by[m];
+      }
+      return wy / ws;
+    };
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i;
@@ -169,39 +185,25 @@ export class Terrain {
 
         const found = L.road.nearest(x, z, 320, nr);
         const d = found ? nr.d : 1e4;
-
-        let ws = 0, wy = 0;
-        for (let m = 0; m < bx.length; m++) {
-          const dx = bx[m] - x, dz = bz[m] - z;
-          const q = dx * dx + dz * dz + 22500;
-          const w = 1 / (q * q);
-          ws += w; wy += w * by[m];
-        }
-        const B = wy / ws;
         const W = found ? L.valleyWidth(nr.s) : 120;
-        const base = found ? lerp(nr.y, B, smoothstep(20, 300, d)) : B;
+        const near = found ? smoothstep(20, 300, d) : 1;
+        const base = near < 1 ? lerp(nr.y, near > 0 ? baseAt(x, z) : 0, near) : baseAt(x, z);
 
         // valley floor: alluvial fans rising gently away from the road
         floorH[k] = base
           + noise.fbm(x / 90, z / 90, 3) * 3 * smoothstep(12, 50, d)
           + Math.min(d, W) * 0.05;
 
-        // mountains: domain-warped ridged noise, relief capped so peaks stay Ladakh-sized.
-        // Four octaves only: a fifth is finer than the grid and turns peaks into needles.
-        const wx = x + 70 * noise2.noise(x / 600, z / 600);
-        const wz = z + 70 * noise2.noise(z / 600 + 7, x / 600);
-        const m = noise.ridged(wx / 430, wz / 430, 4);
-        const relief = clamp(272 - base, 60, 230) * (0.72 + 0.38 * (0.5 + 0.5 * noise2.noise(x / 1100, z / 1100)));
-        let mh = Math.pow(m, 1.2) * relief;
-        // soft cap: tall summits round over into broad massifs instead of standing as cones
-        if (mh > 110) mh = 110 + (mh - 110) / (1 + (mh - 110) / 90);
-        // fade out towards the road before blurring, so a thin strip between two loops of
-        // road gets averaged with the valleys on both sides instead of standing as a cone
-        mfac[k] = smoothstep(W * 0.3, W * 1.5, d);
-        mount[k] = (mh + noise.fbm(x / 260, z / 260, 3) * 14) * mfac[k];
-        ridge[k] = m;
+        let r = smoothstep(W * 0.36, W * 1.15, d);
+        let ld = 1e4, rd = 1e4;
+        if (L.lake.nearest(x, z, 420, nl)) ld = nl.d - L.lakeHalfWidth;
+        if (L.river.nearest(x, z, 260, nv)) rd = nv.d;
+        if (ld < 110) { r *= smoothstep(18, 80, ld); floorH[k] = lerp(L.lakeLevel + 1.5, floorH[k], smoothstep(0, 110, ld)); }
+        if (rd < 90) { r *= smoothstep(24, 70, rd); floorH[k] = lerp(nv.y + 1.5, floorH[k], smoothstep(10, 90, rd)); }
+        ramp[k] = r;
+        dRiver[k] = rd;
+        dLake[k] = ld;
         dRoad[k] = d;
-        sRoad[k] = nr.s;
         roadY[k] = nr.y;
         if (d < 26) {
           const sA = nr.s;
@@ -223,15 +225,42 @@ export class Terrain {
     // the nearest road point jumps between loops of the road; blur the floor so that seam isn't a step
     blur(floorH, nx, nz, 3, 2);
 
-    // round the crests: blur the mountain layer, more on the high ground than the foothills
-    const soft = new Float32Array(mount);
-    blur(soft, nx, nz, 2, 3);
-    const wide = new Float32Array(mount);
-    blur(wide, nx, nz, 5, 3);
-    blur(ridge, nx, nz, 2, 2);
-    for (let k = 0; k < N; k++) {
-      const h = lerp(mount[k], soft[k], 0.65);
-      mount[k] = lerp(h, wide[k] * 1.08, 0.8 * smoothstep(40, 140, h));
+    // the mountains (erode.ts): how high the country stands and how steep its rock holds change from range to
+    // range, from rounded brown hills to bare crags. First the whole land out to the horizon on a coarse grid,
+    // then the map itself, finer and finer, starting from what the coarser one found.
+    const ukAt = (x: number, z: number) => 34 * (0.62 + 0.9 * smoothstep(-0.5, 0.8, noise2.noise(x / 1500, z / 1500)));
+    const talusAt = (x: number, z: number) => 0.52 + 0.24 * smoothstep(-0.5, 0.7, noise2.noise(x / 1250 + 31, z / 1250)) + 0.09 * noise.noise(x / 210, z / 210);
+    const F = FAR_CELL / CELL;
+    const far = (this.far = new Far(this.x0, this.z0, (nx - 1) / F, (nz - 1) / F, baseAt,
+      (i, j) => { const k = j * F * nx + i * F; return { h: floorH[k], ramp: ramp[k] }; }, ukAt, talusAt));
+    const level = (step: number, from: Relief | null): Relief => {
+      const mx = (nx - 1) / step + 1, mz = (nz - 1) / step + 1, M = mx * mz;
+      const g: Relief = { nx: mx, nz: mz, cell: CELL * step, h: new Float32Array(M), fixed: new Uint8Array(M), uk: new Float32Array(M), talus: new Float32Array(M) };
+      for (let j = 0; j < mz; j++) for (let i = 0; i < mx; i++) {
+        const q = j * mx + i, k = j * step * nx + i * step;
+        const x = this.x0 + i * step * CELL, z = this.z0 + j * step * CELL;
+        const rim = i === 0 || j === 0 || i === mx - 1 || j === mz - 1;
+        const r = ramp[k];
+        g.uk[q] = ukAt(x, z) * (0.25 + 0.75 * r);
+        g.talus[q] = talusAt(x, z) * (0.1 + 0.9 * r) + 0.05 * noise.noise(x / 47, z / 47) * r;
+        g.fixed[q] = rim || r <= 0 ? 1 : 0;
+        g.h[q] = rim ? far.linear(x, z) : r <= 0 ? floorH[k]
+          : Math.max(floorH[k], from ? cubicAt(from.h, from.nx, from.nz, i / 2, j / 2) : far.cubic(x, z)) + noise.noise(x / (22 * step), z / (22 * step)) * 1.6 * step * r;
+      }
+      return g;
+    };
+    const mid = level(2, null);
+    erode(mid, 14);
+    const fine = level(1, mid);
+    erode(fine, 6);
+    settle(fine, 2);
+    // the hardest ranges don't weather to smooth faces: they stand in broken crags
+    const mount = fine.h;
+    for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i, x = this.x0 + i * CELL, z = this.z0 + j * CELL;
+      if (ramp[k] < 0.3) continue;
+      const c = this.cragAt(x, z, noise2) * smoothstep(0.3, 0.9, ramp[k]) * smoothstep(8, 50, mount[k] - floorH[k]);
+      if (c > 0.01) mount[k] += (noise.ridged(x / 88, z / 88, 3) - 0.42) * 19 * c;
     }
 
     // pass 2: put it together, then carve hills, lake, river and road bed
@@ -242,13 +271,7 @@ export class Terrain {
         const z = this.z0 + j * CELL;
         const d = dRoad[k];
         const ry = roadY[k];
-        const m = ridge[k];
-        // the blur bleeds a little mountain towards the road; keep the valley floor clear
-        let h = floorH[k] + mount[k] * Math.min(1, mfac[k] * 4);
-
-        // map edge: a wall of high ground so the world never ends in a cliff
-        const e = Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z);
-        h += smoothstep(420, 0, e) * (120 + 60 * m);
+        let h = mount[k];
 
         // hills under landmarks, flat-topped
         for (const hl of hills) {
@@ -261,17 +284,19 @@ export class Terrain {
         }
 
         // Pangong basin
-        let ld = 1e4;
-        if (L.lake.nearest(x, z, 420, nl)) ld = nl.d - L.lakeHalfWidth;
+        const ld = dLake[k];
         if (ld < 50) {
           const bed = L.lakeLevel - 1.4 - 30 * smoothstep(0, 120, -ld);
           h = lerp(bed, h, smoothstep(-6, 48, ld));
+          // where the road comes in the country behind the shore lies lower than the lake: an old beach ridge of
+          // gravel, like the real ones round the lake, holds the water back
+          const low = 1 - smoothstep(1, 3, ry - L.lakeLevel);
+          if (low > 0 && ld > 0) h = Math.max(h, lerp(h, L.lakeLevel - 1.4 + 3.1 * smoothstep(0, 10, ld) - 7 * smoothstep(18, 46, ld), low));
         }
 
         // Indus channel
-        let rd = 1e4;
-        if (L.river.nearest(x, z, 260, nv)) {
-          rd = nv.d;
+        const rd = dRiver[k];
+        if (rd < 260 && L.river.nearest(x, z, 260, nv)) {
           const bed = nv.y - 2.4;
           h = lerp(bed, h, smoothstep(5, 30, rd));
           // where the river runs under high ground, open a valley rather than a slot:
@@ -285,18 +310,17 @@ export class Terrain {
         // between two legs of a hairpin the bed is a bank from one leg down to the other
         if (d < 26) h = lerp(lerp(ry, road2Y[k], road2W[k]) - 0.25, h, smoothstep(9, 26, d));
 
-        H[k] = h;
-        dRiver[k] = rd;
-        dLake[k] = ld;
+        // (the rim lies along the far ranges' mesh)
+        H[k] = i === 0 || j === 0 || i === nx - 1 || j === nz - 1 ? far.linear(x, z) : h;
       }
     }
 
     const normals = this.computeNormals();
     this.refine();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
-    const sun = this.bakeSun();
-    this.buildChunks(normals, colors, sun);
-    this.makeTextures(colors, sun);
+    this.buildChunks(normals, colors);
+    this.buildFar(noise, noise2);
+    this.makeTextures(colors);
   }
 
   /** Cut the cells along the road and the waterlines into 2 m ones; lay the ground flat under the tarmac. */
@@ -350,7 +374,7 @@ export class Terrain {
     return u + v < 1 ? A + (D - A) * u + (B - A) * v : C2 + (B - C2) * (1 - u) + (D - C2) * (1 - v);
   }
 
-  private makeTextures(colors: Float32Array, sun: Float32Array) {
+  private makeTextures(colors: Float32Array) {
     const { nx, nz } = this;
     const lin = (t: THREE.DataTexture) => {
       t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -374,7 +398,7 @@ export class Terrain {
     const gd = new Uint8Array(nx * nz * 4);
     for (let k = 0; k < nx * nz; k++) {
       for (let c = 0; c < 3; c++) gd[k * 4 + c] = Math.min(255, Math.round(colors[k * 3 + c] * 255));
-      gd[k * 4 + 3] = Math.round(sun[k] * 255);
+      gd[k * 4 + 3] = 255;
     }
     this.groundTex = lin(new THREE.DataTexture(gd, nx, nz, THREE.RGBAFormat));
   }
@@ -402,7 +426,8 @@ export class Terrain {
     const { nx, nz, heights: H, L } = this;
     const out = new Float32Array(nx * nz * 3);
     const cover = (this.cover = new Uint8Array(nx * nz * 4));
-    const c = new THREE.Color(), t1 = new THREE.Color(), t2 = new THREE.Color();
+    this.crag = new Float32Array(nx * nz);
+    const c = new THREE.Color(), t1 = new THREE.Color();
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i;
@@ -411,32 +436,13 @@ export class Terrain {
         const ny = N[k * 3 + 1], nzn = N[k * 3 + 2];
         const slope = 1 - ny;
 
-        // rock hue changes mountain to mountain: ochre, rust, purple-grey, khaki
-        const a = 0.5 + 0.5 * noise2.noise(x / 700, z / 700);
-        const a2 = 0.5 + 0.5 * noise2.noise(x / 520 + 40, z / 520);
-        const bb = 0.5 + 0.5 * noise.noise(x / 900 - 20, z / 900);
-        t1.copy(PAL.ochre).lerp(PAL.rust, smoothstep(0.35, 0.75, a));
-        t2.copy(PAL.purple).lerp(PAL.khaki, smoothstep(0.3, 0.7, a2));
-        c.copy(t1).lerp(t2, smoothstep(0.35, 0.7, bb));
-        // and some whole ranges are darker, a brown-grey granite (the near ranges at Pangong, the Chang La flanks)
-        const dk = smoothstep(0.58, 0.82, 0.5 + 0.5 * noise2.noise(x / 1300 + 11, z / 1300 - 4));
-        c.lerp(PAL.dark, dk * 0.65);
-
-        // gentle ground is pale scree and gravel, steep ground is dark rock
-        c.lerp(PAL.floor, (1 - smoothstep(0.05, 0.22, slope)) * 0.85);
-        // scree fans: the mid slopes below the crags are pale loose talus, the classic Ladakh skirt
-        // (the same rock as above them, broken up and paler)
-        c.multiplyScalar(1 + 0.14 * smoothstep(0.1, 0.2, slope) * (1 - smoothstep(0.3, 0.46, slope)));
-        c.lerp(PAL.rock, smoothstep(0.45, 0.75, slope) * 0.6);
-        // up high the ground is frost-shattered grey-brown scree, not the valleys' sandy gravel (Chang La)
-        c.lerp(PAL.scree, smoothstep(135, 180, h) * 0.6);
+        this.country(x, z, h, slope, noise, noise2, c);
         const fine = noise.noise(x / 40, z / 40) * 0.06;
         c.multiplyScalar(1 + fine);
 
-        // snow on the high tops, lower on north faces
+        // snow is drawn in the shader (rock.ts); here only to keep the grass and stones off it
         const line = 205 + 18 * noise.noise(x / 300, z / 300) + 22 * nzn;
         const snow = smoothstep(line, line + 16, h) * (1 - smoothstep(0.5, 0.75, slope));
-        c.lerp(PAL.snow, snow);
 
         // green: village fields (a patchwork, drawn in the shader) and grassy Indus banks
         let field = 0;
@@ -461,7 +467,7 @@ export class Terrain {
         if (ld < 60) {
           const mead = (1 - smoothstep(6, 45, ld)) * smoothstep(0, 6, ld) * smoothstep(0.1, 0.5, noise.noise(x / 45, z / 45) + 0.4) * (1 - smoothstep(0.05, 0.14, slope));
           c.lerp(PAL.meadow, mead * 0.9);
-          meadow = Math.max(meadow, mead * 0.8);
+          meadow = Math.max(meadow, mead * 0.8 * offRoad);
           c.lerp(PAL.shore, (1 - smoothstep(0, 7, Math.abs(ld - 1))) * 0.85);
           c.lerp(PAL.lakeBed, 1 - smoothstep(-8, -2, ld));
         }
@@ -480,66 +486,91 @@ export class Terrain {
         cover[k * 4 + 1] = Math.round(Math.min(1, meadow) * 255);
         cover[k * 4 + 2] = Math.round(clamp(tufts, 0, 1) * 255);
         cover[k * 4 + 3] = Math.round(clamp(peb, 0, 1) * 255);
+        this.crag[k] = this.cragAt(x, z, noise2);
 
         out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
       }
     }
-    // cavity darkening: valleys and gullies a little darker than ridges
-    const ao = new Float32Array(nx * nz);
-    const R = 3;
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        let sum = 0, n = 0;
-        for (let dj = -R; dj <= R; dj += R) for (let di = -R; di <= R; di += R) {
-          const ii = clamp(i + di, 0, nx - 1), jj = clamp(j + dj, 0, nz - 1);
-          sum += H[jj * nx + ii]; n++;
-        }
-        ao[j * nx + i] = clamp(1 - ((sum / n) - H[j * nx + i]) / 40, 0.72, 1.06);
-      }
-    }
-    for (let k = 0; k < nx * nz; k++) {
-      out[k * 3] *= ao[k]; out[k * 3 + 1] *= ao[k]; out[k * 3 + 2] *= ao[k];
-    }
     return out;
   }
 
-  /** March towards the sun across the heightfield: soft, long mountain shadows. */
-  private bakeSun(): Float32Array {
-    const { nx, nz } = this;
-    const out = new Float32Array(nx * nz);
-    const hx = SUN_DIR.x, hz = SUN_DIR.z;
-    const hl = Math.hypot(hx, hz);
-    const dx = hx / hl, dz = hz / hl;
-    const rise = SUN_DIR.y / hl;
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const x = this.x0 + i * CELL, z = this.z0 + j * CELL;
-        const h0 = this.heights[j * nx + i] + 0.6;
-        let vis = 1;
-        let t = 6;
-        while (t < 2200 && vis > 0) {
-          const th = this.heightAt(x + dx * t, z + dz * t);
-          const ray = h0 + t * rise;
-          vis = Math.min(vis, clamp(0.5 + (ray - th) / (0.05 * t + 2), 0, 1));
-          if (ray > 330) break;
-          t *= 1.13;
-        }
-        out[j * nx + i] = vis;
-      }
-    }
-    // soften
-    const tmp = new Float32Array(out);
-    for (let j = 1; j < nz - 1; j++) {
-      for (let i = 1; i < nx - 1; i++) {
-        let s = 0;
-        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) s += tmp[(j + dj) * nx + i + di];
-        out[j * nx + i] = s / 9;
-      }
-    }
+  /** how craggy the country is, 0 smooth scree .. 1 bare broken rock (the relief map uses the same) */
+  private cragAt(x: number, z: number, n: Simplex2) { return smoothstep(-0.15, 0.45, n.noise(x / 780 + 5, z / 780 - 12)); }
+
+  /** The broad colour of the ground: rock hue changes from mountain to mountain (ochre, rust, purple-grey, khaki). */
+  private country(x: number, z: number, h: number, slope: number, noise: Simplex2, noise2: Simplex2, c: THREE.Color) {
+    const a = 0.5 + 0.5 * noise2.noise(x / 700, z / 700);
+    const a2 = 0.5 + 0.5 * noise2.noise(x / 520 + 40, z / 520);
+    const bb = 0.5 + 0.5 * noise.noise(x / 900 - 20, z / 900);
+    this.t1.copy(PAL.ochre).lerp(PAL.rust, smoothstep(0.35, 0.75, a));
+    this.t2.copy(PAL.purple).lerp(PAL.khaki, smoothstep(0.3, 0.7, a2));
+    c.copy(this.t1).lerp(this.t2, smoothstep(0.35, 0.7, bb));
+    // and some whole ranges are darker, a brown-grey granite (the near ranges at Pangong, the Chang La flanks)
+    c.lerp(PAL.dark, smoothstep(0.58, 0.82, 0.5 + 0.5 * noise2.noise(x / 1300 + 11, z / 1300 - 4)) * 0.65);
+    // gentle ground is pale gravel
+    c.lerp(PAL.floor, (1 - smoothstep(0.02, 0.13, slope)) * 0.85);
+    // up high the ground is frost-shattered grey-brown scree, not the valleys' sandy gravel (Chang La)
+    c.lerp(PAL.scree, smoothstep(135, 190, h) * 0.5);
+  }
+  /** cragginess of the far ranges' grid, for their relief map */
+  farCrag(): Float32Array {
+    const F = this.far, n = new Simplex2(98), out = new Float32Array(F.nx * F.nz);
+    for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) out[j * F.nx + i] = this.cragAt(F.x0 + i * FAR_CELL, F.z0 + j * FAR_CELL, n);
     return out;
   }
+  private t1 = new THREE.Color();
+  private t2 = new THREE.Color();
 
-  private buildChunks(N: Float32Array, Cc: Float32Array, sun: Float32Array) {
+  /** The far ranges' mesh: 40 m cells near the map, 80 m ones further out, in pieces that can be culled. */
+  private buildFar(noise: Simplex2, noise2: Simplex2) {
+    const F = this.far, { nx, nz, h } = F, P = 30, NEAR = 1500;
+    const nor = (i: number, j: number) => {
+      const a = (q: number, w: number) => h[clamp(w, 0, nz - 1) * nx + clamp(q, 0, nx - 1)];
+      return [(a(i - 1, j) - a(i + 1, j)) / (2 * FAR_CELL), 1, (a(i, j - 1) - a(i, j + 1)) / (2 * FAR_CELL)];
+    };
+    const inMap = (i: number, j: number) => i >= F.i0 && i < F.i1 && j >= F.j0 && j < F.j1;
+    const near = (ci: number, cj: number) => Math.hypot(Math.max(F.i0 - ci - P, 0, ci - F.i1), Math.max(F.j0 - cj - P, 0, cj - F.j1)) * FAR_CELL < NEAR;
+    const c = new THREE.Color();
+    for (let cj = 0; cj < nz - 1; cj += P) for (let ci = 0; ci < nx - 1; ci += P) {
+      const fine = near(ci, cj), st = fine ? 1 : 2;
+      const ei = Math.min(nx - 1, ci + P), ej = Math.min(nz - 1, cj + P);
+      const w = Math.ceil((ei - ci) / st) + 1, d = Math.ceil((ej - cj) / st) + 1;
+      const pos = new Float32Array(w * d * 3), no = new Float32Array(w * d * 3), col = new Float32Array(w * d * 3);
+      // a fine piece beside a coarse one lays its edge along the coarse one's
+      const edge = { l: fine && !near(ci - P, cj), r: fine && !near(ci + P, cj), t: fine && !near(ci, cj - P), b: fine && !near(ci, cj + P) };
+      for (let b = 0; b < d; b++) for (let a = 0; a < w; a++) {
+        const i = Math.min(ei, ci + a * st), j = Math.min(ej, cj + b * st), k = j * nx + i, q = (b * w + a) * 3;
+        let y = h[k];
+        if (((a === 0 && edge.l) || (a === w - 1 && edge.r)) && b % 2 === 1 && b < d - 1) y = (h[k - nx] + h[k + nx]) / 2;
+        if (((b === 0 && edge.t) || (b === d - 1 && edge.b)) && a % 2 === 1 && a < w - 1) y = (h[k - 1] + h[k + 1]) / 2;
+        const x = F.x0 + i * FAR_CELL, z = F.z0 + j * FAR_CELL, n = nor(i, j), l = Math.hypot(n[0], n[1], n[2]);
+        pos[q] = x; pos[q + 1] = y; pos[q + 2] = z;
+        no[q] = n[0] / l; no[q + 1] = n[1] / l; no[q + 2] = n[2] / l;
+        this.country(x, z, y, 1 - 1 / l, noise, noise2, c);
+        col[q] = c.r; col[q + 1] = c.g; col[q + 2] = c.b;
+      }
+      const idx: number[] = [];
+      for (let b = 0; b < d - 1; b++) for (let a = 0; a < w - 1; a++) {
+        if (inMap(ci + a * st, cj + b * st)) continue;
+        const p = b * w + a;
+        idx.push(p, p + w, p + 1, p + w, p + w + 1, p + 1);
+      }
+      if (!idx.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(no, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('cover', new THREE.BufferAttribute(new Float32Array(w * d * 2), 2));
+      geo.setIndex(idx);
+      geo.computeBoundingSphere();
+      geo.computeBoundingBox();
+      const mesh = new THREE.Mesh(geo, this.farMaterial);
+      mesh.matrixAutoUpdate = false;
+      this.group.add(mesh);
+    }
+  }
+
+  private buildChunks(N: Float32Array, Cc: Float32Array) {
     const { nx, nz, patchOf } = this;
     const nr = makeNearest();
     for (let cj = 0; cj < nz - 1; cj += CHUNK) {
@@ -555,7 +586,6 @@ export class Terrain {
         const pos = new Float32Array(nv * 3);
         const nor = new Float32Array(nv * 3);
         const col = new Float32Array(nv * 3);
-        const sv = new Float32Array(nv);
         const cv = new Float32Array(nv * 2);
         for (let j = 0; j < d; j++) {
           for (let i = 0; i < w; i++) {
@@ -565,7 +595,6 @@ export class Terrain {
             pos[l * 3 + 1] = this.heights[g];
             pos[l * 3 + 2] = this.z0 + (cj + j) * CELL;
             for (let c = 0; c < 3; c++) { nor[l * 3 + c] = N[g * 3 + c]; col[l * 3 + c] = Cc[g * 3 + c]; }
-            sv[l] = sun[g];
             cv[l * 2] = this.cover[g * 4] / 255;
             cv[l * 2 + 1] = this.cover[g * 4 + 1] / 255;
           }
@@ -602,7 +631,6 @@ export class Terrain {
             nor[l * 3 + 1] = lerp(this.triMix(N, 3, 1, i, j, fu, fv), ay, near);
             nor[l * 3 + 2] = lerp(this.triMix(N, 3, 2, i, j, fu, fv), az, near);
             for (let c = 0; c < 3; c++) col[l * 3 + c] = this.triMix(Cc, 3, c, i, j, fu, fv);
-            sv[l] = this.triMix(sun, 1, 0, i, j, fu, fv);
             cv[l * 2] = this.triMix(this.cover, 4, 0, i, j, fu, fv) / 255;
             cv[l * 2 + 1] = this.triMix(this.cover, 4, 1, i, j, fu, fv) / 255;
           }
@@ -612,7 +640,6 @@ export class Terrain {
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
         geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        geo.setAttribute('sunVis', new THREE.BufferAttribute(sv, 1));
         geo.setAttribute('cover', new THREE.BufferAttribute(cv, 2));
         geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
@@ -657,137 +684,5 @@ export class Terrain {
 
   inBounds(x: number, z: number, margin = 0) {
     return x > this.x0 + margin && z > this.z0 + margin && x < this.x0 + this.width - margin && z < this.z0 + this.depth - margin;
-  }
-
-  private makeMaterial() {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    if (this.low) mat.defines = { LOW: 1 };
-    const noise = noiseTexture();
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.tNoise = { value: noise };
-      sh.uniforms.uTime = this.uniforms.uTime;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float sunVis;\nattribute vec2 cover;\nvarying float vSunVis;\nvarying vec2 vCover;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSunVis = sunVis;\nvCover = cover;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normal;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>
-uniform sampler2D tNoise;
-uniform float uTime;
-varying float vSunVis;
-varying vec2 vCover;
-varying vec3 vWPos;
-varying vec3 vWNorm;
-${FIELD_GLSL}
-float th(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(th(i), th(i+vec2(1,0)), f.x), mix(th(i+vec2(0,1)), th(i+vec2(1,1)), f.x), f.y); }
-// height and its slope from the baked noise: (h, dh/du, dh/dv)
-vec3 nz3(vec2 uv) { vec4 t = texture2D(tNoise, uv); return vec3(t.r, (t.g * 2.0 - 1.0) * 32.0, (t.b * 2.0 - 1.0) * 32.0); }
-vec3 tN;     // the surface normal with rock detail (world)
-float tH;    // detail height, 0 in the gullies .. 1 on the ribs
-float tOut;  // bare rock outcrop
-// Rock detail in three projections. On the steep sides the pattern is stretched downhill, which reads as
-// the rills and talus chutes that score every Ladakh slope.
-void octave(vec3 p, vec3 bw, float f, float A, float fade, float sv, inout vec3 dn, inout float hh, float hw) {
-  vec3 t = nz3(p.xz * f);
-  vec3 sx = nz3(vec2(p.z, p.y * sv) * f + 0.37);
-  vec3 sz = nz3(vec2(p.x, p.y * sv) * f + 0.71);
-  float k = A * f * fade;
-  dn += bw.y * vec3(-t.y, 0.0, -t.z) * k;
-  dn += bw.x * vec3(0.0, -sx.z * sv, -sx.y) * k;
-  dn += bw.z * vec3(-sz.y, -sz.z * sv, 0.0) * k;
-  hh += (bw.y * t.x + bw.x * sx.x + bw.z * sz.x) * hw * fade;
-}
-void terrainDetail(vec3 p, vec3 n, float dist) {
-  vec3 bw = pow(abs(n), vec3(3.0));
-  bw /= (bw.x + bw.y + bw.z);
-  vec3 dn = vec3(0.0);
-  float hh = 0.0;
-  float steep = smoothstep(0.12, 0.45, 1.0 - n.y);
-  float sv = mix(1.0, 0.28, steep);
-  octave(p, bw, 1.0 / 210.0, 16.0, 1.0, sv, dn, hh, 0.45);
-  octave(p, bw, 1.0 / 46.0, 4.2, 1.0 - smoothstep(900.0, 2200.0, dist), sv, dn, hh, 0.35);
-#ifndef LOW
-  octave(p, bw, 1.0 / 9.5, 0.55, 1.0 - smoothstep(60.0, 260.0, dist), sv, dn, hh, 0.2);
-#endif
-  tN = normalize(n + dn * mix(0.35, 1.0, smoothstep(0.03, 0.3, 1.0 - n.y)));
-  tH = clamp(hh / (0.45 + 0.35 * (1.0 - smoothstep(900.0, 2200.0, dist)) + 0.0001) * 1.0, 0.0, 1.0);
-  tOut = smoothstep(0.58, 0.7, texture2D(tNoise, p.xz / 330.0 + 0.5).r) * smoothstep(0.18, 0.4, 1.0 - n.y);
-}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec3 n0 = normalize(vWNorm);
-  float dist = length(vWPos - cameraPosition);
-  terrainDetail(vWPos, n0, dist);
-  float steep = smoothstep(0.25, 0.6, 1.0 - n0.y);
-  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  float snowy = smoothstep(0.75, 0.88, lum);
-  // strata: bands of colour across the cliffs, folded a little
-  float warp = tn(vWPos.xz * 0.012) * 9.0 + tn(vWPos.xz * 0.05) * 2.0;
-  // the beds dip: a gently tilted plane, not contour lines
-  float bed = vWPos.y + dot(vWPos.xz, vec2(0.045, -0.03)) + warp * 1.6;
-  float band = sin(bed * 0.5) * 0.5 + 0.5;
-  float band2 = sin((bed + warp) * 1.7) * 0.5 + 0.5;
-  vec3 strata = mix(vec3(1.0), mix(vec3(0.95, 0.94, 0.97), vec3(1.03, 1.0, 0.96), band) * (0.98 + 0.04 * band2), steep);
-  diffuseColor.rgb *= mix(strata, vec3(1.0), snowy);
-  // summer snow lies in the gullies and the rock ribs between them stay bare (tH: 0 gully .. 1 rib),
-  // more so on the steep faces — snow on rock, not white domes
-  float bare = smoothstep(0.4, 0.7, tH + 0.45 * steep - 0.12);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.27, 0.25), snowy * bare * 0.85);
-  // gullies darker, ribs paler (on the slopes; the flats stay an even gravel); bare outcrops darker and greyer
-  float slopeK = smoothstep(0.04, 0.3, 1.0 - n0.y);
-  diffuseColor.rgb *= mix(mix(0.93, 1.05, tH), mix(0.74, 1.16, tH), slopeK);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.6, 0.62), tOut * (1.0 - snowy) * 0.8);
-  // fine grain near the camera
-#ifdef LOW
-  float grain = tn(vWPos.xz * 1.3);
-#else
-  float grain = tn(vWPos.xz * 0.9) * 0.6 + tn(vWPos.xz * 3.1) * 0.4;
-#endif
-  diffuseColor.rgb *= 1.0 + (grain - 0.5) * 0.16 * (1.0 - smoothstep(40.0, 160.0, dist));
-  // pebbles and small stones speckle the gravel flats near the camera
-#ifndef LOW
-  float peb = texture2D(tNoise, mat2(0.8, -0.6, 0.6, 0.8) * vWPos.xz * 0.21).r * 0.6 + texture2D(tNoise, vWPos.xz * 0.53 + 0.4).r * 0.4;
-  diffuseColor.rgb *= 1.0 - smoothstep(0.62, 0.78, peb) * 0.2 * (1.0 - slopeK) * (1.0 - smoothstep(15.0, 60.0, dist));
-#endif
-  // village fields: each plot its own crop, rows across it, earth bunds between plots
-  if (vCover.x > 0.01) {
-    float edge, rows;
-    vec4 plot = fieldPlot(vWPos.xz, edge, rows);
-    vec3 crop = plot.rgb * (0.93 + 0.1 * sin(rows * 4.2)) * (1.0 - 0.12 * smoothstep(0.0, 0.5, plot.a) * (1.0 - smoothstep(30.0, 140.0, dist)) * grain);
-    vec3 bund = vec3(0.34, 0.27, 0.19) * (0.9 + 0.2 * grain);
-    crop = mix(bund, crop, smoothstep(0.35, 0.9, edge));
-    vec3 base = vec3(${FIELD_BASE.r.toFixed(4)}, ${FIELD_BASE.g.toFixed(4)}, ${FIELD_BASE.b.toFixed(4)});
-    // keep the ground's shading (occlusion, grain) but take the crop's colour
-    vec3 L3 = vec3(0.3, 0.59, 0.11);
-    vec3 tgt = crop * (dot(diffuseColor.rgb, L3) / dot(base, L3));
-    diffuseColor.rgb = mix(diffuseColor.rgb, tgt, smoothstep(0.0, 0.6, vCover.x));
-  }
-}`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);
-float sunMask;
-{
-  // cloud shadows drifting over the mountains
-  vec2 cuv = (vWPos.xz + vec2(uTime * 7.0, uTime * 2.5)) / 2600.0;
-#ifdef LOW
-  float cl = texture2D(tNoise, cuv).a;
-#else
-  float cl = texture2D(tNoise, cuv).a * 0.8 + texture2D(tNoise, cuv * 2.3 + 0.31).r * 0.2;
-#endif
-  float cshadow = 1.0 - 0.45 * smoothstep(0.56, 0.68, cl);
-  sunMask = vSunVis * cshadow;
-}`)
-        // the baked ridge shade and the cloud shadows dim the sun (or moon) only, never the jeep's headlamps
-        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
-          'getDirectionalLightInfo( directionalLight, directLight );',
-          'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= sunMask;'))
-        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-{
-  // the sky's fill reaches less into the gullies
-  reflectedLight.indirectDiffuse *= 0.72 + 0.38 * tH;
-}`);
-    };
-    return mat;
   }
 }

@@ -1,0 +1,79 @@
+import * as THREE from 'three';
+
+// The time of day. Everything that lights the world (colours, strengths) is registered here with its values through
+// the evening, and setTime(p) slides them all at once: nothing is rebuilt. The sun itself moves too, and the
+// mountains' shadows are worked out again as it goes down (sunshade.ts).
+//
+// p runs through the stages: 0 a clear afternoon, 1 the golden hour, 2 sunset, 3 dusk (the sun is down and the
+// west still glows), 4 a clear moonlit night. The moon then stands where the afternoon's sun stood.
+
+export const STAGES = ['Day', 'Golden hour', 'Sunset', 'Dusk', 'Night'] as const;
+
+const dirOf = (azDeg: number, elDeg: number, out = new THREE.Vector3()) => {
+  const a = THREE.MathUtils.degToRad(azDeg), e = THREE.MathUtils.degToRad(elDeg);
+  return out.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
+};
+// where the sun stands at each stage: azimuth (from east, through south; 180 is west) and height, in degrees.
+// The afternoon's is high enough that the valley floors are in the light, low enough that the ridges still model
+// each other with shadow. It sets in the north-west: up the length of Pangong, and down the Indus valley.
+const SUN_AZ = [160.1, 193, 213, 218, 220];
+const SUN_EL = [38, 15.5, 5.6, -5, -14];
+/** where the moon stands */
+export const MOON_DIR = dirOf(SUN_AZ[0], SUN_EL[0]);
+/** towards the light that casts the shadows: the sun, then (after dusk) the moon */
+export const LIGHT_DIR = dirOf(SUN_AZ[0], SUN_EL[0]);
+/** towards the sun, also when it is below the horizon */
+export const SUN_POS = dirOf(SUN_AZ[0], SUN_EL[0]);
+
+type Key = THREE.Color | [hex: number, k: number];
+type ColTw = { c: THREE.Color; at: THREE.Color[] };
+type NumTw = { set: (v: number) => void; at: number[] };
+const cols: ColTw[] = [];
+const nums: NumTw[] = [];
+
+// Light fades by ratios, not steps: halfway between 3.4 and 0.3 should look halfway, which is their geometric
+// mean (about 1), not 1.85. So both colours and strengths are blended in log space where they can be.
+const glerp = (a: number, b: number, t: number) => (a > 1e-5 && b > 1e-5 ? a * Math.pow(b / a, t) : a + (b - a) * t);
+// how far towards its night value something is at each stage, when only day and night are given
+const FADE = [0, 0.04, 0.3, 0.74, 1];
+const col = (k: Key) => (Array.isArray(k) ? new THREE.Color(k[0]).multiplyScalar(k[1]) : new THREE.Color().copy(k));
+
+/** Give a colour its night value (hex or colour, times k). Its day value is whatever it holds now. */
+export function atNight(c: THREE.Color, night: number | THREE.Color, k = 1) {
+  const a = new THREE.Color().copy(c), b = new THREE.Color(night).multiplyScalar(k);
+  cols.push({ c, at: FADE.map((t) => new THREE.Color().setRGB(glerp(a.r, b.r, t), glerp(a.g, b.g, t), glerp(a.b, b.b, t))) });
+}
+/** Give a colour its values at the golden hour, sunset, dusk and night. Its day value is whatever it holds now. */
+export function atTimes(c: THREE.Color, golden: Key, sunset: Key, dusk: Key, night: Key) {
+  cols.push({ c, at: [new THREE.Color().copy(c), col(golden), col(sunset), col(dusk), col(night)] });
+}
+/** A number (a light's strength, the exposure) with its day and night values; set is called with the blend. */
+export function numAtNight(day: number, night: number, set: (v: number) => void) {
+  nums.push({ set, at: FADE.map((t) => glerp(day, night, t)) });
+  set(day);
+}
+export function numAtTimes(at: [number, number, number, number, number], set: (v: number) => void) {
+  nums.push({ set, at });
+  set(at[0]);
+}
+
+/** the light changes hands from the sun to the moon here, while neither gives any */
+const HANDOVER = 3;
+let now = -1;
+export const timeNow = () => now;
+
+export function setTime(p: number) {
+  now = p;
+  const i = Math.min(3, Math.floor(p)), t = p - i;
+  for (const k of cols) {
+    const a = k.at[i], b = k.at[i + 1];
+    k.c.setRGB(glerp(a.r, b.r, t), glerp(a.g, b.g, t), glerp(a.b, b.b, t));
+  }
+  for (const n of nums) n.set(glerp(n.at[i], n.at[i + 1], t));
+  dirOf(THREE.MathUtils.lerp(SUN_AZ[i], SUN_AZ[i + 1], t), THREE.MathUtils.lerp(SUN_EL[i], SUN_EL[i + 1], t), SUN_POS);
+  if (p < HANDOVER) {
+    LIGHT_DIR.copy(SUN_POS);
+    // the last light comes from just above the horizon
+    if (LIGHT_DIR.y < 0.03) { LIGHT_DIR.y = 0.03; LIGHT_DIR.normalize(); }
+  } else LIGHT_DIR.copy(MOON_DIR);
+}

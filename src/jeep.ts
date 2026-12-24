@@ -11,6 +11,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
+import { atTimes } from './daytime';
 import { Vehicle, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, type Ground, type World, type Controls } from './vehicle';
 
 export type { Ground, World, Controls };
@@ -277,7 +278,7 @@ export class Jeep {
     const tail = (this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }, 1));
     const rev = (this.revMat = std({ color: 0x9a9a9a, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 }, 1));
     const amber = std({ color: 0xc2700c, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.15 }, 1);
-    const canvasM = std({ color: 0x3a372e, roughness: 0.96, bumpMap: weaveTexture(), bumpScale: 1.2, side: THREE.DoubleSide }, 0.35);
+    const canvasM = std({ color: 0x222321, roughness: 0.96, bumpMap: weaveTexture(), bumpScale: 1.2, side: THREE.DoubleSide }, 0.35);
     const cabin = std({ color: 0x1f1e1c, roughness: 0.85 }, 0.3);
     const seat = std({ color: 0x3a2e25, roughness: 0.65 }, 0.4);
     const red = std({ color: 0xb01e16, roughness: 0.4, metalness: 0.2 });
@@ -649,6 +650,11 @@ export class Dust {
   private acc = 0;
 
   constructor(color = 0xc8b493, opacity = 0.32, grow = 1) {
+    // lit by the sun where it reaches, by the sky alone in the ridges' shade
+    const c = new THREE.Color(color), shade = c.clone().multiply(new THREE.Color(0xc0d0f0)).multiplyScalar(0.55);
+    const by = (hex: number, k: number) => new THREE.Color(hex).multiply(c).multiplyScalar(k);
+    atTimes(c, by(0xffe8cc, 0.8), by(0xffdcc4, 0.36), by(0x8090c8, 0.12), by(0xa8b4d8, 0.08));
+    atTimes(shade, by(0xa8b4e8, 0.34), by(0x98a0d8, 0.16), by(0x8090c8, 0.12), by(0x8090c8, 0.05));
     this.pos = new Float32Array(this.n * 3);
     this.vel = new Float32Array(this.n * 3);
     this.age = new Float32Array(this.n).fill(99);
@@ -660,7 +666,7 @@ export class Dust {
       transparent: true,
       depthWrite: false,
       fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity }, uGrow: { value: grow } }]),
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: c }, uShade: { value: shade }, uOpacity: { value: opacity }, uGrow: { value: grow } },
       vertexShader: /* glsl */ `
         attribute float aAge;
         uniform float uGrow;
@@ -675,6 +681,7 @@ export class Dust {
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
+        uniform vec3 uShade;
         uniform float uOpacity;
         varying float vA;
         #include <fog_pars_fragment>
@@ -682,7 +689,7 @@ export class Dust {
           float d = length(gl_PointCoord - 0.5);
           float a = smoothstep(0.5, 0.1, d) * (1.0 - vA) * uOpacity;
           if (a < 0.01) discard;
-          gl_FragColor = vec4(uColor, a);
+          gl_FragColor = vec4(mix(uShade, uColor, ridgeSun(fogWorld())), a);
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,

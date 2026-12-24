@@ -1,46 +1,15 @@
 import * as THREE from 'three';
 import { NOISE3 } from './glslnoise';
 
-// The night (N, or ?night=1), after spacify's Isles (src/isles/night.ts there): over three seconds the clear
-// afternoon turns into a clear moonlit night. Nothing is rebuilt. Every colour and strength that lights the
-// world is registered here with its night value, and setNight(k) slides them all at once. The sky's shader adds
-// what only shows at night: the Milky Way (baked once into a cube), stars, the moon and its halo, now and then a
-// falling star.
+// The night sky, after spacify's Isles (src/isles/night.ts there): the Milky Way (baked once into a cube), stars,
+// the moon and its halo, now and then a falling star. The times of day themselves are in daytime.ts.
 //
-// The moon stands where the sun stood (SUN_DIR). That is a choice, not a shortcut: every shadow baked from the sun
-// (the ridges' shade on the terrain, Pangong's shafts, the lit faces of the far ranges) is then right by moonlight
-// too, so the night keeps the day's shape instead of going flat.
+// The moon stands where the afternoon's sun stood, so the night keeps the day's shape instead of going flat.
 
 export const nightU = {
   uNight: { value: 0 },
   uGalaxy: { value: null as THREE.Texture | null },
 };
-
-type ColTw = { c: THREE.Color; day: THREE.Color; night: THREE.Color };
-type NumTw = { set: (v: number) => void; day: number; night: number };
-const cols: ColTw[] = [];
-const nums: NumTw[] = [];
-
-/** Give a colour its night value (hex or colour, times k). Its day value is whatever it holds now. */
-export function atNight(c: THREE.Color, night: number | THREE.Color, k = 1) {
-  cols.push({ c, day: c.clone(), night: new THREE.Color(night).multiplyScalar(k) });
-}
-/** A number (a light's strength, the exposure) with its day and night values; set is called with the blend. */
-export function numAtNight(day: number, night: number, set: (v: number) => void) {
-  nums.push({ set, day, night });
-  set(day);
-}
-
-// Light fades by ratios, not steps: halfway between 3.4 and 0.3 should look halfway, which is their geometric
-// mean (about 1), not 1.85. So both colours and strengths are blended in log space where they can be.
-const glerp = (a: number, b: number, t: number) => (a > 1e-5 && b > 1e-5 ? a * Math.pow(b / a, t) : a + (b - a) * t);
-
-/** k: 0 day, 1 night. */
-export function setNight(k: number) {
-  nightU.uNight.value = k;
-  for (const t of cols) t.c.setRGB(glerp(t.day.r, t.night.r, k), glerp(t.day.g, t.night.g, k), glerp(t.day.b, t.night.b, k));
-  for (const n of nums) n.set(glerp(n.day, n.night, k));
-}
 
 /** What only shows at night, added over the sky's colour looking along d. Needs uTime, tNoise and uSun (the moon). */
 export const NIGHT_SKY = /* glsl */ `
@@ -102,7 +71,8 @@ export const NIGHT_SKY = /* glsl */ `
       add = add * (1.0 - disc) + alb * limb * disc * 2.4;
     }
     add += vec3(0.62, 0.72, 0.95) * (exp(-ang * 40.0) * 0.08 + exp(-ang * 7.0) * 0.012);
-    return add * uNight;
+    // the first stars come out one by one as the dusk deepens
+    return add * uNight * uNight;
   }
 `;
 

@@ -9,7 +9,7 @@
 //   7 tin, plastic                        8 cloth, pleated     9 the row of little block ends over a lintel
 import * as THREE from 'three';
 import { noiseTexture } from './noisetex';
-import { numAtNight } from './night';
+import { numAtNight } from './daytime';
 
 export const K = { plaster: 0, wood: 1, brush: 2, gold: 3, stone: 4, glass: 5, paint: 6, tin: 7, cloth: 8, dentil: 9 } as const;
 

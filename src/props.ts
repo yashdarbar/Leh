@@ -12,7 +12,7 @@ import { buildingMaterial, K } from './buildmat';
 import { treeGeos, foliage, floraTime } from './flora';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture } from './noisetex';
-import { atNight } from './night';
+import { atNight } from './daytime';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean) {
   const group = new THREE.Group();

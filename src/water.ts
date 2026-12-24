@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import type { Terrain } from './terrain';
-import { SUN_DIR, GROUND_H_GLSL } from './terrain';
+import { GROUND_H_GLSL } from './terrain';
 import { makeNearest } from './polyline';
 import { noiseTexture } from './noisetex';
 import { makeWaves, TILE } from './waves';
-import { atNight } from './night';
+import { atTimes, numAtTimes, LIGHT_DIR } from './daytime';
 
 // The water, after the sea in the bridge game (apps/web/src/rendering/water there), which is itself a port of
 // water-world by Techartist (MIT, LICENSES/water-world.txt). One shader draws both Pangong and the Indus. There is
@@ -27,6 +27,9 @@ const RINGS = 12;
 const rings = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0));
 const ringsOn = { value: 0 };
 let nextRing = 0, clock = 0;
+// how far the evening's glow has come up in the sky
+const eve = { value: 0 };
+numAtTimes([0, 0.45, 1, 0.8, 0], (v) => { eve.value = v; });
 /** Rings spreading on the water, and a patch of froth, where something struck it. */
 export function addRipple(x: number, z: number, strength = 1) {
   rings[nextRing].set(x, z, clock, strength);
@@ -52,7 +55,7 @@ const VERT = /* glsl */ `
   }`;
 
 const FRAG = /* glsl */ `
-  uniform float uTime, uMirror, uHaze, uRingOn;
+  uniform float uTime, uMirror, uHaze, uRingOn, uEve;
   uniform vec3 uSun, uSunCol, uSkyFill, uAbsorb, uScatter, uBed, uSky, uHorizon, uShore, uGlint;
   uniform sampler2D tNoise, tWaves, tCaust, tDepth, tRefl;
   uniform vec4 uDepthBox;
@@ -101,7 +104,10 @@ const FRAG = /* glsl */ `
   vec3 skyIn(vec3 d) {
     vec3 c = mix(uSky, uHorizon, exp(-max(d.y, 0.0) * 4.2));
     float mu = max(dot(d, uSun), 0.0);
-    return c + uGlint * (0.1 * pow(mu, 6.0) + 0.5 * pow(mu, 48.0));
+    c += uGlint * (0.1 * pow(mu, 6.0) + 0.5 * pow(mu, 48.0));
+    // the evening's glow along the horizon under the sun
+    float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(uSunSky.xz));
+    return mix(c, uAirSun * 0.95, uEve * side * side * side * exp(-max(d.y, 0.0) * 6.0) * 0.85);
   }
 
   void main() {
@@ -110,6 +116,8 @@ const FRAG = /* glsl */ `
     float dist = length(toCam);
     vec3 V = toCam / dist;
     float dHere = depthAt(P.xz);
+    float open = ridgeSun(P + vec3(0.0, 0.5, 0.0)); // out of the mountains' shadow
+    vec3 sunIn = uSunCol * open;
 
     // --- ripples
   #ifdef RIVER
@@ -130,7 +138,10 @@ const FRAG = /* glsl */ `
     float gust = texture2D(tNoise, P.xz / 1400.0 + uTime * vec2(0.0016, 0.0007)).a * 0.7 + texture2D(tNoise, P.xz / 380.0 - uTime * vec2(0.0011, 0.0024)).r * 0.3;
     float breeze = mix(0.65, 1.2, smoothstep(0.38, 0.68, gust));
     vec2 slopeL = (w1.xy + w1.zw * 0.6) * breeze;
-    vec2 slope = (w1.xy + w1.zw + w2.xy * 0.7) * breeze;
+    // far off the eye would see the tile repeat: larger waves, turned another way, take over there
+    float away = smoothstep(25.0, 140.0, dist);
+    vec4 w3 = waveAt(mat2(0.36, 0.93, -0.93, 0.36) * P.xz * 0.113 + 1.9);
+    vec2 slope = (w1.xy * (1.0 - 0.75 * away) + w1.zw + w2.xy * 0.7 * (1.0 - 0.35 * away) + w3.xy * 0.8 * away) * breeze;
   #endif
     vec2 rs = vec2(0.0);
     float foam = 0.0;
@@ -177,7 +188,7 @@ const FRAG = /* glsl */ `
       float c2 = texture2D(tCaust, mat2(0.8, -0.6, 0.6, 0.8) * cuv * 0.43 + 0.31, 1.8 + focus * 0.5).r;
       caust = mix(1.0, c1 * mix(1.0, c2, 0.4), 1.2 * mix(0.4, 1.0, smoothstep(0.1, 0.9, depth)) * (1.0 - smoothstep(40.0, 110.0, dist)));
     }
-    vec3 light = uSunCol * max(Lw.y, 0.0) * caust * exp(-uAbsorb * pathSun) + uSkyFill * exp(-uAbsorb * depth);
+    vec3 light = sunIn * max(Lw.y, 0.0) * caust * exp(-uAbsorb * pathSun) + uSkyFill * exp(-uAbsorb * depth);
     vec3 body = bed * light * ${(1 / Math.PI).toFixed(5)} * exp(-uAbsorb * pathView);
     // the water between the bed and the eye
     body += uScatter * (1.0 - exp(-uHaze * (pathView + pathSun * 0.5) * vec3(0.7, 1.0, 1.25)));
@@ -208,7 +219,7 @@ const FRAG = /* glsl */ `
   #endif
     float sd = max(dot(reflect(-V, N), uSun), 0.0);
     // a tight hot core on each facet close by; far off the facets are too small to see and blur into a sheen
-    vec3 glint = uGlint * (pow(sd, 700.0) * 26.0 * (1.0 - 0.6 * lost) + pow(sd, 70.0) * 0.5 * lost);
+    vec3 glint = uGlint * open * (pow(sd, 700.0) * 26.0 * (1.0 - 0.6 * lost) + pow(sd, 70.0) * 0.5 * lost);
 
     // --- foam
   #ifdef RIVER
@@ -230,7 +241,7 @@ const FRAG = /* glsl */ `
       foam = max(foam, wash * (0.06 + 0.85 * bub) * (1.0 - 0.7 * lost));
     }
   #endif
-    vec3 white = (uSunCol * 0.62 + uSkyFill * 0.7) * ${(0.9 / Math.PI).toFixed(5)};
+    vec3 white = (sunIn * 0.62 + uSkyFill * 0.7) * ${(0.9 / Math.PI).toFixed(5)};
     vec3 col = mix(body * (1.0 - F) + refl * F + glint, white, foam);
 
     // the edge comes and goes with the wavelets, and leaves the ground behind it dark and wet
@@ -260,7 +271,7 @@ function waterMaterial(look: Look, defines: Record<string, number>, textures: Re
       {
         uTime: { value: 0 },
         uMirror: { value: 0 },
-        uSun: { value: SUN_DIR.clone() },
+        uSun: { value: null },
         uSunCol: { value: lc(0xfff0de, 3.4) },
         uSkyFill: { value: lc(0x9fc2ff, 1.25) },
         uAbsorb: { value: new THREE.Vector3(...look.absorb) },
@@ -281,19 +292,23 @@ function waterMaterial(look: Look, defines: Record<string, number>, textures: Re
   // (these go in after the merge: UniformsUtils.merge clones what it is given)
   const u = mat.uniforms;
   for (const [k, v] of Object.entries(textures)) u[k] = { value: v };
+  u.uSun = { value: LIGHT_DIR };
   u.tNoise = { value: noiseTexture() };
   u.uDepthBox = { value: box };
   u.uGrid = { value: box };
   u.uRing = { value: rings };
   u.uRingOn = ringsOn;
-  // by moonlight: a cold dim light down through the water, the deep blue nearly black
-  atNight(u.uSunCol.value, 0xaec2ff, 0.34);
-  atNight(u.uSkyFill.value, 0x46598f, 0.16);
-  atNight(u.uScatter.value, new THREE.Color(...look.nightScatter));
-  atNight(u.uSky.value, 0x0c1430, 0.5);
-  atNight(u.uHorizon.value, 0x1b2645, 0.55);
-  atNight(u.uShore.value, 0x10131c, 0.5);
-  atNight(u.uGlint.value, 0xb4c6ff, 0.1);
+  u.uEve = eve;
+  // the evening: gold, then the whole surface takes the burning sky; by moonlight a cold dim light down through the
+  // water, the deep blue nearly black
+  const sc = u.uScatter.value as THREE.Color, sk = (k: number, r = 1) => new THREE.Color(sc.r * k * r, sc.g * k, sc.b * k);
+  atTimes(u.uSunCol.value, [0xffc98c, 3.0], [0xff8a48, 2.2], [0xff7a50, 0.001], [0xaec2ff, 0.34]);
+  atTimes(u.uSkyFill.value, [0x9db0e0, 0.95], [0x8c86c0, 0.55], [0x5468a8, 0.3], [0x46598f, 0.16]);
+  atTimes(sc, sk(0.72, 1.6), sk(0.34, 3), sk(0.16, 2), new THREE.Color(...look.nightScatter));
+  atTimes(u.uSky.value, [0x3a6cb0, 0.8], [0x3e5a9c, 0.55], [0x1e2f62, 0.42], [0x0c1430, 0.5]);
+  atTimes(u.uHorizon.value, [0xb8b0b8, 0.8], [0xb898a4, 0.52], [0x6070a0, 0.38], [0x1b2645, 0.55]);
+  atTimes(u.uShore.value, [0x86705c, 0.75], [0x6a4c48, 0.45], [0x2a2c40, 0.4], [0x10131c, 0.5]);
+  atTimes(u.uGlint.value, [0xffc070, 1.7], [0xff7a34, 2.2], [0xc0563c, 0.25], [0xb4c6ff, 0.1]);
   return mat;
 }
 
@@ -353,7 +368,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
   const group = new THREE.Group();
 
   // Pangong: a grid over the basin, triangles above dry ground dropped
-  const waves = makeWaves(renderer, SUN_DIR, low);
+  const waves = makeWaves(renderer, LIGHT_DIR, low);
   const mirror = new Mirror(L.lakeLevel, low ? 1 / 3 : 1 / 2);
   let lake: THREE.ShaderMaterial, river: THREE.ShaderMaterial;
   {
@@ -375,6 +390,24 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
       const near = L.lake.nearest(x, z, pad + 20, nl) && nl.d < pad;
       depthAt[j * w + i] = near ? L.lakeLevel - T.heightAt(x, z) : -99;
     }
+    // Only what the lake can reach is lake: the road comes in through a hollow behind the shore that lies a little
+    // below the water's level but is dry. Fill outward from the middle of the lake and drop the rest.
+    const wet = new Uint8Array(w * d), queue: number[] = [];
+    for (let i = 0; i < L.lake.n; i++) queue.push(Math.round((L.lake.z[i] - z0) / cell) * w + Math.round((L.lake.x[i] - x0) / cell));
+    while (queue.length) {
+      const k = queue.pop()!;
+      if (wet[k] || depthAt[k] <= 0) continue;
+      wet[k] = 1;
+      const i = k % w;
+      if (i > 0) queue.push(k - 1);
+      if (i < w - 1) queue.push(k + 1);
+      if (k >= w) queue.push(k - w);
+      if (k < w * (d - 1)) queue.push(k + w);
+    }
+    const shore = (i: number, j: number) => { // within a cell of the lake proper
+      for (let b = Math.max(0, j - 1); b <= Math.min(d - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(w - 1, i + 1); a++) if (wet[b * w + a]) return true;
+      return false;
+    };
     const vert = (i: number, j: number) => {
       const k = j * w + i;
       if (vid[k] < 0) {
@@ -399,7 +432,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     const mat = (lake = waterMaterial(PANGONG, {}, { tWaves: waves.tex, tCaust: waves.caust, tDepth: depthTex, tRefl: mirror.rt.texture }, box));
     for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
       const ks = [j * w + i, (j + 1) * w + i, (j + 1) * w + i + 1, j * w + i + 1];
-      if (Math.max(...ks.map((k) => depthAt[k])) < -0.4) continue;
+      if (Math.max(...ks.map((k) => depthAt[k])) < -0.4 || !(shore(i, j) || shore(i + 1, j + 1))) continue;
       const [a, b, c, e] = [vert(i, j), vert(i, j + 1), vert(i + 1, j + 1), vert(i + 1, j)];
       idx.push(a, b, e, b, c, e);
     }
