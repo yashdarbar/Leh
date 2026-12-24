@@ -71,3 +71,23 @@ export function noiseTexture(): THREE.DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+let white: THREE.DataTexture | null = null;
+
+/** Plain white noise, tiling: the bridge game's sand, weed and froth are painted with this very picture. */
+export function whiteNoise(): THREE.DataTexture {
+  if (white) return white;
+  let s = 12345;
+  const d = new Uint8Array(N * N * 4);
+  for (let i = 0; i < d.length; i++) {
+    s = (Math.imul(s, 1664525) + 1013904223) | 0;
+    d[i] = Math.floor(((s >>> 0) / 4294967296) * 256);
+  }
+  white = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+  white.wrapS = white.wrapT = THREE.RepeatWrapping;
+  white.magFilter = THREE.LinearFilter;
+  white.minFilter = THREE.LinearMipmapLinearFilter;
+  white.generateMipmaps = true;
+  white.needsUpdate = true;
+  return white;
+}

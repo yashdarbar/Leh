@@ -112,7 +112,7 @@ From the reference photos (`docs/reference`, 310 reusable images) and `research-
 - **Valleys:** pale gravel floors, a green ribbon of fields, poplars and willows where water reaches.
 - **Buildings:** whitewashed flat-roofed blocks with dark window frames and a brown band of brushwood stacked along the roof edge. Monasteries stack up their ridges, with a dark red top storey and gold finials.
 - **Roadside kit:** chortens, mani walls, prayer-flag lines and poles, BRO signboards, yellow-black crash barriers, snow poles, milestones.
-- **Water:** Pangong goes from turquoise over the shallows to deep blue. The Indus is a silty grey-green.
+- **Water:** Pangong goes from turquoise over the shallows to deep blue. The Indus runs clear blue-green, as it does outside the melt season.
 
 Shapes are smooth and softly bevelled, not low-poly. Lighting comes from colour and shape rather than textures pasted from photos.
 
@@ -162,14 +162,16 @@ The first playable map, in this repo:
   - **Lighting:** gold and glass reflect the sky, and at night that reflection dims away.
 - A HUD with speed, real altitude, km to Pangong, place names as you arrive and a minimap.
 
-- **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. A faint breath of mist lies on the water close by (the photos show the lake in clear air), the ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
+- **Pangong's air** (`src/pangong.ts`): near the lake only, the air is drawn as a volume. By day the lake lies in clear air, as in the photos, and a faint breath of mist comes with the evening. The ridges throw shafts of shade through the haze, and the sun's glints draw a blue anamorphic streak. The grade shifts to the lake's own, and the clouds are self-shadowed. It fades in about 25 real km before the shore and costs nothing elsewhere. Press `V` to compare with it off, or add `?pangong=0`. The techniques come from One Revolution (see `docs/rnd-one-revolution.md`).
 
-- **The water** (`src/water.ts`, `src/waves.ts`): one shader for Pangong and the Indus that works out what you'd see through real water.
-  - **Ripples:** they come from physically timed waves, with patches of calm and breeze on the lake. On the Indus the current carries them along.
-  - **The bed:** you see it through the water, bent by the ripples. Red is absorbed first with depth, so the turquoise shallows and the cobalt further out come from the depth itself. In the shallows a moving net of sunlight (caustics) plays over pebbles, with dark drifts of weed further out. The Indus carries silt, so its bed is soon lost in jade grey.
+- **The water** (`src/water.ts`, `src/waves.ts`): the bridge game's water, with the same formulas and numbers. One shader draws Pangong and the Indus and works out what you'd see through real water.
+  - **Ripples:** they come from physically timed waves. Far out on the lake broader waves take over, with patches of calm and breeze. On the Indus the current carries them along.
+  - **The bed:** you see it through the water, bent by the ripples: pale rippled sand, with dark meadows of weed further out (pebbles in the Indus). Red is absorbed first with depth, so the turquoise shallows and the deep blue further out come from the depth itself. A moving net of sunlight (caustics) plays over the sand, and the jeep's shadow falls on it.
   - **Reflection:** a clean sky, and near the lake the real mountains.
   - **Foam:** wavelets break along the beach, white water streams down the river, and the jeep's wheels throw up rings and froth.
-  - **Source:** the look follows the sea in the bridge game, which is a port of water-world (see Licensing).
+  - **The same colours on screen:** the bridge game shows its water through a softer curve than our finish pass, so the shader works out the colour as it looks there and undoes our curve (`UNFINISH_GLSL` in `src/post.ts`). If the grade in the finish pass changes, change that with it.
+  - **Left out:** the bridge game's coral, which has no place in a Himalayan lake, and its view from under the water.
+  - **Source:** the bridge game's water is a port of water-world (see Licensing).
 - **The time of day** (`src/daytime.ts`, `src/light.ts`, `src/sunshade.ts`, `src/sky.ts`): press `N` to move on through day, golden hour, sunset, dusk and night, a few seconds each, then back to day.
   - **The sun moves:** it sinks into the north-west, up the length of Pangong and down the Indus valley. The ridges' shadows follow it, so you can watch the shade climb until only the summits are lit.
   - **The air:** haze lies thick in the valleys and thin over the passes, turns the ranges blue with distance and glows toward the sun.

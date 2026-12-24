@@ -5,7 +5,7 @@ import type { Terrain } from './terrain';
 import { makeNearest } from './polyline';
 import { mulberry32 } from './noise';
 import type { Tier } from './quality';
-import { atTimes, LIGHT_DIR } from './daytime';
+import { atTimes, numAtTimes, LIGHT_DIR } from './daytime';
 import { shadeTex, boxNear } from './light';
 
 // Pangong Tso: the air over the lake, drawn as a volume.
@@ -275,8 +275,7 @@ export class PangongAir {
         uStrength: { value: 0 },
         uLake: { value: L.lakeLevel },
         uHaze: { value: 0.0005 },
-        // the photos show the lake in clear air: only a faint breath of mist lies on the water, close by
-        uMist: { value: 0.008 },
+        uMist: { value: 0 },
       },
       vertexShader: /* glsl */ `
         out vec2 vUv;
@@ -286,6 +285,9 @@ export class PangongAir {
     this.quad = new FullScreenQuad(this.mat);
     // the same air in the evening's gold and red, and by moonlight, cold and dim
     const u = this.mat.uniforms;
+    // by day the lake lies in clear air, its blue running sharp to the far shore; a faint breath of mist comes with
+    // the evening
+    numAtTimes([0, 0.003, 0.006, 0.008, 0.008], (v) => { u.uMist.value = v; });
     atTimes(u.uSunCol.value, [0xffc98c, 3.6], [0xff8a48, 3.4], [0xff7a50, 0.001], [0xaec2ff, 0.34]);
     atTimes(u.uAmb.value, [0xc4bcc8, 0.055], [0x8f80a8, 0.045], [0x4a5a90, 0.03], [0x1b2645, 0.03]);
     atTimes(u.uMistCol.value, [0xf0d8c4, 0.65], [0xc09aa8, 0.4], [0x6474a0, 0.2], [0x4a5a80, 0.12]);

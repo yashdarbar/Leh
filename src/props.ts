@@ -59,7 +59,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     // a chorten or two and flags strung between roofs
     for (let k = 0; k < 2; k++) {
       const a = rnd() * 6.28, x = v.x + Math.cos(a) * v.r * 0.8, z = v.z + Math.sin(a) * v.r * 0.8;
-      if (roadDist(x, z) > ROAD_HALF + 6 && colliders.free(x, z, 2)) colliders.add(x, z, chorten(M, g, x, z, 0.8 + rnd() * 0.4));
+      if (roadDist(x, z) <= ROAD_HALF + 6 || !colliders.free(x, z, 2)) continue;
+      const size = 0.8 + rnd() * 0.4;
+      if (lakeDist(x, z) > 4 && riverDist(x, z) > 14) colliders.add(x, z, chorten(M, g, x, z, size)); // (not out in the water)
     }
     for (let k = 0; k + 1 < roofs.length && k < 6; k += 2) {
       if (roofs[k].distanceTo(roofs[k + 1]) < 40) flags.string(roofs[k].clone().setY(roofs[k].y + 1.2), roofs[k + 1].clone().setY(roofs[k + 1].y + 1.2), 0.08, 0.3);
@@ -320,14 +322,16 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
       const y = g(x, z);
       const yaw = Math.atan2(pt[3], pt[4]) + (rnd() - 0.5) * 0.4;
       const c = tentCols[Math.floor(rnd() * tentCols.length)];
-      if (rnd() < 0.6) {
+      const ridge = rnd() < 0.6;
+      n++;
+      if (lakeDist(x, z) < 14 && y < L.lakeLevel + 0.6) continue; // (that one would stand in the water)
+      if (ridge) {
         // ridge tent: a three-sided prism lying on its side
         M.add('cylLo', c, mat(x, y + 0.75, z, yaw, 1.6, 3.4, 1.6, 0, Math.PI / 2));
       } else {
         M.add('hemi', c, mat(x, y - 0.1, z, yaw, 1.6, 1.4, 1.6));
       }
       colliders.add(x, z, 2);
-      n++;
     }
     // at night the tents glow from the lamps inside, each in its own fabric's colour
     const tentMat = new THREE.MeshLambertMaterial({ vertexColors: true });

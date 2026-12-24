@@ -278,6 +278,24 @@ const FINISH = /* glsl */ `
     outColor = vec4(c, 1.0);
   }`;
 
+/**
+ * The finish pass, undone: the light that comes out of it (by day, away from the corners) as the screen colour s.
+ * The water is worked out as the bridge game shows it, through a softer curve than ACES, and is put back through
+ * this so that it reaches the screen in the same colours.
+ */
+export const UNFINISH_GLSL = /* glsl */ `
+  vec3 unfinish(vec3 s) {
+    s = (s - 0.5) / 1.04 + 0.5;
+    s = mix(vec3(dot(s, vec3(0.2126, 0.7152, 0.0722))), s, 1.0 / 1.12);
+    s = clamp(s, 0.0, 0.94);
+    vec3 c = mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s));
+    c = mat3(vec3(0.64304, 0.05927, 0.00596), vec3(0.31119, 0.93144, 0.06393), vec3(0.04578, 0.00929, 0.93012)) * c;
+    vec3 a = 1.0 - 0.983729 * c, b = 0.0245786 - 0.4329510 * c, d = 0.000090537 + 0.238081 * c;
+    c = (sqrt(b * b + 4.0 * a * d) - b) / (2.0 * a);
+    c = mat3(vec3(1.76474, -0.14703, -0.03634), vec3(-0.67578, 1.16025, -0.16244), vec3(-0.08896, -0.01322, 1.19877)) * c;
+    return max(c, 0.0) * 0.6;
+  }`;
+
 export class Post {
   readonly target: THREE.WebGLRenderTarget;
   private bA: THREE.WebGLRenderTarget;

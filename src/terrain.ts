@@ -462,13 +462,14 @@ export class Terrain {
           c.lerp(t1, meadow);
         }
 
-        // lake meadows near the shore
+        // the lake's beach, pale sand from the waterline up, and the meadows behind it
         const ld = dLake[k];
+        const beach = ld < 26 ? (1 - smoothstep(0.7, 2.0, h - L.lakeLevel)) * (1 - smoothstep(14, 26, ld)) : 0;
         if (ld < 60) {
-          const mead = (1 - smoothstep(6, 45, ld)) * smoothstep(0, 6, ld) * smoothstep(0.1, 0.5, noise.noise(x / 45, z / 45) + 0.4) * (1 - smoothstep(0.05, 0.14, slope));
+          const mead = (1 - beach) * (1 - smoothstep(6, 45, ld)) * smoothstep(0, 6, ld) * smoothstep(0.1, 0.5, noise.noise(x / 45, z / 45) + 0.4) * (1 - smoothstep(0.05, 0.14, slope));
           c.lerp(PAL.meadow, mead * 0.9);
           meadow = Math.max(meadow, mead * 0.8 * offRoad);
-          c.lerp(PAL.shore, (1 - smoothstep(0, 7, Math.abs(ld - 1))) * 0.85);
+          c.lerp(PAL.shore, Math.max((1 - smoothstep(0, 7, Math.abs(ld - 1))) * 0.85, beach * 0.92));
           c.lerp(PAL.lakeBed, 1 - smoothstep(-8, -2, ld));
         }
         c.lerp(PAL.riverBed, 1 - smoothstep(8, 13, dRiver[k]));
@@ -478,7 +479,7 @@ export class Terrain {
         const dr = dRoad[k];
         const wet = smoothstep(8, 11, dRiver[k]) * smoothstep(-1, 2, ld);
         const bare = (1 - field) * (1 - meadow) * (1 - snow) * wet;
-        const tufts = bare * (1 - smoothstep(0.22, 0.45, slope)) * smoothstep(ROAD_HALF + 1.5, ROAD_HALF + 5, dr)
+        const tufts = bare * (1 - beach) * (1 - smoothstep(0.22, 0.45, slope)) * smoothstep(ROAD_HALF + 1.5, ROAD_HALF + 5, dr)
           * (1 - smoothstep(170, 225, h)) * smoothstep(-0.2, 0.4, noise.noise(x / 70 + 9, z / 70));
         const peb = (1 - field * 0.9) * (1 - snow) * smoothstep(-1, 1, ld) * smoothstep(ROAD_HALF + 0.3, ROAD_HALF + 1.2, dr)
           * (1 - smoothstep(0.5, 0.8, slope)) * (0.45 + 0.55 * (1 - smoothstep(8, 16, dr)) + 0.5 * (1 - smoothstep(9, 14, dRiver[k])));
