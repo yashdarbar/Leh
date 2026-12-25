@@ -100,6 +100,11 @@ const RESOLVE = /* glsl */ `
 
 const PRESENT = /* glsl */ `
   uniform sampler2D tSrc;
+#ifdef SOFT
+  uniform sampler2D tSoft;
+  SOFT_COC
+  in vec2 vUv;
+#endif
   uniform float uFrame, uSharp;
   out vec4 outColor;
   void main() {
@@ -112,10 +117,86 @@ const PRESENT = /* glsl */ `
     float lo = min(c.g, min(min(n.g, s.g), min(e.g, w.g))), up = max(c.g, max(max(n.g, s.g), max(e.g, w.g)));
     float k = -uSharp * sqrt(clamp(min(lo, 1.0 - up) / max(up, 1e-3), 0.0, 1.0));
     c = (c + (n + s + e + w) * k) / (1.0 + 4.0 * k);
+#ifdef SOFT
+    vec2 h = 0.5 / vec2(textureSize(tSoft, 0));
+    vec4 b = 0.25 * (texture(tSoft, vUv + h) + texture(tSoft, vUv - h) + texture(tSoft, vUv + vec2(h.x, -h.y)) + texture(tSoft, vUv + vec2(-h.x, h.y)));
+    // (how much is worked out for the four samples round here and blended, or the edges would show the steps of the smaller picture)
+    vec2 q = (vUv + uShift) * vec2(textureSize(tDepth, 0)) - 0.5, f = fract(q);
+    ivec2 at = ivec2(floor(q)), hi = textureSize(tDepth, 0) - 1;
+    #define SOFTNESS(o) smoothstep(0.6, 2.6, abs(size(texelFetch(tDepth, clamp(at + o, ivec2(0), hi), 0).a)))
+    float k4 = mix(mix(SOFTNESS(ivec2(0)), SOFTNESS(ivec2(1, 0)), f.x), mix(SOFTNESS(ivec2(0, 1)), SOFTNESS(ivec2(1, 1)), f.x), f.y);
+    c = mix(c, b.rgb, max(k4, smoothstep(0.0, 0.1, b.a)));
+#endif
     // a whisper of grain, easing off in deep shade and bright sky; it also keeps the big smooth gradients (sky, water)
     // from banding
     float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(5.588238, 3.17) * uFrame, vec2(0.06711056, 0.00583715))));
     outColor = vec4(c + (g - 0.5) * (0.0095 - 0.0045 * abs(c.g * 2.0 - 1.0)), 1.0);
+  }`;
+
+// Out of focus (the photo mode). Each spot of the picture becomes a disc, as large as it is far from what the lens is on;
+// this gathers the discs that reach each pixel, at half size. What stands behind never spreads over what stands before
+// it; what is before the focus does spread, over everything. For that every pixel must know how large the discs in front of it
+// are, however thin the thing (a pole, a flag line): NEAR finds the largest in each tile of the picture, SPREAD hands it to
+// the tiles it reaches.
+const COC = /* glsl */ `
+  uniform sampler2D tDepth;
+  uniform vec2 uShift;  // where this frame's samples fell
+  uniform float uFocus, uDeep, uGain, uMost; // m; all this far before and behind it is sharp too; the disc's radius for what is endlessly far, and at the most (full-size pixels)
+  float size(float d) { float o = d - uFocus; return clamp(uGain * sign(o) * max(abs(o) - uDeep, 0.0) / max(d, 0.05), -uMost, uMost); } // (less than 0: before the focus)
+  float disc(vec2 uv) { return size(texture(tDepth, uv + uShift).a); }`;
+const TILE = 8;
+const NEAR = /* glsl */ `
+  ${COC}
+  out vec4 outColor;
+  void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy) * TILE, hi = textureSize(tDepth, 0) - 1;
+    float near = 1e9;
+    for (int i = 0; i < TILE * TILE; i++) near = min(near, texelFetch(tDepth, min(at + ivec2(i % TILE, i / TILE), hi), 0).a);
+    outColor = vec4(max(0.0, -size(near)));
+  }`;
+const SPREAD = /* glsl */ `
+  uniform sampler2D tNear;
+  uniform float uTile; // full-size pixels
+  uniform int uReach;
+  out vec4 outColor;
+  void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy), hi = textureSize(tNear, 0) - 1;
+    float R = 0.0;
+    for (int y = -uReach; y <= uReach; y++) for (int x = -uReach; x <= uReach; x++) {
+      float s = texelFetch(tNear, clamp(p + ivec2(x, y), ivec2(0), hi), 0).r;
+      if (s > (length(vec2(x, y)) - 2.0) * uTile) R = max(R, s);
+    }
+    outColor = vec4(R);
+  }`;
+// rgb: the soft picture; a: how much of it is spread over from in front
+const DEFOCUS = /* glsl */ `
+  uniform sampler2D tSrc, tNear;
+  uniform vec2 uOut;
+  uniform int uTaps;
+  ${COC}
+  in vec2 vUv;
+  out vec4 outColor;
+  // (lamps and the sun's glints are brighter than the screen can show: brought back, so that they open into bright discs)
+  vec3 lit(vec2 uv) { vec3 c = textureLod(tSrc, uv, 0.0).rgb; c *= c; return c / (1.12 - min(max(c.r, max(c.g, c.b)), 1.0)); }
+  void main() {
+    float own = disc(vUv), wide = abs(own), R = max(wide, texture(tNear, vUv).r);
+    vec2 px = 1.0 / uOut;
+    // (four neighbours look at four different sets of spots, and the last pass takes the four together)
+    ivec2 g = ivec2(gl_FragCoord.xy) & 1;
+    float turn = float(g.x + 2 * g.y);
+    vec3 back = lit(vUv) * 0.02, front = vec3(0.0);
+    float wb = 0.02, wf = 0.0;
+    if (R > 0.75) for (int i = 0; i < uTaps; i++) {
+      float a = float(i) * 2.39996 + turn * 1.5708, r = R * sqrt((float(i) + (turn + 0.5) * 0.25) / float(uTaps));
+      vec2 uv = vUv + vec2(cos(a), sin(a)) * r * px;
+      float s = disc(uv), soft = 0.75 + R * 0.06;
+      vec3 c = lit(uv);
+      if (s < own - 1.0 && s < 0.0) { float w = smoothstep(-soft, soft, -s - r) * R * R / (s * s); front += c * w; wf += w; } // (a larger disc is thinner)
+      else { float w = smoothstep(-soft, soft, min(abs(s), wide) - r); back += c * w; wb += w; }
+    }
+    float over = min(1.0, wf / float(uTaps));
+    vec3 c = mix(back / wb, front / max(wf, 1e-4), over);
+    outColor = vec4(sqrt(c * 1.12 / (1.0 + max(c.r, max(c.g, c.b)))), over);
   }`;
 
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -130,6 +211,8 @@ function tenBit() {
   return rt;
 }
 
+const mk = (vert: string, frag: string, uniforms: Record<string, THREE.IUniform>, defines = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, defines, vertexShader: vert, fragmentShader: frag });
+
 export class Upscale {
   /** the finished picture at the scene's size, for resolve() to take in */
   readonly input = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -137,6 +220,12 @@ export class Upscale {
   private quad = new FullScreenQuad();
   private resolve: THREE.ShaderMaterial;
   private present: THREE.ShaderMaterial;
+  /** out of focus: how far off the picture is sharp (m), and how much the rest is blurred (0..1; 0 costs nothing) */
+  focus = 10;
+  blur = 0;
+  /** for the picture that is kept: many more looks at it, too slow to do every frame */
+  fine = false;
+  private soft: Record<'to' | 'tiles' | 'reach', THREE.WebGLRenderTarget> & Record<'near' | 'spread' | 'gather' | 'present', THREE.ShaderMaterial> | null = null;
   private frame = 0;
   private keep = false;
   private shift = [0, 0] as readonly [number, number];
@@ -152,8 +241,7 @@ export class Upscale {
   private p8 = 0;
   private p9 = 0;
 
-  constructor(low: boolean) {
-    const mk = (vert: string, frag: string, uniforms: Record<string, THREE.IUniform>, defines = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, defines, vertexShader: vert, fragmentShader: frag });
+  constructor(private low: boolean) {
     this.resolve = mk(RESOLVE_VERT, RESOLVE, {
       tCur: { value: this.input.texture }, tHist: { value: null },
       uIn: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uProj: { value: new THREE.Vector2() },
@@ -212,14 +300,56 @@ export class Upscale {
     this.quad.material = this.resolve;
     r.setRenderTarget(this.hist[0]);
     this.quad.render(r);
-    this.present.uniforms.tSrc.value = this.hist[0].texture;
-    this.present.uniforms.uFrame.value = this.frame % 64;
-    this.quad.material = this.present;
+    const show = this.blur > 0 ? this.defocus(r) : this.present;
+    show.uniforms.tSrc.value = this.hist[0].texture;
+    show.uniforms.uFrame.value = this.frame % 64;
+    this.quad.material = show;
     r.setRenderTarget(null);
     this.quad.render(r);
     this.prevVP.copy(this.vp);
     this.prevJeep.copy(jeep);
     this.prevPos.copy(this.pos);
     this.keep = true;
+  }
+
+  /** the soft picture, and what lays it under the sharp one */
+  private defocus(r: THREE.WebGLRenderer) {
+    const h = this.hist[0], at = () => ({ tDepth: { value: this.input.texture }, uShift: { value: new THREE.Vector2() }, uFocus: { value: 1 }, uDeep: { value: 0 }, uGain: { value: 0 }, uMost: { value: 1 } });
+    const s = (this.soft ??= {
+      to: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }),
+      tiles: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }),
+      reach: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }),
+      near: mk(VERT, NEAR, at(), { TILE }),
+      spread: mk(VERT, SPREAD, { tNear: { value: null }, uTile: { value: 8 }, uReach: { value: 4 } }),
+      gather: mk(VERT, DEFOCUS, { tSrc: { value: null }, tNear: { value: null }, uOut: { value: new THREE.Vector2() }, uTaps: { value: 32 }, ...at() }),
+      present: mk(VERT, PRESENT.replace('SOFT_COC', () => COC), { tSrc: { value: null }, tSoft: { value: null }, uFrame: { value: 0 }, uSharp: { value: 0.15 }, ...at() }, { SOFT: 1 }),
+    });
+    const w = Math.max(1, h.width >> 1), t = Math.max(1, h.height >> 1);
+    if (s.to.width !== w || s.to.height !== t) s.to.setSize(w, t);
+    const tw = Math.ceil(this.input.width / TILE), th = Math.ceil(this.input.height / TILE);
+    if (s.tiles.width !== tw || s.tiles.height !== th) { s.tiles.setSize(tw, th); s.reach.setSize(tw, th); }
+    for (const m of [s.near, s.gather, s.present]) {
+      m.uniforms.uShift.value.set(this.shift[0] / this.input.width, this.shift[1] / this.input.height);
+      m.uniforms.uFocus.value = this.focus;
+      m.uniforms.uDeep.value = Math.min(1.5, this.focus * 0.25); // (enough for the whole jeep)
+      // (as with a real lens: the nearer it is set and the more it is zoomed in, the softer the distance. Set on far
+      // mountains, all but the nearest is sharp)
+      m.uniforms.uGain.value = 0.026 * this.blur * h.height * Math.min(1, (7 * this.resolve.uniforms.uProj.value.y) / this.focus);
+      m.uniforms.uMost.value = 0.03 * this.blur * h.height;
+    }
+    const tile = (TILE * h.height) / this.input.height;
+    s.spread.uniforms.tNear.value = s.tiles.texture;
+    s.spread.uniforms.uTile.value = tile;
+    s.spread.uniforms.uReach.value = Math.min(12, Math.ceil((0.03 * this.blur * h.height) / tile) + 1);
+    for (const [m, to] of [[s.near, s.tiles], [s.spread, s.reach]] as const) { this.quad.material = m; r.setRenderTarget(to); this.quad.render(r); }
+    s.gather.uniforms.uTaps.value = this.fine ? 160 : this.low ? 28 : 56;
+    s.gather.uniforms.tNear.value = s.reach.texture;
+    s.gather.uniforms.tSrc.value = h.texture;
+    s.gather.uniforms.uOut.value.set(h.width, h.height);
+    s.present.uniforms.tSoft.value = s.to.texture;
+    this.quad.material = s.gather;
+    r.setRenderTarget(s.to);
+    this.quad.render(r);
+    return s.present;
   }
 }

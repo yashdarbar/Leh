@@ -16,7 +16,7 @@ import { makeNearest } from './polyline';
 const $ = (id: string) => document.getElementById(id)!;
 const ARRIVE = 42; // m before the end of the road
 /** keys that do something else than end the arrival */
-const OTHER = new Set(['KeyN', 'KeyT', 'KeyM', 'KeyV', 'KeyP', 'KeyB', 'KeyH', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'PrintScreen']);
+const OTHER = new Set(['KeyK', 'KeyN', 'KeyT', 'KeyM', 'KeyV', 'KeyP', 'KeyB', 'KeyH', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'PrintScreen']);
 
 export class Trip {
   /** the arrival is on: the jeep stops by itself */

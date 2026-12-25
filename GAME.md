@@ -212,6 +212,8 @@ The first playable map, in this repo:
   - Stopped on level ground, `E` changes the wheel: hold it to undo the nuts, work the jack, tighten the nuts and let the jack down. At night a lantern stands by, again the jeep's own headlight.
   - It costs time and nothing else, and there is always a spare. `F` turns flat tyres off and on.
 
+- **Photo mode** (`src/photo.ts`): `K` stops the game and lets the camera fly, with sliders for the time of day, zoom, blur, brightness and tilt, and a frame with the place and its height. `Enter` saves the picture in the Downloads folder, 3840 dots on its long side: it is drawn anew at that size from many frames. Closing it puts everything back as it was.
+
 Not in slice 1: overheating, saving at a camp, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
 
 ### The jeep's sound
@@ -225,7 +227,7 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
-Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), or `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). `K` opens the photo mode. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), or `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right). Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 

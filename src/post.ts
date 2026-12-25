@@ -420,6 +420,13 @@ export class Post {
     this.quad.render(this.renderer);
   }
 
+  /** how far off what stands at this spot of the screen is, along the view (0..1 across and up; m) */
+  distance(u: number, v: number) {
+    const t = this.upscale.input, at = (k: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(k * n))), b = new Uint16Array(4);
+    this.renderer.readRenderTargetPixels(t, at(u, t.width), at(v, t.height), 1, 1, b);
+    return THREE.DataUtils.fromHalfFloat(b[3]);
+  }
+
   /** the size to draw the scene at, for the screen as it is now; call before anything of the frame is drawn */
   fit() {
     const v = this.renderer.getDrawingBufferSize(this.out);

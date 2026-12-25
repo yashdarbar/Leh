@@ -24,7 +24,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 10 | Life on the road | Large | To do |
 | 11 | Better dust, fields and trees | Medium | To do |
 | | **Part 3: things to do** | | |
-| 12 | Photo mode | Medium | To do |
+| 12 | Photo mode | Medium | Built, waiting for your look |
 | 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Doing (the arrival is built) |
 | 14 | Saving the trip | Small | To do |
 | 20 | Summits to climb, and wheel tracks | Medium | Built, waiting for your look |
@@ -215,19 +215,27 @@ Found and fixed on the way:
 
 ### 12. Photo mode
 
-- [ ] Stop the game and fly the camera freely.
-- [ ] A slider for the time of day.
-- [ ] Zoom, blurred background, and a frame with the place and height.
-- [ ] Save the picture at full sharpness, on this device.
+`K` opens it anywhere: on the road, in camp, while changing a wheel, or at the arrival. `K` or `Esc` closes it, and the drive goes on just as it was.
+
+- [x] Stop the game and fly the camera freely: `W` `A` `S` `D` or the arrows, `E` and `Q` for up and down, `Shift` for faster, drag to look round. It stays above the ground and within 600 m of the jeep.
+- [x] A slider for the time of day. The real time comes back when you close.
+- [x] Zoom (slider or scroll), blurred background (click on what should be sharp), brightness, tilt, a frame with the place and height, and a tick box to hide the jeep. `H` hides the panel.
+- [x] Save the picture at full sharpness, on this device: `Enter` puts a JPEG in the Downloads folder, 3840 dots on its long side. Nothing is sent anywhere.
+
+**Tested without a browser** (the game's own code, with pictures drawn on this laptop's graphics chip): place, time, speed and view are the same after closing as before; it also works in camp, with a wheel half changed, and at the arrival; saved pictures looked at from Chang La, Pangong and a camp at night. Without blur it runs about as fast as the game; with blur it is slower (about 12 to 25 ms more a frame, measured while the laptop was busy). Saving took about 4 to 11 seconds.
+
+**Still to look at in the game:** the panel itself, which has not been seen on a screen yet; how flying the camera feels; and one saved picture in your Downloads folder.
 
 **Done when:** you can take a picture you would want to use as wallpaper.
+
+**Files:** `src/photo.ts`, `index.html` (the panel), with parts in `src/main.ts`, `src/upscale.ts` (the blur), `src/post.ts`, `src/sound.ts`, `src/trip.ts`
 
 ### 13. Viewpoints, arriving at Pangong, and a logbook
 
 
 - [ ] Pull-over spots at the best views, with a small sign.
 - [x] An arrival moment at Spangmik: the camera opens out over the lake, with a short summary of the trip.
-- [ ] A logbook page for each landmark, filled with the photo you took there. (Needs step 12.)
+- [ ] A logbook page for each landmark, filled with the photo you took there. (Step 12 takes the photo; it is not kept in the game yet.)
 
 ### 14. Saving the trip
 

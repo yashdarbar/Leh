@@ -30,6 +30,8 @@ export class Sound {
   private steps = 0;
   // kept between visits
   private volume = clamp(Number(localStorage.getItem('jullay.volume') ?? 0.8) || 0, 0, 1);
+  /** the game stands still (the photo mode) */
+  private held = false;
   private muted = localStorage.getItem('jullay.muted') === '1';
 
   constructor() {
@@ -54,8 +56,10 @@ export class Sound {
   /** run or rest: no sound from a hidden tab, and no work for a muted one */
   private wake() {
     if (!this.ctx) return;
-    if (this.muted || document.hidden) void this.ctx.suspend(); else void this.ctx.resume();
+    if (this.muted || this.held || document.hidden) void this.ctx.suspend(); else void this.ctx.resume();
   }
+
+  hold(on: boolean) { this.held = on; this.wake(); }
 
   toggleMute() {
     this.muted = !this.muted;

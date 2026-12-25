@@ -21,6 +21,7 @@ import { findPeaks } from './peaks';
 import { Trip } from './trip';
 import { Camp } from './camp';
 import { Flat } from './flat';
+import { Photo } from './photo';
 import { driftClouds, syncLight } from './light';
 import { SunShade } from './sunshade';
 import { bakeRelief, bakeRubble } from './relief';
@@ -246,6 +247,23 @@ async function init() {
   scene.add(flat.work);
   let cutFirst = +(params.get('flat') ?? 0) - 1;
   const rn = makeNearest();
+  // the photo mode (photo.ts): K stops the game and lets the camera go
+  const floor = (x: number, z: number) => { const g = world.ground(x, z, gTmp); return g.h + Math.max(0, g.water); };
+  const photo = new Photo({
+    camera, renderer, jeep, day, low, can: () => started, far: (u, v) => post.distance(u, v),
+    floor,
+    label: (p) => {
+      const alt = `${(Math.round(toRealAlt(floor(p.x, p.z)) / 10) * 10).toLocaleString('en-IN')} m  ·  ${day.watch}`;
+      const top = peaks.find((q) => Math.hypot(q.x - p.x, q.z - p.z) < 60);
+      if (top) return [top.name, alt];
+      if (!L.road.nearest(p.x, p.z, 12000, rn)) return ['Ladakh', alt];
+      const s = rn.s, near = L.places.reduce((a, b) => (Math.abs(b.s + 45 - s) < Math.abs(a.s + 45 - s) ? b : a)), lake = L.places.find((q) => q.name === 'Pangong Tso')!;
+      if (s > lake.s) return [lake.name, alt];
+      return [Math.abs(near.s + 45 - s) < 170 ? near.name : `The road to ${L.places.find((q) => q.s > s)?.name ?? lake.name}`, alt];
+    },
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); },
+    onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); },
+  });
   let righted = -9;
   function recover() {
     // rolled over: back on its wheels where it is, so a climb isn't lost. Otherwise back to the road.
@@ -295,7 +313,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, tracks, trip, camp, flat, peaks, shade, sound, day, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, tracks, trip, camp, flat, photo, peaks, shade, sound, day, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -331,8 +349,20 @@ async function init() {
     return k;
   };
 
+  const lamps = (k: number) => { jeep.setLamps(k); post.lampOn = k; if (k > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir); };
+
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
+  const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
+    if (photo.on) {
+      // the game stands still; only the camera and, if you like, the sun move
+      frameNo++;
+      if (photo.update(dt)) { applyTime(); reflect(9); reflect(9); shade.update(); } else reflect(dt);
+      if (!camp.on && !flat.on) lamps(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * photo.lamps); // (else the lamp is the lantern)
+      picture(dt, real, photo.middle(mid));
+      photo.after();
+      return;
+    }
     t += dt;
     acc += dt;
     // (at the end of the road it is brought to a stop for you)
@@ -378,28 +408,16 @@ async function init() {
       if (!quick) shade.creep(); else if (frameNo % 2 === 0) shade.update();
     }
     reflect(dt);
-    const lampK = THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps;
-    jeep.setLamps(lampK);
-    post.lampOn = lampK;
-    if (lampK > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir);
+    lamps(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived;
     camp.update(dt, open && !flat.busy);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyE'));
-    lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
-    dust.setHeight(post.height); smoke.setHeight(post.height);
 
     chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
     sound.horn = started && keys.has('KeyB');
     sound.engine = !camp.quiet && !flat.on;
     sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2);
-    sky.update(t, jeep.pos);
-    water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);
-    driftClouds(t);
-    T.detail(camera.position);
-    hidden.update(camera.position);
-    props.update(t, camera, post.height, jeep.headlight);
-    cover.update(t, camera);
 
     // where are we on the road: place banners and the HUD
     if (L.road.nearest(jeep.pos.x, jeep.pos.z, 400, sNear)) {
@@ -416,9 +434,25 @@ async function init() {
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm);
     hud.clock(day.watch, day.stopped);
+    picture(dt, real, jeep.pos);
+  };
+
+  /** the world as it is, from where the camera is. middle: what the shadow map goes round */
+  const picture = (dt: number, real: number, middle: THREE.Vector3) => {
+    lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
+    // (a puff grows with the zoom)
+    const puff = post.height * (photo.on ? 0.488 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) : 1);
+    dust.setHeight(puff); smoke.setHeight(puff);
+    sky.update(t, middle);
+    water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);
+    driftClouds(t);
+    T.detail(camera.position);
+    hidden.update(camera.position);
+    props.update(t, camera, post.height, jeep.headlight);
+    cover.update(t, camera);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
-    post.scale = dynres.sample(real);
+    post.scale = photo.on ? photo.scale(low ? 0.85 : 1) : dynres.sample(real);
     post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
@@ -428,7 +462,10 @@ async function init() {
     const sun = eve < 2.9 ? sunInSight() : 1;
     post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
     eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);
-    post.exposure = exposure * eye;
+    post.exposure = exposure * eye * (photo.on ? photo.bright : 1);
+    post.upscale.blur = photo.on ? photo.lens : 0;
+    post.upscale.fine = photo.last;
+    if (photo.on) post.upscale.focus = photo.focus;
     post.render(scene, camera, jeep.group.matrixWorld, t);
   };
 
