@@ -249,7 +249,7 @@ export class Camp {
     if (jeep.phys.afloat > 0.05 || world.ground(j.x, j.z, g).water > 0.05) return 'You can\'t camp in the water';
     if (L.road.nearest(j.x, j.z, 14, nr) && nr.d < ROAD_HALF + 1.4) return 'Get off the road first, then camp';
     if (jeep.phys.up.y < 0.96) return 'Too steep to camp here';
-    if (L.villages.some((v) => v.green && Math.hypot(v.x - j.x, v.z - j.z) < v.r * 1.6)) return 'These are the village\'s fields. Camp further on';
+    if (T.inField(j.x, j.z) || L.villages.some((v) => v.green && Math.hypot(v.x - j.x, v.z - j.z) < v.r * 1.6)) return 'These are the village\'s fields. Camp further on';
     const no = { steep: 0, wet: 0, near: 0, full: 0 };
     let best: Spot | null = null, least = 1e9;
     for (const side of [1, -1]) {
@@ -257,7 +257,7 @@ export class Camp {
       for (const out of [4.15, 5]) for (const along of [-0.5, 0.7, -1.7, 1.9]) {
         const x = j.x + side * out * c + along * sn, z = j.z - side * out * sn + along * c;
         if (L.road.nearest(x, z, 14, nr) && nr.d < ROAD_HALF + 3.2) { no.near++; continue; }
-        if (!room || !this.colliders.free(x, z, 2) || !this.scatter.clear(x, z, 1.7, 0.3)) { no.full++; continue; }
+        if (!room || T.inField(x, z) || !this.colliders.free(x, z, 2) || !this.scatter.clear(x, z, 1.7, 0.3)) { no.full++; continue; }
         // the flat sheet that fits the ground there best, and how far the ground leaves it
         const R = 1.7, h: number[] = [];
         let wet = false, sum = 0;

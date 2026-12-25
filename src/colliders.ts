@@ -21,6 +21,9 @@ export class Colliders {
     }
   }
 
+  /** every one there is so far */
+  each(fn: (c: Circle) => void) { for (const c of new Set([...this.map.values()].flat())) fn(c); }
+
   /** Is the spot free of colliders (for placing new props)? */
   free(x: number, z: number, r: number) {
     let ok = true;

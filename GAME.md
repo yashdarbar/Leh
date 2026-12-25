@@ -175,6 +175,9 @@ The first playable map, in this repo:
   - **Dry streams:** water is followed from every point of the land down to the river. Where enough of it comes together there is a bed of pale cobbles with gravel bars in it, cut a little into the ground.
   - **The ground:** sand, grey gravel and rust-coloured sand change over, with pavements of dark stones the wind has swept clean, and small rises.
   - **Strewn over it:** stones in the beds, boulders at the foot of the slopes, scrub in clumps, and the ruts of jeeps that left the road before you.
+- **Fields and trees** (`src/fields.ts`, `src/cover.ts`, `src/flora.ts`, `src/props.ts`): around the villages, along the Indus between Shey, Thiksey and Karu, and near Chemrey.
+  - **Fields:** each plot has its own crop (green or ripe barley, cut barley with sheaves, leafy crops, mustard, bare ploughed ground), with low banks between the plots and dry stone walls that stop the jeep.
+  - **Trees:** poplars, cut-back willows, osiers, broad trees, apricots and groves of young poplars. They stand on the banks, never in the crop and never in front of a road sign. Far off, simpler versions take their place.
 - **Trees, bushes and stones** (`src/scatter.ts`): each shape is one draw for the whole map. Every few metres the game picks which copies are in view, near enough and not behind a hill.
 - **The trip** (`src/trip.ts`, `src/peaks.ts`): where the road ends at Spangmik the jeep rolls to a stop, the camera swings out over the lake, and a card says how the trip went. Nine summits along the road have a name, a cairn and prayer flags; the little map shows them, and which you have stood on is kept between visits. Each has a way up no steeper than 21%.
 - A HUD with speed, the time, real altitude, km to Pangong, place names as you arrive and a minimap.

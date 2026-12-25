@@ -11,7 +11,7 @@ const PATCH = 100; // m
 const RIM = 0.12; // how much wider than the view the choice is (radians), so it lasts through a small turn
 
 interface Kind { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; swap: number; n: number[]; radius: number; top: number }
-interface Patch { x: number; z: number; lo: number; hi: number; r: number; items: number[]; seen: { visible: boolean }; box: THREE.Box3 }
+interface Patch { x: number; z: number; d: number; lo: number; hi: number; r: number; items: number[]; seen: { visible: boolean }; box: THREE.Box3 }
 
 export class Scatter {
   readonly group = new THREE.Group();
@@ -49,12 +49,18 @@ export class Scatter {
   }
 
   build() {
-    const make = (geo: THREE.BufferGeometry, n: number) => {
+    // (the stand-ins are further off than shadows are drawn)
+    const make = (geo: THREE.BufferGeometry, n: number, off = false) => {
       const im = new THREE.InstancedMesh(geo, this.material(geo), n);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
-      im.castShadow = this.shadows;
-      im.receiveShadow = this.receive(geo);
+      im.castShadow = this.shadows && !off;
+      im.receiveShadow = this.receive(geo) && !off;
+      const some = geo.userData.cast as number | undefined;
+      if (some && im.castShadow) {
+        im.onBeforeShadow = () => geo.setDrawRange(0, some);
+        im.onAfterShadow = () => geo.setDrawRange(0, Infinity);
+      }
       im.frustumCulled = false;
       im.matrixAutoUpdate = false;
       im.count = 0;
@@ -63,17 +69,17 @@ export class Scatter {
     };
     for (const [geo, k] of this.kindOf) {
       const far = geo.userData.far as THREE.BufferGeometry | undefined;
-      if (far) { far.userData.shape = geo.userData.shape; far.userData.small = geo.userData.small; }
+      if (far) { far.userData.shape = geo.userData.shape; far.userData.small = geo.userData.small; far.userData.off = true; }
       geo.computeBoundingSphere();
       const s = geo.boundingSphere!;
-      this.kinds[k] = { near: make(geo, this.count[k]), far: far ? make(far, this.count[k]) : null, swap: (geo.userData.small ? 120 : 190) * this.lod, n: [0, 0], radius: s.radius + s.center.length(), top: s.center.y + s.radius };
+      this.kinds[k] = { near: make(geo, this.count[k]), far: far ? make(far, this.count[k], true) : null, swap: (geo.attributes.leaf ? 72 : 95) * this.lod, n: [0, 0], radius: s.radius + s.center.length(), top: s.center.y + s.radius };
     }
     const byPlace = new Map<string, Patch>();
     for (let i = 0; i < this.kind.length; i++) {
       const x = this.at[i * 4], y = this.at[i * 4 + 1], z = this.at[i * 4 + 2], K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
       const px = Math.floor(x / PATCH), pz = Math.floor(z / PATCH), key = `${px}:${pz}`;
       let p = byPlace.get(key);
-      if (!p) byPlace.set(key, (p = { x: (px + 0.5) * PATCH, z: (pz + 0.5) * PATCH, lo: 1e9, hi: -1e9, r: 0, items: [], seen: { visible: true }, box: new THREE.Box3() }));
+      if (!p) byPlace.set(key, (p = { x: (px + 0.5) * PATCH, z: (pz + 0.5) * PATCH, d: 0, lo: 1e9, hi: -1e9, r: 0, items: [], seen: { visible: true }, box: new THREE.Box3() }));
       p.items.push(i);
       p.lo = Math.min(p.lo, y - 1); p.hi = Math.max(p.hi, y + K.top * s);
       p.box.expandByPoint(this.look.set(x - K.radius * s, y, z - K.radius * s)).expandByPoint(this.look.set(x + K.radius * s, y + K.top * s, z + K.radius * s));
@@ -137,9 +143,12 @@ export class Scatter {
     this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(w.projectionMatrix, w.matrixWorldInverse));
     const P = this.frustum.planes, { at, kind, kinds, reach, isFar, mats, cols } = this;
     for (const K of kinds) K.n[0] = K.n[1] = 0;
+    // (the nearest first: what they hide need not be painted)
+    for (const p of this.patches) p.d = Math.hypot(p.x - e.x, p.z - e.z);
+    this.patches.sort((a, b) => a.d - b.d);
     for (const p of this.patches) {
       if (!p.seen.visible) continue;
-      const close = this.shadows && Math.hypot(p.x - e.x, p.z - e.z) < 140;
+      const close = this.shadows && p.d < 140;
       if (!close && !this.frustum.intersectsBox(p.box)) continue;
       const least = p.box.distanceToPoint(e);
       for (const i of p.items) {

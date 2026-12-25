@@ -13,7 +13,7 @@ import { PASS_GLSL, uPass, uStall, STALL_GLSL } from './passair';
 // Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
 // of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges (with `close`,
 // the piece of them the jeep is driving on: stones underfoot there too).
-export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMap; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; fieldBase: THREE.Color }) {
+export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMap; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; fields: { cover: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } } }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: !o.grid });
   mat.defines = {};
   if (o.grid) mat.defines.GRID = 1;
@@ -28,6 +28,7 @@ export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMa
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
     if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
     sh.uniforms.tRubble = o.rubble;
+    sh.uniforms.tCover = o.fields.cover; sh.uniforms.uCovBox = o.fields.box;
     sh.uniforms.tStone = o.country.stone; sh.uniforms.tWays = o.country.ways; sh.uniforms.uCountry = o.country.box;
     sh.uniforms.uRelBox = { value: o.relief.value!.box };
     sh.vertexShader = sh.vertexShader
@@ -172,18 +173,25 @@ float tSnow;`)
 #endif
   }
 #ifndef FAR
-  // village fields: each plot its own crop, rows across it, earth bunds between plots
+  // village fields: each plot its own crop, in rows, and banks of earth and grass between the plots
   if (vCover.x > 0.01) {
-    float edge, rows;
-    vec4 plot = fieldPlot(P.xz, edge, rows);
-    vec3 crop = plot.rgb * (0.93 + 0.1 * sin(rows * 4.2)) * (1.0 - 0.12 * smoothstep(0.0, 0.5, plot.a) * (1.0 - smoothstep(30.0, 140.0, dist)) * grit);
-    vec3 bund = vec3(0.34, 0.27, 0.19) * (0.9 + 0.2 * grit);
-    crop = mix(bund, crop, smoothstep(0.35, 0.9, edge));
-    vec3 fb = vec3(${o.fieldBase.r.toFixed(4)}, ${o.fieldBase.g.toFixed(4)}, ${o.fieldBase.b.toFixed(4)});
-    // keep the ground's shading but take the crop's colour
-    vec3 L3 = vec3(0.3, 0.59, 0.11);
-    vec3 tgt = crop * (dot(diffuseColor.rgb, L3) / dot(fb, L3));
-    diffuseColor.rgb = mix(diffuseColor.rgb, tgt, smoothstep(0.0, 0.6, vCover.x));
+    Field F = fieldAt(P.xz);
+    if (F.on > 0.0) {
+      float near = 1.0 - smoothstep(30.0, 140.0, dist), px = max(fwidth(F.edge), 0.02);
+      vec4 n1 = texture2D(tNoise, P.xz / 31.0), n2 = texture2D(tNoise, P.xz / 5.3);
+      // it stands thin here and thick there; under the crop, close by, there is earth and shade
+      float thin = smoothstep(0.62, 0.8, n1.a * 0.7 + n2.r * 0.3);
+      vec3 earth = vec3(0.262, 0.187, 0.112) * (0.85 + 0.3 * n2.a);
+      vec3 crop = mix(F.col * (0.86 + 0.28 * n1.r), F.kind > 3.5 ? F.col : mix(earth, F.col, 0.45), thin * 0.55);
+      crop *= 1.0 + (F.kind > 3.5 || F.kind == 1.0 ? 0.16 : 0.07) * sin(F.rows * (F.kind > 3.5 ? 9.0 : 4.2) + 1.5 * n1.r) * (1.0 - smoothstep(60.0, 160.0, dist));
+      crop *= 1.0 - 0.35 * near * smoothstep(0.3, 0.8, F.high);
+      vec3 bank = mix(earth, vec3(0.262, 0.254, 0.125), smoothstep(0.35, 0.6, n2.r * 0.6 + n1.a * 0.4));
+      crop = mix(bank, crop, smoothstep(0.45, 0.85 + px, F.edge));
+      // (the lie of the ground still shows in it)
+      vec3 L3 = vec3(0.3, 0.59, 0.11);
+      crop *= mix(1.0, dot(diffuseColor.rgb, L3) / max(dot(base, L3), 1e-3), 0.7);
+      diffuseColor.rgb = mix(diffuseColor.rgb, crop, smoothstep(0.0, 0.2 + px, F.edge));
+    }
   }
 #endif
 }`)

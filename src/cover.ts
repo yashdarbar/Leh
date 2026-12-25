@@ -21,7 +21,6 @@ interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, n
 /** Shared by every ring: terrain lookups and the camera-following tile origin. */
 const COMMON = /* glsl */ `
 uniform highp sampler2D tHeight;
-uniform sampler2D tCover;
 uniform sampler2D tGround;
 uniform sampler2D tNoise;
 uniform vec4 uGrid;      // x0, z0, nx, nz
@@ -64,35 +63,57 @@ void coverMain() {
   float fade = smoothstep(uIn.x, uIn.y, d) * (1.0 - smoothstep(uOut.x, uOut.y, d));
   float y0 = 0.0;
   vec3 col = vec3(0.0);
+  vec3 tip = vec3(0.0);
   float hgt = 0.0, wid = 0.0, lean = 0.0;
+  float about = 0.0, ear = 0.0; // how far its blades stand from the root (m), and how much they thicken at the top
   vec4 grd = vec4(0.5);
   if (behind < 0.5 && fade > 0.0) {
     vec2 uv = gridUV(xz);
     vec4 cov = texture2D(tCover, uv);
     grd = texture2D(tGround, uv);
     float r1 = hh1(xz * 1.37), r2 = hh1(xz * 2.91 + 5.0), r3 = hh1(xz * 0.71 + 11.0);
-    float edge, rows;
-    vec4 plot = fieldPlot(xz, edge, rows);
-    // grass grows in patches with edges, never as a thin scatter of single blades
-    float fieldD = smoothstep(0.3, 0.55, cov.r) * smoothstep(0.4, 0.9, edge) * step(0.01, plot.a);
+    Field F = fieldAt(xz);
     float patchN = texture2D(tNoise, xz / 37.0).a;
+    // grass grows in patches with edges, never as a thin scatter of single blades
     float meadD = smoothstep(0.32, 0.5, cov.g * (0.45 + 0.9 * patchN)) * 0.95;
     float tuftD = cov.b * 0.07 * smoothstep(0.35, 0.65, texture2D(tNoise, xz / 23.0 + 0.4).r);
-    if (fieldD > 0.02 && fieldD >= meadD && r1 < fieldD) {
-      // a stand of barley: upright, tall, the plot's colour; ripe plots pale at the ears
-      hgt = 0.62 * plot.a * (0.8 + 0.4 * r2);
-      wid = 0.04; lean = 0.12;
-      col = plot.rgb * mix(0.85, 1.15, r3);
+    float crop = F.on * smoothstep(0.6, 0.95, F.edge + (r1 - 0.5) * 0.2);
+    if (crop > 0.5 && F.high > 0.0) {
+      // it stands thin here and thick there, each blade in its own place about the root
+      float thin = smoothstep(0.62, 0.8, texture2D(tNoise, xz / 31.0).a * 0.7 + texture2D(tNoise, xz / 5.3).r * 0.3);
+      hgt = 0.68 * F.high * (0.78 + 0.44 * r2) * (1.0 - 0.45 * thin);
+      about = 0.3;
+      col = F.col * mix(0.82, 1.18, r3);
+      if (F.kind < 0.5) {
+        // barley: upright and close, the ears heavy and pale once it ripens
+        wid = 0.034; lean = 0.1 + 0.22 * F.ripe; ear = 0.35 + 0.5 * F.ripe;
+        tip = mix(col, vec3(0.56, 0.44, 0.23), 0.25 + 0.45 * F.ripe);
+      } else if (F.kind < 1.5) {
+        // cut: stiff stalks a hand high
+        wid = 0.02; lean = 0.18; tip = col * 1.15;
+      } else if (F.kind < 2.5) {
+        // peas and alfalfa: low, tangled and leafy, a few of them in flower
+        wid = 0.075; lean = 0.75; ear = 0.6; tip = mix(col * 1.2, vec3(0.30, 0.20, 0.42), step(0.86, r2) * step(0.55, F.high));
+      } else {
+        // mustard: thin stalks under a haze of yellow flowers
+        wid = 0.03; lean = 0.24; ear = 0.9; col *= vec3(0.6, 0.8, 0.7); tip = vec3(0.60, 0.47, 0.06);
+      }
+    } else if (F.on > 0.5 && crop <= 0.5) {
+      // the banks between the plots: rank grass, half of it dry
+      if (r1 < 1.5 * patchN - 0.2) {
+        hgt = 0.1 + 0.24 * r2; wid = 0.024; lean = 0.5; about = 0.24;
+        col = mix(vec3(0.145, 0.165, 0.078), vec3(0.38, 0.32, 0.18), smoothstep(0.2, 0.7, r3 * 0.6 + (1.0 - patchN) * 0.4)); tip = col * 1.25;
+      }
     } else if (meadD > 0.02 && r1 < meadD) {
       // river and lake meadow: short, soft, greener in the damp patches
       hgt = (0.18 + 0.26 * r2) * (0.7 + 0.6 * patchN);
-      wid = 0.038; lean = 0.32;
-      col = mix(vec3(0.115, 0.21, 0.045), vec3(0.32, 0.30, 0.10), smoothstep(0.45, 0.8, hh1(floor(xz / 3.0)) * 0.6 + r3 * 0.4));
+      wid = 0.034; lean = 0.32; about = 0.26;
+      col = mix(vec3(0.125, 0.165, 0.066), vec3(0.34, 0.30, 0.15), smoothstep(0.4, 0.75, hh1(floor(xz / 3.0)) * 0.35 + r3 * 0.35 + (1.0 - patchN) * 0.3)); tip = col * 1.3;
     } else if (tuftD > 0.0 && r1 < tuftD) {
       // a tussock of dry desert grass: a fountain of thin straw blades
       hgt = 0.38 + 0.4 * r2;
-      wid = 0.03; lean = 0.55;
-      col = mix(vec3(0.42, 0.33, 0.17), vec3(0.62, 0.52, 0.30), r3);
+      wid = 0.024; lean = 0.55;
+      col = mix(vec3(0.42, 0.33, 0.17), vec3(0.62, 0.52, 0.30), r3); tip = col * 1.2;
     }
     vec2 gr = groundRoad(xz);
     y0 = gr.x;
@@ -106,18 +127,24 @@ void coverMain() {
   float wv = (0.15 + 0.85 * gust) * (0.65 + 0.35 * sin(uTime * 2.3 + dot(xz, vec2(0.41, 0.29)) + bi));
   vec2 bend = dir * lean * (0.6 + 0.4 * hh1(xz + bi)) + vec2(0.8, 0.6) * wv * 0.42;
   vec3 p;
-  p.xz = xz + bend * hgt * t * t;
+  float hb = hh1(xz * 5.3 + bi * 1.7);
+  hgt *= 0.8 + 0.4 * hb;
+  // what bears an ear or a flower is a thin stalk, thick near the top; every third is a leaf, lower down (and far off
+  // it is all one)
+  if (uWide > 1.5 || mod(bi, 3.0) > 1.5) { hgt *= mix(1.0, uWide > 1.5 ? 0.92 : 0.72, min(1.0, ear * 3.0)); ear = 0.0; }
+  else if (ear > 0.0) t = pow(t, 0.62);
+  p.xz = xz + dir * about * sqrt(hb) + bend * hgt * t * t;
   p.y = y0 + hgt * t * (1.0 - 0.35 * dot(bend, bend) * t) - 0.03;
   // the blade's flat side turns partly towards the camera so it never goes edge-on and vanishes
   vec2 tc = normalize(uCam.xz - xz + 1e-3);
   vec2 sv = normalize(mix(vec2(-dir.y, dir.x), vec2(-tc.y, tc.x), 0.55) + 1e-4);
-  p.xz += sv * side * wid * uWide * (1.0 - 0.7 * t);
+  p.xz += sv * side * wid * uWide * (ear > 0.0 ? (0.28 + 1.1 * ear * smoothstep(0.55, 0.8, t)) * (1.0 - smoothstep(0.8, 1.0, t)) + 0.05 : 1.0 - 0.7 * t);
   gPos = p;
   gNrm = normalize(vec3(bend.x * 0.6 * t, 1.0, bend.y * 0.6 * t));
   // colour: earth at the root, darker down in the stand, sun-bleached tips
   vec3 c = mix(grd.rgb * 0.75, col, smoothstep(0.0, 0.45, t));
   c *= mix(0.45, 1.0, smoothstep(0.0, 0.85, t));
-  c = mix(c, c * vec3(1.3, 1.2, 0.85), t * t * 0.45);
+  c = mix(c, tip, smoothstep(0.3, 0.9, t) * (0.35 + 0.65 * ear));
   vColor = vec4(c, 1.0);
   vT = t;
   vGW = p;
@@ -234,7 +261,8 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
     tHeight: { value: T.heightTex },
     tPatch: { value: T.patchTex },
     tPatchH: { value: T.patchHTex },
-    tCover: { value: T.coverTex },
+    tCover: T.fields.cover,
+    uCovBox: T.fields.box,
     tGround: { value: T.groundTex },
     tNoise: { value: noiseTexture() },
     uGrid: { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) },
@@ -281,8 +309,10 @@ export class GroundCover {
           { tile: 8, fadeIn: [18, 25], fadeOut: [46, 56], roots: 18, blades: 3, levels: 1, wide: 2.3 },
         ]
       : [
-          { tile: 4, fadeIn: [-2, -1], fadeOut: [28, 36], roots: 72, blades: 4, levels: 2, wide: 1 },
-          { tile: 8, fadeIn: [26, 34], fadeOut: [75, 90], roots: 26, blades: 3, levels: 1, wide: 2.1 },
+          // (close by, finer and thicker: a crop is thousands of thin stalks)
+          { tile: 4, fadeIn: [-2, -1], fadeOut: [10, 15], roots: 190, blades: 5, levels: 3, wide: 0.5 },
+          { tile: 4, fadeIn: [9, 14], fadeOut: [28, 36], roots: 80, blades: 4, levels: 2, wide: 0.85 },
+          { tile: 8, fadeIn: [26, 34], fadeOut: [75, 90], roots: 28, blades: 3, levels: 1, wide: 1.9 },
         ];
     rings.forEach((o, k) => {
       const t = grassTile(o, 50 + k);

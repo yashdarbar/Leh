@@ -9,11 +9,12 @@ import { makeNearest } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
 import { buildingMaterial, K } from './buildmat';
-import { treeGeos, foliage, floraTime } from './flora';
+import { treeGeos, stook, foliage, floraTime, type TreeKind } from './flora';
+import { CUT } from './fields';
 import { Scatter } from './scatter';
 import type { Peak } from './peaks';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { noiseTexture } from './noisetex';
+import { noiseTexture, noiseAt } from './noisetex';
 import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
@@ -39,6 +40,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const finish = (M: Merge) => { const m = M.build(material); if (m) group.add(m); };
 
   // --- villages ---------------------------------------------------------------
+  const homes: { x: number; z: number; v: string }[] = [];
   for (const v of L.villages) {
     const M = new Merge();
     const roofs: THREE.Vector3[] = [];
@@ -53,6 +55,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
       const yaw = facingRoad(x, z) + (rnd() - 0.5) * 0.5;
       const hs = house(M, g, x, z, yaw, rnd);
       colliders.add(x, z, hs.r);
+      homes.push({ x, z, v: v.name });
       roofs.push(V(x, hs.roof, z));
       // flags from the roof's pole across the roof
       if (hs.pole) {
@@ -231,6 +234,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     finish(M);
   }
 
+  const boards: number[][] = []; // where the road signs stand, and which way the road runs there: no tree may hide them
   // --- Chang La: chortens, flags across the road, the BRO board (the rest of it: pass.ts) -----------------
   const pt = [0, 0, 0, 0, 0];
   {
@@ -333,6 +337,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     sign.rotation.y = Math.atan2(-tx, -tz) + side * 0.5;
     group.add(sign);
     colliders.add(sx, sz, 1.6);
+    boards.push([sx, sz, tx, tz]);
   }
 
   // --- Spangmik camps on the lake shore ------------------------------------------
@@ -368,39 +373,125 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     if (tm) group.add(tm);
   }
 
-  // --- trees: poplar rows and willows where there is water ------------------------
-  const rockMat = rockMaterial();
+  // --- the villages' trees, walls and fields ---------------------------------------
+  const rockMat = rockMaterial(), wallMat = rockMaterial(true);
   // (on the low setting neither they throw shadows nor their leaves take them; small shrubs never do: they would mostly
   // shadow themselves into black blots)
-  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low) : rockMat), !low,
+  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
-  const poplars = treeGeos('poplar', 2, low), willows = treeGeos('willow', 2, low);
-  const bushes = treeGeos('bush', 2, low), shrubs = treeGeos('shrub', 2, low);
-  const C = (h: number) => new THREE.Color(h);
-  const poplarCols = [0x6f8d3b, 0x7d9944, 0x62803a, 0x89a24b, 0x748f3e].map(C);
-  const autumn = [0xc9b24a, 0xb7a33f].map(C);
-  const willowCols = [0x8aa05a, 0x7f9650, 0x95aa66].map(C);
-  const bushCols = [0x9fae80, 0x8fa072, 0xa9b38a].map(C);
-  const shrubCols = [0xa7a079, 0x9a9470, 0xb2a580, 0x9d9270].map(C);
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
-  const plant = (x: number, z: number, kind: 'poplar' | 'willow') => {
-    if (roadDist(x, z) < ROAD_HALF + 4 || riverDist(x, z) < 11 || T.slopeAt(x, z) > 0.3 || !colliders.free(x, z, 1)) return;
-    const s = kind === 'poplar' ? 0.75 + rnd() * 0.5 : 0.8 + rnd() * 0.4;
-    const col = kind === 'poplar' ? (rnd() < 0.08 ? pick(autumn) : pick(poplarCols)) : pick(willowCols);
-    scatter.add(pick(kind === 'poplar' ? poplars : willows), mat(x, g(x, z) - 0.2, z, rnd() * 6.28, s, s * (0.9 + rnd() * 0.25), s), col);
-    colliders.add(x, z, kind === 'poplar' ? 0.45 : 0.7);
+  const C = (h: number) => new THREE.Color(h);
+  const kinds = (kind: TreeKind, n: number, ...cols: number[]) => ({ geos: treeGeos(kind, n, low), cols: cols.map(C) });
+  // (each with the greens it is seen in: poplars deep and a little blue, willows grey, apricots the darkest)
+  const trees = {
+    poplar: kinds('poplar', 3, 0x68793f, 0x5e7040, 0x728347, 0x647744, 0x6d7a45), broad: kinds('broad', 2, 0x5f7040, 0x697a48, 0x56683c),
+    young: kinds('young', 2, 0x7a8a4e, 0x6f8149, 0x82914f), willow: kinds('willow', 3, 0x7f8d5c, 0x737f52, 0x8a9667),
+    osier: kinds('osier', 2, 0x7b8a5d, 0x86946a, 0x707f55), apricot: kinds('apricot', 2, 0x4e6037, 0x586a3d, 0x47593a),
   };
+  const bushes = treeGeos('bush', 2, low), shrubs = treeGeos('shrub', 2, low);
+  const turning = [0xbfa850, 0xa99a48].map(C);
+  const bushCols = [0x9aa683, 0x8b9876, 0xa3ab88].map(C);
+  const shrubCols = [0xa7a079, 0x9a9470, 0xb2a580, 0x9d9270].map(C);
+  const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map(C);
   const treeScale = low ? 0.6 : 1;
-  for (const v of L.villages) {
-    if (!v.green) continue;
-    for (let k = 0; k < 70 * treeScale; k++) {
-      const a = rnd() * 6.28, r = Math.sqrt(rnd()) * v.r * 1.7;
-      plant(v.x + Math.cos(a) * r, v.z + Math.sin(a) * r, rnd() < 0.7 ? 'poplar' : 'willow');
+  const plant = (x: number, z: number, kind: keyof typeof trees) => {
+    if (roadDist(x, z) < ROAD_HALF + 4 || riverDist(x, z) < 11 || T.slopeAt(x, z) > 0.3 || !colliders.free(x, z, kind === 'young' ? 0.4 : 1)) return false;
+    // (on the banks between the fields, never in the crop)
+    if (T.inField(x, z, 1.5)) return false;
+    if (boards.some(([bx, bz, tx, tz]) => { const dx = x - bx, dz = z - bz, back = -(dx * tx + dz * tz); return back > -3 && back < 45 && Math.abs(dx * tz - dz * tx) < 5; })) return false;
+    const s = kind === 'poplar' ? 0.72 + rnd() * 0.5 : 0.8 + rnd() * 0.4;
+    scatter.add(pick(trees[kind].geos), mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.9 + rnd() * 0.25), s), kind === 'poplar' && rnd() < 0.03 ? pick(turning) : pick(trees[kind].cols), kind === 'young' ? 900 : 1e9);
+    colliders.add(x, z, kind === 'young' ? 0.2 : kind === 'osier' ? 0.8 : 0.45);
+    return true;
+  };
+  // no crop grows against a house
+  colliders.each((c) => { if (c.r > 1.2) T.noField(c.x, c.z, c.r); });
+  const walls = makeWalls(low);
+  for (const v of L.greens) {
+    const R = v.r * 1.9;
+    // dry stone walls where the fields come down to the road, with a way in here and there
+    for (const side of [-1, 1]) {
+      const seg = 2.1, n = Math.floor((R * 2.2) / seg), offs: number[] = [];
+      const spot = (k: number, off: number) => { L.road.at(v.s - R * 1.1 + k * seg, pt); return [pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off]; };
+      for (let k = 0; k <= n; k++) {
+        let off = 9.5;
+        for (; off < 19; off += 0.5) { const [x, z] = spot(k, off); if (T.inField(x, z)) break; }
+        offs.push(off < 19 ? off - 0.5 : 0);
+      }
+      const stop: number[][] = [];
+      let gap = 0, next = 6 + Math.floor(rnd() * 8);
+      for (let k = 1; k < n; k++) {
+        if (--next < 0) { gap = 2; next = 7 + Math.floor(rnd() * 9); }
+        if (gap-- > 0 || !offs[k - 1] || !offs[k] || !offs[k + 1] || (k + 2 <= n && !offs[k + 2])) continue;
+        // (it runs smoothly, though the edge of the crop doesn't)
+        const mean = (q: number) => { let a = 0, b = 0; for (let i = q - 3; i <= q + 3; i++) if (offs[i]) { a += offs[i]; b++; } return a / b; };
+        const [x0, z0] = spot(k, mean(k)), [x1, z1] = spot(k + 1, mean(k + 1)), len = Math.hypot(x1 - x0, z1 - z0);
+        const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+        if (len > 3.4 || !colliders.free(x, z, 0.8) || roadDist(x, z) < ROAD_HALF + 4.5 || T.slopeAt(x, z) > 0.25) continue;
+        const y0 = g(x0, z0), y1 = g(x1, z1), turn = rnd() < 0.5 ? 1 : -1;
+        scatter.add(pick(walls), mat(x, (y0 + y1) / 2 - 0.08, z, Math.atan2(-(z1 - z0) * turn, (x1 - x0) * turn), (len / seg) * 1.02, 0.85 + rnd() * 0.25, 1, 0, Math.atan2(y1 - y0, len) * turn), C(0xa89c86).lerp(pick(rockCols), 0.4), 520);
+        stop.push([(x0 + x) / 2, (z0 + z) / 2], [(x1 + x) / 2, (z1 + z) / 2]);
+      }
+      // (it stops a wheel; told only once it all stands, so that it isn't in its own way)
+      for (const [x, z] of stop) colliders.add(x, z, 0.5);
     }
-    // poplar avenue along the road through the village
-    for (let s = v.s - v.r * 1.4; s < v.s + v.r * 1.4; s += 7) {
+    // poplars along the road, in runs, with the valley to be seen between them
+    for (let s = v.s - v.r * 1.4; s < v.s + v.r * 1.4; s += 6) {
       L.road.at(s, pt);
-      for (const side of [-1, 1]) if (rnd() < 0.8) plant(pt[0] - pt[4] * side * (10 + rnd() * 1.5), pt[2] + pt[3] * side * (10 + rnd() * 1.5), 'poplar');
+      for (const side of [-1, 1]) {
+        if (noiseAt(3, s / 70, side * 0.3 + 0.5) < 0.46 || rnd() < 0.12) continue;
+        for (let k = 0, off = 9.6 + rnd(); k < 6; k++, off += 0.9) if (plant(pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off, rnd() < 0.86 ? 'poplar' : 'willow')) break;
+      }
+    }
+    // rows along the banks between the fields: poplars, or pollard willows (fewer away from the houses, so that the river
+    // and the mountains across it are still in view)
+    const home = 'green' in v;
+    for (let row = 0, tries = 0; row < (low || !home ? 5 : 8) && tries < 200; tries++) {
+      const a = rnd() * 6.28, r = Math.sqrt(rnd()) * v.r * 1.6;
+      let x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
+      const p = T.plotAt(x, z);
+      if (!p.on || p.edge > 1.5) continue;
+      row++;
+      const kind = rnd() < 0.5 ? 'willow' : 'poplar', step = kind === 'willow' ? 4.2 : 3, dx = Math.cos(p.along), dz = Math.sin(p.along);
+      for (let k = 0, n = 4 + Math.floor(rnd() * 8); k < n; k++) {
+        plant(x + (rnd() - 0.5) * 0.5, z + (rnd() - 0.5) * 0.5, kind);
+        x += dx * step; z += dz * step;
+        // (keeping to the bank as it wanders)
+        let best = 0, least = 99;
+        for (let o = -1.6; o <= 1.6; o += 0.4) { const e = T.plotAt(x - dz * o, z + dx * o).edge + Math.abs(o) * 0.05; if (e < least) { least = e; best = o; } }
+        x -= dz * best; z += dx * best;
+      }
+    }
+    // single ones about the village and out to the edge of the green
+    for (let k = 0, left = v.r * 0.55 * treeScale; k < 600 && left > 0; k++) {
+      const a = rnd() * 6.28, r = Math.sqrt(rnd()) * v.r * 1.8, q = rnd();
+      if (plant(v.x + Math.cos(a) * r, v.z + Math.sin(a) * r, q < 0.34 ? 'poplar' : q < 0.54 ? 'broad' : q < 0.76 ? 'willow' : 'osier')) left--;
+    }
+    // plots of young poplars, planted close in rows
+    for (let grove = 0, tries = 0; grove < (low ? 1 : 2) && tries < 60; tries++) {
+      const a = rnd() * 6.28, r = (0.5 + 0.9 * rnd()) * v.r, x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r, turn = rnd() * 3.14, c = Math.cos(turn), d = Math.sin(turn);
+      if (T.inField(x, z) || T.slopeAt(x, z) > 0.15 || roadDist(x, z) < 22 || !colliders.free(x, z, 7)) continue;
+      grove++;
+      for (let i = -5; i <= 5; i++) for (let j = -2; j <= 2; j++) {
+        if (rnd() < 0.08) continue;
+        const u = i * 1.5 + (rnd() - 0.5) * 0.4, w = j * 1.9 + (rnd() - 0.5) * 0.3;
+        plant(x + u * c - w * d, z + u * d + w * c, 'young');
+      }
+    }
+  }
+  // apricots by the houses, where it is low enough and warm enough for them
+  for (const h of homes) {
+    if (h.v !== 'Leh' && h.v !== 'Shey' && h.v !== 'Thiksey') continue;
+    for (let k = 0, n = Math.floor(rnd() * 3); k < n; k++) { const a = rnd() * 6.28, r = 9 + rnd() * 6; plant(h.x + Math.cos(a) * r, h.z + Math.sin(a) * r, 'apricot'); }
+  }
+  // the sheaves of the fields already cut, set up to dry in rows
+  const sheaf = [0, 1].map(stook);
+  for (const v of L.greens) {
+    for (let x = v.x - v.r * 1.9; x < v.x + v.r * 1.9; x += 4.4) for (let z = v.z - v.r * 1.9; z < v.z + v.r * 1.9; z += 4.4) {
+      const p = T.plotAt(x, z);
+      if (!p.on || p.kind !== CUT || p.edge < 1.8 || rnd() < 0.25) continue;
+      const a = x + (rnd() - 0.5) * 1.4, b = z + (rnd() - 0.5) * 1.4, s = 0.85 + rnd() * 0.3;
+      scatter.add(pick(sheaf), mat(a, g(a, b) - 0.04, b, rnd() * 6.28, s, s, s), C(0xffffff), 420);
     }
   }
   const pr = [0, 0, 0, 0, 0];
@@ -408,13 +499,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     L.river.at(s, pr);
     for (const side of [-1, 1]) {
       if (rnd() < 0.45) continue;
-      const off = 13 + rnd() * 22;
-      plant(pr[0] - pr[4] * side * off, pr[2] + pr[3] * side * off, rnd() < 0.55 ? 'willow' : 'poplar');
+      const off = 13 + rnd() * 22, q = rnd();
+      plant(pr[0] - pr[4] * side * off, pr[2] + pr[3] * side * off, q < 0.34 ? 'osier' : q < 0.62 ? 'willow' : q < 0.88 ? 'poplar' : 'broad');
     }
   }
   // sea buckthorn thickets along the river banks
   const shrubAt = (x: number, z: number, set: THREE.BufferGeometry[], cols: THREE.Color[], sc: number) => {
-    if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || T.slopeAt(x, z) > 0.42 || !colliders.free(x, z, 0.6)) return false;
+    if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || T.slopeAt(x, z) > 0.42 || T.inField(x, z) || !colliders.free(x, z, 0.6)) return false;
     const s = sc * (0.7 + rnd() * 0.6);
     const shape = pick(set), place = mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), col = pick(cols);
     // (nothing grows on top of Chang La)
@@ -445,12 +536,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const spots = passSpots(L);
   const rockGeos = makeRocks(3, low ? 1 : 2);
   const stoneGeos = makeRocks(2, 0);
-  const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map((h) => new THREE.Color(h));
   const noise = new Simplex2(4);
   const tint = new THREE.Color();
   const boulder = (x: number, z: number, sc: number, clear: number) => {
     // the road doubles back on itself at hairpins: keep clear of every leg, not just this one
-    if (roadDist(x, z) < ROAD_HALF + clear + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, sc > 1.1 ? 1.5 : 0.3)) return false;
+    if (roadDist(x, z) < ROAD_HALF + clear + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, sc > 1.1 ? 1.5 : 0.3) || T.inField(x, z)) return false;
     // set deeper into a slope, so its lower side isn't left hanging in the air; on the steepest only small ones hold
     const lean = T.slopeAt(x, z);
     if (sc * lean > 0.75) return false;
@@ -504,6 +594,48 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   return { group, scatter, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
+/** Lengths of dry stone wall, 2.1 m by about 0.75: five courses of flat stones. */
+function makeWalls(low: boolean) {
+  const build = (variant: number, plain: boolean) => {
+    const rnd = mulberry32(900 + variant * 13), pos: number[] = [], nor: number[] = [], col: number[] = [];
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const block = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, rough: number, shade: number) => {
+      const warm = (rnd() - 0.35) * 0.08; // some stones are brown, some grey
+      const p = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new THREE.Vector3(k & 1 ? x1 : x0, k & 2 ? y1 : y0, k & 4 ? z1 : z0).addScaledVector(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5), rough));
+      for (const [i, j, k, l] of [[4, 5, 7, 6], [1, 0, 2, 3], [5, 1, 3, 7], [0, 4, 6, 2], [6, 7, 3, 2]]) for (const t of [[i, j, k], [i, k, l]]) {
+        const n = new THREE.Vector3().crossVectors(a.subVectors(p[t[1]], p[t[0]]), b.subVectors(p[t[2]], p[t[0]])).normalize();
+        for (const q of t) { pos.push(p[q].x, p[q].y, p[q].z); nor.push(n.x, n.y + 0.35, n.z); // (the light the ground throws up on it)
+          const c = shade * (0.6 + 0.4 * THREE.MathUtils.smoothstep(p[q].y, 0, 0.5)); col.push(c * (1 + warm), c, c * (1 - 1.6 * warm));
+        }
+      }
+    };
+    if (plain) {
+      // (far off, or on a slow machine: a few big stones on a plain foot)
+      block(-1.05, 1.05, -0.3, 0.36, -0.25, 0.25, 0.03, 0.85);
+      for (let x = -1.05, k = 0; k < 4; k++) { const w = k === 3 ? 1.05 - x : 0.38 + rnd() * 0.24; block(x, x + w, 0.34, 0.68 + rnd() * 0.08, -0.22, 0.22, 0.05, 0.75 + rnd() * 0.3); x += w; }
+    }
+    else {
+      block(-1.05, 1.05, -0.3, 0.6, -0.17, 0.17, 0, 0.3); // (the dark between the stones)
+      for (let c = 0, y = -0.3; c < 5; c++) {
+        const up = y + [0.4, 0.17, 0.15, 0.15, 0.13][c], d = 0.27 - c * 0.02;
+        for (let x = -1.08 + rnd() * 0.1; x < 0.98;) {
+          const w = Math.min(0.18 + rnd() * 0.3, 1.08 - x);
+          block(x + 0.008, x + w - 0.008, y + 0.006, up + (c === 4 ? (rnd() - 0.4) * 0.08 : (rnd() - 0.5) * 0.03), -d - rnd() * 0.05, d + rnd() * 0.05, 0.055, 0.7 + rnd() * 0.45);
+          x += w;
+        }
+        y = up;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.userData.wall = true;
+    return geo;
+  };
+  return [0, 1, 2].map((k) => { const geo = build(k, low); geo.userData.small = true; geo.userData.far = build(k, true); return geo; });
+}
+
 /** Boulders: lumpy, with a few flat fracture faces, darker underneath. Several shapes. */
 function makeRocks(n: number, detail: number) {
   return Array.from({ length: n }, (_, variant) => {
@@ -544,7 +676,7 @@ function makeRocks(n: number, detail: number) {
 }
 
 /** Weathered stone: mottled, hairline cracks, orange lichen on the tops; round Chang La, snow on them instead. */
-function rockMaterial() {
+function rockMaterial(small = false) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noiseTexture() };
@@ -566,11 +698,14 @@ vCold = atPass(instanceMatrix[3].xz) * smoothstep(120.0, 165.0, instanceMatrix[3
   float mott = texture2D(tNoise, q.xz * 0.45 + q.y * 0.2).r * 0.6 + texture2D(tNoise, q.xy * 1.3 + 0.3).r * 0.4;
   diffuseColor.rgb *= 0.78 + 0.4 * mott;
   float ck = texture2D(tNoise, q.zy * 0.6 + q.x * 0.25 + 0.7).a;
-  diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.025, abs(ck - 0.5)));
+  diffuseColor.rgb *= 1.0 - ${small ? '0.0' : '0.35'} * (1.0 - smoothstep(0.0, 0.025, abs(ck - 0.5)));
   float lich = smoothstep(0.62, 0.7, texture2D(tNoise, q.xz * 0.9 + 0.11).a) * smoothstep(0.3, 0.7, normalize(vRockN).y);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.3, 0.09), lich * 0.45 * (1.0 - vCold));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.3, 0.09), lich * ${small ? '0.12' : '0.45'} * (1.0 - vCold));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.85, 0.9), smoothstep(0.42, 0.6, normalize(vRockN).y * 0.55 + (mott - 0.5) * 0.9 + vCold * 0.35 - 0.12) * smoothstep(0.35, 0.7, vCold));
 }`);
+    // (pale ground at its foot lights the shaded side of a wall)
+    if (small) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vec3(2.1, 1.85, 1.5);');
   };
+  m.customProgramCacheKey = () => 'rock-' + small;
   return m;
 }

@@ -39,7 +39,7 @@ Most of the mountains you see are on these stretches, so they need photos as muc
 
 | Stretch | Km | What it is in the game |
 |---|---|---|
-| A. **Leh to Karu**, Indus valley | 0 to 32 | The widest valley: river, green banks, sandy plain |
+| A. **Leh to Karu**, Indus valley | 0 to 32 | The widest valley: river, fields and trees along the Indus, sandy plain |
 | B. **Karu to Sakti**, past Chemrey | 32 to 44 | A narrower side valley with fields |
 | C. **Sakti to Chang La**, the climb | 44 to 67 | Hairpins, a tight valley, broken road, then snow |
 | D. **Chang La to Durbuk**, the way down | 67 to 91 | High grey stones, then a tight valley |

@@ -29,6 +29,8 @@ export interface Place {
 export interface Hill { x: number; z: number; r: number; h: number; base: number }
 export interface Village { name: string; x: number; z: number; r: number; houses: number; side: number; s: number; green: boolean }
 
+export interface Green { x: number; z: number; r: number; s: number }
+
 export interface Layout {
   road: Polyline;
   river: Polyline;
@@ -39,6 +41,8 @@ export interface Layout {
   places: Place[];
   hills: Record<string, Hill>;
   villages: Village[];
+  /** where there are fields: round the villages, and on the flat land by the Indus */
+  greens: Green[];
   sKm: (km: number) => number;
   sChangLa: number;
   valleyWidth: (s: number) => number;
@@ -132,6 +136,11 @@ export function buildLayout(): Layout {
     v('Tangtse', sTangtse, riverSide, 36, 48, 13),
     v('Spangmik', road.length - 30, -riverSide, 34, 34, 8, false),
   ];
+
+  // the fields run on from Shey past Thiksey almost to Karu, between the road and the river; and there are more below Chemrey
+  const greens: Green[] = villages.filter((q) => q.green);
+  for (const [s, side, d, r] of [[sKm(12.8), riverSide, 44, 30], [sShey, riverSide, 46, 38], [sKm(17.2), riverSide, 44, 36], [sThiksey, riverSide, 46, 40],
+    [sKm(22), riverSide, 44, 34], [sKm(25.5), riverSide, 42, 28], [sChemrey - sKm(1), -riverSide, 40, 34], [sChemrey - sKm(2.2), riverSide, 42, 32]]) greens.push({ ...off(s, side, d), r, s });
 
   // --- Indus river: offset from the Leh -> Karu stretch ----------------------
   const noise = new Simplex2(77);
@@ -227,7 +236,7 @@ export function buildLayout(): Layout {
   const bounds = { x0: x0 - M, z0: z0 - M, x1: x1 + M, z1: z1 + M };
 
   return {
-    road, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages,
+    road, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
     sKm, sChangLa, valleyWidth, dirt, bounds,
   };
 }

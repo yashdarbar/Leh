@@ -23,7 +23,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 8 | A sun that moves by itself | Medium | Built, waiting for your look |
 | 9 | Wind and weather | Medium | To do |
 | 10 | Life on the road | Large | To do |
-| 11 | Better dust, fields and trees | Medium | Doing (the dust is built) |
+| 11 | Better dust, fields and trees | Medium | Built, waiting for your look |
 | | **Part 3: things to do** | | |
 | 12 | Photo mode | Medium | Built, waiting for your look |
 | 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Doing (the arrival is built) |
@@ -234,8 +234,39 @@ Found and fixed on the way:
 
 ### 11. Better dust, fields and trees
 
-- [x] **Dust:** a soft, ragged cloud that hangs behind the jeep for about 4 seconds and drifts with the wind. It takes the colour of the ground, and glows when the sun is low behind it. `src/dust.ts`
-- [ ] **Fields and trees:** too bright a green, and toy-like up close. Calmer colours, more kinds of tree and more variation between fields. `src/flora.ts`, `src/fields.ts`
+**Before:** the dust looked like separate round balls. The fields and trees were too bright a green, and toy-like up close.
+
+**Built:**
+- [x] **Dust:** a soft, ragged cloud that hangs behind the jeep for about 4 seconds and drifts with the wind. It takes the colour of the ground, and glows when the sun is low behind it.
+- [x] **Fields:** each plot has its own crop: green or ripe barley, cut barley with sheaves, leafy crops, mustard, bare ploughed ground. Low banks lie between the plots.
+- [x] **More of them:** fields also run along the Indus between Shey, Thiksey and Karu, and near Chemrey.
+- [x] **Trees:** poplars, cut-back willows, osier bushes, broad trees, apricots and groves of young poplars, in calmer greens. They stand on the banks and never in the crop.
+- [x] **Walls:** dry stone walls beside the fields. They stop the jeep.
+- [x] The tent can't be put up in a field, and no tree hides a road sign.
+
+**Tested without a browser:**
+- Looked at by day, at the golden hour, at sunset and at night, on the high and low settings. No errors.
+- Driving into five walls stopped the jeep upright, and it could back away. It also drove from km 11.5 to km 27 without getting stuck.
+- Camping is refused in the fields and works beside the road at km 12 and km 110.
+
+**Speed:** time to draw one picture on this laptop, high setting, by day:
+
+| Place | Before | Now |
+|---|---|---|
+| Leh (km 2) | 31 ms | 30 ms |
+| Before Thiksey (km 14) | 32 ms | 35 ms |
+| Thiksey (km 17) | 25 ms | 31 ms |
+| Before Karu (km 25) | 20 ms | 25 ms |
+| Just after Sakti (km 46) | 20 ms | 19 ms |
+| Tangtse (km 100) | 25 ms | 24 ms |
+
+The game lowers its drawing size by itself to keep its speed, so between Thiksey and Karu the picture may be a little less sharp. On the low setting the difference was about 1 ms.
+
+**Still to look at in the game:** the drive from Shey to Karu, for the look and for the speed on the real screen. In a very fast handbrake spin, leaves close to the camera smear a little.
+
+**Done when:** a village looks right from the driver's seat, not only from far away.
+
+**Files:** `src/dust.ts` (the dust), `src/fields.ts` (plots and crops), `src/cover.ts` (the crop up close), `src/flora.ts` (the trees), `src/props.ts` (planting and walls), with parts in `src/scatter.ts`, `src/terrain.ts`, `src/rock.ts`, `src/layout.ts`, `src/camp.ts`
 
 ---
 

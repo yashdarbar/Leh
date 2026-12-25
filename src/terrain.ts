@@ -10,6 +10,7 @@ import { Far, FAR_CELL, FAR_PIECE } from './far';
 import { noiseAt } from './noisetex';
 import { erode, settle, cubicAt, type Relief } from './erode';
 import { Country } from './country';
+import { plotAt } from './fields';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -41,11 +42,10 @@ const PAL = {
   floor: C(0xbcab8e),
   scree: C(0x8b8176),
   snow: C(0xf3f6fa),
-  field1: C(0x6a9a32),
-  field2: C(0x8fb243),
-  field3: C(0xb9ad4d),
-  fallow: C(0x9d8a6a),
-  meadow: C(0x8a9c55),
+  // round the fields: the bare earth between them, with dry grass in it; and the river banks and lake meadows, damp and dry
+  fallow: C(0x9c8d6c),
+  meadow: C(0x7f8560),
+  hay: C(0xa39a6c),
   shore: C(0xd9cfb8),
   lakeBed: C(0xcfc6ad),
   riverBed: C(0x9a968a),
@@ -54,8 +54,6 @@ const PAL = {
   grey: C(0x958e84),
   rusty: C(0xb08e6c),
 };
-/** fields are drawn at this colour, and the shader swaps in each plot's crop */
-const FIELD_BASE = C(0x7a9a38);
 
 /** Repeated separable box blur (close to a Gaussian) over a grid, in place. */
 function blur(a: Float32Array, nx: number, nz: number, r: number, passes: number) {
@@ -127,6 +125,8 @@ export class Terrain {
   /** the map's ground from some way off: its slope and colour from textures */
   readonly gridMaterial: THREE.MeshLambertMaterial;
   private gridU = { slope: { value: null as THREE.Texture | null }, ground: { value: null as THREE.Texture | null }, box: { value: new THREE.Vector4() } };
+  /** where the fields are, for the shaders that draw them (fields.ts) */
+  readonly fields = { cover: { value: null as THREE.Texture | null }, box: this.gridU.box };
   /** the fine relief of the map and of the far ranges (relief.ts), baked once there is a renderer */
   readonly relief: { value: ReliefMap | null } = { value: null };
   readonly rubble: { value: THREE.Texture | null } = { value: null };
@@ -156,10 +156,10 @@ export class Terrain {
     // (out to the horizon: the far ranges end 7.2 km past the map)
     this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);
     const country = this.kind.textures();
-    this.material = rockMaterial({ low, far: false, country, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
-    this.gridMaterial = rockMaterial({ low, far: false, country, grid: this.gridU, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
-    this.farMaterial = rockMaterial({ low, far: true, country, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
-    this.roamMaterial = rockMaterial({ low, far: true, close: true, country, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.material = rockMaterial({ low, far: false, country, relief: this.relief, rubble: this.rubble, fields: this.fields });
+    this.gridMaterial = rockMaterial({ low, far: false, country, grid: this.gridU, relief: this.relief, rubble: this.rubble, fields: this.fields });
+    this.farMaterial = rockMaterial({ low, far: true, country, relief: this.farRelief, rubble: this.rubble, fields: this.fields });
+    this.roamMaterial = rockMaterial({ low, far: true, close: true, country, relief: this.farRelief, rubble: this.rubble, fields: this.fields });
   }
 
   get width() { return (this.nx - 1) * CELL; }
@@ -487,6 +487,7 @@ export class Terrain {
     }
     this.gridU.slope.value = lin(new THREE.DataTexture(sl, nx, nz, THREE.RGFormat, THREE.HalfFloatType));
     this.gridU.ground.value = this.groundTex;
+    this.fields.cover.value = this.coverTex;
     this.gridU.box.value.set(this.x0 - CELL / 2, this.z0 - CELL / 2, 1 / (nx * CELL), 1 / (nz * CELL));
   }
 
@@ -533,19 +534,18 @@ export class Terrain {
 
         // green: village fields (a patchwork, drawn in the shader) and grassy Indus banks
         let field = 0;
-        for (const v of L.villages) {
-          if (!v.green) continue;
+        for (const v of L.greens) {
           const dv = Math.hypot(x - v.x, z - v.z);
           field = Math.max(field, 1 - smoothstep(v.r * 0.9, v.r * 1.9 + 20 * noise.noise(x / 50, z / 50), dv));
         }
         let meadow = 1 - smoothstep(14, 46 + 14 * noise.noise(x / 60, z / 60), dRiver[k]);
-        const flat = 1 - smoothstep(0.08, 0.18, slope);
+        const flat = 1 - smoothstep(0.08, 0.18, slope), level = 1 - smoothstep(0.13, 0.24, slope); // (a field lies on a slope too, in steps)
         const offRoad = smoothstep(9, 15, dRoad[k]);
-        field *= flat * offRoad;
+        field *= level * offRoad * smoothstep(13, 19, dRiver[k]);
         meadow *= flat * offRoad * (1 - field) * smoothstep(10, 14, dRiver[k]);
-        if (field > 0.01) c.lerp(FIELD_BASE, field);
+        if (field > 0.01) c.lerp(PAL.fallow, field * 0.6);
         if (meadow > 0.01) {
-          t1.copy(PAL.meadow).lerp(PAL.field3, smoothstep(0.2, 0.8, noise.noise(x / 35, z / 35) * 0.5 + 0.5) * 0.35);
+          t1.copy(PAL.meadow).lerp(PAL.hay, smoothstep(0.2, 0.8, noise.noise(x / 35, z / 35) * 0.5 + 0.5) * 0.7);
           c.lerp(t1, meadow);
         }
 
@@ -887,6 +887,24 @@ export class Terrain {
     for (let c = 0; c < 3; c++) col.push(this.triMix(g, 4, c, i, j, fx - i, fz - j) / 255);
     cover.push(this.triMix(this.cover, 4, 0, i, j, fx - i, fz - j) / 255, ...this.slow(x, z));
   }
+
+  /** the field a place lies in (fields.ts) */
+  plotAt(x: number, z: number) { return plotAt(x, z, this.fieldiness); }
+  /** whether a place is inside a field, further than `bank` metres from its edge */
+  inField(x: number, z: number, bank = 0) { return this.fieldiness(x, z) >= 0.3 && ((p) => p.on && p.edge > bank)(this.plotAt(x, z)); }
+  /** no field within r of here (a house stands on it) */
+  noField(x: number, z: number, r: number) {
+    const n = Math.ceil((r + 9) / CELL), ci = Math.round((x - this.x0) / CELL), cj = Math.round((z - this.z0) / CELL);
+    for (let j = Math.max(0, cj - n); j <= Math.min(this.nz - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(this.nx - 1, ci + n); i++) {
+      const k = (j * this.nx + i) * 4;
+      if (this.cover[k]) this.cover[k] = Math.min(this.cover[k], 255 * smoothstep(r + 1, r + 9, Math.hypot(this.x0 + i * CELL - x, this.z0 + j * CELL - z)));
+    }
+    this.coverTex.needsUpdate = true;
+  }
+  private fieldiness = (x: number, z: number) => {
+    const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001), fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), k = (j * this.nx + i) * 4, c = this.cover, n = this.nx * 4;
+    return ((c[k] * (1 - fx + i) + c[k + 4] * (fx - i)) * (1 - fz + j) + (c[k + n] * (1 - fx + i) + c[k + n + 4] * (fx - i)) * (fz - j)) / 255;
+  };
 
   /** the slow noises the ground's shader needs, which the corners can tell */
   private slow(x: number, z: number) {

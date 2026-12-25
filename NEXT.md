@@ -10,7 +10,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 |---|---|---|---|---|
 | | **How it looks** | | | |
 | 1 | Different mountains at each place | Large | Built, waiting for your look | 21 |
-| 2 | Better fields and trees | Medium | Doing (the dust is built) | 11 |
+| 2 | Better fields and trees | Medium | Built, waiting for your look | 11 |
 | 3 | A better road | Medium | To do | 4 |
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
@@ -54,12 +54,15 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 
 ### 2. Better fields and trees
 
-**Now:** the green is too bright, and they look like toys up close.
+**Before:** the green was too bright, they looked like toys up close, and the dust looked like separate round balls.
 
-- [ ] Calmer greens.
-- [ ] More kinds of tree.
-- [ ] Fields that differ from each other.
+- [x] Calmer greens.
+- [x] More kinds of tree: poplars, cut-back willows, osier bushes, broad trees, apricots and groves of young poplars.
+- [x] Fields that differ from each other: green and ripe barley, cut fields with sheaves, leafy crops, mustard, bare ploughed ground, with dry stone walls.
+- [x] Fields along the Indus between Shey, Thiksey and Karu, and near Chemrey.
 - [x] Softer dust behind the jeep, which hangs and drifts with the wind.
+
+**The cost:** the picture takes longer to draw between Thiksey and Karu, where most of the new trees are. The numbers are in step 11.
 
 **Done when:** a village looks right from the driver's seat, not only from far away.
 
