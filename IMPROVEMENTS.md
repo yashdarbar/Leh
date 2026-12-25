@@ -23,7 +23,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 8 | A sun that moves by itself | Medium | Built, waiting for your look |
 | 9 | Wind and weather | Medium | To do |
 | 10 | Life on the road | Large | To do |
-| 11 | Better dust, fields and trees | Medium | To do |
+| 11 | Better dust, fields and trees | Medium | Doing (the dust is built) |
 | | **Part 3: things to do** | | |
 | 12 | Photo mode | Medium | Built, waiting for your look |
 | 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Doing (the arrival is built) |
@@ -234,7 +234,7 @@ Found and fixed on the way:
 
 ### 11. Better dust, fields and trees
 
-- [ ] **Dust:** it looks like separate round balls now. Make it a soft, ragged cloud that hangs behind the jeep and drifts with the wind. `src/jeep.ts`
+- [x] **Dust:** a soft, ragged cloud that hangs behind the jeep for about 4 seconds and drifts with the wind. It takes the colour of the ground, and glows when the sun is low behind it. `src/dust.ts`
 - [ ] **Fields and trees:** too bright a green, and toy-like up close. Calmer colours, more kinds of tree and more variation between fields. `src/flora.ts`, `src/fields.ts`
 
 ---

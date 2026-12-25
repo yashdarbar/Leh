@@ -6,7 +6,8 @@ import { buildWater, addRipple } from './water';
 import { buildSky } from './sky';
 import { buildProps } from './props';
 import { Colliders } from './colliders';
-import { Jeep, Dust, type Ground, type World, type Controls } from './jeep';
+import { Dust } from './dust';
+import { Jeep, type Ground, type World, type Controls } from './jeep';
 import { ChaseCam } from './camera';
 import { Hud } from './hud';
 import { makeNearest } from './polyline';
@@ -157,11 +158,11 @@ async function init() {
   let env = 0, envGain = 1, envDip = 1;
   jeep.setEnv(envs[env]);
   numAtNight(1, 0.05, (v) => { envGain = v; });
-  const dust = new Dust();
-  scene.add(dust.points);
+  const dust = new Dust({ count: low ? 90 : 150 }, (x, z, out) => { out.length = 0; T.skin(x, z, out, []); });
+  scene.add(dust.mesh);
   // tyre smoke off the tarmac, and the marks the tyres leave
-  const smoke = new Dust(0xdcdad6, 0.2, 1.5);
-  scene.add(smoke.points);
+  const smoke = new Dust({ color: 0xdcdad6, opacity: 0.24, wide: 2.2, life: 2.2, count: low ? 50 : 80 });
+  scene.add(smoke.mesh);
   const skids = new Skids();
   scene.add(skids.mesh);
   const params = new URLSearchParams(location.search);
@@ -285,7 +286,7 @@ async function init() {
   for (const g of [T.group, road.group, props.group, cover.group, tracks.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
-  water.mirror(scene, camera, [sky.dome, cover.group, dust.points, smoke.points, skids.mesh], 1, true);
+  water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, skids.mesh], 1, true);
   water.mirror(scene, camera, [], 0);
 
   // --- start screen --------------------------------------------------------------
@@ -440,9 +441,6 @@ async function init() {
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
-    // (a puff grows with the zoom)
-    const puff = post.height * (photo.on ? 0.488 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) : 1);
-    dust.setHeight(puff); smoke.setHeight(puff);
     sky.update(t, middle);
     water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);
     driftClouds(t);
@@ -458,7 +456,7 @@ async function init() {
     post.zone = zone;
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.points, smoke.points, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
     const sun = eve < 2.9 ? sunInSight() : 1;
     post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
     eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);

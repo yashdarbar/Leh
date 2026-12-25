@@ -160,7 +160,7 @@ The first playable map, in this repo:
   - **Wheels and axles:** treaded tyres on spoked rims with brake calipers. Axles and shocks move with the suspension.
   - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
   - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.
-- **Marks and dust** (`src/skids.ts`): on loose ground the jeep leaves two tracks wherever it goes, deeper where a wheel slides; on tarmac a slide leaves rubber. They only darken what they lie on, so they are right on sand, on snow and at night, and they fade after a few minutes. Wheelspin throws dust off the road and tyre smoke on it.
+- **Marks and dust** (`src/skids.ts`, `src/dust.ts`): on loose ground the jeep leaves two tracks wherever it goes, deeper where a wheel slides; on tarmac a slide leaves rubber. They only darken what they lie on, so they are right on sand, on snow and at night, and they fade after a few minutes. Off the road the wheels raise a soft, ragged cloud of dust that hangs, drifts with the wind and takes the colour of the ground; on tarmac, wheelspin makes tyre smoke.
 - **Cameras** (`C`, `src/camera.ts`): chase, far, and the driver's seat on the right-hand side, with the dashboard in view.
   - **Framing:** the jeep rides low in the picture and the horizon lies under the middle, so the mountains and the sky get the larger part. Where the skyline stands high it looks up further, and at the big views (Shey, Thiksey, Chang La, the lake) it stands back a little.
   - **Bends:** it looks part of the way to where the road goes next, so a hairpin opens up before the jeep turns into it.

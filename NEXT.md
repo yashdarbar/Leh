@@ -10,7 +10,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 |---|---|---|---|---|
 | | **How it looks** | | | |
 | 1 | Different mountains at each place | Large | Built, waiting for your look | 21 |
-| 2 | Better fields and trees | Medium | To do | 11 |
+| 2 | Better fields and trees | Medium | Doing (the dust is built) | 11 |
 | 3 | A better road | Medium | To do | 4 |
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
@@ -59,7 +59,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 - [ ] Calmer greens.
 - [ ] More kinds of tree.
 - [ ] Fields that differ from each other.
-- [ ] Softer dust behind the jeep. It looks like separate round balls now.
+- [x] Softer dust behind the jeep, which hangs and drifts with the wind.
 
 **Done when:** a village looks right from the driver's seat, not only from far away.
 

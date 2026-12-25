@@ -11,7 +11,6 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
-import { atTimes } from './daytime';
 import { Vehicle, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
 
 export type { Ground, World, Controls };
@@ -721,92 +720,3 @@ export class Jeep {
 }
 
 const _tilt = new THREE.Quaternion();
-
-/** Dust kicked up behind the wheels on gravel and dirt (and, in white, tyre smoke on tarmac). */
-export class Dust {
-  readonly points: THREE.Points;
-  private n = 220;
-  private pos: Float32Array;
-  private vel: Float32Array;
-  private age: Float32Array;
-  private life: Float32Array;
-  private next = 0;
-  private acc = 0;
-
-  constructor(color = 0xc8b493, opacity = 0.32, grow = 1) {
-    // lit by the sun where it reaches, by the sky alone in the ridges' shade
-    const c = new THREE.Color(color), shade = c.clone().multiply(new THREE.Color(0xc0d0f0)).multiplyScalar(0.55);
-    const by = (hex: number, k: number) => new THREE.Color(hex).multiply(c).multiplyScalar(k);
-    atTimes(c, by(0xffe8cc, 0.8), by(0xffdcc4, 0.36), by(0x8090c8, 0.12), by(0xa8b4d8, 0.08));
-    atTimes(shade, by(0xa8b4e8, 0.34), by(0x98a0d8, 0.16), by(0x8090c8, 0.12), by(0x8090c8, 0.05));
-    this.pos = new Float32Array(this.n * 3);
-    this.vel = new Float32Array(this.n * 3);
-    this.age = new Float32Array(this.n).fill(99);
-    this.life = new Float32Array(this.n).fill(1);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    geo.setAttribute('aAge', new THREE.BufferAttribute(new Float32Array(this.n).fill(1), 1));
-    this.points = new THREE.Points(geo, new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      fog: true,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: c }, uShade: { value: shade }, uOpacity: { value: opacity }, uGrow: { value: grow }, uH: { value: 1 } },
-      vertexShader: /* glsl */ `
-        attribute float aAge;
-        uniform float uGrow, uH;
-        varying float vA;
-        #include <fog_pars_vertex>
-        void main() {
-          vA = aAge;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mvPosition;
-          gl_PointSize = (90.0 + aAge * 380.0 * uGrow) * uH / -mvPosition.z;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        uniform vec3 uShade;
-        uniform float uOpacity;
-        varying float vA;
-        #include <fog_pars_fragment>
-        void main() {
-          float d = length(gl_PointCoord - 0.5);
-          float a = smoothstep(0.5, 0.1, d) * (1.0 - vA) * uOpacity;
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(mix(uShade, uColor, ridgeSun(fogWorld()) * cloudSun(fogWorld())), a);
-          #include <colorspace_fragment>
-          #include <fog_fragment>
-        }`,
-    }));
-    this.points.frustumCulled = false;
-  }
-
-  /** the height the scene is drawn at, in pixels, so the puffs keep their size in the world */
-  setHeight(h: number) { (this.points.material as THREE.ShaderMaterial).uniforms.uH.value = h / 540; }
-
-  update(dt: number, emitters: THREE.Vector3[], rate: number, carVel: THREE.Vector3) {
-    this.acc += rate * dt;
-    while (this.acc > 1) {
-      this.acc -= 1;
-      const e = emitters[this.next % emitters.length];
-      const i = this.next++ % this.n;
-      this.pos.set([e.x + (Math.random() - 0.5) * 0.4, e.y, e.z + (Math.random() - 0.5) * 0.4], i * 3);
-      this.vel.set([carVel.x * 0.25 + (Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 1.2, carVel.z * 0.25 + (Math.random() - 0.5) * 1.6], i * 3);
-      this.age[i] = 0;
-      this.life[i] = 1.2 + Math.random() * 1.4;
-    }
-    const ages = this.points.geometry.attributes.aAge as THREE.BufferAttribute;
-    for (let i = 0; i < this.n; i++) {
-      if (this.age[i] > this.life[i]) { ages.setX(i, 1); continue; }
-      this.age[i] += dt;
-      const d = 1 - dt * 1.4;
-      this.vel[i * 3] *= d; this.vel[i * 3 + 1] *= d; this.vel[i * 3 + 2] *= d;
-      this.pos[i * 3] += this.vel[i * 3] * dt;
-      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
-      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      ages.setX(i, Math.min(1, this.age[i] / this.life[i]));
-    }
-    ages.needsUpdate = true;
-    (this.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-  }
-}
