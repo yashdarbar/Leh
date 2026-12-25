@@ -131,6 +131,8 @@ The first playable map, in this repo:
 - The real Leh → Karu → Chang La → Tangtse → Spangmik road, from `pangong-tso-road-leh-spangmik.gpx`, compressed to about 5.5 km.
 - **The road** (`src/layout.ts`, `src/road.ts`, `src/terrain.ts`): smooth enough to drive at speed, all the way over the pass.
   - **Hairpins:** the squeezed-together switchbacks are opened out until the legs are about 27 m apart and no bend is tighter than about 10 m, on an even gradient.
+  - **A different road on each stretch** (`src/layout.ts`, `src/tar.ts`): a small table says how old, how broken, how mended and how clearly painted the tar is. A good highway with yellow edge lines runs along the Indus, cracked tar with potholes and gravel climbs from Sakti, a gravel track crosses Chang La, and new black tar with white lines follows the lake. The wheels feel gravel just where it is drawn.
+  - **Its surface:** the grain, cracks and loose stones are baked into two small pictures when the game starts. The shader adds the wheel tracks, mended squares, worn lines, potholes, sand blown over the edges and the ragged edge itself.
   - **Ground:** the terrain is an 8 m grid, cut into 2 m cells along the road so it lies flat under the tarmac and never pokes through. A shoulder ramps from the tarmac down to the ground. The lake shore and river banks are cut finer in the same way, so the waterline is a curve.
   - **The way in to Pangong:** the valley the road arrives by lies a little below the lake, so a low beach ridge of gravel holds the water back, and the lake is drawn only where it can really reach.
 - **The mountains** (`src/erode.ts`, `src/far.ts`, `src/terrain.ts`, `src/relief.ts`, `src/rock.ts`): worn into shape by water, as the real ones are.

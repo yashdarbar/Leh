@@ -31,6 +31,20 @@ export interface Village { name: string; x: number; z: number; r: number; houses
 
 export interface Green { x: number; z: number; r: number; s: number }
 
+/** What the road is like at a place. All 0..1. */
+export interface Surface {
+  /** 0: laid this year, black. 1: bleached grey by the sun, its stones showing */
+  age: number;
+  /** cracks, potholes, crumbled edges */
+  broken: number;
+  /** squares of newer tar where it has been mended */
+  mended: number;
+  /** how much is left of the painted lines: down the middle, along the edges; and whether those are yellow or white */
+  centre: number;
+  edge: number;
+  yellow: number;
+}
+
 export interface Layout {
   road: Polyline;
   river: Polyline;
@@ -46,7 +60,9 @@ export interface Layout {
   sKm: (km: number) => number;
   sChangLa: number;
   valleyWidth: (s: number) => number;
+  /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it */
   dirt: (s: number) => number;
+  surface: (s: number) => Surface;
   bounds: { x0: number; z0: number; x1: number; z1: number };
 }
 
@@ -220,11 +236,38 @@ export function buildLayout(): Layout {
     }
     return wTable[wTable.length - 1][1];
   };
-  // 0 = tarmac, 1 = broken gravel; rough around the pass and in patches
+  // The road itself, stretch by stretch: from here on, how old it is, how broken, how much of it has worn down to gravel
+  // in places, how often it has been mended, and what is left of its lines (middle, edges, yellow edges).
+  //   the town's old street; the good highway up the Indus; an old hill road to Sakti; the broken climb, with no lines;
+  //   the pass (gravel, below); the way down, much mended; Durbuk and Tangtse; the rough last valley; new tar by the lake
+  const sTable: [number, number, number, number, number, number, number, number][] = [
+    //                      age  broken gravel mended centre edge yellow
+    [0,                     0.6, 0.34, 0.1, 0.8, 0.5, 0.4, 1],
+    [sKm(4),                0.24, 0.07, 0, 0.18, 0.95, 0.85, 1],
+    [sKaru + sKm(0.8),      0.66, 0.42, 0.35, 0.75, 0.42, 0, 0],
+    [sSakti + sKm(1.5),     0.92, 0.85, 1, 0.55, 0, 0, 0],
+    [sChangLa + sKm(8),     0.8, 0.7, 0.9, 0.95, 0, 0, 0],
+    [sDurbuk - sKm(2),      0.5, 0.26, 0, 0.6, 0.62, 0.5, 0],
+    [sTangtse + sKm(3),     0.78, 0.55, 0.6, 0.6, 0.2, 0, 0],
+    [sLukung - sKm(3),      0, 0, 0, 0, 1, 1, 0],
+  ];
+  /** one column of the table: it changes over some metres, and the tar itself (its age) from one metre to the next */
+  const column = (s: number, c: number, over: number) => {
+    let k = sTable.length - 1;
+    while (k > 0 && s < sTable[k][0]) k--;
+    const next = sTable[k + 1], prev = sTable[k - 1], here = sTable[k][c];
+    if (next && next[0] - s < over) return lerp((here + next[c]) / 2, here, (next[0] - s) / over);
+    if (prev && s - sTable[k][0] < over) return lerp((here + prev[c]) / 2, here, (s - sTable[k][0]) / over);
+    return here;
+  };
+  const surface = (s: number): Surface => ({
+    age: column(s, 1, 1), broken: column(s, 2, 14), mended: column(s, 4, 6), centre: column(s, 5, 4), edge: column(s, 6, 4), yellow: column(s, 7, 1),
+  });
+  // 0 = tar, 1 = gravel: over the pass, and in patches where the road is bad
   const dirt = (s: number) => {
     const pass = 1 - smoothstep(sKm(6), sKm(16), Math.abs(s - sChangLa));
     const patch = smoothstep(0.35, 0.6, noise.noise(s * 0.012, 9.7));
-    return Math.min(1, pass * 0.9 + patch * 0.7);
+    return Math.min(1, pass * 0.9 + patch * 0.7 * column(s, 3, 14));
   };
 
   // --- map bounds -----------------------------------------------------------
@@ -237,7 +280,7 @@ export function buildLayout(): Layout {
 
   return {
     road, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, valleyWidth, dirt, bounds,
+    sKm, sChangLa, valleyWidth, dirt, surface, bounds,
   };
 }
 

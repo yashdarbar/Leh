@@ -11,7 +11,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 | | **How it looks** | | | |
 | 1 | Different mountains at each place | Large | Built, waiting for your look | 21 |
 | 2 | Better fields and trees | Medium | Built, waiting for your look | 11 |
-| 3 | A better road | Medium | To do | 4 |
+| 3 | A better road | Medium | Built, waiting for your look | 4 |
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
 | 5 | Sounds of places | Medium | To do | 7 |
@@ -68,14 +68,16 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 
 ### 3. A better road
 
-**Now:** the edges are blurry, and away from Chang La the road is the same brown almost everywhere.
+**Before:** the edges were blurry, and away from Chang La the road was the same brown almost everywhere.
 
-- [ ] Sharper tar, with grain and cracks.
-- [ ] Broken edges with gravel spilling over.
-- [ ] Clear centre and edge lines, worn away in places.
-- [ ] Patches, potholes and dark tyre tracks.
-- [ ] A look for each part: good tar by the Indus, broken tar on the climb, fresh tar by the lake.
+- [x] Sharper tar, with grain and cracks.
+- [x] Broken edges with gravel spilling over.
+- [x] Clear centre and edge lines, worn away in places.
+- [x] Patches, potholes and dark tyre tracks.
+- [x] A look for each part: good tar by the Indus, broken tar on the climb, fresh tar by the lake.
 - [x] Wet tar, slush and meltwater at Chang La.
+
+**What changed under the wheels:** loose gravel now lies only where you see it. The good stretches lost their hidden gravel patches, so they grip better and raise less dust. The numbers are in step 4.
 
 **Done when:** you can tell which part of the trip you are on from the road alone.
 

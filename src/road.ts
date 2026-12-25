@@ -4,81 +4,60 @@ import type { Layout } from './layout';
 import { ROAD_HALF, toRealKm } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
-import { Simplex2 } from './noise';
 import { makeNearest } from './polyline';
+import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
 import { uPass, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
 
 export const ROAD_LIFT = 0.04;
 
-function asphaltTexture() {
-  const cv = document.createElement('canvas');
-  cv.width = 128;
-  cv.height = 512;
-  const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#cfcbc4';
-  ctx.fillRect(0, 0, 128, 512);
-  const img = ctx.getImageData(0, 0, 128, 512);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 46;
-    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
-  }
-  ctx.putImageData(img, 0, 0);
-  // tyre-polished wheel tracks
-  ctx.fillStyle = 'rgba(40,38,36,0.08)';
-  for (const x of [26, 46, 82, 102]) ctx.fillRect(x - 6, 0, 12, 512);
-  // faded centre dashes
-  ctx.fillStyle = 'rgba(236,232,214,0.55)';
-  ctx.fillRect(62, 40, 4, 180);
-  ctx.fillRect(62, 296, 4, 180);
-  // cracks
-  ctx.strokeStyle = 'rgba(40,38,34,0.16)';
-  ctx.lineWidth = 0.8;
-  for (let k = 0; k < 7; k++) {
-    ctx.beginPath();
-    let x = Math.random() * 128, y = Math.random() * 512;
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 6; s++) { x += (Math.random() - 0.5) * 18; y += Math.random() * 14; ctx.lineTo(x, y); }
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
 export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: boolean) {
   const group = new THREE.Group();
   const R = L.road;
-  const n = new Simplex2(31);
   // Two layers. The shoulders are ground, drawn by the ground's own shader, sloping down until they are under the
-  // ground beside the road. The tar lies over them: solid down the middle, its last metre each side worn away raggedly
-  // so the shoulder shows through.
-  const EDGE = ROAD_HALF - 0.8;
+  // ground beside the road. The tar lies over them: solid down the middle, its last metre and a half each side eaten
+  // away, more or less, so the shoulder shows through.
+  const EDGE = ROAD_HALF - 1.35;
   const across = [-ROAD_HALF - 0.5, -EDGE, 0, EDGE, ROAD_HALF + 0.5];
   const beside = [-ROAD_HALF - 1.5, -ROAD_HALF - 0.45, -EDGE + 0.1, EDGE - 0.1, ROAD_HALF + 0.45, ROAD_HALF + 1.5];
-  const tar = new THREE.Color(0x6f6a64), dirt = new THREE.Color(0xa08a70);
-  const c = new THREE.Color();
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], off: number[] = [];
+  // of the tar, at each point: where it is (metres off the middle, metres along, and the way the road goes), how worn it
+  // is (layout.ts: age, broken, mended, gone to gravel), and its paint (middle, edges, yellow, a line without gaps)
+  const pos: number[] = [], nor: number[] = [], at: number[] = [], wear: number[] = [], paint: number[] = [];
   const sPos: number[] = [], sNor: number[] = [], sCol: number[] = [], sCov: number[] = [];
   const W = across.length, V = beside.length;
   const rows = R.n;
-  for (let i = 0; i < R.n; i++) {
-    const i0 = Math.max(0, i - 1), i1 = Math.min(R.n - 1, i + 1);
+  const way = (i: number) => { const a = Math.max(0, i - 1), b = Math.min(R.n - 1, i + 1); return Math.atan2(R.x[b] - R.x[a], R.z[b] - R.z[a]); };
+  // the tar has FINE rows to each of the road's own, on a curve through them, so that its lines bend without corners
+  const FINE = 3, tRows = (rows - 1) * FINE + 1;
+  const curve = (v: ArrayLike<number>, i: number, f: number) => {
+    const p = v[Math.max(0, i - 1)], a = v[i], b = v[Math.min(rows - 1, i + 1)], q = v[Math.min(rows - 1, i + 2)];
+    return a + 0.5 * f * (b - p + f * (2 * p - 5 * a + 4 * b - q + f * (3 * (a - b) + q - p)));
+  };
+  for (let j = 0; j < tRows; j++) {
+    const i = Math.min(rows - 2, Math.floor(j / FINE)), f = j / FINE - i, d = 0.12;
+    const x = curve(R.x, i, f), z = curve(R.z, i, f), y = R.y[i] + (R.y[i + 1] - R.y[i]) * f, s = R.s[i] + (R.s[i + 1] - R.s[i]) * f;
+    // (the way it goes: from a little before to a little after, across the joint between two rows)
+    const from = f < d && i > 0 ? [i - 1, 1 + f - d] : [i, Math.max(0, f - d)], to = f > 1 - d && i < rows - 2 ? [i + 1, f + d - 1] : [i, Math.min(1, f + d)];
+    let tx = curve(R.x, to[0], to[1]) - curve(R.x, from[0], from[1]), tz = curve(R.z, to[0], to[1]) - curve(R.z, from[0], from[1]);
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 2), grade = (R.y[i1] - R.y[i0]) / (R.s[i1] - R.s[i0] || 1), nl = Math.hypot(1, grade);
+    const w = L.surface(s), gone = L.dirt(s);
+    // (no overtaking in a bend: its line has no gaps)
+    const turn = way(Math.min(rows - 1, i + 5)) - way(Math.max(0, i - 5)), solid = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.3 ? 1 : 0;
+    for (const a of across) {
+      pos.push(x - tz * a, y + ROAD_LIFT, z + tx * a);
+      nor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
+      at.push(a, s, tx, tz);
+      wear.push(w.age, w.broken, w.mended, gone);
+      paint.push(w.centre, w.edge, w.yellow, solid);
+    }
+  }
+  for (let i = 0; i < rows; i++) {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
     let tx = R.x[i1] - R.x[i0], tz = R.z[i1] - R.z[i0];
     const tl = Math.hypot(tx, tz) || 1;
     tx /= tl; tz /= tl;
-    const s = R.s[i];
-    const dirtAmt = L.dirt(s);
     const grade = (R.y[i1] - R.y[i0]) / tl, nl = Math.hypot(1, grade);
-    for (const a of across) {
-      pos.push(R.x[i] - tz * a, R.y[i] + ROAD_LIFT, R.z[i] + tx * a);
-      nor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
-      uv.push(0.5 + a / (2 * ROAD_HALF), s / 7);
-      off.push(a);
-      c.copy(tar).lerp(dirt, dirtAmt * (0.75 + 0.25 * n.noise(s * 0.05, a * 0.4)));
-      col.push(c.r, c.g, c.b);
-    }
     for (let k = 0; k < V; k++) {
       const a = beside[k], x = R.x[i] - tz * a, z = R.z[i] + tx * a;
       sPos.push(x, R.y[i] + ROAD_LIFT - (k === 0 || k === V - 1 ? 0.4 : 0.015), z);
@@ -87,7 +66,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
     }
   }
   const attrs = (g: THREE.BufferGeometry, list: [string, number[], number][]) => { for (const [k, v, size] of list) g.setAttribute(k, new THREE.Float32BufferAttribute(v, size)); return g; };
-  const geo = attrs(new THREE.BufferGeometry(), [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['aOff', off, 1]]);
+  const geo = attrs(new THREE.BufferGeometry(), [['position', pos, 3], ['normal', nor, 3], ['aRoad', at, 4], ['aWear', wear, 4], ['aPaint', paint, 4]]);
   const sGeo = attrs(new THREE.BufferGeometry(), [['position', sPos, 3], ['normal', sNor, 3], ['color', sCol, 3], ['cover', sCov, 4]]);
   /** the triangles between row r0 and r1, for these strips across a row of w points */
   const strip = (r0: number, r1: number, w: number, ks: number[]) => {
@@ -95,96 +74,48 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
     for (let r = r0; r < r1; r++) for (const k of ks) { const a = r * w + k, b = a + w; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     return idx;
   };
+  const tTar = { value: tarPicture(low ? 512 : 1024, low ? 4 : 8) }, tGrit = { value: gritPicture(low ? 512 : 1024, 4) };
   const surface = (edge: boolean) => {
-    const mat = new THREE.MeshLambertMaterial({
-      map, vertexColors: true, transparent: edge,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    });
+    const mat = new THREE.MeshLambertMaterial({ transparent: edge, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     if (edge) mat.defines = { EDGE: 1 };
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.tGround = { value: T.groundTex };
-      sh.uniforms.tNoise = { value: noiseTexture() };
-      sh.uniforms.uPass = uPass;
-      sh.uniforms.uPassTime = uPassTime;
-      sh.uniforms.uStall = uStall;
-      sh.uniforms.uGrid = { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) };
+      Object.assign(sh.uniforms, {
+        tTar, tGrit, uPass, uPassTime, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
+        uGrid: { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) },
+        tRelief: { value: T.relief.value!.tex }, uRelBox: { value: T.relief.value!.box },
+      });
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aOff;\nvarying float vOff;\nvarying vec3 vRoadW;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvOff = aOff;\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aRoad, aWear, aPaint;\nvarying vec4 vRoad, vWear, vPaint;\nvarying vec3 vRoadW;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoad = aRoad; vWear = aWear; vPaint = aPaint;\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tGround;\nuniform sampler2D tNoise;\nuniform vec4 uGrid;\nvarying vec3 vRoadW;\nvarying float vOff;' + PASS_GLSL + DRIFT_GLSL + STALL_GLSL + `
-float wetK = 0.0; // how wet the road is, and how much of that lies as water
-float poolK = 0.0;
-// snow melted beside the road runs across it in these places (m along the road)
-const float RUNS[5] = float[5](${[-118, -47, 36, 92, 171].map((d) => (L.sChangLa + d).toFixed(1)).join(', ')});`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec3 gc = texture2D(tGround, ((vRoadW.xz - uGrid.xy) / 8.0 + 0.5) / uGrid.zw).rgb;
-  float e = ${ROAD_HALF.toFixed(1)} - abs(vOff); // metres in from the road's edge (or its end)
-#ifdef EDGE
-  float along = vMapUv.y * 7.0;
-  e = min(e, min(along, ${R.length.toFixed(1)} - along) - 1.0);
-#endif
-  float nz = texture2D(tNoise, vRoadW.xz * 0.09).r * 0.65 + texture2D(tNoise, vRoadW.xz * 0.37).r * 0.35;
-  // dust from the shoulders, blown a little way onto the road
-  float dust = 1.0 - smoothstep(0.0, 0.5 + 1.3 * nz, e);
-  diffuseColor.rgb = mix(diffuseColor.rgb, gc * (0.9 + 0.2 * nz), dust * 0.55);
-  // repaired patches: darker, fresher tar
-  float patchT = smoothstep(0.68, 0.71, texture2D(tNoise, vRoadW.xz * 0.013 + 0.5).a);
-  diffuseColor.rgb *= 1.0 - 0.2 * patchT * (1.0 - dust);
-  float cold = atPass(vRoadW.xz) * smoothstep(138.0, 162.0, vRoadW.y);
-  if (cold > 0.0) {
-    // over Chang La: the road is wet with melting snow, water stands in the ruts, slush lies along its edges and
-    // between the wheel tracks, and here and there a little stream runs across
-    float s = vMapUv.y * 7.0, far = distance(vRoadW, cameraPosition);
-    float b1 = texture2D(tNoise, vRoadW.xz / 41.0 + 0.7).a, b2 = texture2D(tNoise, vRoadW.xz / 6.3).r, b3 = texture2D(tNoise, vRoadW.xz / 1.9).r;
-    float rut = exp(-pow((abs(vOff) - 1.35) / 0.55, 2.0));
-    float run = 0.0;
-    for (int i = 0; i < 5; i++) {
-      float d = s - RUNS[i] - vOff * 0.45 - (b2 - 0.5) * 3.0;
-      run = max(run, 1.0 - smoothstep(0.18, 0.62, abs(d) + (b3 - 0.5) * 0.7));
-    }
-    wetK = max(smoothstep(0.12, 0.5, cold * (0.55 + 0.9 * b1) - 0.12), run * cold);
-    poolK = max(smoothstep(0.5, 0.62, b2 * 0.55 + b1 * 0.35 + 0.16 * rut) * smoothstep(0.35, 0.7, cold), run) * smoothstep(-0.3, 0.6, e);
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.4, 0.4), wetK * 0.9);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.56), poolK);
-    float slush = max(smoothstep(1.35, 0.35, e + (b2 - 0.5) * 2.4), 0.8 * smoothstep(0.56, 0.7, b2 * 0.6 + b3 * 0.4 + 0.12 * exp(-vOff * vOff * 4.0)) * (1.0 - rut));
-    slush *= smoothstep(0.35, 0.75, cold + (b1 - 0.5) * 0.7) * (1.0 - poolK) * (0.65 + 0.35 * smoothstep(0.3, 0.6, b3));
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.3, 0.275, 0.25), vec3(0.7, 0.72, 0.75), smoothstep(0.32, 0.72, b3 * 0.6 + b2 * 0.4)), slush * 0.85);
-    wetK *= 1.0 - 0.7 * slush;
-    // and the wind drives dry snow over it
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), snowDrift(vRoadW.xz) * 0.6 * smoothstep(0.3, 0.8, cold) * (1.0 - smoothstep(60.0, 160.0, far)));
-  }
-#ifdef EDGE
-  // the edge itself: bites and tongues a hand to a stride long
-  float bite = (nz - 0.5) * 1.5 + (texture2D(tNoise, vRoadW.xz * 1.3).r - 0.5) * 0.5;
-  diffuseColor.a = smoothstep(-0.1, 0.14, e - 0.18 + bite * 0.8);
-  if (diffuseColor.a < 0.01) discard;
-#endif
-}`)
-        // the wet tar holds the sky: a dull sheen, clear in the standing water, and the sun's glare on it
+        .replace('#include <common>', '#include <common>\n' + PASS_GLSL + 'uniform sampler2D tNoise;' + DRIFT_GLSL + STALL_GLSL + ROAD_GLSL(L, R.length))
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${TAR_GLSL}`)
+        // the stones, the chips in the tar and the sides of a pothole each take the light their own way
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - mat3(viewMatrix) * vec3(lean.x, 0.0, lean.y));')
+        // the tar holds the sky, seen along it: a dull shine when dry, more when wet, clear in standing water; and the
+        // sun's glare on it
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * stallLight(vRoadW, vec3(0.0, 1.0, 0.0));
-if (wetK > 0.01) {
+if (wetK + gloss > 0.01) {
   vec3 look = normalize(vRoadW - cameraPosition);
   float graze = pow(1.0 - clamp(-look.y, 0.0, 1.0), 5.0);
   vec3 back = vec3(look.x, abs(look.y), look.z);
   float toSun = max(dot(back, uSunSky.xyz), 0.0);
-  vec3 sky = mix(fogColor, uAirBlue, 0.35 + 0.5 * back.y) + uAirSun * uSunSky.w * (0.5 * pow(toSun, 8.0) + 2.2 * pow(toSun, 90.0));
+  vec3 sky = mix(fogColor, uAirBlue, 0.35 + 0.5 * back.y) + uAirSun * uSunSky.w * (0.5 * pow(toSun, 8.0) + 2.2 * wetK * pow(toSun, 90.0));
   sky *= 0.45 + 0.55 * ridgeSun(vRoadW);
-  totalEmissiveRadiance += sky * mix(0.05 * wetK + 0.22 * wetK * graze, 0.1 + 0.62 * graze, poolK);
+  totalEmissiveRadiance += sky * max(mix(0.05 * wetK + 0.22 * wetK * graze, 0.1 + 0.62 * graze, poolK), gloss * graze);
 }`);
     };
     mat.customProgramCacheKey = () => (edge ? 'road-edge' : 'road');
     return mat;
   };
-  const map = asphaltTexture(), mid = surface(false), rim = surface(true);
+  const mid = surface(false), rim = surface(true);
   // in pieces, so that road out of sight isn't drawn
   const PIECE = 300, TIP = 5;
   for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
     const r1 = Math.min(rows - 1, r0 + PIECE);
     const box = new THREE.Box3();
-    for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(pos[r * W * 3], pos[r * W * 3 + 1], pos[r * W * 3 + 2]));
+    for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(R.x[r], R.y[r], R.z[r]));
     box.expandByScalar(8);
     const piece = (from: THREE.BufferGeometry, idx: number[], mat: THREE.Material, order: number) => {
       const g = new THREE.BufferGeometry();
@@ -200,9 +131,9 @@ if (wetK > 0.01) {
     };
     // (the first and last few metres are worn away all across)
     const a0 = Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
-    piece(geo, strip(a0, a1, W, [1, 2]), mid, 0);
+    piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2]), mid, 0);
     piece(sGeo, strip(r0, r1, V, [0, 1, 3, 4]).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
-    piece(geo, [...strip(r0, r1, W, [0, 3]), ...strip(r0, a0, W, [1, 2]), ...strip(a1, r1, W, [1, 2])], rim, -1); // (after everything solid, before the skid marks)
+    piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3]).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1); // (after everything solid, before the skid marks)
   }
 
   // --- BRO parapet blocks where the road edge drops away, snow poles near the pass
@@ -345,3 +276,158 @@ float sh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
   };
   return m;
 }
+
+const ROAD_GLSL = (L: Layout, length: number) => /* glsl */ `
+uniform sampler2D tGround, tTar, tGrit, tRelief;
+uniform vec4 uGrid, uRelBox;
+varying vec3 vRoadW;
+varying vec4 vRoad, vWear, vPaint;
+float wetK = 0.0; // how wet the road is, and how much of that lies as water
+float poolK = 0.0;
+float gloss = 0.0; // how the dry tar shines
+vec2 lean = vec2(0.0); // the slope of what lies here (x, z)
+const float HALF = ${ROAD_HALF.toFixed(1)}, END = ${length.toFixed(1)};
+// snow melted beside the road runs across it in these places (m along the road)
+const float RUNS[5] = float[5](${[-118, -47, 36, 92, 171].map((d) => (L.sChangLa + d).toFixed(1)).join(', ')});
+vec4 dice(vec2 p) {
+  vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+  q += dot(q, q.wzxy + 33.33);
+  return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+/** how much of a pixel f wide a stripe covers that is h to each side of 0 */
+float stripe(float x, float h, float f) { return clamp(min(x + 0.5 * f, h) - max(x - 0.5 * f, -h), 0.0, f) / f; }`;
+
+const TAR_GLSL = /* glsl */ `
+{
+  vec2 P = vRoadW.xz;
+  // the earth beside the road, with its beds of pale cobbles and pavements of dark stones (rock.ts, on the flat)
+  vec3 gc = texture2D(tGround, ((P - uGrid.xy) / 8.0 + 0.5) / uGrid.zw).rgb;
+  float lies = texture2D(tRelief, (P - uRelBox.xy) * uRelBox.zw).b;
+  gc *= mix(0.9, 1.13, smoothstep(0.65, 0.3, lies));
+  gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 0.99, 0.84), smoothstep(0.38, 0.16, lies) * 0.55);
+  gc *= mix(vec3(1.0), vec3(0.74, 0.69, 0.67), smoothstep(0.58, 0.9, lies));
+  float off = vRoad.x, ao = abs(off), s = vRoad.y, far = distance(vRoadW, cameraPosition);
+  float broken = vWear.y, mended = vWear.z, gone = vWear.w;
+  float fo = max(fwidth(off), 0.002), fs = max(fwidth(s), 0.002); // a pixel, across the road and along it
+  float e = HALF - ao; // metres in from the road's edge (or its end)
+#ifdef EDGE
+  e = min(e, min(s, END - s) - 1.0);
+#endif
+  vec4 tar = texture2D(tTar, P / ${TAR_M.toFixed(1)}), grit = texture2D(tGrit, P / ${GRIT_M.toFixed(1)});
+  float n1 = texture2D(tNoise, P * 0.09).r, n2 = texture2D(tNoise, P * 0.37).r, nz = n1 * 0.65 + n2 * 0.35;
+  vec4 wide = texture2D(tNoise, P * 0.013 + 0.5);
+
+  // where the wheels go: two lanes where there are lines, else everybody down the middle
+  float lanes = smoothstep(0.05, 0.3, vPaint.x), q1 = (ao - 0.84) / 0.36, q2 = (ao - 0.95) / 0.32, q3 = (ao - 2.2) / 0.32;
+  float one = exp(-q1 * q1), track = mix(one, exp(-q2 * q2) + exp(-q3 * q3), lanes);
+
+  // --- the tar: black when new, bleached with age, laid in lengths that are not all as old
+  float lay = dice(vec2(floor(s / 29.0 + 0.22 * sin(s * 0.11)), 3.0)).x;
+  float age = clamp(vWear.x + (lay - 0.5) * 0.55 * mended + (wide.r - 0.5) * 0.25 * vWear.x, 0.0, 1.0);
+  vec3 c = mix(vec3(0.039, 0.0365, 0.0355), vec3(0.215, 0.2, 0.18), age);
+  c *= mix(1.0 + 0.35 * track, 1.0 - 0.3 * track, smoothstep(0.1, 0.5, age)); // (the wheels wear new tar grey and old tar dark)
+  c *= 0.84 + 0.32 * nz;
+  c *= 1.0 + (tar.r - 0.5) * mix(0.8, 1.1, age);
+  gloss = mix(0.17, 0.06, age) * (0.75 + 0.5 * track);
+
+  // --- cracks, more of them the worse the road
+  float open = min(broken * (0.34 + 0.8 * wide.a + 0.22 * track), 0.82);
+  float crack = smoothstep(1.0 - open, 1.0 - open + 0.14, tar.g);
+
+  // --- mended: squares cut out and filled with new tar, a seam round each
+  float side = step(0.0, off);
+  vec2 k = vec2(floor(s / 7.3), side);
+  vec4 h = dice(k + 40.0);
+  vec2 d2 = abs(vec2(s - (k.x + 0.3 + 0.4 * h.y) * 7.3, ao - (0.75 + 1.7 * h.w))) - vec2(0.4 + 1.5 * h.z, 0.3 + 0.65 * fract(h.z * 7.3));
+  float d = max(d2.x, d2.y) + (n2 - 0.5) * 0.1 + step(mended * 0.55, h.x) * 9.0;
+  float w = 0.012 + 0.6 * max(fo, fs), patchK = 1.0 - smoothstep(-w, w, d);
+  c = mix(c, vec3(0.053, 0.05, 0.049) * (0.75 + 0.5 * tar.r) * (0.9 + 0.5 * h.y), patchK);
+  c *= 1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.035 + w, abs(d)));
+  crack *= 1.0 - patchK;
+  c *= 1.0 - 0.72 * crack;
+
+  // --- the lines, worn off by the wheels, the snow ploughs and the sun
+  float pick = 0.55 * n2 + 0.45 * tar.r;
+  vec2 left = vPaint.xy, kept = smoothstep(0.0, 0.2, left * 1.2 - pick * 1.05) * smoothstep(0.0, 0.1, left);
+  float gap = mix(stripe(mod(s, 7.5) - 3.75, 1.5, fs), 0.4, smoothstep(2.0, 6.0, fs));
+  float mid = stripe(off, 0.06, fo) * max(gap, step(0.5, vPaint.w)) * kept.x, rim = stripe(ao - 3.0, 0.06, fo) * kept.y;
+  vec3 white = vec3(0.6, 0.59, 0.56), hue = mix(white, vec3(0.58, 0.34, 0.045), vPaint.z);
+  float whole = (1.0 - patchK) * (1.0 - 0.75 * crack);
+  c = mix(c, white * (0.8 + 0.3 * tar.r), mid * whole);
+  c = mix(c, hue * (0.8 + 0.3 * tar.r), rim * whole);
+  gloss *= 1.0 - 0.5 * (mid + rim);
+
+  // --- where the tar has gone: potholes, and whole stretches of gravel
+  vec2 k2 = vec2(floor(s / 3.9), side);
+  vec4 h2 = dice(k2 + 170.0);
+  vec2 dv = vec2(s - (k2.x + 0.25 + 0.5 * h2.y) * 3.9, ao - mix(0.65, 2.3, h2.z));
+  float dl = length(dv * vec2(0.8, 1.0)), hd = dl - (0.15 + 0.3 * h2.w * h2.w + 0.08) * (0.6 + 0.8 * n2) + step(broken * broken * 0.62, h2.x) * 9.0;
+  float hole = 1.0 - smoothstep(-w, w, hd);
+  float th = 0.5 + (n1 * 0.6 + n2 * 0.2 + wide.r * 0.2 - 0.5) * 1.9, g = step(0.02, gone) * (gone * 1.25 - 0.12) - th * step(0.02, gone) - 0.001;
+  float bare = smoothstep(0.0, 0.035 + 0.3 * w, g);
+  // (its broken edge stands dark over the gravel)
+  float lip = max(smoothstep(-0.045, 0.0, g) * (1.0 - smoothstep(0.0, 0.07, g)) * step(0.02, gone), smoothstep(-0.08 - w, 0.0, hd) * (1.0 - smoothstep(0.0, 0.012 + w, hd)));
+  float loose = max(bare, hole);
+  vec3 dirtC = mix(gc, vec3(dot(gc, vec3(0.34))) * vec3(1.05, 1.0, 0.94), 0.4) * (0.5 + 0.36 * n2 + 0.44 * tar.r);
+  // (a gravel road: packed brown where the wheels go, a hump of loose stones between, darker where it is damp)
+  float rutK = one * bare * smoothstep(0.75, 0.3, n1 * 0.5 + wide.r * 0.5 - 0.12);
+  dirtC = mix(dirtC, gc * (0.5 + 0.2 * tar.r + 0.16 * n2), rutK * 0.85);
+  dirtC *= mix(1.0, mix(0.7, 1.08, smoothstep(0.36, 0.6, wide.a * 0.6 + n1 * 0.4)), bare);
+  c = mix(c, dirtC * (1.0 - 0.35 * hole), loose);
+  c *= 1.0 - 0.5 * lip * (1.0 - 0.7 * bare);
+  gloss *= 1.0 - loose;
+
+  // --- dust blown on from the shoulders, and the gravel the wheels throw out of their way
+  // (it fills the low places between the chips first)
+  float blown = max((1.0 - smoothstep(-0.1, 0.45 + 0.5 * broken + 1.1 * nz * nz, e)) * mix(0.85, 1.05, broken), broken * 0.62 * (1.0 - track) * smoothstep(0.35, 0.75, n1));
+  float dust = smoothstep(0.0, 0.3, blown * 1.3 - 0.12 - tar.r * 0.75) * (1.0 - bare);
+  c = mix(c, gc * (0.88 + 0.24 * n2), dust * 0.8);
+  gloss *= 1.0 - dust;
+  float spill = smoothstep(0.55 + 1.5 * broken, 0.1, e);
+  float many = mix(spill * mix(0.2, 0.75, broken) + broken * 0.14 * (1.0 - min(track, 1.0)), mix(0.72, 0.25, one), loose);
+  float stone = smoothstep(1.0 - many, 1.0 - many + 0.03, grit.b) * step(0.004, many);
+  c = mix(c, mix(gc, vec3(0.33, 0.31, 0.285), 0.55) * (0.5 + 1.1 * grit.a), stone);
+  gloss *= 1.0 - stone;
+  lean = (tar.ba * 2.0 - 1.0) * (1.0 - stone) * mix(0.7, 1.1, max(age, loose)) + (grit.rg * 2.0 - 1.0) * stone * 0.8;
+  vec2 down = dv / max(dl, 0.01) * hole * smoothstep(-0.16, 0.0, hd) * 0.9;
+  down.y *= side * 2.0 - 1.0;
+  // (and the ripples that wheels shake into gravel)
+  lean += vRoad.zw * sin(s * 8.4 + n2 * 5.0) * 0.16 * bare * (0.35 + 0.65 * one) * (1.0 - smoothstep(0.1, 0.3, fs));
+  lean += down.x * vRoad.zw + down.y * vec2(-vRoad.w, vRoad.z);
+  diffuseColor.rgb = c;
+
+  float cold = atPass(P) * smoothstep(138.0, 162.0, vRoadW.y);
+  if (cold > 0.0) {
+    // over Chang La: the road is wet with melting snow, water stands in the ruts, slush lies along its edges and
+    // between the wheel tracks, and here and there a little stream runs across
+    float b1 = texture2D(tNoise, P / 41.0 + 0.7).a, b2 = texture2D(tNoise, P / 6.3).r, b3 = texture2D(tNoise, P / 1.9).r;
+    float rut = exp(-pow((ao - 1.35) / 0.55, 2.0));
+    float run = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float d = s - RUNS[i] - off * 0.45 - (b2 - 0.5) * 3.0;
+      run = max(run, 1.0 - smoothstep(0.18, 0.62, abs(d) + (b3 - 0.5) * 0.7));
+    }
+    wetK = max(smoothstep(0.12, 0.5, cold * (0.55 + 0.9 * b1) - 0.12), run * cold);
+    poolK = max(smoothstep(0.5, 0.62, b2 * 0.55 + b1 * 0.35 + 0.16 * rut) * smoothstep(0.35, 0.7, cold), run) * smoothstep(-0.3, 0.6, e);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.4, 0.4), wetK * 0.9);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.56), poolK);
+    float slush = max(smoothstep(1.35, 0.35, e + (b2 - 0.5) * 2.4), 0.8 * smoothstep(0.56, 0.7, b2 * 0.6 + b3 * 0.4 + 0.12 * exp(-off * off * 4.0)) * (1.0 - rut));
+    slush *= smoothstep(0.35, 0.75, cold + (b1 - 0.5) * 0.7) * (1.0 - poolK) * (0.65 + 0.35 * smoothstep(0.3, 0.6, b3));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.3, 0.275, 0.25), vec3(0.7, 0.72, 0.75), smoothstep(0.32, 0.72, b3 * 0.6 + b2 * 0.4)), slush * 0.85);
+    wetK *= 1.0 - 0.7 * slush;
+    lean *= (1.0 - poolK) * (1.0 - slush);
+    gloss *= 1.0 - cold;
+    // and the wind drives dry snow over it
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), snowDrift(P) * 0.6 * smoothstep(0.3, 0.8, cold) * (1.0 - smoothstep(60.0, 160.0, far)));
+  }
+#ifdef EDGE
+  // the edge itself: nearly straight where the road is good, else bites and tongues a hand to a stride long; crisp in
+  // tar, soft in gravel
+  float bite = (nz - 0.5) * 1.5 + (texture2D(tNoise, P * 1.3).r - 0.5) * 0.5;
+  float in1 = e - mix(0.16, 0.42, broken) + bite * mix(0.22, 1.05, broken);
+  float soft = mix(0.018, 0.16, bare) + 0.7 * fo;
+  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, in1)) * (1.0 - bare) * (1.0 - cold) * (1.0 - dust);
+  diffuseColor.a = smoothstep(-soft, soft, in1);
+  if (diffuseColor.a < 0.01) discard;
+#endif
+}`;

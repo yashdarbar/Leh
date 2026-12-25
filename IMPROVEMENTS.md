@@ -14,7 +14,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 1 | Sharper picture, at a good speed | Large | Doing (steady 30, not 40; see below) |
 | 2 | Small bugs | Small | Built, waiting for your look |
 | 3 | Valley floors | Large | Built, waiting for your look |
-| 4 | The road | Medium | To do |
+| 4 | The road | Medium | Built, waiting for your look |
 | 5 | Camera that shows the mountains | Small | Built, waiting for your look |
 | 6 | Snow and flags at Chang La | Medium | Built, waiting for your look |
 | 21 | Different mountains at each place | Large | Built, waiting for your look |
@@ -103,18 +103,50 @@ Found and fixed on the way:
 
 ### 4. The road
 
-**Now:** blurry, soft edges; the same dark brown all the way; faint centre dashes.
+**Before:** blurry, soft edges; the same dark brown all the way; faint centre dashes.
 
 **Do:**
-- [ ] A sharper tar surface with visible grain and cracks.
-- [ ] Broken, crumbling edges with gravel spilling over.
-- [ ] Clear centre dashes and edge lines, worn away in places.
-- [ ] Repair patches, potholes and tyre-darkened tracks.
-- [ ] A look for each stretch: good tar by the Indus, broken tar on the climb, dirt and meltwater at the pass, fresh tar by the lake.
+- [x] A sharper tar surface with visible grain and cracks.
+- [x] Broken, crumbling edges with gravel spilling over.
+- [x] Clear centre dashes and edge lines, worn away in places.
+- [x] Repair patches, potholes and tyre-darkened tracks.
+- [x] A look for each stretch: good tar by the Indus, broken tar on the climb, dirt and meltwater at the pass, fresh tar by the lake.
+
+**The stretches:**
+
+| From | The road |
+|---|---|
+| Leh | old town tar, much mended, worn yellow edge lines |
+| km 4, along the Indus | good dark highway, white dashes, yellow edge lines |
+| Karu | older grey tar, cracked, only a worn line down the middle |
+| Above Sakti | broken tar: cracks, potholes, patches of gravel, no lines |
+| Over Chang La | gravel with two wheel tracks, then wet road, slush and meltwater at the top, as before |
+| Down to Durbuk | broken and mended tar |
+| Durbuk and Tangtse | grey tar with worn white lines |
+| After Tangtse | rough, patched tar |
+| 3 km before Lukung, to Spangmik | new black tar with clean white lines |
+
+**Gravel under the wheels:** gravel gives less grip and more dust. It used to lie in patches nobody could see, all along the road. Now it lies only where you see it.
+
+| Part of the road that is gravel | Before | After |
+|---|---|---|
+| Leh to Sakti | 12% | 0% |
+| The climb, km 45 to 57 | 21% | 20% |
+| Over Chang La, km 57 to 77 | 100% | 100% |
+| Km 77 to 90 | 28% | 27% |
+| Durbuk and Tangtse | 16% | 0% |
+| Km 104 to 122 | 21% | 14% |
+| By the lake | 17% | 0% |
+
+With the old gravel put back as a test, the jeep drove exactly as it did before, so nothing else about the driving changed.
+
+**The cost:** drawing takes about 1 ms longer per picture on high (km 4: 24.4 to 25.3 ms; km 128: 21.4 to 22.6 ms) and about 0.4 ms longer on low (km 4: 9.3 to 9.7 ms). Starting takes about half a second longer.
+
+**Tested without a browser:** pictures from the chase camera and the driver's seat by day, golden hour, sunset, dusk and night, on high and low; driving into walls and along the road; the build. **Not tested:** a full drive on a real screen, where thin lines could shimmer.
 
 **Done when:** the road looks sharp from the chase camera and the driver's seat, and you can tell which part of the trip you are on from the road alone.
 
-**Files:** `src/road.ts`, `src/layout.ts`
+**Files:** `src/road.ts`, `src/tar.ts`, `src/layout.ts`
 
 ### 5. Camera that shows the mountains
 
