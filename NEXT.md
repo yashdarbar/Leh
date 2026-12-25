@@ -1,0 +1,197 @@
+# Jullay Road: what to do next
+
+The 12 things we can do next, in the order suggested on 25 December 2026. We take one at a time, and you can change the order whenever you like.
+
+`IMPROVEMENTS.md` keeps the full notes for each step: what was built, how it was tested, and which files changed. This file is the short list. "Step" below is the number of the same job in `IMPROVEMENTS.md`.
+
+## The list
+
+| # | What | Size | Status | Step |
+|---|---|---|---|---|
+| | **How it looks** | | | |
+| 1 | Different mountains at each place | Large | To do | new |
+| 2 | Better fields and trees | Medium | To do | 11 |
+| 3 | A better road | Medium | To do | 4 |
+| | **A living world** | | | |
+| 4 | Life on the road | Large | To do | 10 |
+| 5 | Sounds of places | Medium | To do | 7 |
+| 6 | Weather | Medium | To do (cloud shadows are built) | 9 |
+| | **Things to do** | | | |
+| 7 | Save the trip | Small | To do | 14, 15 |
+| 8 | A logbook | Medium | To do (needs 7) | 13 |
+| 9 | Hot engine and fuel | Medium | To do | 16 |
+| | **Bigger** | | | |
+| 10 | Faster start | Medium | To do | 17 |
+| 11 | Gamepad and phone controls | Medium | To do | 18 |
+| 12 | Khardung La and Nubra | Very large | To do | 19 |
+
+**Status** is one of:
+
+- **To do**
+- **Doing**
+- **Built**: it works and is tested, and waits for your look.
+- **Done**: you have seen it and said it is good.
+
+**Suggested first three:** 1, then 7, then 4. The views are the main point of the game, saving is small and useful, and life on the road changes the feel of the game the most.
+
+## How it looks
+
+### 1. Different mountains at each place
+
+**Now:** one rule with random numbers shapes and colours every mountain, so they all look alike.
+
+- [ ] Pangong, from the 23 photos already saved.
+- [ ] Leh, from the 19 photos already saved.
+- [ ] Shey and Thiksey.
+- [ ] Karu to Sakti, past Chemrey.
+- [ ] The climb from Sakti to Chang La.
+- [ ] Chang La down to Durbuk and Tangtse.
+- [ ] Tangtse to Pangong.
+
+**Needs from you:** photos of Karu, Sakti, Durbuk, Tangtse and the roads between them. We have almost none. The names to search are in `docs/places-in-the-game.md`.
+
+**Done when:** you can tell where you are from the mountains alone.
+
+### 2. Better fields and trees
+
+**Now:** the green is too bright, and they look like toys up close.
+
+- [ ] Calmer greens.
+- [ ] More kinds of tree.
+- [ ] Fields that differ from each other.
+- [ ] Softer dust behind the jeep. It looks like separate round balls now.
+
+**Done when:** a village looks right from the driver's seat, not only from far away.
+
+### 3. A better road
+
+**Now:** the edges are blurry, and away from Chang La the road is the same brown almost everywhere.
+
+- [ ] Sharper tar, with grain and cracks.
+- [ ] Broken edges with gravel spilling over.
+- [ ] Clear centre and edge lines, worn away in places.
+- [ ] Patches, potholes and dark tyre tracks.
+- [ ] A look for each part: good tar by the Indus, broken tar on the climb, fresh tar by the lake.
+- [x] Wet tar, slush and meltwater at Chang La.
+
+**Done when:** you can tell which part of the trip you are on from the road alone.
+
+## A living world
+
+### 4. Life on the road
+
+**Now:** no traffic, people or animals.
+
+- [ ] Painted trucks and army convoys that keep to their side and slow down for you.
+- [ ] Bikers who wave as they pass.
+- [ ] Yaks, goats and wild asses, and a herd crossing the road.
+- [ ] People in the villages and at the pass.
+- [ ] Birds over the lake and the cliffs.
+
+**Watch:** this adds more to draw, so the speed has to be checked at every step.
+
+**Done when:** you meet something every minute or so, and nothing drives through you.
+
+### 5. Sounds of places
+
+**Now:** only the jeep has sound.
+
+- [ ] Flags flapping at the pass.
+- [ ] The Indus.
+- [ ] Small waves at Pangong.
+- [ ] Monastery bells and horns.
+- [ ] Birds and dogs in the villages.
+
+**Done when:** with your eyes closed you can tell the valley from the pass.
+
+### 6. Weather
+
+- [x] Cloud shadows sliding over the land.
+- [ ] Gusts that move flags, trees and dust together.
+- [ ] Light snow falling on the passes.
+- [ ] Now and then a grey, windy day, with the far mountains fading out.
+
+**Done when:** two drives on the same road don't look the same.
+
+## Things to do
+
+### 7. Save the trip
+
+**Now:** the game remembers a few settings (paint, volume, flat tyres on or off) and the summits you have climbed, but not where you are.
+
+- [ ] Remember the place and the time of day.
+- [ ] "Carry on" or "Start from Leh" on the start page.
+- [ ] Start from any place you have already reached.
+- [ ] Waking up in camp saves the trip.
+
+**Done when:** you can close the game and carry on later from the same place.
+
+### 8. A logbook
+
+**Needs 7 first.**
+
+- [ ] A page for each place, with the photo you took there.
+- [ ] Pull-over spots at the best views, with a small sign.
+
+**Done when:** after a trip you can open the book and look back at it.
+
+### 9. Hot engine and fuel
+
+- [ ] The engine gets hot on long climbs: stop, open the bonnet, add water.
+- [ ] Fuel, with a can on the roof and pumps in a few towns.
+- [ ] Both can be switched off with `F`, like flat tyres.
+
+**Done when:** a breakdown feels like part of the trip, not a punishment.
+
+## Bigger
+
+### 10. Faster start
+
+**Now:** about 10 seconds before you can drive.
+
+- [ ] Find what takes the longest.
+- [ ] Keep the finished land on the device, so only the first visit is slow.
+- [ ] Show a view while waiting.
+
+**Done when:** a second visit starts clearly faster than the first.
+
+### 11. Gamepad and phone controls
+
+**Now:** keyboard only.
+
+- [ ] Gamepad, with smooth steering and pedals.
+- [ ] On-screen controls for phones.
+- [ ] A speed check on a real phone.
+
+**Done when:** you can drive from Leh to Pangong without a keyboard.
+
+### 12. Khardung La and Nubra
+
+- [ ] The climb to Khardung La.
+- [ ] The big Buddha at Diskit, the sand dunes at Hunder, and Turtuk.
+- [ ] Load each region as you come near it.
+
+The road data is already in `docs/reference/routes`.
+
+**Done when:** you can drive from Leh over Khardung La to Turtuk.
+
+## Built, waiting for your look
+
+These are not new work. Please drive once and tick what is good.
+
+- [ ] Small bugs (step 2)
+- [ ] Valley floors (step 3)
+- [ ] The camera that shows the mountains (step 5)
+- [ ] Chang La (step 6): `?km=67`, and `?km=67&time=night`
+- [ ] The sun that moves by itself (step 8)
+- [ ] Photo mode (step 12): press `K`, then `Enter` to save a picture
+- [ ] Summits to climb, and wheel tracks (step 20)
+- [ ] One night in camp (part of step 15): `E` in the evening
+- [ ] Changing a flat tyre (part of step 16): `?flat=1`
+
+## How we keep this up to date
+
+1. When a job starts, its status here becomes **Doing**.
+2. Each small part gets a tick when it is built and tested.
+3. When all parts are ticked, the status becomes **Built**, and the full notes go into `IMPROVEMENTS.md`.
+4. When you say it is good, the status becomes **Done**.
