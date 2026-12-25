@@ -17,6 +17,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 4 | The road | Medium | To do |
 | 5 | Camera that shows the mountains | Small | Built, waiting for your look |
 | 6 | Snow and flags at Chang La | Medium | Built, waiting for your look |
+| 21 | Different mountains at each place | Large | Built, waiting for your look |
 | | **Part 2: a living place** | | |
 | 7 | Sound | Large | Doing (the jeep is done, the places are not) |
 | 8 | A sun that moves by itself | Medium | Built, waiting for your look |
@@ -147,6 +148,33 @@ Found and fixed on the way:
 **Done when:** you know you are on a high pass without reading the sign.
 
 **Files:** `src/pass.ts` (banks, flags, stall, bikes, hut, blowing snow), `src/passair.ts` (where the cold reaches), with parts in `src/rock.ts`, `src/terrain.ts`, `src/road.ts`, `src/kit.ts`, `src/buildmat.ts`, `src/props.ts`, `src/main.ts`
+
+### 21. Different mountains at each place
+
+**Before:** one rule with random numbers shaped and coloured every mountain, so Leh, Tangtse and the lake had the same ones.
+
+**Built:** fourteen kinds of mountain country, read off the saved photos and pinned along the road. Each has its own height, steepness, crags, gullies, stone, sand and snow. They run on to the horizon, and one changes slowly into the next.
+- [x] **Leh:** low, pale, broken hills half buried in sand. Across the Indus, the high blue-grey Stok wall.
+- [x] **Shey to Karu:** browner crags over long ramps of sand, with the higher Ladakh range behind.
+- [x] **Chemrey and Sakti:** pinkish-brown broken rock.
+- [x] **Chang La:** huge round slopes of brown stone with hardly a gully.
+- [x] **Down to Durbuk:** sharp grey granite.
+- [x] **Tangtse:** wine-red and purple-brown, with pale streaks down the slopes.
+- [x] **The last gorge:** cream rock on the left, dark grey on the right.
+- [x] **Pangong:** cream and ochre pyramids with bands and red-brown hills. Dark slopes under snow behind Spangmik.
+
+**Tested without a browser:**
+- Looked at from 14 places on both sides of the road, by day, at the golden hour, at sunset, at night, and on the low setting.
+- The evening light is kept. The sun reaches as much of the ground by the road as before at the golden hour (83%, was 80%) and at sunset (25%, was 23%). It is not the same everywhere: the last stretch before the lake loses its sun a little earlier, and the Indus valley keeps it a little longer.
+- The speed is the same. Starting takes about 1 second longer.
+- The road still sits on the ground everywhere.
+- There are still nine summits, and each has a way up no steeper than 21%. Their names, places and heights have changed, so summits you had already reached may not show as reached.
+
+**Still to look at in the game:** drive the whole road and see if you can tell where you are.
+
+**Done when:** you can tell where you are from the mountains alone.
+
+**Files:** `src/country.ts` (the kinds, and where they stand), with parts in `src/terrain.ts`, `src/relief.ts`, `src/rock.ts`, `src/peaks.ts`
 
 ---
 

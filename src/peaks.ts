@@ -29,13 +29,20 @@ export function findPeaks(L: Layout, T: Terrain): Peak[] {
   }
   tops.sort((a, b) => b.score - a.score);
   const picked: typeof tops = [];
-  for (const t of tops) if (picked.length < 9 && picked.every((p) => Math.hypot(p.x - t.x, p.z - t.z) > APART && Math.abs(p.s - t.s) > 330)) picked.push(t);
+  for (const t of tops) if (picked.length < 9 && picked.every((p) => Math.hypot(p.x - t.x, p.z - t.z) > APART && Math.abs(p.s - t.s) > 280)) picked.push(t);
   picked.sort((a, b) => a.s - b.s);
-  const done = new Set<string>(JSON.parse(localStorage.getItem('jullay.peaks') ?? '[]') as string[]), used = new Set<string>();
+  const done = new Set<string>(JSON.parse(localStorage.getItem('jullay.peaks') ?? '[]') as string[]);
+  // each place gives its name once, in the order they come along the road, to the summits they fit best:
+  // cost[i][j] is the least the first i summits can be off, with the first j places to choose from
+  const places = [...L.places].sort((a, b) => a.s - b.s), cost = [places.map(() => 0).concat(0)];
+  for (let i = 1; i <= picked.length; i++) {
+    cost.push([Infinity]);
+    for (let j = 1; j <= places.length; j++) cost[i].push(Math.min(cost[i][j - 1], cost[i - 1][j - 1] + (picked[i - 1].s - places[j - 1].s) ** 2));
+  }
+  const named = new Map<(typeof picked)[number], (typeof places)[number]>();
+  for (let i = picked.length, j = places.length; i > 0; j--) if (cost[i][j] < cost[i][j - 1]) named.set(picked[--i], places[j - 1]);
   return picked.map((t) => {
-    // the nearest place along the road that hasn't given its name yet
-    const place = [...L.places].sort((a, b) => Math.abs(a.s - t.s) - Math.abs(b.s - t.s)).find((p) => !used.has(p.name))!;
-    used.add(place.name);
+    const place = named.get(t)!;
     const name = `${place.name.replace(/ (La|Tso)$/, '')} ${t.y > 215 ? 'Kangri' : 'Ri'}`;
     return { name, x: t.x, z: t.z, y: T.heightAt(t.x, t.z), alt: Math.round(toRealAlt(t.y) / 10) * 10, reached: done.has(name) };
   });

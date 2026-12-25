@@ -79,7 +79,10 @@ const CARVE = /* glsl */ `
     vec2 g = vec2(hAt(p + vec2(e, 0)) - hAt(p - vec2(e, 0)), hAt(p + vec2(0, e)) - hAt(p - vec2(0, e))) / (2.0 * e);
     float s0 = length(g);
     // only the slopes are cut; how deeply changes from place to place, and some faces are left smooth scree
-    float cut = smoothstep(0.1, 0.42, s0) * mix(0.35, 1.15, smoothstep(0.3, 0.7, vn(p / (uWave * 7.0))));
+    vec2 cf = clamp((p - uO) / uCell, vec2(0.0), uN - 1.001); ivec2 ci = ivec2(cf); vec2 cu = cf - vec2(ci);
+    vec2 rockHere = mix(mix(texelFetch(tCrag, ci, 0).rg, texelFetch(tCrag, ci + ivec2(1, 0), 0).rg, cu.x),
+                        mix(texelFetch(tCrag, ci + ivec2(0, 1), 0).rg, texelFetch(tCrag, ci + ivec2(1, 1), 0).rg, cu.x), cu.y);
+    float cut = smoothstep(0.1, 0.42, s0) * mix(0.35, 1.15, smoothstep(0.3, 0.7, vn(p / (uWave * 7.0)))) * rockHere.y;
     vec2 warp = (vec2(vn(p / uWave * 0.8), vn(p / uWave * 0.8 + 19.0)) - 0.5) * 0.9;
     float a = uDeep, f = 1.0 / uWave, h = 0.0, sum = 0.0, tot = 0.0;
     vec2 gg = g;
@@ -94,10 +97,7 @@ const CARVE = /* glsl */ `
       a *= 0.5; f *= 1.95;
     }
     // where the rock is hard: broken crag, sharp-edged, thickest on the ribs and the steep
-    vec2 cf = clamp((p - uO) / uCell, vec2(0.0), uN - 1.001); ivec2 ci = ivec2(cf); vec2 cu = cf - vec2(ci);
-    float hard = mix(mix(texelFetch(tCrag, ci, 0).r, texelFetch(tCrag, ci + ivec2(1, 0), 0).r, cu.x),
-                     mix(texelFetch(tCrag, ci + ivec2(0, 1), 0).r, texelFetch(tCrag, ci + ivec2(1, 1), 0).r, cu.x), cu.y);
-    float crag = hard * smoothstep(0.22, 0.6, s0) * smoothstep(-0.5, 0.5, sum / tot + (vn(p / uWave * 1.3 + 5.0) - 0.5) * 1.6);
+    float crag = rockHere.x * smoothstep(0.22, 0.6, s0) * smoothstep(-0.5, 0.5, sum / tot + (vn(p / uWave * 1.3 + 5.0) - 0.5) * 1.6);
     float cr = 0.0, ca = 1.0, cw = 1.0; vec2 cq = p * 2.4 / uWave + warp;
     for (int o = 0; o < 4; o++) {
       float r = 1.0 - abs(vn(cq) * 2.0 - 1.0); r *= r;
@@ -136,7 +136,9 @@ const FINISH = /* glsl */ `
 export interface ReliefMap { tex: THREE.Texture; /** x0, z0, 1/width, 1/depth */ box: THREE.Vector4 }
 
 export function bakeRelief(
-  renderer: THREE.WebGLRenderer, hTex: THREE.Texture, crag: Float32Array,
+  renderer: THREE.WebGLRenderer, hTex: THREE.Texture,
+  /** how craggy it is and how deep its gullies are cut, two numbers a grid point */
+  crag: Float32Array,
   o: { nx: number; nz: number; x0: number; z0: number; cell: number; texel: number; wave: number; deep: number },
   /** for the map: its dry stream beds, and where the ground is its own, two numbers a grid point */
   floors?: Float32Array,
@@ -154,7 +156,7 @@ export function bakeRelief(
   const a = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const b = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
   const quad = new FullScreenQuad(), prev = renderer.getRenderTarget();
-  const cTex = new THREE.DataTexture(crag as Float32Array<ArrayBuffer>, o.nx, o.nz, THREE.RedFormat, THREE.FloatType);
+  const cTex = new THREE.DataTexture(crag as Float32Array<ArrayBuffer>, o.nx, o.nz, THREE.RGFormat, THREE.FloatType);
   cTex.needsUpdate = true;
   const m1 = mat(CARVE, { tCrag: { value: cTex }, uWave: { value: o.wave }, uDeep: { value: o.deep } });
   let bTex: THREE.DataTexture | null = null;

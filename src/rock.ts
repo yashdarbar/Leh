@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FIELD_GLSL } from './fields';
 import { noiseTexture } from './noisetex';
 import type { ReliefMap } from './relief';
+import type { CountryMap } from './country';
 import { PASS_GLSL, uPass, uStall, STALL_GLSL } from './passair';
 
 // The ground's surface, for the map and for the far ranges. The vertices carry the broad colour of the country;
@@ -12,7 +13,7 @@ import { PASS_GLSL, uPass, uStall, STALL_GLSL } from './passair';
 // Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
 // of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges (with `close`,
 // the piece of them the jeep is driving on: stones underfoot there too).
-export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; fieldBase: THREE.Color }) {
+export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMap; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; fieldBase: THREE.Color }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: !o.grid });
   mat.defines = {};
   if (o.grid) mat.defines.GRID = 1;
@@ -27,6 +28,7 @@ export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; g
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
     if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
     sh.uniforms.tRubble = o.rubble;
+    sh.uniforms.tStone = o.country.stone; sh.uniforms.tWays = o.country.ways; sh.uniforms.uCountry = o.country.box;
     sh.uniforms.uRelBox = { value: o.relief.value!.box };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n#ifndef FAR\nattribute vec4 cover;\nvarying vec4 vCover;\n#endif\nvarying vec3 vWPos;\n#ifndef GRID\nvarying vec3 vWNorm;\n#endif')
@@ -34,8 +36,8 @@ export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; g
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifndef FAR\nvCover = cover;\n#endif\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifndef GRID\nvWNorm = normal;\n#endif');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D tNoise, tRelief, tRubble;
-uniform vec4 uRelBox;
+uniform sampler2D tNoise, tRelief, tRubble, tStone, tWays;
+uniform vec4 uRelBox, uCountry;
 #ifndef FAR
 varying vec4 vCover; // how much of it is field; and three slow noises, known at the corners: broad, snow line, fold
 #endif
@@ -104,6 +106,11 @@ float tSnow;`)
   float rock = smoothstep(0.17, 0.36, steep + (g - 0.5) * 0.22 + (broad - 0.5) * 0.34
     // and the crests, which nothing covers, are bare crag
     + 0.13 * smoothstep(0.86, 0.985, rel.a)) * hill;
+  // what the mountains here are made of (country.ts): the second stone (a: how much of it lies in beds); how much runs
+  // down in streaks, how dark the crags stand, how far down the snow comes
+  vec2 here = (P.xz - uCountry.xy) * uCountry.zw;
+  vec4 stone = texture2D(tStone, here);
+  vec3 ways = texture2D(tWays, here).rgb;
   vec3 base = diffuseColor.rgb;
   vec3 sc = base * mix(0.9, 1.13, smoothstep(0.65, 0.3, g)) * mix(vec3(1.0), vec3(1.05, 1.0, 0.95), broad);
   if (hill > 0.0) {
@@ -115,10 +122,16 @@ float tSnow;`)
 #endif
     float bed = P.y + dot(P.xz, vec2(0.16, -0.11)) + fold;
     float b1 = texture2D(tNoise, vec2(bed / 260.0, 0.37)).r, b2 = texture2D(tNoise, vec2(bed / 57.0, 0.71)).a;
-    vec3 rk = base * mix(vec3(0.5, 0.46, 0.46), vec3(0.84, 0.76, 0.68), smoothstep(0.35, 0.65, b1));
-    rk *= 0.8 + 0.42 * smoothstep(0.36, 0.64, b2);
-    // long streaks of different stone run down the scree from the crags they fell off
+    vec3 rk = base * mix(mix(vec3(0.8, 0.76, 0.74), vec3(1.02, 0.97, 0.92), smoothstep(0.35, 0.65, b1)), mix(vec3(0.4, 0.36, 0.37), vec3(0.78, 0.69, 0.61), smoothstep(0.35, 0.65, b1)), ways.y);
+    float leaf = 0.8 + 0.42 * smoothstep(0.36, 0.64, b2);
+    rk *= leaf;
+    // whole beds of it are of the second stone
+    float other = stone.a * smoothstep(0.47, 0.6, b1 * 0.7 + b2 * 0.3);
+    rk = mix(rk, stone.rgb * leaf * 0.9, other);
+    sc = mix(sc, stone.rgb, other * 0.55 * hill);
+    // long streaks run down the scree from the crags: the crags' own stone, and in the gullies the second one
     sc = mix(sc, rk, 0.35 * smoothstep(0.52, 0.72, g) * hill);
+    sc = mix(sc, stone.rgb * 1.06, ways.x * 0.75 * smoothstep(0.46, 0.27, g) * smoothstep(0.36, 0.6, b1 * 0.35 + broad * 0.65) * hill);
     sc = mix(sc, rk, rock);
   }
   sc = mix(sc, vec3(dot(sc, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 0.99, 0.84), bed * 0.55);
@@ -135,7 +148,7 @@ float tSnow;`)
 #else
     float wander = vCover.z;
 #endif
-    float line = 212.0 + 60.0 * (wander - 0.5) + 34.0 * tN.z + 80.0 * (g - 0.42);
+    float line = 212.0 + 60.0 * (wander - 0.5) + 34.0 * tN.z + 80.0 * (g - 0.42) - ways.z;
     // round Chang La it lies lower, in the drifts the wind has left, and is trodden away at the very top
     float cold = atPass(P.xz), lies = 1.0, crust = 0.5;
     if (cold > 0.0) {

@@ -53,22 +53,34 @@ Most of the mountains you see are on these stretches, so they need photos as muc
 
 | Summit | Km | Height | Stretch to search |
 |---|---|---|---|
-| Leh Ri | 0 | 5,580 m | A |
-| Shey Ri | 9 | 4,510 m | A |
-| Thiksey Ri | 18 | 5,220 m | A |
-| Sakti Ri | 39 | 5,140 m | B |
-| Chang Kangri | 78 | 6,150 m | D |
-| Durbuk Ri | 87 | 5,240 m | D |
-| Tangtse Ri | 100 | 5,000 m | E and F |
-| Pangong Kangri | 114 | 5,960 m | F |
-| Spangmik Kangri | 138 | 6,630 m | G |
+| Shey Ri | 9 | 4,470 m | A |
+| Thiksey Ri | 16 | 4,800 m | A |
+| Karu Kangri | 39 | 5,910 m | B |
+| Sakti Ri | 60 | 5,810 m | C |
+| Chang Kangri | 78 | 6,340 m | D |
+| Durbuk Kangri | 86 | 5,970 m | D |
+| Tangtse Kangri | 112 | 6,180 m | F |
+| Pangong Kangri | 126 | 6,090 m | G |
+| Spangmik Kangri | 138 | 6,940 m | G |
 
-**Real ranges.** The code's notes mention two, but neither is modelled after its real shape:
+**Real ranges.** The game has its own version of these, with the colours and the kind of shape seen in the photos, but not the exact outline of the real peaks:
 
-- **Stok range**: seen across the valley from Leh
-- **Pangong range**: by the lake
+- **Stok range**: the blue-grey wall across the river, Leh to Karu
+- **Ladakh range**: high and grey-brown, behind Leh, Shey and Thiksey
+- **Pangong range**: dark slopes under snow, behind Spangmik
 
-**Why they all look alike:** one rule with random numbers shapes and colours every mountain in the game. Only the width of the valley and the height of the road change from place to place.
+**What the mountains look like on each stretch** (set in `src/country.ts`):
+
+| Km | Left, driving to the lake | Right |
+|---|---|---|
+| 0 to 10 | Low, pale sandy hills | Stok's lower end, blue-grey |
+| 10 to 32 | Brown crags over ramps of sand | The high Stok wall, blue-grey |
+| 32 to 50 | Pinkish-brown broken rock | The same |
+| 50 to 75 | Big round brown slopes, snow near the pass | The same |
+| 75 to 93 | Sharp grey granite | The same |
+| 93 to 115 | Wine-red slopes with pale streaks | The same |
+| 115 to 124 | Pale cream rock | Dark grey slopes |
+| 124 to 138 | Cream and ochre pyramids across the lake | Dark brown slopes under snow |
 
 ## 5. Names to search
 

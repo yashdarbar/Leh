@@ -9,7 +9,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 | # | What | Size | Status | Step |
 |---|---|---|---|---|
 | | **How it looks** | | | |
-| 1 | Different mountains at each place | Large | To do | new |
+| 1 | Different mountains at each place | Large | Built, waiting for your look | 21 |
 | 2 | Better fields and trees | Medium | To do | 11 |
 | 3 | A better road | Medium | To do | 4 |
 | | **A living world** | | | |
@@ -38,17 +38,17 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 
 ### 1. Different mountains at each place
 
-**Now:** one rule with random numbers shapes and colours every mountain, so they all look alike.
+**Before:** one rule with random numbers shaped and coloured every mountain, so they all looked alike.
 
-- [ ] Pangong, from the 23 photos already saved.
-- [ ] Leh, from the 19 photos already saved.
-- [ ] Shey and Thiksey.
-- [ ] Karu to Sakti, past Chemrey.
-- [ ] The climb from Sakti to Chang La.
-- [ ] Chang La down to Durbuk and Tangtse.
-- [ ] Tangtse to Pangong.
+- [x] Pangong: cream and ochre pyramids across the water, with red-brown hills among them. Dark brown slopes under snow on the Spangmik side.
+- [x] Leh: low pale hills, half buried in sand, and the blue-grey Stok wall across the river.
+- [x] Shey and Thiksey: browner crags over long ramps of sand.
+- [x] Karu to Sakti, past Chemrey: pinkish-brown, broken rock.
+- [x] The climb from Sakti to Chang La: big, smooth, round slopes of brown stone.
+- [x] Chang La down to Durbuk: sharp grey granite. Tangtse: wine-red slopes with pale streaks.
+- [x] Tangtse to Pangong: pale cream rock on the left, dark grey on the right.
 
-**Needs from you:** photos of Karu, Sakti, Durbuk, Tangtse and the roads between them. We have almost none. The names to search are in `docs/places-in-the-game.md`.
+**Would make it better:** photos of Karu, Sakti, Durbuk, Tangtse and the roads between them. We have almost none, so those parts come from only a few pictures. The names to search are in `docs/places-in-the-game.md`.
 
 **Done when:** you can tell where you are from the mountains alone.
 

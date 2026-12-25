@@ -9,6 +9,7 @@ import type { ReliefMap } from './relief';
 import { Far, FAR_CELL, FAR_PIECE } from './far';
 import { noiseAt } from './noisetex';
 import { erode, settle, cubicAt, type Relief } from './erode';
+import { Country } from './country';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -35,16 +36,9 @@ const PATCH_COLS = 256;
 
 const C = (hex: number) => new THREE.Color(hex);
 const PAL = {
-  // matched to the reference photos of the route: dry, pale, sun-bleached slopes whose hue only shifts a
-  // little from range to range (tan, khaki, grey-brown, a mauve-grey), with darker rock showing where it's steep
+  // (the mountains' own colours, place by place, are in country.ts)
   gravel: C(0xafa089),
   floor: C(0xbcab8e),
-  ochre: C(0xa88d6e),
-  rust: C(0x8e735f),
-  purple: C(0x7e7174),
-  khaki: C(0x998c77),
-  rock: C(0x5f5650),
-  dark: C(0x6f625a),
   scree: C(0x8b8176),
   snow: C(0xf3f6fa),
   field1: C(0x6a9a32),
@@ -139,7 +133,9 @@ export class Terrain {
   readonly farRelief: { value: ReliefMap | null } = { value: null };
   /** per grid point: field, meadow, dry tufts, pebbles (0..255) */
   cover!: Uint8Array;
-  /** per grid point: cragginess (0..1) */
+  /** what kind of mountains stand where */
+  readonly kind: Country;
+  /** per grid point: cragginess (0..1), and how deep the gullies are cut (1: middling) */
   crag!: Float32Array;
   /** grid textures for things placed on the GPU (ground cover): height, cover, ground colour */
   heightTex!: THREE.DataTexture;
@@ -157,10 +153,13 @@ export class Terrain {
     const top = L.road.at(L.sChangLa);
     setPass(top[0], top[2]);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
-    this.material = rockMaterial({ low, far: false, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
-    this.gridMaterial = rockMaterial({ low, far: false, grid: this.gridU, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
-    this.farMaterial = rockMaterial({ low, far: true, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
-    this.roamMaterial = rockMaterial({ low, far: true, close: true, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    // (out to the horizon: the far ranges end 7.2 km past the map)
+    this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);
+    const country = this.kind.textures();
+    this.material = rockMaterial({ low, far: false, country, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.gridMaterial = rockMaterial({ low, far: false, country, grid: this.gridU, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.farMaterial = rockMaterial({ low, far: true, country, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
+    this.roamMaterial = rockMaterial({ low, far: true, close: true, country, relief: this.farRelief, rubble: this.rubble, fieldBase: FIELD_BASE });
   }
 
   get width() { return (this.nx - 1) * CELL; }
@@ -215,7 +214,7 @@ export class Terrain {
 
         const found = L.road.nearest(x, z, 320, nr);
         const d = found ? nr.d : 1e4;
-        const W = found ? L.valleyWidth(nr.s) : 120;
+        const W = (found ? L.valleyWidth(nr.s) : 120) * this.kind.get('wide', x, z);
         const near = found ? smoothstep(20, 300, d) : 1;
         const base = near < 1 ? lerp(nr.y, near > 0 ? baseAt(x, z) : 0, near) : baseAt(x, z);
 
@@ -255,11 +254,11 @@ export class Terrain {
     // the nearest road point jumps between loops of the road; blur the floor so that seam isn't a step
     blur(floorH, nx, nz, 3, 2);
 
-    // the mountains (erode.ts): how high the country stands and how steep its rock holds change from range to
-    // range, from rounded brown hills to bare crags. First the whole land out to the horizon on a coarse grid,
+    // the mountains (erode.ts): how high the country stands and how steep its rock holds are the place's own
+    // (country.ts), and change a little from range to range. First the whole land out to the horizon on a coarse grid,
     // then the map itself, finer and finer, starting from what the coarser one found.
-    const ukAt = (x: number, z: number) => 34 * (0.62 + 0.9 * smoothstep(-0.5, 0.8, noise2.noise(x / 1500, z / 1500)));
-    const talusAt = (x: number, z: number) => 0.52 + 0.24 * smoothstep(-0.5, 0.7, noise2.noise(x / 1250 + 31, z / 1250)) + 0.09 * noise.noise(x / 210, z / 210);
+    const ukAt = (x: number, z: number) => 34 * this.kind.get('high', x, z) * (0.72 + 0.56 * smoothstep(-0.6, 0.6, noise2.noise(x / 1500, z / 1500)));
+    const talusAt = (x: number, z: number) => this.kind.get('steep', x, z) * (0.88 + 0.22 * smoothstep(-0.6, 0.6, noise2.noise(x / 1250 + 31, z / 1250)) + 0.1 * noise.noise(x / 210, z / 210));
     const F = FAR_CELL / CELL;
     const far = (this.far = new Far(this.x0, this.z0, (nx - 1) / F, (nz - 1) / F, baseAt,
       (i, j) => { const k = j * F * nx + i * F; return { h: floorH[k], ramp: ramp[k] }; }, ukAt, talusAt));
@@ -284,13 +283,20 @@ export class Terrain {
     const fine = level(1, mid);
     erode(fine, 6);
     settle(fine, 2);
-    // the hardest ranges don't weather to smooth faces: they stand in broken crags
     const mount = fine.h;
+    // some country is worn round, by frost and its own rubble (Chang La)
+    const worn = mount.slice();
+    blur(worn, nx, nz, 4, 2);
+    for (let k = 0; k < N; k++) if (ramp[k] > 0) {
+      const w = this.kind.get('round', this.x0 + (k % nx) * CELL, this.z0 + ((k / nx) | 0) * CELL) * smoothstep(0, 0.4, ramp[k]);
+      if (w > 0.01) mount[k] = lerp(mount[k], worn[k], w);
+    }
+    // the hardest ranges don't weather to smooth faces: they stand in broken crags
     for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i, x = this.x0 + i * CELL, z = this.z0 + j * CELL;
       if (ramp[k] < 0.3) continue;
       const c = this.cragAt(x, z, noise2) * smoothstep(0.3, 0.9, ramp[k]) * smoothstep(8, 50, mount[k] - floorH[k]);
-      if (c > 0.01) mount[k] += (noise.ridged(x / 88, z / 88, 3) - 0.42) * 19 * c;
+      if (c > 0.01) mount[k] += (noise.ridged(x / 88, z / 88, 3) - 0.42) * this.kind.get('tooth', x, z) * c;
     }
 
     // pass 2: put it together, then carve hills, lake, river and road bed
@@ -507,7 +513,7 @@ export class Terrain {
     const { nx, nz, heights: H, L } = this;
     const out = new Float32Array(nx * nz * 3);
     const cover = (this.cover = new Uint8Array(nx * nz * 4));
-    this.crag = new Float32Array(nx * nz);
+    this.crag = new Float32Array(nx * nz * 2);
     const c = new THREE.Color(), t1 = new THREE.Color();
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
@@ -522,7 +528,7 @@ export class Terrain {
         c.multiplyScalar(1 + fine);
 
         // snow is drawn in the shader (rock.ts); here only to keep the grass and stones off it
-        const line = 205 + 18 * noise.noise(x / 300, z / 300) + 22 * nzn - uPass.value.w * passAt(x, z);
+        const line = 205 + 18 * noise.noise(x / 300, z / 300) + 22 * nzn - uPass.value.w * passAt(x, z) - this.kind.get('snow', x, z);
         const snow = smoothstep(line, line + 16, h) * (1 - smoothstep(0.5, 0.75, slope));
 
         // green: village fields (a patchwork, drawn in the shader) and grassy Indus banks
@@ -568,7 +574,8 @@ export class Terrain {
         cover[k * 4 + 1] = Math.round(Math.min(1, meadow) * 255);
         cover[k * 4 + 2] = Math.round(clamp(tufts, 0, 1) * 255);
         cover[k * 4 + 3] = Math.round(clamp(peb, 0, 1) * 255);
-        this.crag[k] = this.cragAt(x, z, noise2);
+        this.crag[k * 2] = this.cragAt(x, z, noise2);
+        this.crag[k * 2 + 1] = this.kind.get('cut', x, z);
 
         out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
       }
@@ -577,33 +584,33 @@ export class Terrain {
   }
 
   /** how craggy the country is, 0 smooth scree .. 1 bare broken rock (the relief map uses the same) */
-  private cragAt(x: number, z: number, n: Simplex2) { return smoothstep(-0.15, 0.45, n.noise(x / 780 + 5, z / 780 - 12)); }
+  private cragAt(x: number, z: number, n: Simplex2) { return clamp(this.kind.get('crag', x, z) * (1 + 0.65 * n.noise(x / 780 + 5, z / 780 - 12)), 0, 1); }
 
-  /** The broad colour of the ground: rock hue changes from mountain to mountain (ochre, rust, purple-grey, khaki). */
+  /** The broad colour of the ground: the place's own stone (country.ts), a little different from mountain to mountain. */
   private country(x: number, z: number, h: number, slope: number, noise: Simplex2, noise2: Simplex2, c: THREE.Color) {
-    const a = 0.5 + 0.5 * noise2.noise(x / 700, z / 700);
-    const a2 = 0.5 + 0.5 * noise2.noise(x / 520 + 40, z / 520);
-    const bb = 0.5 + 0.5 * noise.noise(x / 900 - 20, z / 900);
-    this.t1.copy(PAL.ochre).lerp(PAL.rust, smoothstep(0.35, 0.75, a));
-    this.t2.copy(PAL.purple).lerp(PAL.khaki, smoothstep(0.3, 0.7, a2));
-    c.copy(this.t1).lerp(this.t2, smoothstep(0.35, 0.7, bb));
-    // and some whole ranges are darker, a brown-grey granite (the near ranges at Pangong, the Chang La flanks)
-    c.lerp(PAL.dark, smoothstep(0.58, 0.82, 0.5 + 0.5 * noise2.noise(x / 1300 + 11, z / 1300 - 4)) * 0.65);
-    // gentle ground is pale gravel and sand, here greyer, there redder
+    const K = this.kind;
+    const a = 0.5 + 0.5 * noise2.noise(x / 700, z / 700), a2 = 0.5 + 0.5 * noise2.noise(x / 520 + 40, z / 520);
+    K.tone('a', x, z, c).lerp(K.tone('b', x, z, this.t1), smoothstep(0.3, 0.7, a));
+    // and here and there a whole hill is of the second stone
+    c.lerp(K.tone('vein', x, z, this.t1), Country.hills(K.get('mixed', x, z), 0.5 + 0.5 * noise.noise(x / 480 - 20, z / 480)));
+    c.multiplyScalar(0.9 + 0.2 * a2);
+    // gentle ground is the sand and gravel that came off them, here greyer, there redder
     const f1 = 0.5 + 0.5 * noise.noise(x / 230 + 7, z / 230), f2 = 0.5 + 0.5 * noise2.noise(x / 85, z / 85 + 3);
-    this.t1.copy(PAL.floor).lerp(PAL.grey, smoothstep(0.45, 0.85, f1 * 0.65 + f2 * 0.35) * 0.85).lerp(PAL.rusty, smoothstep(0.45, 0.85, (1 - f1) * 0.65 + f2 * 0.35) * 0.75);
+    K.tone('sand', x, z, this.t1).lerp(PAL.grey, smoothstep(0.45, 0.85, f1 * 0.65 + f2 * 0.35) * 0.6).lerp(PAL.rusty, smoothstep(0.45, 0.85, (1 - f1) * 0.65 + f2 * 0.35) * 0.45);
     c.lerp(this.t1, (1 - smoothstep(0.02, 0.13, slope)) * 0.85);
-    // up high the ground is frost-shattered grey-brown scree, not the valleys' sandy gravel (Chang La)
-    c.lerp(PAL.scree, smoothstep(135, 190, h) * 0.5);
+    // up high the ground is frost-shattered grey-brown scree, not the valleys' sandy gravel
+    c.lerp(PAL.scree, smoothstep(150, 215, h) * 0.3);
   }
-  /** cragginess of the far ranges' grid, for their relief map */
+  /** cragginess and gullies of the far ranges' grid, for their relief map */
   farCrag(): Float32Array {
-    const F = this.far, n = new Simplex2(98), out = new Float32Array(F.nx * F.nz);
-    for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) out[j * F.nx + i] = this.cragAt(F.x0 + i * FAR_CELL, F.z0 + j * FAR_CELL, n);
+    const F = this.far, n = new Simplex2(98), out = new Float32Array(F.nx * F.nz * 2);
+    for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) {
+      const x = F.x0 + i * FAR_CELL, z = F.z0 + j * FAR_CELL, k = (j * F.nx + i) * 2;
+      out[k] = this.cragAt(x, z, n); out[k + 1] = this.kind.get('cut', x, z);
+    }
     return out;
   }
   private t1 = new THREE.Color();
-  private t2 = new THREE.Color();
 
   /** The far ranges' mesh: 40 m cells near the map, 80 m ones further out, in pieces that can be culled. */
   private buildFar(noise: Simplex2, noise2: Simplex2) {
