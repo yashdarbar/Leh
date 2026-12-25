@@ -4,6 +4,7 @@ import { ROAD_HALF } from './layout';
 import { makeNearest } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
 import { rockMaterial } from './rock';
+import { passAt, setPass, uPass } from './passair';
 import type { ReliefMap } from './relief';
 import { Far, FAR_CELL, FAR_PIECE } from './far';
 import { noiseAt } from './noisetex';
@@ -153,6 +154,8 @@ export class Terrain {
     this.nx = Math.ceil((b.x1 - b.x0) / CELL / 10) * 10 + 1;
     this.nz = Math.ceil((b.z1 - b.z0) / CELL / 10) * 10 + 1;
     this.heights = new Float32Array(this.nx * this.nz);
+    const top = L.road.at(L.sChangLa);
+    setPass(top[0], top[2]);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     this.material = rockMaterial({ low, far: false, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
     this.gridMaterial = rockMaterial({ low, far: false, grid: this.gridU, relief: this.relief, rubble: this.rubble, fieldBase: FIELD_BASE });
@@ -519,7 +522,7 @@ export class Terrain {
         c.multiplyScalar(1 + fine);
 
         // snow is drawn in the shader (rock.ts); here only to keep the grass and stones off it
-        const line = 205 + 18 * noise.noise(x / 300, z / 300) + 22 * nzn;
+        const line = 205 + 18 * noise.noise(x / 300, z / 300) + 22 * nzn - uPass.value.w * passAt(x, z);
         const snow = smoothstep(line, line + 16, h) * (1 - smoothstep(0.5, 0.75, slope));
 
         // green: village fields (a patchwork, drawn in the shader) and grassy Indus banks

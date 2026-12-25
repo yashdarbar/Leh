@@ -30,6 +30,7 @@ import { bakeEnvironment } from './envmap';
 import { Skids } from './skids';
 import { buildTracks } from './tracks';
 import { Hidden } from './hidden';
+import { passAt, passHigh } from './passair';
 import { Sound } from './sound';
 
 const tier = detectTier();
@@ -363,6 +364,7 @@ async function init() {
       const w = jeep.phys.wheels[(splashW = (splashW + 1) % 4)];
       if ((w.contact || jeep.phys.afloat > 0.5) && w.g.water > 0.04) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
     }
+    rate *= 1 - 0.9 * passAt(jeep.pos.x, jeep.pos.z) * passHigh(jeep.pos.y); // (the top of Chang La is wet)
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
     skids.update(dt, jeep.phys.wheels, jeep.phys.ground, jeep.speed);
@@ -396,7 +398,7 @@ async function init() {
     driftClouds(t);
     T.detail(camera.position);
     hidden.update(camera.position);
-    props.update(t, camera);
+    props.update(t, camera, post.height, jeep.headlight);
     cover.update(t, camera);
 
     // where are we on the road: place banners and the HUD

@@ -138,7 +138,7 @@ The first playable map, in this repo:
   - **To the horizon:** the same erosion runs on a coarser grid for 7 km past the map on every side, so the far ranges are real land that hazes and catches the light like the near ones.
   - **Close up:** gullies, ribs and hollows finer than the grid are baked into a relief map at load, with a tiling map of rubble for the ground at your feet.
   - **Rock:** colours change range by range (ochre, rust, purple-grey, khaki, dark granite). Steep faces show their strata, the slopes below carry pale scree, and snow lies above a line that dips on the north faces and slides off the cliffs.
-- Leh with its palace on the ridge and Shanti Stupa; Shey and Thiksey on their hills above the Indus; the villages of Karu, Sakti and Tangtse with fields and poplars; Chemrey on its hill; Chang La with snow, prayer flags, chortens and a BRO sign; Pangong Tso with camps at Spangmik.
+- Leh with its palace on the ridge and Shanti Stupa; Shey and Thiksey on their hills above the Indus; the villages of Karu, Sakti and Tangtse with fields and poplars; Chemrey on its hill; Chang La with snow, prayer flags, a chorten, a tea stall and a BRO sign; Pangong Tso with camps at Spangmik.
 - **The jeep's driving** (`src/vehicle.ts`): a rigid body of 1,750 kg on four raycast wheels, stepped 120 times a second.
   - **Suspension:** each wheel has a spring, a damper, a bump stop and anti-roll bars, so the body rolls in corners, dives under braking, squats as it pulls away and can land a jump.
   - **Tyres:** the grip curve peaks and then falls away, inside a friction circle, so you can slide. Grip and rolling drag change on tarmac, dirt on the tarmac, loose ground and water. Below walking pace the tyres hold, so the jeep parks on a slope without creeping.
@@ -198,6 +198,10 @@ The first playable map, in this repo:
   - **Sky:** the Milky Way, stars that twinkle more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
+
+- **Chang La** (`src/pass.ts`, `src/passair.ts`): the top of the pass has its own cold, which fades out some way down on both sides.
+  - Snow lies lower here than anywhere else on the road, and the plough has left dirty, melting banks along it. The tar is wet, with slush, standing water and small streams across it. Dry snow blows over it all.
+  - Prayer flags hang over the road and lie heaped round the chorten. There is a tin tea stall, parked motorbikes and an army hut. The stall's bulb burns at night; it is only a glow worked out for what stands near it, so it adds no light to the scene.
 
 - **Camp** (`src/camp.ts`): from the golden hour until dawn, `E` pitches the tent where the jeep stands, if there is dry, level ground beside it off the road and out of the fields.
   - The engine and the headlamps go off, the stove is lit, and a lantern hangs on the roof rack. That lantern is the jeep's own headlight, borrowed, so camping adds no light to the scene.

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { K } from './buildmat';
+import { atNight, atTimes } from './daytime';
 
 /** the low tier leaves out the smallest pieces (block ends over the lintels, sills) */
 let LOW = false;
@@ -368,9 +369,23 @@ export class Flags {
   private col: number[] = [];
   private flut: number[] = [];
   private phase: number[] = [];
+  private page: number[] = []; // across and down the cloth, one page of print to each whole number down
   private idx: number[] = [];
   private line: number[] = [];
-  readonly uniforms = { uTime: { value: 0 } };
+  private mid: number[] = []; // each piece of string's own middle, twice
+  /** (uHead, uHeadTo: the jeep's lamps, for the flags have none of three's lights: x, y, z and strength; the way they point and the edge of the cone) */
+  readonly uniforms = {
+    uTime: { value: 0 }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.62, 0.66, 0.78) },
+    uHead: { value: new THREE.Vector4() }, uHeadTo: { value: new THREE.Vector4(0, 0, 1, 1) },
+  };
+  /** the jeep's lamps, once a frame */
+  lamps(l: THREE.SpotLight) {
+    const h = this.uniforms.uHead.value, d = this.uniforms.uHeadTo.value, a = l.matrixWorld.elements, b = l.target.matrixWorld.elements;
+    h.set(a[12], a[13], a[14], l.intensity);
+    const x = b[12] - a[12], y = b[13] - a[13], z = b[14] - a[14], n = Math.hypot(x, y, z) || 1;
+    d.set(x / n, y / n, z / n, Math.cos(l.angle));
+  }
+  private static FADED = new THREE.Color(0xb9b3a8);
   private static COLORS = [0x2f6fd0, 0xf1f0ea, 0xd2352c, 0x2f9a4a, 0xf0c02e].map((h) => new THREE.Color(h));
 
   string(a: THREE.Vector3, b: THREE.Vector3, sag = 0.12, size = 0.34) {
@@ -382,10 +397,15 @@ export class Flags {
       const t = k / n;
       const p = a.clone().lerp(b, t);
       p.y -= Math.sin(t * Math.PI) * len * sag;
-      if (prev) this.line.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
+      if (prev) {
+        this.line.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
+        const m = [(prev.x + p.x) / 2, (prev.y + p.y) / 2, (prev.z + p.z) / 2];
+        this.mid.push(...m, ...m);
+      }
       prev = p;
       if (k === n) break;
-      const c = Flags.COLORS[k % 5].clone().multiplyScalar(0.82);
+      // (some of them newer than others: the sun bleaches them)
+      const c = Flags.COLORS[k % 5].clone().multiplyScalar(0.82).lerp(Flags.FADED, 0.04 + 0.26 * Math.random() ** 2);
       const w = size * 0.5, h = size * 0.85;
       const base = this.pos.length / 3;
       const ph = Math.random() * 6.28;
@@ -395,9 +415,26 @@ export class Flags {
         this.pos.push(q.x + dir.x * u, q.y + v, q.z + dir.z * u);
         this.col.push(c.r, c.g, c.b);
         this.flut.push(-v / h);
+        this.page.push(u / size + 0.5, -v / h);
         this.phase.push(ph + t * 9.0);
       }
       this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
+  }
+
+  /** a long narrow banner down a pole from `top`, its free edge out in the wind */
+  banner(top: THREE.Vector3, high: number, wide: number, hex: number) {
+    const rows = Math.round(high * 2.6), c = new THREE.Color(hex).multiplyScalar(0.78).lerp(Flags.FADED, 0.16), ph = Math.random() * 6.28, b0 = this.pos.length / 3;
+    for (let k = 0; k <= rows; k++) {
+      const t = k / rows;
+      for (const e of [0, 0.5, 1]) {
+        this.pos.push(top.x + e * wide * 0.85, top.y - t * high - e * (0.05 + 0.06 * Math.sin(k * 1.9)), top.z + e * wide * 0.4);
+        this.col.push(c.r, c.g, c.b);
+        this.flut.push(e * e * 2.2);
+        this.phase.push(ph - t * high * 1.35 - e * 0.9);
+        this.page.push(e, (t * high) / (wide * 1.3));
+      }
+      if (k < rows) for (const j of [0, 1]) { const a = b0 + k * 3 + j; this.idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
     }
   }
 
@@ -408,29 +445,61 @@ export class Flags {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     geo.setAttribute('aFlutter', new THREE.Float32BufferAttribute(this.flut, 1));
     geo.setAttribute('aPhase', new THREE.Float32BufferAttribute(this.phase, 1));
+    geo.setAttribute('aPage', new THREE.Float32BufferAttribute(this.page, 2));
     const nrm = new Float32Array(this.pos.length);
     for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
     geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     geo.setIndex(this.idx);
     geo.computeBoundingSphere();
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // thin cloth, as bright from behind as from before: in the sun, and in the shade of the ridges
+    atTimes(this.uniforms.uLit.value, [0xffdcb4, 0.95], [0xffb480, 0.85], [0x7c8cd0, 0.2], [0x8a9cd8, 0.075]);
+    atTimes(this.uniforms.uShade.value, [0xa4acd8, 0.55], [0xa4a0d8, 0.46], [0x7c8cd0, 0.2], [0x8a9cd8, 0.05]);
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = this.uniforms.uTime;
+      Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aFlutter;\nattribute float aPhase;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aFlutter;\nattribute float aPhase;\nattribute vec2 aPage;\nvarying vec2 vPage;\nvarying float vFold;\nvarying float vLamp;\nuniform vec4 uHead;\nuniform vec4 uHeadTo;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 float fl = aFlutter;
 float wv = sin(uTime * 7.0 + aPhase) * 0.5 + sin(uTime * 13.0 + aPhase * 1.7) * 0.25;
 transformed.x += fl * (0.16 + wv * 0.1);
 transformed.z += fl * (0.07 + wv * 0.12);
-transformed.y += fl * wv * 0.05;`);
+transformed.y += fl * wv * 0.05;
+vPage = aPage;
+vec3 toMe = transformed - uHead.xyz;
+float far2 = dot(toMe, toMe);
+vLamp = uHead.w * 0.2 / max(far2, 4.0) * smoothstep(uHeadTo.w, uHeadTo.w + 0.07, dot(toMe, uHeadTo.xyz) / sqrt(far2));
+vFold = 1.0 + 0.2 * min(fl, 1.0) * wv;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vPage;\nvarying float vFold;\nvarying float vLamp;\nuniform vec3 uLit;\nuniform vec3 uShade;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // lines of prayers printed round a darker figure in the middle; from afar only a little duller for it
+  vec2 q = vec2(vPage.x, fract(vPage.y)), m = smoothstep(vec2(0.08), vec2(0.13), q) * smoothstep(vec2(0.08), vec2(0.13), 1.0 - q);
+  float fine = 1.0 - smoothstep(0.25, 0.7, fwidth(vPage.y) * 9.0);
+  float lines = smoothstep(-0.2, 0.3, sin(q.y * 56.5)) * step(0.3, fract(sin(dot(floor(vec2(q.x * 19.0, q.y * 9.0)), vec2(12.99, 78.23))) * 43758.5));
+  float ink = mix(0.38, max(lines * 0.75, 1.0 - smoothstep(0.13, 0.17, length((q - 0.5) * vec2(1.0, 0.8)))), fine);
+  diffuseColor.rgb *= (1.0 - 0.42 * ink * m.x * m.y) * vFold;
+  diffuseColor.rgb *= mix(uShade, uLit, ridgeSun(fogWorld()) * cloudSun(fogWorld())) + min(vLamp, 2.0) * vec3(1.0, 0.9, 0.7);
+}`);
     };
     const mesh = new THREE.Mesh(geo, m);
     mesh.frustumCulled = false;
     group.add(mesh);
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(this.line, 3));
-    group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x3a3430 })));
+    const string = new THREE.LineBasicMaterial({ color: 0x3a3430 });
+    atNight(string.color, 0x20222c, 0.12);
+    lg.setAttribute('aMid', new THREE.Float32BufferAttribute(this.mid, 3));
+    // a line is a pixel wide however far it is: from afar they would be a black tangle with the flags lost in it
+    string.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 aMid;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+if (distance(aMid, cameraPosition) > 45.0 + 50.0 * fract(aMid.x * 3.7 + aMid.z * 5.3)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
+    };
+    const strings = new THREE.LineSegments(lg, string);
+    group.add(strings);
     return group;
   }
 }

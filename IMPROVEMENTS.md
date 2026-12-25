@@ -16,7 +16,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 3 | Valley floors | Large | Built, waiting for your look |
 | 4 | The road | Medium | To do |
 | 5 | Camera that shows the mountains | Small | Built, waiting for your look |
-| 6 | Snow and flags at Chang La | Medium | To do |
+| 6 | Snow and flags at Chang La | Medium | Built, waiting for your look |
 | | **Part 2: a living place** | | |
 | 7 | Sound | Large | Doing (the jeep is done, the places are not) |
 | 8 | A sun that moves by itself | Medium | Built, waiting for your look |
@@ -131,18 +131,22 @@ Found and fixed on the way:
 
 ### 6. Snow and flags at Chang La
 
-**Now:** bare sand at 5,360 m. The snow line in the game sits at about 5,700 m, well above the pass.
+**Before:** bare sand at 5,360 m. The snow line in the game sat at about 5,700 m, well above the pass.
 
-**Do:**
-- [ ] Bring snow down around the pass: drifts on shady slopes, banks along the road, dirty slush at the edges.
-- [ ] Wet tar and small meltwater streams across the road.
-- [ ] Many more prayer flags, strung over the road and heaped round the shrine.
-- [ ] Snow blowing across the road.
-- [ ] A tea stall and parked bikes at the top.
+**Built:**
+- [x] Snow comes down round the pass only: patches on the ground and the stones, more on the shady slopes, and ploughed banks along both sides of the road, dirty at the foot and melting at the edge.
+- [x] Wet tar that holds the sky, water standing in the ruts, slush at the edges, and five small streams of meltwater across the road. The wheels raise no dust here.
+- [x] Prayer flags strung over the road and heaped on the stones round the chorten, with tall banners.
+- [x] Dry snow blowing low over the road.
+- [x] A tin tea stall with benches and a bulb that burns at night, parked motorbikes, and an army hut.
+
+**Tested without a browser** (pictures drawn by the game's own code on this laptop's graphics chip): looked at by day, at sunset and at night. The rest of the road looks as before. Nothing new stands in the road. At the pass it costs about 1 ms a frame on the low setting, and up to a few ms on the high one.
+
+**Still to look at in the game:** the snow blowing and the flags moving, and how the climb feels as the snow begins. `?km=67` starts there; add `&time=sunset` or `&time=night`.
 
 **Done when:** you know you are on a high pass without reading the sign.
 
-**Files:** `src/rock.ts`, `src/terrain.ts`, `src/props.ts`, `src/road.ts`
+**Files:** `src/pass.ts` (banks, flags, stall, bikes, hut, blowing snow), `src/passair.ts` (where the cold reaches), with parts in `src/rock.ts`, `src/terrain.ts`, `src/road.ts`, `src/kit.ts`, `src/buildmat.ts`, `src/props.ts`, `src/main.ts`
 
 ---
 

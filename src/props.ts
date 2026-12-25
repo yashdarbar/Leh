@@ -16,6 +16,8 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture } from './noisetex';
 import { atNight } from './daytime';
 import { tentCloth } from './camp';
+import { buildPass, passSpots } from './pass';
+import { passAt, passHigh, uPass, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group();
@@ -229,7 +231,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     finish(M);
   }
 
-  // --- Chang La: chortens, flags across the road, the BRO board -----------------
+  // --- Chang La: chortens, flags across the road, the BRO board (the rest of it: pass.ts) -----------------
   const pt = [0, 0, 0, 0, 0];
   {
     const M = new Merge();
@@ -242,9 +244,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     colliders.add(cx, cz, chorten(M, g, cx, cz, 1.3));
     maniWall(M, g, x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, Math.atan2(-tz, tx), 12);
     colliders.add(x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, 5);
-    // a tea shack on the other side
+    // a house on the other side (the tea stall beside it is in pass.ts)
     const sx = x - ox * 16 - tx * 6, sz = z - oz * 16 - tz * 6;
-    const hs = house(M, g, sx, sz, Math.atan2(tx, tz) + Math.PI / 2, rnd, { w: 7, d: 5, floors: 1, color: 0xb8c4c9 });
+    const hs = house(M, g, sx, sz, Math.atan2(tx, tz) - Math.PI / 2, rnd, { w: 7, d: 5, floors: 1, color: 0xb8c4c9 });
     colliders.add(sx, sz, hs.r);
     finish(M);
     // a web of flags from a mast by the chorten
@@ -414,7 +416,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const shrubAt = (x: number, z: number, set: THREE.BufferGeometry[], cols: THREE.Color[], sc: number) => {
     if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || T.slopeAt(x, z) > 0.42 || !colliders.free(x, z, 0.6)) return false;
     const s = sc * (0.7 + rnd() * 0.6);
-    scatter.add(pick(set), mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), pick(cols), set === shrubs ? 330 : 800);
+    const shape = pick(set), place = mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), col = pick(cols);
+    // (nothing grows on top of Chang La)
+    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
     return true;
   };
   for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
@@ -438,6 +442,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   }
 
   // --- boulders on the valley floors and scree ----------------------------------
+  const spots = passSpots(L);
   const rockGeos = makeRocks(3, low ? 1 : 2);
   const stoneGeos = makeRocks(2, 0);
   const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map((h) => new THREE.Color(h));
@@ -455,7 +460,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const dusty: number[] = [];
     T.skin(x, z, dusty, []);
     const c = tint.setRGB(dusty[0], dusty[1], dusty[2]).multiplyScalar(0.92).lerp(pick(rockCols), 0.45);
-    scatter.add(pick(sc < 0.6 ? stoneGeos : rockGeos), mat(x, g(x, z) - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz), c, sc * 480);
+    const shape = pick(sc < 0.6 ? stoneGeos : rockGeos), place = mat(x, g(x, z) - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz);
+    if (spots.cleared(x, z, sc)) return true; // (where people stop at Chang La they have been moved aside)
+    scatter.add(shape, place, c, sc * 480);
     if (sc > 1.1) colliders.add(x, z, sc * 0.8);
     return true;
   };
@@ -484,12 +491,17 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
     if (rnd() > much) continue;
     if (boulder(x, z, 0.12 + Math.pow(rnd(), 2.2) * 0.42, 0.7)) placed++;
   }
+  const pass = buildPass(L, T, colliders, low, material, flags, (m, shade, snow) => {
+    if (snow) scatter.add(stoneGeos[0], m, tint.setRGB(0.8, 0.84, 0.9), 90);
+    else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
+  });
+  group.add(pass.group);
   group.add(scatter.build());
 
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, scatter, update: (t: number, camera: THREE.PerspectiveCamera) => { flags.uniforms.uTime.value = t; floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
+  return { group, scatter, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Boulders: lumpy, with a few flat fracture faces, darker underneath. Several shapes. */
@@ -531,16 +543,23 @@ function makeRocks(n: number, detail: number) {
   });
 }
 
-/** Weathered stone: mottled, hairline cracks, orange lichen on the tops. */
+/** Weathered stone: mottled, hairline cracks, orange lichen on the tops; round Chang La, snow on them instead. */
 function rockMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noiseTexture() };
+    sh.uniforms.uPass = uPass;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockP = position;\nvRockN = normal;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;\nvarying float vCold;' + PASS_GLSL)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vRockP = position;
+vRockN = normal;
+vCold = 0.0;
+#ifdef USE_INSTANCING
+vCold = atPass(instanceMatrix[3].xz) * smoothstep(120.0, 165.0, instanceMatrix[3].y);
+#endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise;\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise;\nvarying vec3 vRockP;\nvarying vec3 vRockN;\nvarying float vCold;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 q = vRockP;
@@ -549,7 +568,8 @@ function rockMaterial() {
   float ck = texture2D(tNoise, q.zy * 0.6 + q.x * 0.25 + 0.7).a;
   diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.025, abs(ck - 0.5)));
   float lich = smoothstep(0.62, 0.7, texture2D(tNoise, q.xz * 0.9 + 0.11).a) * smoothstep(0.3, 0.7, normalize(vRockN).y);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.3, 0.09), lich * 0.45);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.3, 0.09), lich * 0.45 * (1.0 - vCold));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.85, 0.9), smoothstep(0.42, 0.6, normalize(vRockN).y * 0.55 + (mott - 0.5) * 0.9 + vCold * 0.35 - 0.12) * smoothstep(0.35, 0.7, vCold));
 }`);
   };
   return m;

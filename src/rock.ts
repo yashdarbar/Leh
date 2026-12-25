@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { FIELD_GLSL } from './fields';
 import { noiseTexture } from './noisetex';
 import type { ReliefMap } from './relief';
+import { PASS_GLSL, uPass, uStall, STALL_GLSL } from './passair';
 
 // The ground's surface, for the map and for the far ranges. The vertices carry the broad colour of the country;
 // each pixel takes its fine shape from the relief map (relief.ts) and decides from that what lies there:
 // pale loose scree in the gullies, dark banded rock on the ribs, gravel on the flats, and snow above the snow line,
-// caught in the gullies and on the shaded side, off the steep ribs.
+// caught in the gullies and on the shaded side, off the steep ribs. (Round Chang La it comes down to the road.)
 //
 // Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
 // of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges (with `close`,
@@ -21,6 +22,8 @@ export function rockMaterial(o: { low: boolean; far: boolean; close?: boolean; g
   const noise = noiseTexture();
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noise };
+    sh.uniforms.uPass = uPass;
+    sh.uniforms.uStall = uStall;
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
     if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
     sh.uniforms.tRubble = o.rubble;
@@ -43,7 +46,7 @@ uniform vec4 uGrid;
 #else
 varying vec3 vWNorm;
 #endif
-${FIELD_GLSL}
+${FIELD_GLSL}${PASS_GLSL}${STALL_GLSL}
 // height and its slope from the baked noise: (h, dh/du, dh/dv)
 vec3 nz3(vec2 uv) { vec4 t = texture2D(tNoise, uv); return vec3(t.r, (t.g * 2.0 - 1.0) * 32.0, (t.b * 2.0 - 1.0) * 32.0); }
 vec3 tN;      // the surface normal with all its detail (world)
@@ -133,8 +136,27 @@ float tSnow;`)
     float wander = vCover.z;
 #endif
     float line = 212.0 + 60.0 * (wander - 0.5) + 34.0 * tN.z + 80.0 * (g - 0.42);
-    tSnow = smoothstep(line - 5.0, line + 12.0, P.y) * (1.0 - smoothstep(0.24, 0.4, steep - 0.0011 * max(P.y - 230.0, 0.0)));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), tSnow);
+    // round Chang La it lies lower, in the drifts the wind has left, and is trodden away at the very top
+    float cold = atPass(P.xz), lies = 1.0, crust = 0.5;
+    if (cold > 0.0) {
+      vec4 d1 = texture2D(tNoise, P.xz / 67.0), d2 = texture2D(tNoise, P.xz / 17.0 + 0.4);
+      crust = d2.a;
+      line += cold * (44.0 * (d1.r * 0.6 + d2.r * 0.4 - 0.5) + 16.0 * (1.0 - smoothstep(12.0, 30.0, distance(P.xz, uPass.xy))) - uPass.w);
+      // the wind has scoured the ribs and the open ground: bare stones, in patches with ragged edges
+      float scour = d1.a * 0.55 + d2.r * 0.3 + texture2D(tNoise, P.xz / 3.7).r * 0.15 * (1.0 - smoothstep(60.0, 220.0, dist)) + 0.55 * (g - 0.45);
+      lies = 1.0 - cold * smoothstep(0.5, 0.57, scour) * (1.0 - smoothstep(215.0, 260.0, P.y));
+    }
+    tSnow = lies * smoothstep(line - 5.0, line + 12.0, P.y) * (1.0 - smoothstep(0.24, 0.4, steep - 0.0011 * max(P.y - 230.0, 0.0)));
+    // (the bare ground between is dark and damp with what has melted)
+    if (cold > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.58, 0.58), cold * smoothstep(line - 26.0, line + 4.0, P.y) * (0.55 + 0.45 * smoothstep(0.35, 0.6, crust)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94) * (1.0 - cold * 0.26 * crust), tSnow);
+#ifdef STONES
+    // (near enough to walk on: the stones are under it, and its own surface is combed by the wind)
+    if (cold * tSnow > 0.0) {
+      vec2 comb = dist < 90.0 ? (texture2D(tNoise, vec2(dot(P.xz, vec2(0.93, 0.36)) / 9.0, dot(P.xz, vec2(-0.36, 0.93)) / 2.6)).bg - 0.5) * 0.5 * (1.0 - smoothstep(40.0, 90.0, dist)) : vec2(0.0);
+      tN = normalize(mix(tN, normalize(vec3(-lie0.x - comb.x * 0.36, 1.0, -lie0.y + comb.x * 0.93)), cold * tSnow * 0.8));
+    }
+#endif
   }
 #ifndef FAR
   // village fields: each plot its own crop, rows across it, earth bunds between plots
@@ -159,7 +181,10 @@ normal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 // the sky's fill, less of it deep in the valleys; and what the lit slopes across the valley send back
 reflectedLight.indirectDiffuse *= 0.3 + 0.75 * tOpen * tOpen;
-reflectedLight.indirectDiffuse += diffuseColor.rgb * uAirSun * (1.0 - tOpen) * 0.1;`);
+reflectedLight.indirectDiffuse += diffuseColor.rgb * uAirSun * (1.0 - tOpen) * 0.1;
+#ifndef FAR
+reflectedLight.indirectDiffuse += diffuseColor.rgb * stallLight(vWPos, tN);
+#endif`);
   };
   mat.customProgramCacheKey = () => `rock-${o.low ? 1 : 0}${o.far ? 1 : 0}${o.grid ? 1 : 0}${o.close ? 1 : 0}`;
   return mat;

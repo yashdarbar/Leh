@@ -7,11 +7,13 @@
 //   3 gold: metallic, shining, the sky in it   4 stone: coursed stones with dark joints
 //   5 glass: dark, the sky reflected, a sharp sun glint     6 black paint (the window surrounds)
 //   7 tin, plastic                        8 cloth, pleated     9 the row of little block ends over a lintel
+//   10 corrugated iron sheets, painted, rusting
 import * as THREE from 'three';
 import { noiseTexture } from './noisetex';
 import { numAtNight } from './daytime';
+import { uStall, STALL_GLSL } from './passair';
 
-export const K = { plaster: 0, wood: 1, brush: 2, gold: 3, stone: 4, glass: 5, paint: 6, tin: 7, cloth: 8, dentil: 9 } as const;
+export const K = { plaster: 0, wood: 1, brush: 2, gold: 3, stone: 4, glass: 5, paint: 6, tin: 7, cloth: 8, dentil: 9, sheet: 10 } as const;
 
 export function buildingMaterial(low: boolean) {
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xffffff, shininess: 20 });
@@ -20,6 +22,7 @@ export function buildingMaterial(low: boolean) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noiseTexture() };
     sh.uniforms.uSkyK = uSkyK;
+    sh.uniforms.uStall = uStall;
     if (low) sh.defines = { ...(sh.defines ?? {}), LOW: 1 };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -42,6 +45,7 @@ varying float vKind;
 varying float vBase;
 varying vec3 vW;
 varying vec3 vWN;
+${STALL_GLSL}
 float bH = 0.0, kSpec = 0.03, kShine = 14.0, isGold = 0.0, isGlass = 0.0;
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 bumpN(vec3 pos, vec3 n, vec2 dH, float face) {
@@ -144,6 +148,14 @@ vec3 bumpN(vec3 pos, vec3 n, vec2 dH, float face) {
     c *= mix(0.5, 1.08, dd);
     bH += dd * 0.04;
     kSpec = 0.05;
+  } else if (kind == 10) {
+    // the ribs run up the wall and down the slope of a roof; each sheet a little different, rust from the edges in
+    float u = dot(vW.xz, tg), rib = sin(u * 42.0), near = 1.0 - smoothstep(25.0, 60.0, distance(vW, cameraPosition));
+    float n1 = texture2D(tNoise, vec2(u * 0.35, vW.y * 0.2 + dot(vW.xz, vec2(-tg.y, tg.x)) * 0.2)).a, n2 = texture2D(tNoise, vec2(u * 1.9, vW.y * 0.7)).r;
+    c *= 0.86 + 0.16 * hash12(vec2(floor(u / 0.85), 3.0)) + 0.13 * rib * near;
+    c = mix(c, vec3(0.21, 0.095, 0.045) * (0.7 + 0.7 * n2), 0.75 * smoothstep(0.5, 0.68, n1 * 0.7 + n2 * 0.3));
+    bH += rib * 0.012 * near;
+    kSpec = 0.14; kShine = 22.0;
   }
   diffuseColor.rgb = c;
 }`)
@@ -156,6 +168,7 @@ normal = bumpN(-vViewPosition, normal, vec2(dFdx(bH), dFdy(bH)) * 1.5, faceDirec
 material.specularShininess = kShine;
 if (isGold > 0.5) material.specularColor = diffuseColor.rgb * 2.2;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * stallLight(vW, normalize(vWN));
 if (isGlass + isGold > 0.5) {
   // glass and gold hold the sky
   vec3 Nw = normalize(vWN);
@@ -166,6 +179,6 @@ if (isGlass + isGold > 0.5) {
   totalEmissiveRadiance += (isGlass * sky * (0.1 + 0.75 * fres) + isGold * sky * diffuseColor.rgb * 0.6) * uSkyK;
 }`);
   };
-  m.customProgramCacheKey = () => `building-${low ? 1 : 0}`;
+  m.customProgramCacheKey = () => `building3-${low ? 1 : 0}`;
   return m;
 }

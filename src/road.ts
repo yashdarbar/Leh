@@ -6,6 +6,7 @@ import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
 import { Simplex2 } from './noise';
 import { makeNearest } from './polyline';
+import { uPass, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
 
 export const ROAD_LIFT = 0.04;
 
@@ -103,12 +104,19 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.tGround = { value: T.groundTex };
       sh.uniforms.tNoise = { value: noiseTexture() };
+      sh.uniforms.uPass = uPass;
+      sh.uniforms.uPassTime = uPassTime;
+      sh.uniforms.uStall = uStall;
       sh.uniforms.uGrid = { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aOff;\nvarying float vOff;\nvarying vec3 vRoadW;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvOff = aOff;\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tGround;\nuniform sampler2D tNoise;\nuniform vec4 uGrid;\nvarying vec3 vRoadW;\nvarying float vOff;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tGround;\nuniform sampler2D tNoise;\nuniform vec4 uGrid;\nvarying vec3 vRoadW;\nvarying float vOff;' + PASS_GLSL + DRIFT_GLSL + STALL_GLSL + `
+float wetK = 0.0; // how wet the road is, and how much of that lies as water
+float poolK = 0.0;
+// snow melted beside the road runs across it in these places (m along the road)
+const float RUNS[5] = float[5](${[-118, -47, 36, 92, 171].map((d) => (L.sChangLa + d).toFixed(1)).join(', ')});`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 gc = texture2D(tGround, ((vRoadW.xz - uGrid.xy) / 8.0 + 0.5) / uGrid.zw).rgb;
@@ -124,12 +132,47 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
   // repaired patches: darker, fresher tar
   float patchT = smoothstep(0.68, 0.71, texture2D(tNoise, vRoadW.xz * 0.013 + 0.5).a);
   diffuseColor.rgb *= 1.0 - 0.2 * patchT * (1.0 - dust);
+  float cold = atPass(vRoadW.xz) * smoothstep(138.0, 162.0, vRoadW.y);
+  if (cold > 0.0) {
+    // over Chang La: the road is wet with melting snow, water stands in the ruts, slush lies along its edges and
+    // between the wheel tracks, and here and there a little stream runs across
+    float s = vMapUv.y * 7.0, far = distance(vRoadW, cameraPosition);
+    float b1 = texture2D(tNoise, vRoadW.xz / 41.0 + 0.7).a, b2 = texture2D(tNoise, vRoadW.xz / 6.3).r, b3 = texture2D(tNoise, vRoadW.xz / 1.9).r;
+    float rut = exp(-pow((abs(vOff) - 1.35) / 0.55, 2.0));
+    float run = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float d = s - RUNS[i] - vOff * 0.45 - (b2 - 0.5) * 3.0;
+      run = max(run, 1.0 - smoothstep(0.18, 0.62, abs(d) + (b3 - 0.5) * 0.7));
+    }
+    wetK = max(smoothstep(0.12, 0.5, cold * (0.55 + 0.9 * b1) - 0.12), run * cold);
+    poolK = max(smoothstep(0.5, 0.62, b2 * 0.55 + b1 * 0.35 + 0.16 * rut) * smoothstep(0.35, 0.7, cold), run) * smoothstep(-0.3, 0.6, e);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.4, 0.4), wetK * 0.9);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.52, 0.56), poolK);
+    float slush = max(smoothstep(1.35, 0.35, e + (b2 - 0.5) * 2.4), 0.8 * smoothstep(0.56, 0.7, b2 * 0.6 + b3 * 0.4 + 0.12 * exp(-vOff * vOff * 4.0)) * (1.0 - rut));
+    slush *= smoothstep(0.35, 0.75, cold + (b1 - 0.5) * 0.7) * (1.0 - poolK) * (0.65 + 0.35 * smoothstep(0.3, 0.6, b3));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.3, 0.275, 0.25), vec3(0.7, 0.72, 0.75), smoothstep(0.32, 0.72, b3 * 0.6 + b2 * 0.4)), slush * 0.85);
+    wetK *= 1.0 - 0.7 * slush;
+    // and the wind drives dry snow over it
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), snowDrift(vRoadW.xz) * 0.6 * smoothstep(0.3, 0.8, cold) * (1.0 - smoothstep(60.0, 160.0, far)));
+  }
 #ifdef EDGE
   // the edge itself: bites and tongues a hand to a stride long
   float bite = (nz - 0.5) * 1.5 + (texture2D(tNoise, vRoadW.xz * 1.3).r - 0.5) * 0.5;
   diffuseColor.a = smoothstep(-0.1, 0.14, e - 0.18 + bite * 0.8);
   if (diffuseColor.a < 0.01) discard;
 #endif
+}`)
+        // the wet tar holds the sky: a dull sheen, clear in the standing water, and the sun's glare on it
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * stallLight(vRoadW, vec3(0.0, 1.0, 0.0));
+if (wetK > 0.01) {
+  vec3 look = normalize(vRoadW - cameraPosition);
+  float graze = pow(1.0 - clamp(-look.y, 0.0, 1.0), 5.0);
+  vec3 back = vec3(look.x, abs(look.y), look.z);
+  float toSun = max(dot(back, uSunSky.xyz), 0.0);
+  vec3 sky = mix(fogColor, uAirBlue, 0.35 + 0.5 * back.y) + uAirSun * uSunSky.w * (0.5 * pow(toSun, 8.0) + 2.2 * pow(toSun, 90.0));
+  sky *= 0.45 + 0.55 * ridgeSun(vRoadW);
+  totalEmissiveRadiance += sky * mix(0.05 * wetK + 0.22 * wetK * graze, 0.1 + 0.62 * graze, poolK);
 }`);
     };
     mat.customProgramCacheKey = () => (edge ? 'road-edge' : 'road');
