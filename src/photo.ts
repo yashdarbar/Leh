@@ -35,6 +35,8 @@ interface Host {
   label: (at: THREE.Vector3) => [string, string];
   /** how far off what stands at this spot of the screen is (0..1 across and up) */
   far: (u: number, v: number) => number;
+  /** the picture goes into the logbook too, without the frame (at once: the canvas is drawn on afterwards). Says how that went */
+  keep: (picture: HTMLCanvasElement, at: THREE.Vector3, label: [string, string]) => Promise<string>;
   /** the game stops, or goes on */
   onOpen: () => void;
   onClose: () => void;
@@ -303,10 +305,11 @@ export class Photo {
     if (!this.left) return;
     if (--this.left > 0) { if (this.left % 6 === 0) this.tell(`Taking the picture… ${Math.round((1 - this.left / SHOTS) * 100)}%`, 9); return; }
     this.box.classList.remove('saving');
-    const src = this.h.renderer.domElement, c = document.createElement('canvas'), [name] = this.h.label(this.h.camera.position);
+    const src = this.h.renderer.domElement, c = document.createElement('canvas'), at = this.h.camera.position, label = this.h.label(at), [name] = label;
     c.width = src.width; c.height = src.height;
     const x = c.getContext('2d', { alpha: false })!;
     x.drawImage(src, 0, 0);
+    const kept = this.h.keep(c, at, label);
     if (this.framed) this.frame(x, c.width, c.height);
     c.toBlob((b) => {
       if (!b) return this.tell('The picture could not be saved', 5);
@@ -315,7 +318,9 @@ export class Photo {
       a.download = `Jullay Road - ${name} - ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.jpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      this.tell(`Saved in your Downloads folder (${c.width} × ${c.height})`, 5);
+      const saved = `Saved in your Downloads folder (${c.width} × ${c.height})`;
+      this.tell(saved, 5);
+      kept.then((how) => { if (!this.left) this.tell(`${saved}. ${how}`, 6); }, (e) => console.warn('not in the logbook:', e));
     }, 'image/jpeg', 0.95);
   }
 

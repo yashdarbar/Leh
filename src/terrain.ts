@@ -906,6 +906,16 @@ export class Terrain {
     }
     this.coverTex.needsUpdate = true;
   }
+  /** nothing grows where `bare` says so, within r of any of these (a lay-by) */
+  clearGrowth(at: { x: number; z: number }[], r: number, bare: (x: number, z: number) => boolean) {
+    for (const { x, z } of at) {
+      const n = Math.ceil(r / CELL), ci = Math.round((x - this.x0) / CELL), cj = Math.round((z - this.z0) / CELL);
+      for (let j = Math.max(0, cj - n); j <= Math.min(this.nz - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(this.nx - 1, ci + n); i++) {
+        if (bare(this.x0 + i * CELL, this.z0 + j * CELL)) this.cover.fill(0, (j * this.nx + i) * 4, (j * this.nx + i) * 4 + 3);
+      }
+    }
+    this.coverTex.needsUpdate = true;
+  }
   private fieldiness = (x: number, z: number) => {
     const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001), fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), k = (j * this.nx + i) * 4, c = this.cover, n = this.nx * 4;
     return ((c[k] * (1 - fx + i) + c[k + 4] * (fx - i)) * (1 - fz + j) + (c[k + n] * (1 - fx + i) + c[k + n + 4] * (fx - i)) * (fz - j)) / 255;

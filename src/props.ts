@@ -5,6 +5,7 @@ import type { Layout, Hill } from './layout';
 import { ROAD_HALF } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
+import type { Viewpoints } from './viewpoints';
 import { makeNearest } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
@@ -20,7 +21,7 @@ import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { passAt, passHigh, uPass, PASS_GLSL } from './passair';
 
-export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boolean, peaks: Peak[]) {
+export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group();
   const rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
@@ -379,6 +380,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   // shadow themselves into black blots)
   const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
+  scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null;
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const C = (h: number) => new THREE.Color(h);
   const kinds = (kind: TreeKind, n: number, ...cols: number[]) => ({ geos: treeGeos(kind, n, low), cols: cols.map(C) });

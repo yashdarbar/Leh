@@ -26,7 +26,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 11 | Better dust, fields and trees | Medium | Built, waiting for your look |
 | | **Part 3: things to do** | | |
 | 12 | Photo mode | Medium | Built, waiting for your look |
-| 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Doing (the arrival is built) |
+| 13 | Viewpoints, arriving at Pangong, and a logbook | Medium | Built, waiting for your look |
 | 14 | Saving the trip | Small | To do |
 | 20 | Summits to climb, and wheel tracks | Medium | Built, waiting for your look |
 | 15 | Camping | Large | Doing (one night is built, waiting for your look; saving is not) |
@@ -342,16 +342,37 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 
 ### 13. Viewpoints, arriving at Pangong, and a logbook
 
+**Built:**
+- [x] **Arriving at Spangmik:** the camera opens out over the lake, with a short summary of the trip.
+- [x] **Ten pull-over spots,** one for each page of the logbook: a strip of gravel beside the road, a row of whitewashed stones on the far side, and a brown sign with the name of the view, to be read from both ways. Stop there and the name comes up, and the logbook writes it down. They are at km 6 (Indus Valley), 12 (Shey Palace), 23 (Thiksey), 33 (the Indus at Karu), 49 (Sakti Valley), 59 (the climb to Chang La), 85 (Durbuk Valley), 102 (Tangtse Valley), 127 (first sight of the lake) and 136 (the lake shore).
+- [x] **The logbook:** `L` opens it anywhere on the road, or "Look in your logbook" on the start page, once there is something in it. The game waits while it is open. The arrow keys turn the pages; `L` or `Esc` closes it. It opens at the place where you are.
+  - **A page for each of the ten places:** the photos you took there, the day you first came by, and which viewpoints and summits are near. Each photo saved in the photo mode (`K`, then `Enter`) goes on the page of the nearest place, as well as into the Downloads folder.
+  - **Up to eight photos a page.** Click a small one to make it the large one. When a page is full, the oldest makes room, but never the one you had made large. "Take this photo out" asks once more before it does.
+  - **The front:** how many places, viewpoints, summits and photos so far, and the last 30 trips that reached the lake.
 
-- [ ] Pull-over spots at the best views, with a small sign.
-- [x] An arrival moment at Spangmik: the camera opens out over the lake, with a short summary of the trip.
-- [ ] A logbook page for each landmark, filled with the photo you took there. (Step 12 takes the photo; it is not kept in the game yet.)
+**Where it is kept:** in this browser, on this computer. Nothing is sent anywhere. Clearing the browser's data for the game clears the book too; the full-size photos in the Downloads folder stay. If the browser won't keep photos (a private window), the game says so, and they last until you close it.
+
+**Tested without a browser** (the game's own code, with a small stand-in for the browser's storage):
+- Photos, pages, trips and viewpoints are there again after a restart. Where the browser refuses to keep photos, or has no room, nothing breaks.
+- While the book is open nothing moves and nothing is drawn. Closed, the drive goes on from the same spot.
+- The jeep drove into all ten spots, stopped, and drove out again in both directions. The gravel lies within 8 cm of the ground the wheels feel.
+- Everything else in the world stands where it stood. Only what was on the gravel is gone: 47 plants and stones of 18,684 on the low setting, 89 of 31,717 on the high one, and 4 snow poles.
+- Driving, tyres, camp, photo mode and the arrival work as before.
+
+**Speed:** a short check beside four of the spots and on Chang La, on the low and the high setting, shows no difference beyond its own noise (about 10%).
+
+**Still to look at in the game:** the book itself, which has not been seen on a screen yet; whether the signs are easy to see in time; and how the gravel looks. On most stretches it is close to the colour of the ground, so it is the white stones and the sign that show the spot.
+
+**Done when:** after a trip you can open the book and look back at it.
+
+**Files:** `src/logbook.ts` (the book), `src/viewpoints.ts` (the pull-over spots; the table at the top says where they are), `index.html` (the page), with parts in `src/photo.ts`, `src/trip.ts`, `src/road.ts`, `src/terrain.ts`, `src/scatter.ts`, `src/colliders.ts`, `src/props.ts`, `src/kit.ts`, `src/main.ts`
 
 ### 14. Saving the trip
 
-**Now:** only the jeep's paint is remembered.
+**Now:** the settings (paint, volume, flat tyres on or off), the summits you have climbed and the logbook are remembered, but not where you are.
 
-- [ ] Remember where you are, the time of day, the logbook and the settings.
+- [x] Remember the settings, the summits and the logbook.
+- [ ] Remember where you are and the time of day.
 - [ ] "Carry on" or "start from Leh" on the start page, and a way to start from any place already reached.
 
 ### 15. Camping

@@ -23,6 +23,8 @@ import { Trip } from './trip';
 import { Camp } from './camp';
 import { Flat } from './flat';
 import { Photo } from './photo';
+import { Logbook } from './logbook';
+import { Viewpoints } from './viewpoints';
 import { driftClouds, syncLight } from './light';
 import { SunShade } from './sunshade';
 import { bakeRelief, bakeRubble } from './relief';
@@ -83,21 +85,25 @@ async function init() {
 
   await say('Laying the road and the water…');
   const colliders = new Colliders();
-  const road = buildRoad(L, T, colliders, low);
+  const stops = new Viewpoints(L); // (the lay-bys' places are kept free from the start)
+  const road = buildRoad(L, T, colliders, stops, low);
   scene.add(road.group);
   const water = buildWater(L, T, renderer, low);
   scene.add(water.group);
 
   await say('Building villages and monasteries…');
   const peaks = findPeaks(L, T);
-  const props = buildProps(L, T, colliders, low, peaks);
+  const props = buildProps(L, T, colliders, stops, low, peaks);
   scene.add(props.group);
   const tracks = buildTracks(L, T, colliders);
   scene.add(tracks.group);
+  stops.build(T, colliders, props.scatter, road.grit, low);
+  scene.add(stops.group);
   const hidden = new Hidden(T);
   for (const c of T.chunks) hidden.add(c.mesh, c.box);
   hidden.addAll(props.group);
   hidden.addAll(tracks.group);
+  hidden.addAll(stops.group);
   hidden.add(water.lakeSeen, water.lakeBox);
   for (const p of props.scatter.patches) hidden.add(p.seen, p.box);
   const cover = new GroundCover(T, low);
@@ -256,7 +262,15 @@ async function init() {
   reflect(9); reflect(9);
   shade.update(true);
 
-  const trip = new Trip(L, peaks, hud, chase, day);
+  // the logbook (logbook.ts): L opens it, and the game waits. (Before the photo mode: while it is open it gets the keys first)
+  let started = params.has('auto'), redraw = 0;
+  const book: Logbook = new Logbook({
+    L, peaks, views: stops.views, can: () => !photo.on, where: () => (started && !trip.arrived ? jeep.pos : null),
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); },
+    onClose: () => sound.hold(false),
+  });
+  addEventListener('resize', () => { redraw = 12; });
+  const trip = new Trip(L, peaks, hud, chase, day, (note) => book.trip(note));
   hud.drawMap(peaks);
   const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud);
   scene.add(camp.group);
@@ -270,10 +284,13 @@ async function init() {
   const photo = new Photo({
     camera, renderer, jeep, day, low, can: () => started, far: (u, v) => post.distance(u, v),
     floor,
+    keep: (picture, at, label) => book.keep(picture, at.x, at.z, label),
     label: (p) => {
       const alt = `${(Math.round(toRealAlt(floor(p.x, p.z)) / 10) * 10).toLocaleString('en-IN')} m  ·  ${day.watch}`;
       const top = peaks.find((q) => Math.hypot(q.x - p.x, q.z - p.z) < 60);
       if (top) return [top.name, alt];
+      const view = stops.beside(p.x, p.z);
+      if (view) return [view.name, alt];
       if (!L.road.nearest(p.x, p.z, 12000, rn)) return ['Ladakh', alt];
       const s = rn.s, near = L.places.reduce((a, b) => (Math.abs(b.s + 45 - s) < Math.abs(a.s + 45 - s) ? b : a)), lake = L.places.find((q) => q.name === 'Pangong Tso')!;
       if (s > lake.s) return [lake.name, alt];
@@ -300,7 +317,7 @@ async function init() {
   }
 
   // what never moves needn't be asked where it is every frame
-  for (const g of [T.group, road.group, props.group, cover.group, tracks.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
+  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
   water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], 1, true);
@@ -310,7 +327,6 @@ async function init() {
   const start = document.getElementById('start')!;
   start.classList.remove('loading');
   status.textContent = 'Press any key or click to drive';
-  let started = params.has('auto');
   const begin = () => {
     if (started) return;
     started = true;
@@ -321,6 +337,9 @@ async function init() {
   };
   if (started) start.style.display = 'none';
   start.addEventListener('click', begin);
+  const look = document.getElementById('start-book')!;
+  look.hidden = !book.begun;
+  look.addEventListener('click', (e) => { e.stopPropagation(); look.blur(); book.open(); });
   addEventListener('keydown', begin);
 
   // --- loop -----------------------------------------------------------------------
@@ -331,7 +350,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, trip, camp, flat, photo, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, photo, book, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -372,6 +391,8 @@ async function init() {
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
+    // the logbook is open: nothing moves, so the picture behind it is drawn again only if the window has changed its size
+    if (book.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, jeep.pos); } return; }
     if (photo.on) {
       // the game stands still; only the camera and, if you like, the sun move
       frameNo++;
@@ -451,7 +472,10 @@ async function init() {
       }
       lastS = s;
       offRoad = sNear.d;
+      if (started && offRoad < 60) for (const p of L.places) if (Math.abs(s - p.s) < 30) book.reach(p.name, day.watch);
     } else if (frameNo % 30 === 0 && L.road.nearest(jeep.pos.x, jeep.pos.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
+    const view = started && stops.stopped(jeep.pos.x, jeep.pos.z, jeep.speed);
+    if (view) { book.see(view.name); hud.showPlace(view.name, 'Viewpoint  ·  press K for a photo'); }
     if (started) trip.update(dt, jeep, lastS, offRoad);
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm);
@@ -473,6 +497,7 @@ async function init() {
     hidden.update(camera.position);
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     cover.update(t, camera);
+    stops.update(camera.position);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
     post.scale = photo.on ? photo.scale(low ? 0.85 : 1) : dynres.sample(real);

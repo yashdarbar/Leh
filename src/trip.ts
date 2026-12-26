@@ -8,6 +8,7 @@ import type { Hud } from './hud';
 import { savePeaks, type Peak } from './peaks';
 import { eveningOf } from './daytime';
 import { makeNearest } from './polyline';
+import type { TripNote } from './logbook';
 
 // The trip: what you have done on the way, the summits you have stood on, and the arrival. Where the road ends at
 // Spangmik the jeep rolls to a stop, the camera swings out behind it over the lake, and a card says how it went. Any
@@ -25,6 +26,8 @@ export class Trip {
   private metres = 0;
   private top = 0;
   private high = 0;
+  /** the same since the last arrival that went into the logbook, and the furthest back along the road since then (m) */
+  private leg = { secs: 0, metres: 0, top: 0, high: 0, back: 0 };
   /** far enough from the end of the road for the next arrival to count */
   private armed = true;
   private since = 0;
@@ -33,7 +36,7 @@ export class Trip {
   private lake = new THREE.Vector3(1, 0, 0);
   private ways = { pos: new THREE.Vector3(), at: new THREE.Vector3() };
 
-  constructor(private L: Layout, readonly peaks: Peak[], private hud: Hud, private chase: ChaseCam, private day: Clock) {
+  constructor(private L: Layout, readonly peaks: Peak[], private hud: Hud, private chase: ChaseCam, private day: Clock, private note: (t: TripNote) => void) {
     addEventListener('keydown', (e) => { if (!e.repeat && !OTHER.has(e.code)) this.goOn(); });
     addEventListener('pointerdown', () => this.goOn());
   }
@@ -41,7 +44,9 @@ export class Trip {
   update(dt: number, jeep: Jeep, s: number, off: number) {
     const L = this.L;
     if (this.arrived) { this.since += dt; this.look(jeep); return; }
-    if (jeep.speed > 0.5) { this.secs += dt; this.metres += jeep.speed * dt; }
+    const g = this.leg;
+    if (jeep.speed > 0.5) { this.secs += dt; this.metres += jeep.speed * dt; g.secs += dt; g.metres += jeep.speed * dt; }
+    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(jeep.pos.y)); g.back = Math.min(g.back, s);
     this.top = Math.max(this.top, jeep.speed);
     this.high = Math.max(this.high, toRealAlt(jeep.pos.y));
     for (const p of this.peaks) {
@@ -73,6 +78,12 @@ export class Trip {
     $('trip-sub').textContent = `You reached the lake at ${this.day.watch}${light}.`;
     const grid = $('trip-rows');
     grid.replaceChildren(...rows.flatMap(([k, v]) => [k, v].map((t, i) => { const d = document.createElement('div'); d.className = i ? 'val' : 'unit'; d.textContent = t; return d; })));
+    // into the logbook, as a trip: not when you have only turned round at the end of the road
+    const g = this.leg;
+    if (g.back < this.L.sChangLa) {
+      this.note({ on: Date.now(), watch: this.day.watch, light, km: (g.metres * H_SCALE) / 1000, secs: g.secs, high: g.high, top: g.top * 3.6 });
+      this.leg = { secs: 0, metres: 0, top: 0, high: 0, back: this.L.road.length };
+    }
     this.card.classList.add('on');
     document.body.classList.add('arrived');
   }

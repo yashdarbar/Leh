@@ -4,6 +4,7 @@ import type { Layout } from './layout';
 import { ROAD_HALF, toRealKm } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
+import type { Viewpoints } from './viewpoints';
 import { makeNearest } from './polyline';
 import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
 import { uPass, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
@@ -11,7 +12,7 @@ import { uGust } from './wind';
 
 export const ROAD_LIFT = 0.04;
 
-export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: boolean) {
+export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
   const group = new THREE.Group();
   const R = L.road;
   // Two layers. The shoulders are ground, drawn by the ground's own shader, sloping down until they are under the
@@ -183,6 +184,7 @@ if (wetK + gloss > 0.01) {
       for (const side of [-1, 1]) {
         const ox = -pt[4] * side, oz = pt[3] * side;
         const px = pt[0] + ox * (ROAD_HALF + 1.6), pz = pt[2] + oz * (ROAD_HALF + 1.6);
+        if (stops.at(px, pz, 0.5)) continue;
         poles.push(new THREE.Matrix4().makeTranslation(px, T.heightAt(px, pz) + 1.0, pz));
       }
     }
@@ -218,7 +220,7 @@ if (wetK + gloss > 0.01) {
     group.add(im);
   }
 
-  return { group, kmAt: (s: number) => toRealKm(s) };
+  return { group, grit: tGrit.value, kmAt: (s: number) => toRealKm(s) };
 }
 
 /** Dry-stone rubble walling drawn in world space: irregular stones packed together, dark gaps

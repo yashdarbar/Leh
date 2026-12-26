@@ -18,7 +18,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 | 6 | Weather | Medium | Built, waiting for your look | 9 |
 | | **Things to do** | | | |
 | 7 | Save the trip | Small | To do | 14, 15 |
-| 8 | A logbook | Medium | To do (needs 7) | 13 |
+| 8 | A logbook | Medium | Built, waiting for your look | 13 |
 | 9 | Hot engine and fuel | Medium | To do | 16 |
 | | **Bigger** | | | |
 | 10 | Faster start | Medium | To do | 17 |
@@ -136,10 +136,13 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 
 ### 8. A logbook
 
-**Needs 7 first.**
+`L` opens it anywhere on the road, and so does "Look in your logbook" on the start page, once there is something in it. The arrow keys turn the pages.
 
-- [ ] A page for each place, with the photo you took there.
-- [ ] Pull-over spots at the best views, with a small sign.
+- [x] A page for each place, with the photos you took there.
+- [x] Pull-over spots at ten of the best views, with a small sign.
+- [x] At the front: the places, viewpoints and summits so far, and each trip that reached the lake.
+
+It keeps itself in this browser, on this computer. It did not need number 7: that one is about where you are on the road, and is still to do.
 
 **Done when:** after a trip you can open the book and look back at it.
 
@@ -197,6 +200,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] One night in camp (part of step 15): `E` in the evening
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
+- [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date
 

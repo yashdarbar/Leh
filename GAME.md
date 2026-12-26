@@ -223,6 +223,11 @@ The first playable map, in this repo:
 
 - **Photo mode** (`src/photo.ts`): `K` stops the game and lets the camera fly, with sliders for the time of day, zoom, blur, brightness and tilt, and a frame with the place and its height. `Enter` saves the picture in the Downloads folder, 3840 dots on its long side: it is drawn anew at that size from many frames. Closing it puts everything back as it was.
 
+- **Pull-over spots** (`src/viewpoints.ts`): ten lay-bys at the best views, one for each page of the logbook, in a small table (name, km, side of the road). Each is a strip of gravel that follows the ground the wheels feel, a row of whitewashed stones, and a brown sign to be read from both ways. What would have grown or lain on the gravel is left out after everything else has been placed, so nothing else in the world moves.
+
+- **The logbook** (`src/logbook.ts`): `L` opens it, and the game waits. A page for each of the ten places holds the photos taken near it, the day you first came by, and the viewpoints and summits near it. The front has the tally and the trips that reached the lake.
+  - What is written is kept in `localStorage` (`jullay.book`), the photos in IndexedDB (`jullay`), at most eight to a page and 1600 dots on the long side. Nothing leaves the computer. Where the browser won't keep them, they last until the game is closed.
+
 Not in slice 1: overheating, saving at a camp, fuel, the sounds of places (only the jeep has sound so far), other routes. Those are the next phases.
 
 ### The jeep's sound
@@ -246,7 +251,7 @@ Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S`
 4. **Second region:** Khardung La and Nubra, using the same terrain-from-GPX pipeline. Add region streaming.
 5. **Feel pass:** sound, camera, surfaces, water crossings, weather.
 6. **The rest of Ladakh:** Changthang, Zanskar, the Manali highway.
-7. **Photo mode and logbook.**
+7. **Photo mode and logbook.** *(built)*
 
 ## Licensing and credits
 

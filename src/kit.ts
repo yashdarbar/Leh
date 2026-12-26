@@ -508,8 +508,10 @@ if (distance(aMid, cameraPosition) > 45.0 + 50.0 * fract(aMid.x * 3.7 + aMid.z *
   }
 }
 
-/** A signboard on two posts with canvas-drawn text. */
-export function signboard(lines: { text: string; size: number; color?: string }[], bg: string, w: number, h: number) {
+type BoardLine = { text: string; size: number; color?: string };
+
+/** The face of a signboard w by h m: lines of text (sizes in 1/512 of its width) in a dark frame. */
+export function boardPicture(lines: BoardLine[], bg: string, w: number, h: number) {
   const cv = document.createElement('canvas');
   cv.width = 512;
   cv.height = Math.round((512 * h) / w);
@@ -533,6 +535,12 @@ export function signboard(lines: { text: string; size: number; color?: string }[
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  return tex;
+}
+
+/** A signboard on two posts with canvas-drawn text. */
+export function signboard(lines: BoardLine[], bg: string, w: number, h: number) {
+  const tex = boardPicture(lines, bg, w, h);
   const group = new THREE.Group();
   const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [
     ...Array(4).fill(new THREE.MeshLambertMaterial({ color: 0x2a2a2a })),

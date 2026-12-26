@@ -21,6 +21,14 @@ export class Colliders {
     }
   }
 
+  /** take these away again */
+  drop(which: (c: Circle) => boolean) {
+    const out = new Set<Circle>();
+    this.each((c) => { if (which(c)) out.add(c); });
+    if (out.size) for (const [k, list] of this.map) if (list.some((c) => out.has(c))) this.map.set(k, list.filter((c) => !out.has(c)));
+    return out.size;
+  }
+
   /** every one there is so far */
   each(fn: (c: Circle) => void) { for (const c of new Set([...this.map.values()].flat())) fn(c); }
 

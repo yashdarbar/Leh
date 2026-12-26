@@ -38,8 +38,14 @@ export class Scatter {
   /** shadows: whether these throw them (then what stands near by is kept even out of view) */
   constructor(private material: (g: THREE.BufferGeometry) => THREE.Material, private shadows: boolean, private receive: (g: THREE.BufferGeometry) => boolean, private lod: number) {}
 
+  /** where nothing may lie (r: about how big it is), and the things that were left out for it */
+  keepOff: ((x: number, z: number, r: number) => boolean) | null = null;
+  readonly left: { x: number; z: number }[] = [];
+
   /** reach: how far off it is still drawn (m) */
   add(geo: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color, reach = 1e9) {
+    const x = m.elements[12], z = m.elements[14];
+    if (this.keepOff?.(x, z, geo.attributes.leaf ? 0.7 : Math.min(2, m.getMaxScaleOnAxis()))) { this.left.push({ x, z }); return; }
     let k = this.kindOf.get(geo);
     if (k === undefined) { this.kindOf.set(geo, (k = this.count.length)); this.count.push(0); }
     this.count[k]++;
