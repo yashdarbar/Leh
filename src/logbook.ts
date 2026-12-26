@@ -111,6 +111,8 @@ export class Logbook {
 
   /** is there anything in it to look at? */
   get begun() { return Object.keys(this.book.reached).length > 0; }
+  /** have you come by this place, or stopped at this viewpoint? (for the map) */
+  been(name: string) { return !!this.book.reached[name] || !!this.book.views[name]; }
 
   // --- what goes into it ---------------------------------------------------------
   /** you have come by a place; watch: what time it is on the road */

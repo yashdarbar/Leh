@@ -32,6 +32,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 15 | Camping | Large | Doing (one night is built, waiting for your look; saving is not) |
 | 16 | Flat tyres, overheating and fuel | Large | Doing (the flat tyre is built, waiting for your look; heat and fuel are not) |
 | 22 | Mouse look and fullscreen | Small | Built, waiting for your look |
+| 23 | A big map, and a marker to follow | Medium | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -429,6 +430,27 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 **Still to look at in the game:** the buttons, which have not been seen on a screen yet; how fast the mouse turns the view; both in a real browser; and dragging in the driver's seat.
 
 **Files:** `src/display.ts`, `src/camera.ts`, `index.html`, with a few lines in `src/main.ts`
+
+### 23. A big map, and a marker to follow
+
+**Before:** only the little map in the corner, with five names. Nothing told you where the summits were or how to get to one.
+
+- [x] **The map:** `G`, or a click on the little map, opens it, and the game waits. It is painted from the game's own land: its colours, its shadows, height lines, the snow, the fields, the Indus and the lake.
+- [x] **On it:** the road, the ten places, the ten viewpoints and the nine summits with their heights. Each turns gold once you have been there.
+- [x] **A list beside it** with how far each one is, for the mouse or the arrow keys and `Enter`.
+- [x] **The marker:** click a name, a sign or any spot on the land. At the top of the screen an arrow shows which way and how far. A small gold pin stands in the world, paler when a ridge is in the way, and on the little map too.
+- [x] It goes away when you get there, or with "Take the marker away".
+- [x] In the driver's seat there is only the arrow at the top, no pin, so the view from the seat stays as it was.
+
+**How far:** by road to what stands beside the road, and in a straight line to a summit or a spot on the land. The marker doesn't look for a way up a mountain; it only says where it is.
+
+**Speed:** nothing at all without a marker, and far less than a hundredth of a frame with one. The land is painted once, the first time you open the map, in a fraction of a second.
+
+**Tested without a browser** (the game's own code, with a small stand-in for the page): everything on the map can be clicked at five sizes; from about 1,050 pixels wide no name lies over another; the arrow points right for 24 headings with 18 directions each, and the pin is on the same side; driving the whole road both ways reaches every place and viewpoint; every summit counts when you stand on it; and no key gets through to the game while the map is open.
+
+**Still to look at in the game:** the map's window and its list, which have not been seen on a screen yet; the arrow and the pin while driving; and all of it with mouse look on.
+
+**Files:** `src/bigmap.ts`, `src/mapland.ts`, `src/goal.ts`, `index.html`, with a few lines in `src/main.ts`, `src/hud.ts` and `src/logbook.ts`
 
 ---
 

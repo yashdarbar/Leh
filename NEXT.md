@@ -26,7 +26,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 12 | Khardung La and Nubra | Very large | To do | 19 |
 | | **Exploring** | | | |
 | 13 | Mouse look and fullscreen | Small | Built, waiting for your look | 22 |
-| 14 | A big map | Medium | To do | |
+| 14 | A big map | Medium | Built, waiting for your look | 23 |
 | 15 | One new mountain to climb, at Chang La, as a trial | Medium | To do | |
 | 16 | More mountains with a shape of their own | Large | To do | |
 | 17 | Side roads: Khardung La, then Karu towards Upshi | Large | To do | |
@@ -205,9 +205,11 @@ The road data is already in `docs/reference/routes`.
 
 ### 14. A big map
 
-- [ ] `G`, or a click on the little map, opens it, and the game waits.
-- [ ] The road, the places, the summits and the pull-over spots.
-- [ ] Pick one, and a marker shows how far it is and which way.
+- [x] `G`, or a click on the little map, opens it, and the game waits.
+- [x] The road, the places, the summits and the pull-over spots.
+- [x] Pick one, or any spot on the land, and a marker shows how far it is and which way.
+
+**Done when:** you open it to choose where to go, and find your way there by the marker.
 
 ### 15. One new mountain to climb, at Chang La
 
@@ -246,6 +248,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 - [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
+- [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

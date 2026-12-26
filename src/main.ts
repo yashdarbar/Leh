@@ -24,6 +24,8 @@ import { Trip } from './trip';
 import { Camp } from './camp';
 import { Flat } from './flat';
 import { Photo } from './photo';
+import { BigMap } from './bigmap';
+import { Goal } from './goal';
 import { Logbook } from './logbook';
 import { Viewpoints } from './viewpoints';
 import { driftClouds, syncLight } from './light';
@@ -268,7 +270,7 @@ async function init() {
   // the logbook (logbook.ts): L opens it, and the game waits. (Before the photo mode: while it is open it gets the keys first)
   let started = params.has('auto'), redraw = 0;
   const book: Logbook = new Logbook({
-    L, peaks, views: stops.views, can: () => !photo.on, where: () => (started && !trip.arrived ? jeep.pos : null),
+    L, peaks, views: stops.views, can: () => !photo.on && !map.on, where: () => (started && !trip.arrived ? jeep.pos : null),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
   });
@@ -282,8 +284,16 @@ async function init() {
   scene.add(flat.work);
   let cutFirst = +(params.get('flat') ?? 0) - 1;
   const rn = makeNearest();
-  // the photo mode (photo.ts): K stops the game and lets the camera go
   const floor = (x: number, z: number) => { const g = world.ground(x, z, gTmp); return g.h + Math.max(0, g.water); };
+  // the big map (bigmap.ts): G or a click on the little one opens it, and the game waits; the marker you put on it (goal.ts)
+  const goal = new Goal();
+  const map: BigMap = new BigMap({
+    L, T, peaks, views: stops.views, goal, floor, been: (name) => book.been(name), can: () => started && !trip.arrived && !photo.on && !book.on, at: () => ({ ...here(), yaw: jeep.yaw }),
+    onMark: (spot) => hud.mark(spot),
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
+    onClose: () => { sound.hold(false); display.release(); },
+  });
+  // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
     camera, renderer, jeep, day, low, can: () => started, far: (u, v) => post.distance(u, v),
     floor,
@@ -353,7 +363,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, photo, book, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -375,6 +385,7 @@ async function init() {
     const dx = q[0] - jeep.pos.x, dz = q[2] - jeep.pos.z;
     return dx * dx + dz * dz > 60 ? Math.atan2(dx, dz) : null;
   };
+  const here = () => ({ x: jeep.pos.x, y: jeep.pos.y, z: jeep.pos.z, s: Math.max(0, lastS), off: offRoad });
   /** the steering that keeps it straight along the road */
   const roadTurn = () => {
     const p = L.road.at(lastS), d = Math.atan2(p[3], p[4]) - jeep.yaw;
@@ -394,8 +405,8 @@ async function init() {
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
-    // the logbook is open: nothing moves, so the picture behind it is drawn again only if the window has changed its size
-    if (book.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, jeep.pos); } return; }
+    // the logbook or the map is open: nothing moves, so the picture behind it is drawn again only if the window has changed its size
+    if (book.on || map.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, jeep.pos); } return; }
     if (photo.on) {
       // the game stands still; only the camera and, if you like, the sun move
       frameNo++;
@@ -484,6 +495,9 @@ async function init() {
     hud.drive(jeep.gearLabel, jeep.rpm);
     hud.clock(day.watch, day.stopped);
     picture(dt, real, jeep.pos);
+    // (no pin in the driver's seat: it would hang over the dash)
+    const there = goal.spot && goal.update(dt, here(), camera, chase.mode !== 2 && !camp.on && !trip.arrived, landAt);
+    if (there) { hud.mark(null); hud.message(there.kind === 'mine' ? 'You are at your marker' : `You have reached your marker: ${there.name}`, 4); }
   };
 
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */

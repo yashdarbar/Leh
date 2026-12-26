@@ -1,5 +1,6 @@
 import type { Layout } from './layout';
 import { toRealKm } from './layout';
+import { drawPin } from './goal';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -88,6 +89,10 @@ export class Hud {
     }
   }
 
+  /** the marker from the big map, on the little one too */
+  mark(at: { x: number; z: number } | null) { this.marked = at; this.wait = 0; }
+  private marked: { x: number; z: number } | null = null;
+
   showPlace(name: string, sub: string) {
     this.bannerName.textContent = name;
     this.bannerSub.textContent = sub;
@@ -156,7 +161,9 @@ export class Hud {
     ctx.drawImage(this.base, 0, 0);
     const dpr = this.map.width / 260, rim = 9 * dpr;
     // (off the little map's edge, the arrow waits at its rim)
-    const q = this.proj(x, z), px = Math.min(this.map.width - rim, Math.max(rim, q[0])), pz = Math.min(this.map.height - rim, Math.max(rim, q[1]));
+    const inside = (q: [number, number]) => [Math.min(this.map.width - rim, Math.max(rim, q[0])), Math.min(this.map.height - rim, Math.max(rim, q[1]))];
+    if (this.marked) { const [mx, my] = inside(this.proj(this.marked.x, this.marked.z)); drawPin(ctx, mx, my, 0.62 * dpr); }
+    const [px, pz] = inside(this.proj(x, z));
     ctx.save();
     ctx.translate(px, pz);
     ctx.rotate(-yaw + Math.PI);
