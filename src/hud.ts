@@ -95,6 +95,9 @@ export class Hud {
     this.bannerTimer = 4.5;
   }
 
+  /** nothing is being said just now */
+  get quiet() { return this.msgTimer <= 0 && this.bannerTimer <= 0; }
+
   message(text: string, secs = 3) {
     this.msg.textContent = text;
     this.msg.classList.add('on');

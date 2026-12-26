@@ -6,7 +6,7 @@ import { buildWater, addRipple } from './water';
 import { buildSky } from './sky';
 import { buildProps } from './props';
 import { Colliders } from './colliders';
-import { Dust } from './dust';
+import { Dust, LandDust } from './dust';
 import { Jeep, type Ground, type World, type Controls } from './jeep';
 import { ChaseCam } from './camera';
 import { Hud } from './hud';
@@ -32,8 +32,10 @@ import { bakeEnvironment } from './envmap';
 import { Skids } from './skids';
 import { buildTracks } from './tracks';
 import { Hidden } from './hidden';
-import { passAt, passHigh } from './passair';
+import { passAt, passHigh, passSnow, uJeep } from './passair';
 import { Sound } from './sound';
+import { blow } from './wind';
+import { Weather } from './weather';
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -158,8 +160,19 @@ async function init() {
   let env = 0, envGain = 1, envDip = 1;
   jeep.setEnv(envs[env]);
   numAtNight(1, 0.05, (v) => { envGain = v; });
-  const dust = new Dust({ count: low ? 90 : 150 }, (x, z, out) => { out.length = 0; T.skin(x, z, out, []); });
+  const earth = (x: number, z: number, out: number[]) => { out.length = 0; T.skin(x, z, out, []); };
+  const dust = new Dust({ count: low ? 90 : 150 }, earth);
   scene.add(dust.mesh);
+  // and what the wind takes off the open ground: dry, flat, and neither green, wet, snowy nor tarred
+  const wGround: Ground = { h: 0, road: false, water: 0, dirt: 0 }, wCol: number[] = [];
+  const landDust = new LandDust(low, earth, (x, z) => {
+    if (!T.inBounds(x, z) || T.greenAt(x, z) > 0.15 || T.slopeAt(x, z) > 0.22) return null;
+    const g = world.ground(x, z, wGround);
+    if (g.water > 0 || (g.road && g.dirt < 0.45) || passAt(x, z) * passHigh(g.h) > 0.05) return null;
+    earth(x, z, wCol);
+    return wCol[2] < wCol[0] * 0.86 ? g.h : null;
+  });
+  scene.add(landDust.dust.mesh);
   // tyre smoke off the tarmac, and the marks the tyres leave
   const smoke = new Dust({ color: 0xdcdad6, opacity: 0.24, wide: 2.2, life: 2.2, count: low ? 50 : 80 });
   scene.add(smoke.mesh);
@@ -222,10 +235,14 @@ async function init() {
   const timeParam = params.get('time');
   const day = new Clock(params.get('night') === '1' ? 4 : timeParam ? Math.max(0, STAGES.findIndex((n) => n && n.toLowerCase().startsWith(timeParam.toLowerCase()))) : 0,
     !timeParam && !params.has('night') && !params.has('km'));
+  /** what kind of day it is (weather.ts); ?weather=grey, fair or clear picks one (clear: always the same plain day) */
+  const weather = new Weather(params.get('weather'));
+  let saidGrey = false;
   /** the light, in the evening's terms: 0 day .. 4 night */
   let eve = 0;
   const applyTime = () => {
-    setTime(day.time);
+    weather.at(day.time);
+    setTime(day.time, weather.grey);
     syncLight();
     eve = eveningOf(day.time);
   };
@@ -233,7 +250,7 @@ async function init() {
     const low = eve > 1.4 && eve < 3.6, want = day.time < 4 ? (low ? 1 : 0) : low ? 2 : day.time > 5 && day.time < 8.5 ? 3 : 0;
     envDip = want === env ? Math.min(1, envDip + dt * 0.7) : dt > 1 ? 0 : Math.max(0, envDip - dt * 0.9);
     if (envDip === 0) jeep.setEnv(envs[(env = want)]);
-    jeep.setEnvIntensity(envGain * (0.45 + 0.55 * envDip));
+    jeep.setEnvIntensity(envGain * (0.45 + 0.55 * envDip) * (1 - 0.35 * weather.grey));
   };
   applyTime();
   reflect(9); reflect(9);
@@ -286,7 +303,7 @@ async function init() {
   for (const g of [T.group, road.group, props.group, cover.group, tracks.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
-  water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, skids.mesh], 1, true);
+  water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], 1, true);
   water.mirror(scene, camera, [], 0);
 
   // --- start screen --------------------------------------------------------------
@@ -314,7 +331,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, skids, tracks, trip, camp, flat, photo, peaks, shade, sound, day, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, trip, camp, flat, photo, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -398,6 +415,7 @@ async function init() {
     rate *= 1 - 0.9 * passAt(jeep.pos.x, jeep.pos.z) * passHigh(jeep.pos.y); // (the top of Chang La is wet)
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
+    landDust.update(dt, camera, jeep.pos);
     skids.update(dt, jeep.phys.wheels, jeep.phys.ground, jeep.speed);
 
     // the time of day: the sun and every registered colour slide along; the lamps come on in the dusk
@@ -408,6 +426,9 @@ async function init() {
       // (its shade: redrawn every other frame while N hurries the sun along, else bit by bit)
       if (!quick) shade.creep(); else if (frameNo % 2 === 0) shade.update();
     }
+    weather.update(dt, day.time);
+    if (weather.grey < 0.05) saidGrey = false;
+    else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on Chang La', 5); }
     reflect(dt);
     lamps(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived;
@@ -442,12 +463,15 @@ async function init() {
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
     jeep.seenFrom(camera.position);
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
-    sky.update(t, middle);
+    const at = camera.position;
+    sky.update(t, middle, weather, weather.grey * passSnow(at.x, at.y, at.z));
     water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);
-    driftClouds(t);
+    driftClouds(t, weather);
+    blow(t, weather.wind);
+    uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();
     T.detail(camera.position);
     hidden.update(camera.position);
-    props.update(t, camera, post.height, jeep.headlight);
+    props.update(t, camera, post.height, jeep.headlight, weather.grey);
     cover.update(t, camera);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
@@ -457,8 +481,8 @@ async function init() {
     post.zone = zone;
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
-    const sun = eve < 2.9 ? sunInSight() : 1;
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    const sun = eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1;
     post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
     eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);
     post.exposure = exposure * eye * (photo.on ? photo.bright : 1);

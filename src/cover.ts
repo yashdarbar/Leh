@@ -10,6 +10,7 @@ import { ROAD_HALF } from './layout';
 import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
 import { mulberry32 } from './noise';
+import { GUST_GLSL, uGust } from './wind';
 
 /** a ring's tiles (their places round the camera), and the instances that draw those in view */
 interface Ring { tile: number; all: Float32Array; geo: THREE.InstancedBufferGeometry }
@@ -122,9 +123,8 @@ void coverMain() {
   }
   float ang = hh1(xz * 3.7 + bi) * 6.2832 + bi * 2.39996;
   vec2 dir = vec2(cos(ang), sin(ang));
-  // wind: gusts roll across the valley, each blade swings on its own phase
-  float gust = texture2D(tNoise, xz * 0.011 + uTime * vec2(0.034, 0.013)).r;
-  float wv = (0.15 + 0.85 * gust) * (0.65 + 0.35 * sin(uTime * 2.3 + dot(xz, vec2(0.41, 0.29)) + bi));
+  // wind: gusts roll across the valley (wind.ts), each blade swings on its own phase
+  float wv = (0.18 + 0.85 * min(gustAt(xz), 1.6)) * (0.65 + 0.35 * sin(uTime * 2.3 + dot(xz, vec2(0.41, 0.29)) + bi));
   vec2 bend = dir * lean * (0.6 + 0.4 * hh1(xz + bi)) + vec2(0.8, 0.6) * wv * 0.42;
   vec3 p;
   float hb = hh1(xz * 5.3 + bi * 1.7);
@@ -269,6 +269,7 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
     uCam: { value: new THREE.Vector3() },
     uFwd: { value: new THREE.Vector2(0, 1) },
     uTime: { value: 0 },
+    uGust,
     uTile: { value: opts.tile },
     uIn: { value: new THREE.Vector2(...opts.fadeIn) },
     uOut: { value: new THREE.Vector2(...opts.fadeOut) },
@@ -277,7 +278,7 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <clipping_planes_pars_vertex>', `#include <clipping_planes_pars_vertex>\nuniform float uWide;\n${COMMON}\n${main}`)
+      .replace('#include <clipping_planes_pars_vertex>', `#include <clipping_planes_pars_vertex>\nuniform float uWide;\n${GUST_GLSL}\n${COMMON}\n${main}`)
       .replace('#include <color_vertex>', 'coverMain();')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = gNrm;')
       .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');

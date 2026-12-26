@@ -6,7 +6,7 @@ import { makeNearest } from './polyline';
 import { noiseTexture, whiteNoise } from './noisetex';
 import { UNFINISH_GLSL } from './post';
 import { makeWaves, TILE } from './waves';
-import { atTimes, numAtTimes, LIGHT_DIR } from './daytime';
+import { atTimes, inGrey, numAtTimes, LIGHT_DIR } from './daytime';
 
 // The water of the bridge game (apps/web/src/rendering/water there), itself a port of water-world by Techartist (MIT,
 // LICENSES/water-world.txt): its ripples, optics, sand, weed, net of light, froth and mirror, with the same numbers.
@@ -385,6 +385,12 @@ function waterMaterial(look: Look, defines: Record<string, number>, textures: Re
   atTimes(u.uSky.value, [0x3a6cb0, 0.8], [0x3e5a9c, 0.55], [0x1e2f62, 0.42], [0x0c1430, 0.5]);
   atTimes(u.uHorizon.value, [0xb8b0b8, 0.8], [0xb898a4, 0.52], [0x6070a0, 0.38], [0x1b2645, 0.55]);
   atTimes(u.uGlint.value, [0xffc070, 1.7], [0xff7a34, 2.2], [0xc0563c, 0.002], [0xb4c6ff, 0.07]); // (at dusk neither sun nor moon is there to glitter)
+  // under a grey sky
+  inGrey(u.uSunCol.value, 0xe4e6ea, 0.22);
+  inGrey(u.uSkyFill.value, 0xb4c0cc, 0.6);
+  inGrey(u.uSky.value, 0xa0acba, 0.72);
+  inGrey(u.uHorizon.value, 0xc2c8d0, 0.7);
+  inGrey(u.uGlint.value, 0xf0f0f0, 0.03);
   return mat;
 }
 

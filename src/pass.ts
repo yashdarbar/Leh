@@ -12,8 +12,10 @@ import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, mat, COL, NIGHT_SPOTS } from './kit';
 import { K } from './buildmat';
 import { noiseTexture } from './noisetex';
-import { atTimes, numAtTimes } from './daytime';
-import { PASS_WIND, passAt, passHigh, uPassTime, uStall } from './passair';
+import { atTimes, inGrey, numAtTimes } from './daytime';
+import { PASS_WIND, passAt, passHigh, passSnow, uPassTime, uStall } from './passair';
+import { buildSnowfall, flurry } from './snowfall';
+import { GUST_GLSL, uGust } from './wind';
 
 /** places along the pass: metres past the top, and metres out from the road's middle (+ is the chorten's side) */
 type Spot = { x: number; z: number; y: number; yaw: number };
@@ -270,12 +272,15 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
 
   const blown = blownSnow(low);
   group.add(blown.points);
+  const falling = buildSnowfall(low, flags.uniforms);
+  group.add(falling.points);
 
   return {
-    group,
-    update(t: number, camera: THREE.PerspectiveCamera, viewH: number) {
+    group, falling,
+    update(t: number, camera: THREE.PerspectiveCamera, viewH: number, grey: number) {
       uPassTime.value = t;
       blown.update(t, camera, passAt(camera.position.x, camera.position.z) * passHigh(camera.position.y), T.groundAt(camera.position.x, camera.position.z), viewH);
+      falling.update(camera, flurry(t, grey) * passSnow(camera.position.x, camera.position.y, camera.position.z), viewH);
     },
   };
 }
@@ -377,7 +382,8 @@ function blownSnow(low: boolean) {
   const lit = new THREE.Color(1.0, 0.98, 0.95), shade = new THREE.Color(0x9fb4e0).multiplyScalar(0.62);
   atTimes(lit, [0xffdfba, 0.9], [0xffb890, 0.42], [0x8090c8, 0.13], [0xa8b4d8, 0.09]);
   atTimes(shade, [0x98a8dc, 0.4], [0x8c98d4, 0.18], [0x8090c8, 0.13], [0x8090c8, 0.06]);
-  const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: uPassTime, uCam: { value: new THREE.Vector3() }, uFloor: { value: 0 }, uK: { value: 0 }, uH: { value: 1 }, uLit: { value: lit }, uShade: { value: shade }, uWind: { value: PASS_WIND } };
+  inGrey(shade, 0xc8ced8, 0.78);
+  const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: uPassTime, uGust, uCam: { value: new THREE.Vector3() }, uFloor: { value: 0 }, uK: { value: 0 }, uH: { value: 1 }, uLit: { value: lit }, uShade: { value: shade }, uWind: { value: PASS_WIND } };
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true, uniforms: u,
     vertexShader: /* glsl */ `
@@ -385,6 +391,7 @@ function blownSnow(low: boolean) {
       uniform float uTime, uFloor, uK, uH;
       uniform vec3 uCam;
       uniform vec2 uWind;
+      ${GUST_GLSL}
       varying float vA;
       #include <fog_pars_vertex>
       void main() {
@@ -399,8 +406,7 @@ function blownSnow(low: boolean) {
         gl_Position = projectionMatrix * mvPosition;
         float px = (0.04 + 0.07 * aSeed.w * aSeed.w) * uH / max(-mvPosition.z, 0.3);
         // it comes in gusts, and fades out at the edge of the box and right before the eye
-        float gust = 0.62 + 0.45 * sin(uTime * 0.31 + dot(w.xz, vec2(0.031, 0.047)));
-        vA = uK * clamp(gust, 0.2, 1.0) * (1.0 - smoothstep(15.0, 22.0, length(p))) * smoothstep(0.8, 2.6, -mvPosition.z) * min(1.0, 0.35 + px / 2.4) * (1.0 - 0.4 * aSeed.z);
+        vA = uK * clamp(0.25 + 0.85 * gustAt(w.xz), 0.2, 1.0) * (1.0 - smoothstep(15.0, 22.0, length(p))) * smoothstep(0.8, 2.6, -mvPosition.z) * min(1.0, 0.35 + px / 2.4) * (1.0 - 0.4 * aSeed.z);
         gl_PointSize = clamp(px, 1.6, 9.0);
         #include <fog_vertex>
       }`,

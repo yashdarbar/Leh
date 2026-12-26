@@ -5,7 +5,7 @@ import type { Terrain } from './terrain';
 import { makeNearest } from './polyline';
 import { mulberry32 } from './noise';
 import type { Tier } from './quality';
-import { atTimes, numAtTimes, LIGHT_DIR } from './daytime';
+import { atTimes, inGrey, numAtTimes, LIGHT_DIR } from './daytime';
 import { shadeTex, boxNear } from './light';
 
 // Pangong Tso: the air over the lake, drawn as a volume.
@@ -294,6 +294,8 @@ export class PangongAir {
     atTimes(u.uSunCol.value, [0xffc98c, 3.6], [0xff8a48, 3.4], [0xff7a50, 0.001], [0xaec2ff, 0.34]);
     atTimes(u.uAmb.value, [0xc4bcc8, 0.055], [0x8f80a8, 0.045], [0x4a5a90, 0.03], [0x1b2645, 0.03]);
     atTimes(u.uMistCol.value, [0xf0d8c4, 0.65], [0xc09aa8, 0.4], [0x6474a0, 0.2], [0x4a5a80, 0.12]);
+    inGrey(u.uSunCol.value, 0xe4e6ea, 0.4);
+    inGrey(u.uAmb.value, 0xc2c8d0, 0.08);
   }
 
   render(r: THREE.WebGLRenderer, depth: THREE.Texture, camera: THREE.PerspectiveCamera, w: number, h: number, t: number, strength: number) {

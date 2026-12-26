@@ -7,6 +7,7 @@ import type { Colliders } from './colliders';
 import { makeNearest } from './polyline';
 import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
 import { uPass, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
+import { uGust } from './wind';
 
 export const ROAD_LIFT = 0.04;
 
@@ -80,7 +81,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, low: bool
     if (edge) mat.defines = { EDGE: 1 };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, {
-        tTar, tGrit, uPass, uPassTime, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
+        tTar, tGrit, uPass, uPassTime, uGust, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
         uGrid: { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) },
         tRelief: { value: T.relief.value!.tex }, uRelBox: { value: T.relief.value!.box },
       });

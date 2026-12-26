@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { noiseTexture } from './noisetex';
 import { nightU, NIGHT_SKY } from './night';
-import { SUN_POS, LIGHT_DIR, MOON_DIR, atTimes, numAtTimes } from './daytime';
+import { SUN_POS, LIGHT_DIR, MOON_DIR, atTimes, inGrey, numAtTimes } from './daytime';
 import { HAZE } from './light';
 
 // Ladakh air is thin and dry: a deep cobalt zenith, a pale horizon, distant ranges that turn blue rather than
@@ -10,13 +10,17 @@ import { HAZE } from './light';
 const ZENITH = new THREE.Color(0x0b3a9e);
 const MID = new THREE.Color(0x3a7bd8);
 const SUN_HAZE = new THREE.Color(0xffe2bc);
+/** how thick the air is on a plain fair day */
+const AIR = 0.00025;
 
 export function buildSky(scene: THREE.Scene, low: boolean) {
-  scene.fog = new THREE.FogExp2(HAZE.getHex(), 0.00025);
+  const fog = new THREE.FogExp2(HAZE.getHex(), AIR);
+  scene.fog = fog;
   scene.background = HAZE.clone();
   const noise = noiseTexture();
-  for (const c of [(scene.fog as THREE.FogExp2).color, scene.background as THREE.Color]) {
+  for (const c of [fog.color, scene.background as THREE.Color]) {
     atTimes(c, [0xdcc8b8, 0.72], [0xb49a9c, 0.4], [0x506090, 0.3], [0x1b2645, 0.55]);
+    inGrey(c, 0xc2c8d0, 0.68);
   }
 
   const skyMat = new THREE.ShaderMaterial({
@@ -35,6 +39,7 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
       uEve: { value: 0 },
       uTime: { value: 0 },
       uZone: { value: 0 },
+      uDay: { value: new THREE.Vector4() }, // where the clouds began today (x, y), how grey it is, more cloud or less
       tNoise: { value: noise },
       uNight: nightU.uNight,
       uGalaxy: nightU.uGalaxy,
@@ -53,6 +58,7 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
     fragmentShader: /* glsl */ `
       uniform vec3 uSun, uLit, uMoon, uZenith, uMid, uHorizon, uSunHaze, uDisc, uCloudLit, uCloudSun, uCloudShade;
       uniform float uTime, uZone, uEve;
+      uniform vec4 uDay;
       uniform sampler2D tNoise;
       varying vec3 vDir;
       ${NIGHT_SKY}
@@ -101,22 +107,23 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
             col = mix(col, cw, ci * mix(0.32, 0.75, uEve) * (1.0 - 0.7 * uNight));
           }
           // fair-weather cumulus: a broken field of puffs with hard bright edges, as in Ladakh's dry air
-          vec2 uv = pl * 0.1 + vec2(uTime * 0.0006, uTime * 0.0002);
-          float c = cloudAt(uv);
-          float cov = smoothstep(0.535, 0.585, c) * smoothstep(0.015, 0.11, d.y);
+          // (on a grey day a whole lid of it, with a hole here and there; never less than usual for the sunset to light)
+          vec2 uv = pl * 0.1 + vec2(uTime * 0.0006, uTime * 0.0002) + uDay.xy;
+          float c = cloudAt(uv), more = mix(uDay.w, max(uDay.w, 0.0), uEve) + 0.19 * uDay.z, deep = 0.13 * uDay.z;
+          float cov = smoothstep(0.535, 0.585, c + more) * smoothstep(0.015, 0.11, d.y);
           if (cov > 0.0) {
             // self-shadowed (after One Revolution): looks along the way to the sun; the cloud in between dims the
             // light, so the puffs get grey bellies and bright tops
             vec2 sq = uLit.xz / (max(uLit.y, 0.05) + 0.1);
             vec2 to = sq - pl; to *= 0.42 / (length(to) + 0.3); to *= 0.1;
-            float thick = smoothstep(0.54, 0.74, c);
-            float o = smoothstep(0.5, 0.7, cloudBig(uv + to)) + 0.7 * smoothstep(0.5, 0.7, cloudBig(uv + to * 2.2));
+            float thick = smoothstep(0.54, 0.74, c + deep);
+            float o = smoothstep(0.5, 0.7, cloudBig(uv + to) + deep) + 0.7 * smoothstep(0.5, 0.7, cloudBig(uv + to * 2.2) + deep);
             float lit = clamp(exp(-(o * 0.8 + thick * 0.9)) * 1.25 + (c - cloudAt(uv + normalize(to + 1e-5) * 0.006)) * 6.0, 0.0, 1.0);
             // a low sun shines in under them: it is the bellies that burn
             lit = mix(lit, 0.25 + 0.75 * smoothstep(0.9, 0.1, thick * 0.6 + o * 0.25), uEve);
             vec3 cc = mix(uCloudShade, mix(uCloudLit, uCloudSun, mix(pow(sd, 3.0), side * side * side, uEve)), lit);
             // thin edges catch the light toward the sun
-            cc += uCloudSun * pow(sd, 8.0) * (1.0 - smoothstep(0.54, 0.64, c)) * 1.2 * up;
+            cc += uCloudSun * pow(sd, 8.0) * (1.0 - smoothstep(0.54, 0.64, c + more * 0.6)) * 1.2 * up;
             cov *= 1.0 - 0.55 * uNight;
             // far clouds sink into the horizon haze
             cc = mix(cc, col, (1.0 - smoothstep(0.0, 0.22, d.y)) * 0.7);
@@ -142,7 +149,8 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
   atTimes(hemi.color, [0xaabdee, 1], [0x93a0dc, 1], [0x7088cc, 1], [0x46598f, 1]);
   atTimes(hemi.groundColor, [0xa87c58, 1], [0x8c6858, 1], [0x5a4c60, 1], [0x2a2622, 1]);
   // (with the sun low, most of what you drive on is in some ridge's shade, lit by the whole bright sky)
-  numAtTimes([1.25, 1.2, 1.15, 0.82, 0.2], (v) => { hemi.intensity = v; });
+  numAtTimes([1.25, 1.2, 1.15, 0.82, 0.2], (v) => { hemi.intensity = v; }, 1.35);
+  inGrey(hemi.color, 0xc8d2e0);
 
   const sun = new THREE.DirectionalLight(0xfff0de, 3.4);
   sun.castShadow = true;
@@ -168,14 +176,25 @@ export function buildSky(scene: THREE.Scene, low: boolean) {
   atTimes(su.uCloudLit.value, [0xffe2c0, 1.05], [0xf4aa94, 0.75], [0x7a6c94, 0.3], [0x8a98b8, 0.075]);
   atTimes(su.uCloudSun.value, [0xffd090, 1.7], [0xff8038, 1.75], [0xd0605a, 0.5], [0x8a98b8, 0.1]);
   atTimes(su.uCloudShade.value, [0x9c98b4, 0.75], [0x665a80, 0.42], [0x303a62, 0.24], [0x4c5878, 0.05]);
-  numAtTimes([0, 0.45, 1, 0.8, 0], (v) => { su.uEve.value = v; });
+  numAtTimes([0, 0.45, 1, 0.8, 0], (v) => { su.uEve.value = v; }, 0.4);
+  inGrey(su.uZenith.value, 0x6c84a8, 0.8);
+  inGrey(su.uMid.value, 0x90a2ba, 0.85);
+  inGrey(su.uHorizon.value, 0xc2c8d0, 0.7);
+  inGrey(su.uSunHaze.value, 0xd6d8dc, 0.85);
+  inGrey(su.uDisc.value, 0xfff4e4, 0.12);
+  inGrey(su.uCloudLit.value, 0xd2d6dc, 0.95);
+  inGrey(su.uCloudSun.value, 0xe4e2de, 0.95);
+  inGrey(su.uCloudShade.value, 0x9aa4b2, 0.62);
 
   return {
     dome: sky,
     sun,
     zone: skyMat.uniforms.uZone,
-    update(t: number, focus: THREE.Vector3) {
+    update(t: number, focus: THREE.Vector3, w: { grey: number; cloud: number; air: number; from: readonly [number, number] }, mist: number) {
       skyMat.uniforms.uTime.value = t;
+      skyMat.uniforms.uDay.value.set(w.from[0], w.from[1], w.grey, w.cloud);
+      // on a grey day the far ranges fade out; where it snows, the near ones too
+      fog.density = AIR * w.air * (1 + 2.2 * w.grey) * (1 + 1.6 * mist);
       sky.position.copy(focus);
       // the shadow camera follows the car, snapped to texels so edges don't crawl
       const size = sun.shadow.mapSize.x;

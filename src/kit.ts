@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { K } from './buildmat';
 import { atNight, atTimes } from './daytime';
+import { GUST_GLSL, uGust } from './wind';
 
 /** the low tier leaves out the smallest pieces (block ends over the lintels, sills) */
 let LOW = false;
@@ -375,7 +376,7 @@ export class Flags {
   private mid: number[] = []; // each piece of string's own middle, twice
   /** (uHead, uHeadTo: the jeep's lamps, for the flags have none of three's lights: x, y, z and strength; the way they point and the edge of the cone) */
   readonly uniforms = {
-    uTime: { value: 0 }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.62, 0.66, 0.78) },
+    uTime: { value: 0 }, uGust, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.62, 0.66, 0.78) },
     uHead: { value: new THREE.Vector4() }, uHeadTo: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
   /** the jeep's lamps, once a frame */
@@ -458,13 +459,16 @@ export class Flags {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aFlutter;\nattribute float aPhase;\nattribute vec2 aPage;\nvarying vec2 vPage;\nvarying float vFold;\nvarying float vLamp;\nuniform vec4 uHead;\nuniform vec4 uHeadTo;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aFlutter;\nattribute float aPhase;\nattribute vec2 aPage;\nvarying vec2 vPage;\nvarying float vFold;\nvarying float vLamp;\nuniform vec4 uHead;\nuniform vec4 uHeadTo;' + GUST_GLSL)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 float fl = aFlutter;
-float wv = sin(uTime * 7.0 + aPhase) * 0.5 + sin(uTime * 13.0 + aPhase * 1.7) * 0.25;
-transformed.x += fl * (0.16 + wv * 0.1);
-transformed.z += fl * (0.07 + wv * 0.12);
-transformed.y += fl * wv * 0.05;
+// a lull lets it hang; a gust (wind.ts) lifts it out along the wind and sets it snapping
+float gust = min(gustAt(position.xz), 1.7);
+float wv = (sin(uTime * 7.0 + aPhase) * 0.5 + sin(uTime * 13.0 + aPhase * 1.7) * 0.25) * (0.35 + 1.25 * gust);
+float out1 = 0.05 + 0.22 * gust / (0.55 + 0.45 * gust);
+transformed.x += fl * (out1 * 0.86 + wv * 0.08);
+transformed.z += fl * (out1 * 0.5 + wv * 0.1);
+transformed.y += min(fl, 1.0) * out1 * out1 * 1.6 + fl * wv * 0.05;
 vPage = aPage;
 vec3 toMe = transformed - uHead.xyz;
 float far2 = dot(toMe, toMe);

@@ -591,7 +591,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, scatter, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
+  return { group, scatter, pass, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Lengths of dry stone wall, 2.1 m by about 0.75: five courses of flat stones. */

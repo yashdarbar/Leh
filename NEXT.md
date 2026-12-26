@@ -15,7 +15,7 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
 | 5 | Sounds of places | Medium | To do | 7 |
-| 6 | Weather | Medium | To do (cloud shadows are built) | 9 |
+| 6 | Weather | Medium | Built, waiting for your look | 9 |
 | | **Things to do** | | | |
 | 7 | Save the trip | Small | To do | 14, 15 |
 | 8 | A logbook | Medium | To do (needs 7) | 13 |
@@ -112,9 +112,12 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 ### 6. Weather
 
 - [x] Cloud shadows sliding over the land.
-- [ ] Gusts that move flags, trees and dust together.
-- [ ] Light snow falling on the passes.
-- [ ] Now and then a grey, windy day, with the far mountains fading out.
+- [x] Gusts that move flags, trees, grass and dust together, and that you hear.
+- [x] Light snow falling on Chang La.
+- [x] Now and then a grey, windy day, with the far mountains fading out. It clears before sunset.
+- [x] Fair days differ too: more or fewer clouds, clearer or hazier air, more or less wind.
+
+**To see it at once:** `?weather=grey` for a grey day, and `?km=67&weather=grey` for snow on Chang La.
 
 **Done when:** two drives on the same road don't look the same.
 
@@ -193,6 +196,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Summits to climb, and wheel tracks (step 20)
 - [ ] One night in camp (part of step 15): `E` in the evening
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
+- [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 
 ## How we keep this up to date
 

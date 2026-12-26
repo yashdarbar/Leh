@@ -34,8 +34,10 @@ export const SIG = {
   /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it: the number changes with
    *  every knock, and the last digit says which (TAP) */
   flat: 23, leak: 24, tool: 25,
+  /** the gust going by, as in the grass and the flags (wind.ts): 0 in a lull, about 1 in a gust */
+  gust: 26,
 } as const;
-export const SIGNALS = 26;
+export const SIGNALS = 27;
 /** the sounds of changing a wheel */
 export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5 } as const;
 
@@ -447,9 +449,9 @@ export class JeepSound {
 
   private wind(n: number, dt: number) {
     const { s, wl, wr } = this, v = s[SIG.speed], h = s[SIG.height];
-    // it blows in gusts, harder on the passes
+    // it blows in the gusts you see (with a little of its own in them), harder on the passes
     if ((this.gustT -= dt) < 0) { this.gustT = 0.7 + 2.4 * this.r01(); this.gustTo = this.r01() ** 1.6; }
-    this.gust += (this.gustTo - this.gust) * Math.min(1, dt * 1.1);
+    this.gust += (0.3 * this.gustTo + 0.75 * s[SIG.gust] - this.gust) * Math.min(1, dt * 1.8);
     const blow = (0.03 + 0.12 * h * h) * (0.4 + 1.1 * this.gust), own = 0.3 * Math.pow(clamp(v / 32, 0, 1.4), 2);
     const f = 260 + 260 * this.gust * (0.4 + h) + 9 * v, w = blow * 0.05 * h + own * 0.05;
     this.wA.set(f, 0.62); this.wB.set(f * 1.13, 0.62); this.wistle.set(f * 2.2 + 300, 11);

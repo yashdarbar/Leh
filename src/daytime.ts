@@ -8,6 +8,8 @@ import * as THREE from 'three';
 // west still glows), 4 a clear moonlit night. The moon then stands where the afternoon's sun stood. Then back the same
 // way with the sun in the east: 5 dawn, 6 sunrise, 7 morning, 8 late morning, and over noon to the next afternoon (9).
 // The colours are given for 0 to 4 and used again in the morning.
+//
+// On a grey day (weather.ts) some of them are drawn towards other values, by as much as it is grey.
 
 /** the stages by name; the empty ones are only passed through */
 export const STAGES = ['Day', 'Golden hour', 'Sunset', 'Dusk', 'Night', '', 'Sunrise', 'Morning', ''];
@@ -34,9 +36,10 @@ export const SUN_POS = dirOf(SUN_AZ[0], SUN_EL[0]);
 
 type Key = THREE.Color | [hex: number, k: number];
 type ColTw = { c: THREE.Color; at: THREE.Color[] };
-type NumTw = { set: (v: number) => void; at: number[] };
+type NumTw = { set: (v: number) => void; at: number[]; grey: number };
 const cols: ColTw[] = [];
 const nums: NumTw[] = [];
+const greys: { c: THREE.Color; to: THREE.Color; lum: number }[] = [];
 
 // Light fades by ratios, not steps: halfway between 3.4 and 0.3 should look halfway, which is their geometric
 // mean (about 1), not 1.85. So both colours and strengths are blended in log space where they can be.
@@ -54,13 +57,21 @@ export function atNight(c: THREE.Color, night: number | THREE.Color, k = 1) {
 export function atTimes(c: THREE.Color, golden: Key, sunset: Key, dusk: Key, night: Key) {
   cols.push({ c, at: [new THREE.Color().copy(c), col(golden), col(sunset), col(dusk), col(night)] });
 }
-/** A number (a light's strength, the exposure) with its day and night values; set is called with the blend. */
-export function numAtNight(day: number, night: number, set: (v: number) => void) {
-  nums.push({ set, at: FADE.map((t) => glerp(day, night, t)) });
+const lumOf = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+/**
+ * Give a colour its value on a grey afternoon. It has to have its other times already. (It darkens as they do.)
+ */
+export function inGrey(c: THREE.Color, hex: number, k = 1) {
+  const day = cols.find((q) => q.c === c)!.at[0];
+  greys.push({ c, to: new THREE.Color(hex).multiplyScalar(k), lum: lumOf(day) });
+}
+/** A number (a light's strength, the exposure) with its day and night values; set is called with the blend. grey: what a grey day multiplies it by */
+export function numAtNight(day: number, night: number, set: (v: number) => void, grey = 1) {
+  nums.push({ set, at: FADE.map((t) => glerp(day, night, t)), grey });
   set(day);
 }
-export function numAtTimes(at: [number, number, number, number, number], set: (v: number) => void) {
-  nums.push({ set, at });
+export function numAtTimes(at: [number, number, number, number, number], set: (v: number) => void, grey = 1) {
+  nums.push({ set, at, grey });
   set(at[0]);
 }
 
@@ -69,14 +80,19 @@ const HANDOVER = 3;
 let now = -1;
 export const timeNow = () => now;
 
-export function setTime(p: number) {
+/** p: the time of day, in stages. grey: how grey a day it is, 0..1 */
+export function setTime(p: number, grey = 0) {
   now = p;
   const q = eveningOf(p), i = Math.min(3, Math.floor(q)), t = q - i;
   for (const k of cols) {
     const a = k.at[i], b = k.at[i + 1];
     k.c.setRGB(glerp(a.r, b.r, t), glerp(a.g, b.g, t), glerp(a.b, b.b, t));
   }
-  for (const n of nums) n.set(glerp(n.at[i], n.at[i + 1], t));
+  if (grey > 0) for (const g of greys) {
+    const l = lumOf(g.c) / g.lum;
+    g.c.setRGB(g.c.r + (g.to.r * l - g.c.r) * grey, g.c.g + (g.to.g * l - g.c.g) * grey, g.c.b + (g.to.b * l - g.c.b) * grey);
+  }
+  for (const n of nums) n.set(glerp(n.at[i], n.at[i + 1], t) * (1 + (n.grey - 1) * grey));
   const j = Math.min(DAY_LENGTH - 1, Math.floor(p)), f = p - j;
   dirOf(THREE.MathUtils.lerp(SUN_AZ[j], SUN_AZ[j + 1], f), THREE.MathUtils.lerp(SUN_EL[j], SUN_EL[j + 1], f) + (j === 8 ? 20 * Math.sin(Math.PI * f) : 0), SUN_POS);
   if (q < HANDOVER) {

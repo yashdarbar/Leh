@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mulberry32 } from './noise';
 import { noiseTexture } from './noisetex';
 import { SUN_GLSL } from './light';
+import { GUST_GLSL, uGust } from './wind';
 
 // The trees of a Ladakhi village: Lombardy poplars, tall and close, leaves nearly to the ground; broader poplars; plots
 // of young ones in rows, grown for roof poles; willows, most of them cut back to a bole every few years for their rods,
@@ -366,6 +367,7 @@ export function foliage(shape: 'round' | 'narrow', low = false, off = false): TH
   if (!low) m.alphaToCoverage = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = floraTime;
+    sh.uniforms.uGust = uGust;
     sh.uniforms.tNoise = { value: noiseTexture() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -380,8 +382,8 @@ uniform vec4 uShadeA, uShadeB;
 uniform vec3 uLightDir;
 uniform highp sampler2D tShade[2];
 uniform sampler2D tCloud;
-uniform vec2 uCloudMove;
-${SUN_GLSL}`)
+uniform vec4 uCloudMove;
+${SUN_GLSL}${GUST_GLSL}`)
       .replace('#include <color_vertex>', `
 vColor = vec4(1.0);
 #ifdef USE_COLOR
@@ -395,16 +397,18 @@ vLeaf = leaf;
 vObjP = position;
 {
   vec3 ip = vec3(0.0);
+  vec2 way = vec2(0.8, 0.6); // the wind's, as the tree itself is turned
 #ifdef USE_INSTANCING
   ip = instanceMatrix[3].xyz;
+  way = vec2(dot(instanceMatrix[0].xz, way), dot(instanceMatrix[2].xz, way)) / length(instanceMatrix[0].xyz);
 #endif
   float ph = ip.x * 0.071 + ip.z * 0.053;
   float h = max(position.y, 0.0);
-  // the whole tree leans and recovers in the gusts; the cards flutter
-  float gust = 0.6 + 0.4 * sin(uTime * 0.37 + ph * 0.5);
-  float s = (sin(uTime * 1.1 + ph) * 0.6 + sin(uTime * 2.3 + ph * 1.7) * 0.25) * gust;
-  transformed.xz += vec2(0.8, 0.6) * s * 0.0022 * h * h;
-  transformed += leaf * normal * sin(uTime * 7.0 + sway * 40.0 + ph) * 0.045 * gust;
+  // the whole tree leans over as a gust comes by, rocks in it and recovers; the cards flutter
+  float gust = min(gustAt(ip.xz), 1.8);
+  float s = (sin(uTime * 1.1 + ph) * 0.6 + sin(uTime * 2.3 + ph * 1.7) * 0.25) * (0.35 + 0.6 * gust);
+  transformed.xz += way * (s + 0.75 * gust) * 0.0022 * h * h;
+  transformed += leaf * normal * sin(uTime * 7.0 + sway * 40.0 + ph) * 0.045 * (0.25 + 0.8 * gust);
   mat4 im = mat4(1.0);
 #ifdef USE_INSTANCING
   im = instanceMatrix;

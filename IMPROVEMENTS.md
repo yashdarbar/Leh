@@ -21,7 +21,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | | **Part 2: a living place** | | |
 | 7 | Sound | Large | Doing (the jeep is done, the places are not) |
 | 8 | A sun that moves by itself | Medium | Built, waiting for your look |
-| 9 | Wind and weather | Medium | To do |
+| 9 | Wind and weather | Medium | Built, waiting for your look |
 | 10 | Life on the road | Large | To do |
 | 11 | Better dust, fields and trees | Medium | Built, waiting for your look |
 | | **Part 3: things to do** | | |
@@ -244,12 +244,31 @@ With the old gravel put back as a test, the jeep drove exactly as it did before,
 
 ### 9. Wind and weather
 
-- [ ] Cloud shadows sliding over the slopes.
-- [ ] Gusts that move flags, trees, grass and dust together.
-- [ ] Light snow on the passes.
-- [ ] Now and then a grey, windy day, with the far ranges fading out.
+**Built:**
+- [x] Cloud shadows sliding over the slopes.
+- [x] **Gusts:** one wind moves everything. Its gusts cross the land as long uneven fronts, about 60 to 140 m apart, so you can watch one cross a field, bend the poplars and reach the flags. Thin dust lifts off dry, open ground when one passes: never off fields, water, tar or snow. You hear the same gusts.
+- [x] **Snow on Chang La:** light snow falls near the top, in flurries, and thins out some way down on both sides. It is thicker on a grey day. The headlamps light it up at night. None falls inside the jeep.
+- [x] **Grey days:** about one drive in four. A lid of dark cloud with a hole here and there, so patches of sun wander over the slopes. The far ranges fade out, and the wind is about half as strong again. Never two in a row, and never the first drive.
+- [x] **The view is safe:** a grey day clears from the golden hour on, so sunset, dusk, night and the first sight of the lake look as before.
+- [x] **Fair days differ too:** more or fewer clouds (never fewer at sunset), in other places, clearer or hazier air, more or less wind. Each new morning also draws a new day.
+
+**To try it:** `?weather=grey`, `?weather=fair`, or `?weather=clear` (always the same plain day, as the game looked before). `?km=67&weather=grey` starts at the snow.
+
+**Tested without a browser:**
+- On `?weather=clear` the picture is the same as before, at 9 places and hours. Driving, tyres, camp, photo mode and the arrival work the same on clear and grey days.
+- The view from the driver's seat inside the jeep is unchanged. No snowflake is drawn inside it.
+- 20,000 drives drawn: 28% were grey, never two running, and the first was always fair.
+- The same spot on nine fair days: cloud covered from 1% to 34% of the sky.
+- On a grey day the far ranges stand out about a third to a half less. By sunset nothing of the grey is left.
+- A fair day with few clouds lost the red of its sunset at first. That is mended.
+
+**Speed:** no difference that can be measured, on the high or the low setting, on a clear or a grey day.
+
+**Still to look at in the game:** how dark the grey sky is, how thick the snow falls on Chang La, how easily the gusts can be seen crossing the fields, and how much dust they lift.
 
 **Done when:** two drives on the same road don't look the same.
+
+**Files:** `src/wind.ts` (the gusts), `src/weather.ts` (what kind of day), `src/snowfall.ts` (the snow), with parts in `src/daytime.ts`, `src/light.ts`, `src/sky.ts`, `src/water.ts`, `src/pangong.ts`, `src/cover.ts`, `src/flora.ts`, `src/kit.ts`, `src/dust.ts`, `src/pass.ts`, `src/passair.ts`, `src/road.ts`, `src/terrain.ts`, `src/hud.ts`, `src/sound.ts`, `src/jeepsound.ts`, `src/props.ts`, `src/main.ts`
 
 ### 10. Life on the road
 

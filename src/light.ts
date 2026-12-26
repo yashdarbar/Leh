@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIGHT_DIR, SUN_POS, atTimes, numAtTimes } from './daytime';
+import { LIGHT_DIR, SUN_POS, atTimes, inGrey, numAtTimes } from './daytime';
 import { noiseTexture } from './noisetex';
 
 // What every material shares about the light, put into three.js's own shaders:
@@ -17,7 +17,7 @@ const airBlue = share(new THREE.Color(0x6f92c9).multiplyScalar(0.95)); // the bl
 const airSun = share(new THREE.Color(0xffe2bc).multiplyScalar(1.25)); // the haze looking toward the sun
 const sunSky = share(new THREE.Vector4(0, 1, 0, 0.55)); // toward the sun, and how strongly the haze glows there
 const lightDir = share(new THREE.Vector3(0, 1, 0));
-const cloudMove = share(new THREE.Vector2()); // how far the clouds' shadows have drifted
+const cloudMove = share(new THREE.Vector4()); // how far the clouds' shadows have drifted (x, z), how grey the day is, more cloud or less
 /** the shade maps' places in the world: x0, z0, 1/width, 1/depth */
 export const boxNear = share(new THREE.Vector4(0, 0, 1, 1)), boxFar = share(new THREE.Vector4(0, 0, 1, 1));
 /** the shade maps themselves (the map, the far ranges); filled in by SunShade before anything is drawn */
@@ -26,7 +26,9 @@ export const shareTexture = (i: number, t: THREE.Texture) => { shadeTex[i] = sha
 
 atTimes(airBlue, [0x7f93c4, 0.72], [0x6470ac, 0.42], [0x3a4a80, 0.28], [0x1b2645, 0.4]);
 atTimes(airSun, [0xffc27c, 1.3], [0xff8c44, 1.0], [0xc86848, 0.34], [0x2a3866, 0.6]);
-numAtTimes([0.55, 0.75, 0.95, 0.8, 0.3], (v) => { sunSky.w = v; });
+numAtTimes([0.55, 0.75, 0.95, 0.8, 0.3], (v) => { sunSky.w = v; }, 0.3);
+inGrey(airBlue, 0x9aa8bc, 0.72);
+inGrey(airSun, 0xd6d8dc, 0.7);
 
 const uniforms = {
   uAirBlue: { value: airBlue },
@@ -42,8 +44,8 @@ const uniforms = {
 Object.assign(THREE.UniformsLib.fog, uniforms);
 for (const lib of Object.values(THREE.ShaderLib)) if (lib.uniforms.fogColor) Object.assign(lib.uniforms, uniforms);
 
-/** the clouds' shadows drift on; call once a frame */
-export const driftClouds = (t: number) => { cloudMove.set(t * 7, t * 2.5); };
+/** the clouds' shadows drift on; call once a frame, with the day's weather (weather.ts) */
+export const driftClouds = (t: number, w: { grey: number; cloud: number; from: readonly [number, number] }) => { cloudMove.set(t * 7 + w.from[0] * 2600, t * 2.5 + w.from[1] * 2600, w.grey, w.cloud); };
 
 /** call after setTime */
 export function syncLight() {
@@ -68,9 +70,11 @@ export const SUN_GLSL = /* glsl */ `
   }
   // and how much of it the clouds let by
   float cloudSun(vec3 p) {
-    vec2 uv = (p.xz + uCloudMove) / 2600.0;
+    vec2 uv = (p.xz + uCloudMove.xy) / 2600.0;
     float c = textureLod(tCloud, uv, 0.0).a * 0.8 + textureLod(tCloud, uv * 2.3 + 0.31, 0.0).r * 0.2;
-    return 1.0 - 0.5 * smoothstep(0.55, 0.64, c) * smoothstep(0.1, 0.45, uLightDir.y);
+    float sun = 1.0 - 0.5 * smoothstep(0.55, 0.64, c + uCloudMove.w) * smoothstep(0.1, 0.45, uLightDir.y);
+    // under a grey sky little of it is left, but for a hole here and there that lets a patch of it through
+    return mix(sun, mix(0.75, 0.1, smoothstep(0.32, 0.41, c)), uCloudMove.z);
   }
 `;
 THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
@@ -87,7 +91,7 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
   uniform vec4 uSunSky, uShadeA, uShadeB;
   uniform highp sampler2D tShade[2];
   uniform sampler2D tCloud;
-  uniform vec2 uCloudMove;
+  uniform vec4 uCloudMove;
   varying vec3 vFogView;
   #ifdef FOG_EXP2
     uniform float fogDensity;

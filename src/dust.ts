@@ -2,17 +2,16 @@ import * as THREE from 'three';
 import { atTimes } from './daytime';
 import { noiseTexture } from './noisetex';
 import { SUN_GLSL } from './light';
+import { WIND, WIND_SPEED, gustAt } from './wind';
 
 // The dust a jeep raises on a dirt road, and in white the smoke of its tyres on tarmac.
 //
 // Each puff is a flat card turned to the camera, with a ragged cloud drawn on it: the noise eats into it from the edge,
 // further as it ages, so it frays and thins out instead of fading as a disc. It leaves the wheel small and thick, swells,
-// slows in the air and then goes with the wind (the same wind as in the grass and the trees), so that a long trail hangs
+// slows in the air and then goes with the wind (wind.ts: the same gusts as in the grass and the trees), so that a long trail hangs
 // over the road behind and leans away from it. The side towards the sun is lit, and against a low sun it glows.
 
-const WIND = new THREE.Vector2(0.8, 0.6);
-
-export interface DustOpts { color?: number; opacity?: number; /** how wide a puff gets (m) */ wide?: number; /** how long it lasts (s) */ life?: number; count?: number }
+export interface DustOpts { color?: number; opacity?: number; /** how wide a puff gets (m) */ wide?: number; /** how long it lasts (s) */ life?: number; count?: number; /** how much of the wind it takes */ light?: number }
 
 export class Dust {
   readonly mesh: THREE.Mesh;
@@ -20,6 +19,7 @@ export class Dust {
   private n: number;
   private life: number;
   private wide: number;
+  private light: number;
   // each puff: where it is, how it moves, its age and life (s), its size at first and at last, its turn, the ground
   // under it, and the colour of the earth it came from
   private p: { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; r0: number; r1: number; turn: number; spin: number; seed: number; ground: number; tint: number[] }[] = [];
@@ -29,11 +29,10 @@ export class Dust {
   private next = 0;
   private wheel = 0;
   private acc = 0;
-  private time = 0;
 
   /** earth: the colour of the ground at a place, if the dust takes after it */
-  constructor({ color = 0xcdb69a, opacity = 0.38, wide = 2.9, life = 4.4, count = 150 }: DustOpts = {}, private earth?: (x: number, z: number, out: number[]) => void) {
-    this.n = count; this.life = life; this.wide = wide;
+  constructor({ color = 0xcdb69a, opacity = 0.38, wide = 2.9, life = 4.4, count = 150, light = 1 }: DustOpts = {}, private earth?: (x: number, z: number, out: number[]) => void) {
+    this.n = count; this.life = life; this.wide = wide; this.light = light;
     // lit by the sun where it reaches, by the sky alone in the ridges' shade
     const c = new THREE.Color(color), shade = c.clone().multiply(new THREE.Color(0xc0d0f0)).multiplyScalar(0.55);
     const by = (hex: number, k: number) => new THREE.Color(hex).multiply(c).multiplyScalar(k);
@@ -59,7 +58,7 @@ export class Dust {
         uniform vec3 uLightDir;
         uniform highp sampler2D tShade[2];
         uniform sampler2D tCloud;
-        uniform vec2 uCloudMove;
+        uniform vec4 uCloudMove;
         varying vec2 vC, vQ;
         varying vec3 vTint, vLight, vWay;
         varying vec4 vPuff; // age, seed, sun, how much of it the camera sees
@@ -117,7 +116,6 @@ export class Dust {
 
   /** rate: how hard the wheels are raising it (0 to about 200) */
   update(dt: number, emitters: THREE.Vector3[], rate: number, carVel: THREE.Vector3) {
-    this.time += dt;
     this.acc += 30 * (1 - Math.exp(-rate / 60)) * dt * (this.n / 150);
     const R = Math.random, base = _base;
     while (this.acc > 1 && emitters.length) {
@@ -140,7 +138,7 @@ export class Dust {
       if ((q.age += dt) > q.life) continue;
       const a = q.age / q.life;
       // the wind takes it once its own way is spent; it comes in gusts, and is stronger a little above the ground
-      const w = (1.1 + 0.8 * Math.sin(this.time * 0.6 + q.x * 0.03)) * (0.5 + 0.5 * Math.min(1, (q.y - q.ground) / 1.5));
+      const w = this.light * (0.35 + 1.8 * gustAt(q.x, q.z)) * (0.5 + 0.5 * Math.min(1, (q.y - q.ground) / 1.5));
       q.vx = WIND.x * w + (q.vx - WIND.x * w) * slow; q.vz = WIND.y * w + (q.vz - WIND.y * w) * slow; q.vy = 0.12 + (q.vy - 0.12) * slow;
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
       P.set([q.x, q.y, q.z, q.r0 + (q.r1 - q.r0) * (1 - Math.exp(-2.6 * a)) / 0.926], k * 4);
@@ -154,3 +152,29 @@ export class Dust {
   }
 }
 const _base: number[] = [];
+
+/** What the gusts lift off the bare valley floors round the camera: a few thin low puffs that run with the wind as a
+ *  front goes by. bare: whether there is loose dry ground at a place, and how high it lies. */
+export class LandDust {
+  readonly dust: Dust;
+  private at: THREE.Vector3[] = [];
+  private spots = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  private way = new THREE.Vector3();
+  private vel = new THREE.Vector3(WIND.x * WIND_SPEED, 0, WIND.y * WIND_SPEED);
+
+  constructor(low: boolean, earth: (x: number, z: number, out: number[]) => void, private bare: (x: number, z: number) => number | null) {
+    this.dust = new Dust({ opacity: 0.15, wide: 6.5, life: 4.6, count: low ? 22 : 44, light: 2.2 }, earth);
+  }
+
+  update(dt: number, camera: THREE.Camera, jeep: THREE.Vector3) {
+    this.at.length = 0;
+    const f = camera.getWorldDirection(this.way), yaw = Math.atan2(f.x, f.z);
+    for (const p of this.spots) {
+      const a = yaw + (Math.random() - 0.5) * 2.2, r = 16 + 64 * Math.random(), x = camera.position.x + Math.sin(a) * r, z = camera.position.z + Math.cos(a) * r;
+      if (gustAt(x, z) < 0.85 || Math.hypot(x - jeep.x, z - jeep.z) < 14) continue;
+      const y = this.bare(x, z);
+      if (y !== null) this.at.push(p.set(x, y, z));
+    }
+    this.dust.update(dt, this.at, this.at.length ? 60 * this.at.length : 0, this.vel);
+  }
+}

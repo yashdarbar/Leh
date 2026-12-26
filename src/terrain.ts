@@ -892,6 +892,11 @@ export class Terrain {
   plotAt(x: number, z: number) { return plotAt(x, z, this.fieldiness); }
   /** whether a place is inside a field, further than `bank` metres from its edge */
   inField(x: number, z: number, bank = 0) { return this.fieldiness(x, z) >= 0.3 && ((p) => p.on && p.edge > bank)(this.plotAt(x, z)); }
+  /** how green a place is, roughly: its field or its meadow, 0..1 */
+  greenAt(x: number, z: number) {
+    const i = clamp(Math.round((x - this.x0) / CELL), 0, this.nx - 1), j = clamp(Math.round((z - this.z0) / CELL), 0, this.nz - 1), k = (j * this.nx + i) * 4;
+    return Math.max(this.cover[k], this.cover[k + 1]) / 255;
+  }
   /** no field within r of here (a house stands on it) */
   noField(x: number, z: number, r: number) {
     const n = Math.ceil((r + 9) / CELL), ci = Math.round((x - this.x0) / CELL), cj = Math.round((z - this.z0) / CELL);
