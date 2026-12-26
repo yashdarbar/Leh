@@ -9,7 +9,7 @@ import { erode, settle, type Relief } from './erode';
 // that rises from the town to a crest with the pass in it, and runs out past the edge of the map. The old hills are still
 // there, riding on it; then water cuts new valleys into its flanks (erode.ts), and last the road is cut in.
 //
-// Like Ser Kangri (horn.ts) it is set down on the finished land, so nothing outside it is changed by it.
+// It is set down on the finished land, so nothing outside it is changed by it.
 
 type Ground = (x: number, z: number) => number;
 

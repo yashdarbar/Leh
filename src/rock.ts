@@ -3,7 +3,7 @@ import { FIELD_GLSL } from './fields';
 import { noiseTexture } from './noisetex';
 import type { ReliefMap } from './relief';
 import type { CountryMap } from './country';
-import { PASS_GLSL, uPass, uPass2, uStall, STALL_GLSL, HORN_GLSL, HORN_ICE, uHorn } from './passair';
+import { PASS_GLSL, uPass, uPass2, uStall, STALL_GLSL } from './passair';
 
 // The ground's surface, for the map and for the far ranges. The vertices carry the broad colour of the country;
 // each pixel takes its fine shape from the relief map (relief.ts) and decides from that what lies there:
@@ -26,7 +26,6 @@ export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMa
     sh.uniforms.uPass = uPass;
     sh.uniforms.uPass2 = uPass2;
     sh.uniforms.uStall = uStall;
-    if (!o.far) sh.uniforms.uHorn = uHorn;
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
     if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
     sh.uniforms.tRubble = o.rubble;
@@ -51,7 +50,7 @@ uniform vec4 uGrid;
 #else
 varying vec3 vWNorm;
 #endif
-${FIELD_GLSL}${PASS_GLSL}${STALL_GLSL}${o.far ? '' : HORN_GLSL}
+${FIELD_GLSL}${PASS_GLSL}${STALL_GLSL}
 // height and its slope from the baked noise: (h, dh/du, dh/dv)
 vec3 nz3(vec2 uv) { vec4 t = texture2D(tNoise, uv); return vec3(t.r, (t.g * 2.0 - 1.0) * 32.0, (t.b * 2.0 - 1.0) * 32.0); }
 vec3 tN;      // the surface normal with all its detail (world)
@@ -162,11 +161,7 @@ float tSnow;`)
       float scour = d1.a * 0.55 + d2.r * 0.3 + texture2D(tNoise, P.xz / 3.7).r * 0.15 * (1.0 - smoothstep(60.0, 220.0, dist)) + 0.55 * (g - 0.45);
       lies = 1.0 - cold * smoothstep(0.5, 0.57, scour) * (1.0 - smoothstep(215.0, 260.0, P.y));
     }
-    float held = steep - 0.0011 * max(P.y - 230.0, 0.0);
-#ifndef FAR
-    if (cold > 0.0) held -= ${HORN_ICE.toFixed(2)} * atHorn(P.xz); // (the peak over the pass is iced up)
-#endif
-    tSnow = lies * smoothstep(line - 5.0, line + 12.0, P.y) * (1.0 - smoothstep(0.24, 0.4, held));
+    tSnow = lies * smoothstep(line - 5.0, line + 12.0, P.y) * (1.0 - smoothstep(0.24, 0.4, steep - 0.0011 * max(P.y - 230.0, 0.0)));
     // (the bare ground between is dark and damp with what has melted)
     if (cold > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.58, 0.58), cold * smoothstep(line - 26.0, line + 4.0, P.y) * (0.55 + 0.45 * smoothstep(0.35, 0.6, crust)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94) * (1.0 - cold * 0.26 * crust), tSnow);

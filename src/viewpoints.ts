@@ -203,7 +203,7 @@ export class Viewpoints {
 }
 
 /** the board itself: brown, on two posts, the same on both sides */
-export function brownBoard(lines: Parameters<typeof boardPicture>[0]) {
+function brownBoard(lines: Parameters<typeof boardPicture>[0]) {
   const w = 1.7, h = 0.74, up = 1.05, map = boardPicture(lines, '#54351f', w, h);
   const board = new THREE.BoxGeometry(w, h, 0.05).translate(0, up + h / 2, 0), uv = board.attributes.uv, dark = [8 / 512, 0.5];
   for (let i = 0; i < 16; i++) uv.setXY(i, dark[0], dark[1]); // (its rims, and the posts, are of the frame's colour)

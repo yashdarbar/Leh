@@ -33,7 +33,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 16 | Flat tyres, overheating and fuel | Large | Doing (the flat tyre is built, waiting for your look; heat and fuel are not) |
 | 22 | Mouse look and fullscreen | Small | Built, waiting for your look |
 | 23 | A big map, and a marker to follow | Medium | Built, waiting for your look |
-| 24 | A sharp peak to climb at Chang La | Medium | Built, waiting for your look |
+| 24 | A sharp peak to climb at Chang La | Medium | Taken out: it did not fit Ladakh |
 | 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
@@ -454,26 +454,24 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 
 **Files:** `src/bigmap.ts`, `src/mapland.ts`, `src/goal.ts`, `index.html`, with a few lines in `src/main.ts`, `src/hud.ts` and `src/logbook.ts`
 
-### 24. A sharp peak to climb at Chang La
+### 24. A sharp peak to climb at Chang La (taken out)
 
-**Before:** the land at the pass had the lowest skyline on the whole road, and no mountain had a shape you would know again.
+**What it was:** Ser Kangri, a sharp snow pyramid of 7,290 m just past the pass, with a gravel track up to a flat place at 6,640 m.
 
-- [x] **The peak:** Ser Kangri, just past the pass. Three sharp ridges and steep snow faces up to 7,290 m, as much as 138 m of game height above the old ground.
-- [x] **The track:** 750 m of gravel round the foot and up the back, with one full hairpin and several smaller bends, at a steady 17% or so. It leaves the road on the right, 50 m past the pass, at a brown board. Whitewashed stones mark the side where it drops away.
-- [x] **On top:** a flat place at 6,640 m, open to the west and the evening sun, with a cairn, a mast and flags. Stopping there counts as the tenth summit. The point above it is too steep for the jeep.
-- [x] It is on the little map and the big map, and in the logbook on Chang La's page.
+**Why it is gone:** peaks like that are not what you see around Leh. The game should follow the real land, so the natural hills came back on 27 December 2026.
 
-**What changed around it:** the land is the same as before beyond 290 m from the peak, and so is everything standing on it. The nine old summits kept their names, places and heights, so saved climbs still show. One old wheel track that ran where the new track goes is gone.
+- [x] The peak, its track, the brown board, the cairn and flags, and its marks on both maps and in the logbook are gone.
+- [x] A climb of it saved earlier is left out quietly. The other nine summits, and climbs of them, are the same.
 
-**The light:** in the evening, at golden hour and at sunset, exactly as much of the road lies in the sun as before. In the morning the peak throws a shadow over parts of the road from Sakti to Chang La (km 48 to 65), about a tenth of the whole road, and over the viewpoint "The Climb to Chang La". At sunrise it reaches km 64 to 67.
+**What changed around it:** nothing beyond 290 m from where it stood. The land, stones and wheel tracks there are the same as before the peak was built.
 
-**Speed:** 2% more triangles in the land. Building the land takes about half a second longer. How fast it draws has not been measured.
+**The light:** in the morning the road gets back the sun the peak took, from 915 to 1,015 of 1,102 points along it, and so does the viewpoint "The Climb to Chang La". No point on the road lost any sun, at any time of day.
 
-**Tested without a browser** (the game's own code): the land has no gaps; nothing solid stands on the track; the jeep's own physics drove up in 90 to 99 seconds and down in 101, without getting stuck; the ground and gravel shaders were compiled by this laptop's graphics driver; and all ten summits were climbed the same way.
+**Speed:** 2% fewer triangles in the land. How fast it draws has not been measured.
 
-**Still to look at in the game:** the shape from the road, the snow on the faces, the cut banks along the track, which may look dark from the back, and the speed at the pass.
+**Tested without a browser** (the game's own code): the whole world was compared with the one from before the peak, at both graphics settings; the jeep's own physics drove over Chang La both ways without a bump; every shader was compiled by this laptop's graphics driver; and the maps and the logbook passed their checks.
 
-**Files:** `src/horn.ts` and `src/climb.ts` are new. `src/terrain.ts`, `src/passair.ts`, `src/rock.ts`, `src/mapland.ts`, `src/peaks.ts`, `src/logbook.ts`, `src/bigmap.ts`, `src/pass.ts`, `src/road.ts`, `src/props.ts`, `src/tracks.ts` and `src/viewpoints.ts` have small changes.
+**Files:** `src/horn.ts` and `src/climb.ts` are deleted, and the lines for the peak are out of 13 other files.
 
 ### 25. A side road, from Leh up to Khardung La
 
@@ -487,7 +485,7 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 
 **Not as in reality:** the river leaves the map close to where the pass should be, so the road is swung about 20° to the east. The real road is longer than 27 km too, because bends get lost when the land is squeezed.
 
-**What changed around it:** beyond the new land, the ground and everything on it stand where they stood. By the start of the new road, 27 things (trees, stones and the like) were set up or down with the ground, 5 m at most. The few houses in Leh that stood in the way of it are gone. The Leh Palace hill and the ten summits are the same.
+**What changed around it:** beyond the new land, the ground and everything on it stand where they stood. By the start of the new road, 27 things (trees, stones and the like) were set up or down with the ground, 5 m at most. The few houses in Leh that stood in the way of it are gone. The Leh Palace hill and the summits are the same.
 
 **The light:** the road to Pangong near Leh gets as much sun as before at every time of day. The village of Leh gets less in the morning, because there is a mountain behind it now: 74 of 172 points in the sun, where it was 95.
 

@@ -92,16 +92,12 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
       const gap = (a: number, b: number) => THREE.MathUtils.smoothstep(ds, a - 5, a) * (1 - THREE.MathUtils.smoothstep(ds, b, b + 5));
       return (1 - (side < 0 ? gap(-13, 15) : gap(-9, 21))) * (1 - (side < 0 ? 0.6 * gap(-35, -26) : 0)) * (1 - THREE.MathUtils.smoothstep(Math.abs(ds), reach - 90, reach - 5));
     };
-    group.add(ploughed(T, L.road, at, -reach, reach, low, 536, (ds, side) => {
-      const mid = at(ds, side * 6.5);
-      return open(ds, side) * THREE.MathUtils.smoothstep(T.horn.off(mid.x, mid.z), 0.8, 3); // (and not where the track up Ser Kangri goes off)
-    }));
+    group.add(ploughed(T, L.road, at, -reach, reach, low, 536, open));
     // lumps that have rolled off it
     for (let k = 0; k < (low ? 70 : 130); k++) {
       const side = rnd() < 0.5 ? -1 : 1, ds = (rnd() * 2 - 1) * (reach - 60), a = side * (4.35 + rnd() * rnd() * 1.3), sc = 0.1 + rnd() * rnd() * 0.3, turn = rnd() * 6.28, tip = rnd() - 0.5;
       if (open(ds, side) < 0.6) continue;
       const s = at(ds, a);
-      if (T.horn.off(s.x, s.z) < 0.5) continue;
       stone(mat(s.x, g(s.x, s.z) + sc * 0.25, s.z, turn, sc * 1.3, sc, sc * 1.1, tip, tip), 0.5, true);
     }
   }

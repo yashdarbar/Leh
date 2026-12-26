@@ -4,14 +4,13 @@ import { ROAD_HALF } from './layout';
 import { makeNearest } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
 import { rockMaterial } from './rock';
-import { atHorn, passAt, setPass, uHorn, uPass } from './passair';
+import { passAt, setPass, uPass } from './passair';
 import type { ReliefMap } from './relief';
 import { Far, FAR_CELL, FAR_PIECE } from './far';
 import { noiseAt } from './noisetex';
 import { erode, settle, cubicAt, type Relief } from './erode';
 import { Country } from './country';
 import { plotAt } from './fields';
-import { Horn } from './horn';
 import { Khardung } from './khardung';
 
 const CELL = 8;
@@ -119,10 +118,8 @@ export class Terrain implements Surface {
   patchTex!: THREE.DataTexture;
   patchHTex!: THREE.DataTexture;
   readonly group = new THREE.Group();
-  /** the sharp peak over Chang La, set down on the finished land; and the land as it lay before that. What is dealt out
-   *  over the whole map by chance goes by the latter, so that the peak changes nothing anywhere else. */
-  readonly horn: Horn;
-  /** and the mountains under the road from Leh to Khardung La, set down the same way */
+  /** the mountains under the road from Leh to Khardung La, set down on the finished land; and the land as it lay before that.
+   *  What is dealt out over the whole map by chance goes by the latter, so that they change nothing anywhere else. */
   readonly khardung: Khardung;
   before!: Surface & { readonly beds: Float32Array };
   /** the ranges beyond the map */
@@ -162,8 +159,6 @@ export class Terrain implements Surface {
     this.nz = Math.ceil((b.z1 - b.z0) / CELL / 10) * 10 + 1;
     this.heights = new Float32Array(this.nx * this.nz);
     setPass(L.road.at(L.sChangLa), L.side.road.at(L.side.sTop));
-    this.horn = new Horn(L);
-    uHorn.value.set(this.horn.tip.x, this.horn.tip.z, 190);
     this.khardung = new Khardung(L);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     // (out to the horizon: the far ranges end 7.2 km past the map)
@@ -366,7 +361,6 @@ export class Terrain implements Surface {
 
     this.streams(dRoad, dRiver, dLake, ramp);
     this.refine();
-    this.raise();
     this.lift(ukAt, talusAt);
     const normals = this.computeNormals();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
@@ -408,10 +402,10 @@ export class Terrain implements Surface {
     }
   }
 
-  /** how far the ground here has been raised by the peak over Chang La, or by the mountains under Khardung La (m) */
-  raised(x: number, z: number) { return this.horn.near(x, z) || this.khardung.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
+  /** how far the ground here has been raised by the mountains under Khardung La (m) */
+  raised(x: number, z: number) { return this.khardung.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
 
-  /** how much a point lies in a dry stream bed, 0..1 (as the land lay before the peak over Chang La) */
+  /** how much a point lies in a dry stream bed, 0..1 (as the land lay before the road to Khardung La) */
   bedAt(x: number, z: number) {
     const i = Math.round((x - this.x0) / CELL), j = Math.round((z - this.z0) / CELL);
     return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? 0 : this.before.beds[j * this.nx + i];
@@ -451,44 +445,10 @@ export class Terrain implements Surface {
   }
   private shoreK: (x: number, z: number) => number = () => 0;
 
-  /** Set the peak over Chang La down on the land, with 2 m ground along its track and at its tops. */
-  private raise() {
-    const { nx, horn, heights: H, patchOf } = this, road = this.L.road, nr = makeNearest(), S = SV * SV;
-    const before = (this.before = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH, beds: this.floors.filter((_, k) => k % 2 === 0) });
-    const at = (v: number, v0: number) => Math.round((v - v0) / CELL), n = Math.ceil(horn.reach / CELL);
-    const ci = at(horn.tip.x, this.x0), cj = at(horn.tip.z, this.z0), cells: number[] = [];
-    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
-      const k = j * nx + i, up = (H[k] = horn.height(this.x0 + i * CELL, this.z0 + j * CELL, H[k])) - before.heights[k];
-      // (no stream runs under it any more)
-      this.floors[k * 2] *= 1 - smoothstep(0.3, 2, Math.abs(up));
-    }
-    let count = this.patchH.length / S;
-    for (let j = cj - n; j < cj + n; j++) for (let i = ci - n; i < ci + n; i++) {
-      const k = j * nx + i, fine = horn.fine(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL, CELL * 0.75) > 0;
-      if (patchOf[k] < 0 && fine) patchOf[k] = count++;
-      if (patchOf[k] >= 0 && (fine || [k, k + 1, k + nx, k + nx + 1].some((q) => H[q] !== before.heights[q]))) cells.push(k);
-    }
-    const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
-    P.set(this.patchH); R.set(this.patchR);
-    for (const k of cells) {
-      const i = k % nx, j = (k / nx) | 0;
-      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
-        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, o = (patchOf[k] * SV + v) * SV + u, w = horn.fine(x, z);
-        let h = this.triMix(H, 1, 0, i, j, u / SUB, v / SUB);
-        if (w > 0) h = lerp(h, horn.height(x, z, this.heightAt(x, z, before)), w);
-        if (road.nearest(x, z, ROAD_OUT, nr)) h = lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d));
-        P[o] = h;
-        // (nothing grows on the track either)
-        R[o] = Math.min(R[o], ROAD_HALF + Math.max(0, horn.off(x, z)));
-      }
-    }
-    this.patchH = P;
-    this.patchR = R;
-  }
-
   /** Raise the mountains under the road to Khardung La, in the map and past its edge, and cut the road into them. */
   private lift(high: (x: number, z: number) => number, steep: (x: number, z: number) => number) {
-    const { nx, nz, khardung: K, heights: H, patchOf, before, far: F } = this, S = SV * SV, nr = makeNearest(), ns = makeNearest();
+    const { nx, nz, khardung: K, heights: H, patchOf, far: F } = this, S = SV * SV, nr = makeNearest(), ns = makeNearest();
+    const before = (this.before = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH, beds: this.floors.filter((_, k) => k % 2 === 0) });
     K.measure((x, z) => (this.inBounds(x, z) ? this.heightAt(x, z, before) : F.surface(x, z)), 60);
     /** a piece of a grid of heights (its first point at ox, oz), lifted */
     const piece = (h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, edge?: (x: number, z: number) => [number, number]) => {
@@ -634,11 +594,8 @@ export class Terrain implements Surface {
         const h = H[k];
         const ny = N[k * 3 + 1], nzn = N[k * 3 + 2];
         const slope = 1 - ny;
-        // (the peak over Chang La: how much a point belongs to it, and how far it is from the middle of the road or, just
-        // so, of the track up there)
-        const peak = this.horn.near(x, z) ? atHorn(x, z) : 0;
-        const dAll = Math.min(dRoad[k], ROAD_HALF + Math.max(0, this.khardung.off(x, z)));
-        const dr = this.horn.near(x, z) ? Math.min(dAll, ROAD_HALF + Math.max(0, this.horn.off(x, z))) : dAll;
+        // (how far it is from the middle of either road)
+        const dr = Math.min(dRoad[k], ROAD_HALF + Math.max(0, this.khardung.off(x, z)));
 
         this.country(x, z, h, slope, noise, noise2, c);
         const fine = noise.noise(x / 40, z / 40) * 0.06;
@@ -656,7 +613,7 @@ export class Terrain implements Surface {
         }
         let meadow = 1 - smoothstep(14, 46 + 14 * noise.noise(x / 60, z / 60), dRiver[k]);
         const flat = 1 - smoothstep(0.08, 0.18, slope), level = 1 - smoothstep(0.13, 0.24, slope); // (a field lies on a slope too, in steps)
-        const offRoad = smoothstep(9, 15, dAll);
+        const offRoad = smoothstep(9, 15, dr);
         const sown = field * smoothstep(13, 19, dRiver[k]);
         field = sown * level * offRoad;
         meadow *= flat * offRoad * (1 - field) * smoothstep(10, 14, dRiver[k]);
@@ -694,8 +651,8 @@ export class Terrain implements Surface {
         cover[k * 4 + 1] = Math.round(Math.min(1, meadow) * 255);
         cover[k * 4 + 2] = Math.round(clamp(tufts, 0, 1) * 255);
         cover[k * 4 + 3] = Math.round(clamp(peb, 0, 1) * 255);
-        this.crag[k * 2] = lerp(this.cragAt(x, z, noise2), 0.55, peak);
-        this.crag[k * 2 + 1] = lerp(this.kind.get('cut', x, z), 1.15, peak);
+        this.crag[k * 2] = this.cragAt(x, z, noise2);
+        this.crag[k * 2 + 1] = this.kind.get('cut', x, z);
 
         out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
       }
@@ -930,7 +887,7 @@ export class Terrain implements Surface {
             const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
             pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
             // its own slope near the road, turning into the coarse grid's where they join
-            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), this.horn.fine(x, z), this.khardung.fine(x, z));
+            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), this.khardung.fine(x, z));
             const e = CELL / SUB;
             let ax = 0, ay = 1, az = 0;
             if (near > 0) {

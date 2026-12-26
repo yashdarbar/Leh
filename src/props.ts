@@ -19,7 +19,6 @@ import { noiseTexture, noiseAt } from './noisetex';
 import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
-import { buildClimb } from './climb';
 import { buildKhardungTop } from './khardungtop';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
@@ -27,8 +26,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const group = new THREE.Group();
   const rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
-  /** how steep it was before the peak over Chang La was set down (horn.ts): what goes where is dealt out by that, so that
-   *  it stays the same on all the rest of the map; what can't lie on the peak is then left out (`keepOff`, below) */
+  /** how steep it was before the mountains under Khardung La were raised (khardung.ts): what goes where is dealt out by that,
+   *  so that it stays the same on all the rest of the map; what can't lie on them is then left out (`keepOff`, below) */
   const leant = (x: number, z: number) => T.slopeAt(x, z, T.before);
   setKitQuality(low);
   const material = buildingMaterial(low);
@@ -307,7 +306,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     placeSign(sign, pt, -1, 7.6);
   }
 
-  // --- the summits (Ser Kangri has its own: climb.ts): a cairn, a mast, and prayer flags down to the rocks round it -------------
+  // --- the summits: a cairn, a mast, and prayer flags down to the rocks round it -------------
   const wood = new THREE.MeshLambertMaterial({ color: 0x5a4a3a });
   const mastWithFlags = (x: number, z: number, high: number, n: number, near: number, far: number, sag: number) => {
     const y = g(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, high + 1, 7), wood);
@@ -321,7 +320,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     }
     colliders.add(x, z, 0.5);
   };
-  for (const p of peaks) if (!p.place) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05);
+  for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05);
   // and where the road ends, by the lake
   {
     L.road.at(L.road.length, pt);
@@ -398,9 +397,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
   scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null
-    // (nor on the track up Ser Kangri, nor on the peak's steep sides, where nothing would stay)
-    || (T.horn.near(x, z) && (T.horn.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))))
-    // (nor on the road to Khardung La, nor on its steep sides)
+    // (nor on the road to Khardung La, nor on its steep sides, where nothing would stay)
     || (T.khardung.near(x, z) && (T.khardung.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))));
   scatter.left.push(...gone);
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
@@ -532,8 +529,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || leant(x, z) > 0.42 || T.inField(x, z) || !colliders.free(x, z, 0.6)) return false;
     const s = sc * (0.7 + rnd() * 0.6);
     const shape = pick(set), place = mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), col = pick(cols);
-    // (nothing grows on top of the passes, nor on Ser Kangri)
-    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4 && (T.raised(x, z) < 1 || (T.khardung.near(x, z) && place.elements[13] < 110))) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
+    // (nothing grows on top of the passes)
+    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4 && (T.raised(x, z) < 1 || place.elements[13] < 110)) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
     return true;
   };
   for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
@@ -592,7 +589,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (boulder(x, z, 0.4 + Math.pow(rnd(), 3) * 2.6, 2)) placed++;
   }
   // the cairns under the summits' masts
-  for (const p of peaks) if (!p.place) for (let k = 0; k < 26; k++) {
+  for (const p of peaks) for (let k = 0; k < 26; k++) {
     const up = Math.floor(k / 9), a = k * 2.4, r = (1.15 - up * 0.42) * (0.75 + rnd() * 0.4), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, sc = 0.42 + rnd() * 0.2;
     scatter.add(pick(stoneGeos), mat(x, g(p.x, p.z) + up * 0.42, z, rnd() * 6.28, sc, sc * 0.9, sc, 0, 0), pick(rockCols), 500);
   }
@@ -641,11 +638,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const pass = buildPass(L, T, colliders, low, material, flags, lying);
   group.add(pass.group);
   {
-    const keepOff = scatter.keepOff, chalk = C(0xd9d5ca);
-    scatter.keepOff = null; // (what goes along the track is meant to lie there)
-    group.add(buildClimb(L, T, colliders, low, flags, wood, (m, white, shade) =>
-      scatter.add(stoneGeos[Math.floor(shade * 1.999)], m, white ? tint.copy(chalk).multiplyScalar(0.86 + 0.14 * ((shade * 7) % 1)) : rockCols[Math.floor(shade * 3.999)], white ? 420 : 500)));
-    // (and on top of Khardung La)
+    const keepOff = scatter.keepOff;
+    scatter.keepOff = null; // (what lies on top of Khardung La is meant to lie there)
     group.add(buildKhardungTop(L, T, colliders, low, material, flags, lying));
     scatter.keepOff = keepOff;
   }

@@ -168,7 +168,7 @@ if (wetK + gloss > 0.01) {
       const drop = pt[1] - T.heightAt(pt[0] + ox * 12, pt[2] + oz * 12);
       // on the inside of a tight bend the post would stand on the road itself
       const clear = !R.nearest(bx, bz, ROAD_HALF + 0.6, nb) || nb.d > ROAD_HALF + 0.5;
-      if (drop > 4.5 && clear && T.horn.off(bx, bz) > 1) {
+      if (drop > 4.5 && clear) {
         e.set(0, Math.atan2(-pt[4], pt[3]), 0);
         q.setFromEuler(e);
         blocks.push(new THREE.Matrix4().compose(new THREE.Vector3(bx, pt[1] + 0.3, bz), q, one));
@@ -188,7 +188,7 @@ if (wetK + gloss > 0.01) {
       for (const side of [-1, 1]) {
         const ox = -pt[4] * side, oz = pt[3] * side;
         const px = pt[0] + ox * (ROAD_HALF + 1.6), pz = pt[2] + oz * (ROAD_HALF + 1.6);
-        if (stops.at(px, pz, 0.5) || T.horn.off(px, pz) < 0.6) continue;
+        if (stops.at(px, pz, 0.5)) continue;
         poles.push(new THREE.Matrix4().makeTranslation(px, T.heightAt(px, pz) + 1.0, pz));
       }
     }

@@ -55,9 +55,7 @@ export function buildTracks(L: Layout, T: Terrain, colliders: Colliders) {
     paths.push(path);
   }
 
-  // (the track up Ser Kangri has taken the place of one: climb.ts)
-  for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.horn.off(x, z) < 1)) paths.splice(i, 1);
-  // (and none goes over the road to Khardung La, or up its steep new sides)
+  // (none goes over the road to Khardung La, or up its steep new sides)
   for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.khardung.off(x, z) < 2 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.36))) paths.splice(i, 1);
 
   // where the road ends: round in a loop, and back
