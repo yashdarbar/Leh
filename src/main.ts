@@ -440,6 +440,7 @@ async function init() {
 
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
+    jeep.seenFrom(camera.position);
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
     sky.update(t, middle);
     water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);

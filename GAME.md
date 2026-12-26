@@ -156,9 +156,10 @@ The first playable map, in this repo:
     - **Camera:** on a mountainside the chase camera leans with the slope.
     - Tested without a browser, steering straight for the highest point near by: 297 of 300 tops reached from the road, 196 of 200 in the far ranges, no roll-overs (before: 2 of 40, with 11 roll-overs).
   - Tested numbers: 0–100 km/h in about 10 s, a 132 km/h limit (100 off-road), 43 m to stop from 100, about 0.8 g in a corner with 4° of roll.
-- **The jeep's look** (`src/jeep.ts`, `src/envmap.ts`): a 4x4 in seven paints (black by default) with clear-coat that reflects a baked sky, mountains and sun.
-  - **Body:** wheel arches with flares, door lines and hinges, round headlamps behind domed lenses, a grille, winch, snorkel, rock sliders, mud flaps and a Ladakh number plate.
-  - **Roof and inside:** a soft top with clear windows, a dashboard, seats and a steering wheel that turns. The roof rack carries jerry cans, a bag, a tent roll and a string of prayer flags.
+- **The jeep's look** (`src/jeep.ts`, `src/jeepbody.ts`, `src/envmap.ts`): a 4x4 in seven paints (black by default) with clear-coat that reflects a baked sky, mountains and sun.
+  - **Two bodies:** `Jeep.seenFrom()` picks one for each picture. From the driver's seat it is the plain, straight-edged one (`src/jeep.ts`); from anywhere outside it is a rounder one with more on it (`src/jeepbody.ts`). The cabin, wheels, spare and flags are the same in both. A change to what the driver sees goes in the first, a change to the look from outside in the second. The physics know nothing of either.
+  - **Body from outside:** a domed bonnet, sides that bulge a little with a crease along them, rounded flares with their bolts, door lines, hinges and handles, a curved six-slot grille between round headlamps, shaped bumpers with a winch, hoop, tow rings and fog lamps, mirrors on arms, a snorkel, rock sliders, mud flaps, a fuel filler and a Ladakh number plate.
+  - **Roof and inside:** a soft top stretched over its hoops, with clear windows, a dashboard, seats and a steering wheel that turns. The roof rack, a basket of tube, carries jerry cans, a bag, a bedroll, a shovel and a string of prayer flags.
   - **Wheels and axles:** treaded tyres on spoked rims with brake calipers. Axles and shocks move with the suspension.
   - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
   - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.

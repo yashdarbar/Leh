@@ -2,15 +2,17 @@
 //
 // The body is one extruded side profile, so it has real wheel arches, a bonnet line and a tub. Around it are the
 // flares, bumpers, a winch, a snorkel, lamps, mirrors, a soft top with vinyl windows, a roof rack with jerry cans,
-// and a cabin you can see through the windscreen, with a steering wheel that turns. The axles and shock absorbers
-// under it move with the suspension, so you can watch the wheels articulate over rough ground. The paint is a
-// clear-coat over the base colour and reflects a baked sky (envmap.ts). Dust builds up on the lower body when you
-// drive off the tarmac, and a deep enough river crossing washes it off.
+// and a cabin you can see through the windscreen, with a steering wheel that turns. That body is the one you see from
+// the driver's seat; from outside the jeep wears a rounder one with the same cabin in it (jeepbody.ts, seenFrom).
+// The axles and shock absorbers under it move with the suspension, so you can watch the wheels articulate over rough
+// ground. The paint is a clear-coat over the base colour and reflects a baked sky (envmap.ts). Dust builds up on the
+// lower body when you drive off the tarmac, and a deep enough river crossing washes it off.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
+import { Parts, V, box, castAsOne, cyl, rb } from './parts';
+import { exterior } from './jeepbody';
 import { Vehicle, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
 
 export type { Ground, World, Controls };
@@ -25,68 +27,6 @@ export const PAINTS = [
   { name: 'Desert sand', color: 0xb99b72, rough: 0.55, metal: 0.1, coat: 0.6 },
   { name: 'Prayer-flag yellow', color: 0xd4920f, rough: 0.4, metal: 0.05, coat: 1 },
 ];
-
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const rb = (w: number, h: number, d: number, r = 0.04, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cyl = (r0: number, r1: number, h: number, seg = 16) => new THREE.CylinderGeometry(r0, r1, h, seg);
-
-/** Collects parts per material, then merges each material's parts into one mesh. */
-class Parts {
-  private map = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  private m = new THREE.Matrix4();
-  private q = new THREE.Quaternion();
-  private e = new THREE.Euler();
-  add(mat: THREE.Material, geo: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ'));
-    this.m.compose(V(x, y, z), this.q, V(1, 1, 1));
-    return this.addM(mat, geo, this.m);
-  }
-  addM(mat: THREE.Material, geo: THREE.BufferGeometry, m: THREE.Matrix4) {
-    let g = geo.clone().applyMatrix4(m);
-    if (g.index) g = g.toNonIndexed();
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    let list = this.map.get(mat);
-    if (!list) this.map.set(mat, (list = []));
-    list.push(g);
-    return g;
-  }
-  build(parent: THREE.Object3D, shadows = true) {
-    for (const [mat, list] of this.map) {
-      const mesh = new THREE.Mesh(mergeGeometries(list, false)!, mat);
-      list.forEach((g) => g.dispose());
-      mesh.castShadow = shadows && !(mat as THREE.MeshStandardMaterial).transparent;
-      mesh.receiveShadow = shadows;
-      parent.add(mesh);
-    }
-    this.map.clear();
-  }
-}
-
-/**
- * One mesh that throws the shadow of everything solid under `o`, in its place: the shadow needs no materials, so what is
- * dozens of draws for the eye is one for the sun. (In the picture itself it draws nothing.)
- */
-function castAsOne(o: THREE.Object3D) {
-  const list: THREE.BufferGeometry[] = [], at = new THREE.Matrix4();
-  o.updateMatrixWorld(true);
-  const inv = o.matrixWorld.clone().invert();
-  o.traverse((m) => {
-    if (!(m instanceof THREE.Mesh) || !m.castShadow || m.userData.forSun) return;
-    m.castShadow = false;
-    const g = new THREE.BufferGeometry(), from = m.geometry as THREE.BufferGeometry;
-    g.setAttribute('position', (from.index ? from.toNonIndexed() : from).attributes.position.clone());
-    list.push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
-  });
-  const geo = mergeGeometries(list, false)!;
-  geo.setDrawRange(0, 0);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-  mesh.castShadow = mesh.userData.forSun = true;
-  mesh.onBeforeShadow = () => geo.setDrawRange(0, Infinity);
-  mesh.onAfterShadow = () => geo.setDrawRange(0, 0);
-  o.add(mesh);
-}
 
 /** a little woven texture for the canvas top (used as a bump map) */
 function weaveTexture() {
@@ -189,6 +129,9 @@ function tyreGeometry(seg = 120) {
 export class Jeep {
   readonly group = new THREE.Group(); // the body's pose
   private body = this.group;
+  /** the body as the driver sees it, and as everybody else does: only one of them shows (seenFrom) */
+  private fromSeat = new THREE.Group();
+  private fromOutside = new THREE.Group();
   readonly phys = new Vehicle();
   private wheelPivots: THREE.Group[] = [];
   /** the four wheels as they turn, and the spare on the tailgate */
@@ -305,6 +248,14 @@ export class Jeep {
     return p.name;
   }
 
+  /** the eye is at p (world space): in the cabin the jeep shows the body made for the driver's view, else its real outside */
+  seenFrom(p: THREE.Vector3) {
+    this.group.updateWorldMatrix(true, false);
+    const { x, y, z } = this.group.worldToLocal(_eye.copy(p));
+    this.fromSeat.visible = Math.abs(x) < 0.8 && y > 1.33 && y < 2.05 && z > -1.9 && z < 0.55;
+    this.fromOutside.visible = !this.fromSeat.visible;
+  }
+
   /** where the two headlamps are and which way they point, in world space */
   lampPose(a: THREE.Vector3, b: THREE.Vector3, dir: THREE.Vector3) {
     this.body.updateWorldMatrix(true, false);
@@ -346,6 +297,34 @@ export class Jeep {
     const orange = std({ color: 0xc8571d, roughness: 0.75 }, 0.4);
     const plate = std({ map: plateTexture('LA 02 J 4512'), roughness: 0.35, metalness: 0.2 }, 0.8);
     const P = new Parts();
+    // dashboard, gauges, seats, a gear lever (right-hand drive, as in India): the same in both bodies
+    const cabinParts = (P: Parts) => {
+      P.add(cabin, rb(1.6, 0.2, 0.34, 0.05), 0, 1.36, 0.46, -0.15);
+      P.add(cabin, rb(0.46, 0.1, 0.16, 0.04), -0.4, 1.48, 0.42);
+      for (const gx of [-0.48, -0.32]) P.add(chrome, new THREE.TorusGeometry(0.045, 0.008, 6, 16), gx, 1.46, 0.335, 0.4);
+      for (const sx of [-0.4, 0.4]) {
+        P.add(seat, rb(0.5, 0.13, 0.5, 0.05), sx, 1.4, -0.2);
+        P.add(seat, rb(0.5, 0.62, 0.13, 0.05), sx, 1.72, -0.48, -0.15);
+        P.add(seat, rb(0.28, 0.14, 0.1, 0.04), sx, 2.06, -0.53, -0.15);
+      }
+      P.add(seat, rb(1.3, 0.13, 0.45, 0.05), 0, 1.4, -1.3);
+      P.add(seat, rb(1.3, 0.55, 0.12, 0.05), 0, 1.68, -1.58, -0.12);
+      P.add(cabin, cyl(0.012, 0.012, 0.25, 6), 0, 1.45, 0.05, -0.3);
+    };
+    // a string of prayer flags from the antenna to the rack, on both too
+    const flags = (P: Parts) => {
+      const cols = [0x2f6fd0, 0xf1f0ea, 0xd2352c, 0x2f9a4a, 0xf0c02e];
+      const a = V(SX - 0.05, 2.31, 0.64), b = V(0.8, 2.25, -1.85);
+      const cloth = std({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }, 0.2);
+      for (let k = 0; k < 10; k++) {
+        const t = (k + 0.5) / 10;
+        const p = a.clone().lerp(b, t);
+        p.y -= Math.sin(t * Math.PI) * 0.12;
+        const flag = new THREE.PlaneGeometry(0.11, 0.15), c = new THREE.Color(cols[k % 5]);
+        flag.setAttribute('color', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [c.r, c.g, c.b]), 3));
+        P.add(cloth, flag, p.x, p.y - 0.08, p.z, 0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2);
+      }
+    };
 
     // --- the body: one side profile with the wheel arches cut in, extruded across the width, edges rounded ---
     const AR = 0.56, AY = 0.5, BOT = 0.58;
@@ -471,18 +450,7 @@ export class Jeep {
       P.add(vinyl, box(0.01, 0.38, 0.68), sx * 0.885, 1.8, -1.2);
     }
     P.add(vinyl, box(1.3, 0.38, 0.01), 0, 1.8, -1.967);
-    // dashboard, gauges, seats, a gear lever (right-hand drive, as in India)
-    P.add(cabin, rb(1.6, 0.2, 0.34, 0.05), 0, 1.36, 0.46, -0.15);
-    P.add(cabin, rb(0.46, 0.1, 0.16, 0.04), -0.4, 1.48, 0.42);
-    for (const gx of [-0.48, -0.32]) P.add(chrome, new THREE.TorusGeometry(0.045, 0.008, 6, 16), gx, 1.46, 0.335, 0.4);
-    for (const sx of [-0.4, 0.4]) {
-      P.add(seat, rb(0.5, 0.13, 0.5, 0.05), sx, 1.4, -0.2);
-      P.add(seat, rb(0.5, 0.62, 0.13, 0.05), sx, 1.72, -0.48, -0.15);
-      P.add(seat, rb(0.28, 0.14, 0.1, 0.04), sx, 2.06, -0.53, -0.15);
-    }
-    P.add(seat, rb(1.3, 0.13, 0.45, 0.05), 0, 1.4, -1.3);
-    P.add(seat, rb(1.3, 0.55, 0.12, 0.05), 0, 1.68, -1.58, -0.12);
-    P.add(cabin, cyl(0.012, 0.012, 0.25, 6), 0, 1.45, 0.05, -0.3);
+    cabinParts(P);
     // steering wheel: its own object so it turns with the wheels
     this.steeringWheel.position.set(-0.4, 1.5, 0.22);
     this.steeringWheel.rotation.x = -0.45;
@@ -526,21 +494,16 @@ export class Jeep {
     P.add(olive, cyl(0.15, 0.15, 1.3, 14), 0.05, 2.39, -0.3, 0, 0, Math.PI / 2);
     for (const x of [-0.3, 0.4]) P.add(trim, new THREE.TorusGeometry(0.155, 0.012, 4, 16), x, 2.39, -0.3, 0, Math.PI / 2);
 
-    // a string of prayer flags from the antenna to the rack
-    {
-      const cols = [0x2f6fd0, 0xf1f0ea, 0xd2352c, 0x2f9a4a, 0xf0c02e];
-      const a = V(SX - 0.05, 2.31, 0.64), b = V(0.8, 2.25, -1.85);
-      const cloth = std({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }, 0.2);
-      for (let k = 0; k < 10; k++) {
-        const t = (k + 0.5) / 10;
-        const p = a.clone().lerp(b, t);
-        p.y -= Math.sin(t * Math.PI) * 0.12;
-        const flag = new THREE.PlaneGeometry(0.11, 0.15), c = new THREE.Color(cols[k % 5]);
-        flag.setAttribute('color', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [c.r, c.g, c.b]), 3));
-        P.add(cloth, flag, p.x, p.y - 0.08, p.z, 0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2);
-      }
-    }
-    P.build(this.body);
+    flags(P);
+    P.build(this.fromSeat);
+    // --- and the outside, for every other view -----------------------------------------------------------
+    const E = new Parts();
+    exterior(E, { paint, trim, steel, chrome, glass, vinyl, lens, lamp, tail, rev, amber, canvas: canvasM, seat, red, olive, orange, plate });
+    cabinParts(E);
+    flags(E);
+    E.build(this.fromOutside);
+    this.fromSeat.visible = false;
+    this.body.add(this.fromSeat, this.fromOutside);
 
     // --- wheels -----------------------------------------------------------------------------------------
     const tyre = tyreGeometry();
@@ -621,6 +584,9 @@ export class Jeep {
       this.body.add(s);
       this.shocks.push(s);
     }
+    // the shadows: each body its own, then what moves (thin sheets of canvas and steel throw one from either side)
+    castAsOne(this.fromSeat);
+    castAsOne(this.fromOutside, THREE.DoubleSide);
     castAsOne(this.body);
   }
 
@@ -719,4 +685,4 @@ export class Jeep {
   }
 }
 
-const _tilt = new THREE.Quaternion();
+const _tilt = new THREE.Quaternion(), _eye = new THREE.Vector3();
