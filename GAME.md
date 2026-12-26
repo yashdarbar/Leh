@@ -211,6 +211,7 @@ The first playable map, in this repo:
   - Prayer flags hang over the road and lie heaped round the chorten. There is a tin tea stall, parked motorbikes and an army hut. The stall's bulb burns at night; it is only a glow worked out for what stands near it, so it adds no light to the scene.
 
 - **Camp** (`src/camp.ts`): from the golden hour until dawn, `E` pitches the tent where the jeep stands, if there is dry, level ground beside it off the road and out of the fields.
+  - The tent is a mountain dome: two crossed poles in sleeves with the fly drawn tight between them, hooded vents, cords and pegs, and a porch with one side rolled up on the pale inner tent and its door.
   - The engine and the headlamps go off, the stove is lit, and a lantern hangs on the roof rack. That lantern is the jeep's own headlight, borrowed, so camping adds no light to the scene.
   - The camera looks to the sunset as the evening runs on, then turns to the Milky Way. The clock waits there until `E` lets the night go by to sunrise. A third `E` packs up and starts the engine.
 

@@ -30,7 +30,7 @@ const NIGHT = 4, SUNRISE = 6;
 const LEVEL = 0.15, BUMPY = 0.12;
 /** which way the camera looks: at night the Milky Way's core, low in the south (night.ts); in the morning the sunrise */
 const SOUTH = Math.atan2(0.15, 1), EAST = Math.atan2(0.87, -0.5);
-/** the tent: half its width, its height, half its length */
+/** the tent: half its width, its height, how far back from its middle it goes */
 const TW = 1.05, TH = 1.38, TL = 1.32;
 /** how far off the camera stands and how high, and half the height of what it sees (the camera's own stage view: 46 degrees) */
 const BACK = 14.5, EYE = 2.05, HALF = Math.tan(THREE.MathUtils.degToRad(23));
@@ -71,45 +71,93 @@ export function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, hex: number) 
 export const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
 export const can = (r: number, h: number, x: number, y: number, z: number, hex: number, r1 = r) => paint(new THREE.CylinderGeometry(r1, r, h, 14).translate(x, y, z), hex);
 
-/** a ridge tent: x across, z along it with the door at +z, y = 0 on the ground. The cloth, and what holds it up. */
+/**
+ * A mountain tent: two long poles crossed over it, the fly stretched tight between them, and in front a porch with one
+ * side rolled back. x across, z along it with the door at +z, y = 0 on the ground (the cloth goes a little under it, as
+ * the ground is never quite flat). The cloth, and what holds it up.
+ */
 export function tentGeometry() {
-  const cloth: THREE.BufferGeometry[] = [], FLY = 0xd9633a, HEM = 0xb04a28, WALL = 0xcf5c34, DOOR = 0xf0e2c4;
-  // the fly sheet: hung from the ridge, sagging a little along it and down its sides, its hem just into the ground
-  const NU = 10, NV = 8;
-  const at = (u: number, v: number) => { const a = Math.abs(v) * 1.08, h = TH - 0.06 * (1 - u * u); return V(Math.sign(v) * TW * a, h * (1 - a) - 0.08 * Math.sin(Math.PI * Math.min(a, 1)), u * TL); };
-  for (const side of [-1, 1]) {
-    for (const [v0, v1, hex] of [[0, 6 / NV, FLY], [6 / NV, 1, HEM]] as const) {
-      const pos: number[] = [], idx: number[] = [], rows = Math.round((v1 - v0) * NV);
-      for (let j = 0; j <= rows; j++) for (let i = 0; i <= NU; i++) { const p = at((i / NU) * 2 - 1, side * Math.max(1e-6, lerp(v0, v1, j / rows))); pos.push(p.x, p.y, p.z); }
-      for (let j = 0; j < rows; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; if (side > 0) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      cloth.push(paint(g, hex));
-    }
-  }
-  // the ends, a little inside it: the door is the pale inner tent, and glows the brighter for it
-  const end = (z: number, tri: [number, number][], hex: number) => {
-    const o = z > 0 ? tri : [tri[0], tri[2], tri[1]], g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(o.flatMap(([x, y]) => [x, y, z + Math.sign(z) * 0.1 * (1 - y / TH)]), 3));
-    g.computeVertexNormals();
-    cloth.push(paint(g, hex));
+  const cloth: THREE.BufferGeometry[] = [], gear: THREE.BufferGeometry[] = [];
+  const FLY = 0xd9633a, HEM = 0xa8452a, SLEEVE = 0x6e3020, INNER = 0xf0e2c4, NET = 0x9c9282, DARK = 0x4a4038, ALLOY = 0x9aa0a6, CORD = 0xe8dfc8, PEG = 0xc9b24a;
+  /** the dome itself: half its length, and its middle (the porch is in front of it) */
+  const B = 1.15, MID = B - TL;
+  /** how the poles bend: x how far out (1 at the ground), y how high */
+  const bend = new THREE.CatmullRomCurve3([V(1.015, -0.12, 0), V(1, 0, 0), V(0.955, 0.25, 0), V(0.865, 0.56, 0), V(0.7, 0.91, 0), V(0.46, 1.2, 0), V(0.21, 1.345, 0), V(0, TH, 0)]);
+  const upTo = (y: number) => { let a = 0, b = 1; for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (bend.getPoint(m).y < y) a = m; else b = m; } return a; };
+  const FOOT = upTo(0), SKIRT = upTo(0.17);
+  /** the four sides (0 the front, 1 the left, 2, 3): u from pole to pole, v up. Between the poles the cloth draws in, with a few creases */
+  const side = (k: number, u: number, v: number, out = 0) => {
+    const { x: q, y } = bend.getPoint(v), slack = Math.sin(Math.PI * v) * (1 - u * u);
+    const r = q * (1 - 0.022 * (1 - u * u) - 0.05 * slack) + 0.006 * slack * (Math.sin(7 * u + 5 * v + k) + 0.6 * Math.sin(13 * u - 8 * v)) + out, s = k > 1 ? -1 : 1;
+    return k % 2 ? V(s * TW * r, y, MID + s * B * q * u) : V(s * TW * q * u, y, MID + s * B * r);
   };
-  const top: [number, number] = [0, TH - 0.04], w = TW * 0.97, zf = TL - 0.16;
-  end(zf, [top, [-w, -0.06], [-0.42, -0.06]], WALL);
-  end(zf, [top, [-0.42, -0.06], [0.42, -0.06]], DOOR);
-  end(zf, [top, [0.42, -0.06], [w, -0.06]], WALL);
-  end(-zf, [top, [-w, -0.06], [w, -0.06]], WALL);
+  /** a piece of cloth: dusty at its foot */
+  const c = new THREE.Color(), dust = new THREE.Color(0xb39a7a);
+  const piece = (f: (u: number, v: number) => THREE.Vector3, [u0, u1, nu]: number[], [v0, v1, nv]: number[], hex: number) => {
+    const pos: number[] = [], col: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const p = f(lerp(u0, u1, i / nu), lerp(v0, v1, j / nv));
+      c.set(hex).lerp(dust, 0.4 * (1 - smoothstep(p.y, 0, 0.3)));
+      pos.push(p.x, p.y, p.z); col.push(c.r, c.g, c.b);
+      if (i && j) { const d = j * (nu + 1) + i, b = d - 1, a = b - nu - 1; idx.push(a, a + 1, b, b, a + 1, d); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    cloth.push(g.toNonIndexed());
+  };
+  const tube = (to: THREE.BufferGeometry[], p: THREE.Vector3[], r: number, hex: number, seg = p.length * 2) => to.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), seg, r, 6), hex));
+  const steps = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
-  const gear: THREE.BufferGeometry[] = [];
-  for (const s of [-1, 1]) {
-    const z = s * (TL + 0.02);
-    gear.push(rod(V(0, -0.1, z), V(0, TH + 0.07, z), 0.017, 0x8f949a));
-    for (const x of [-0.75, 0.75]) {
-      gear.push(rod(V(0, TH, z), V(x, 0.02, z + s * 0.85), 0.007, 0xe8dfc8), rod(V(x, 0.1, z + s * 0.9), V(x, -0.08, z + s * 0.82), 0.012, 0xc9b24a));
+  for (let k = 0; k < 4; k++) {
+    piece((u, v) => side(k, u, v), [-1, 1, 20], [0, SKIRT, 2], HEM);
+    piece((u, v) => side(k, u, v), [-1, 1, 20], [SKIRT, 1, 14], FLY);
+    // a hooded vent high on each long side
+    if (k % 2) {
+      piece((u, v) => side(k, u * 0.2, lerp(0.63, 0.74, v), 0.006), [-1, 1, 6], [0, 1, 2], DARK);
+      piece((u, v) => side(k, u * 0.24, lerp(0.61, 0.78, v), 0.008 + 0.075 * (1 - v) * Math.sqrt(1 - u * u)), [-1, 1, 8], [0, 1, 4], HEM);
     }
   }
+  // the poles, in their sleeves along the four edges; bare at the foot, where each stands in a loop with a peg through it;
+  // and from halfway up each a cord to a peg further out
+  for (const k of [0, 1]) tube(cloth, [...steps(SKIRT, 0.985, 11).map((v) => side(k, 1, v, 0.006)), ...steps(0.985, SKIRT, 11).map((v) => side(k + 2, 1, v, 0.006))], 0.017, SLEEVE, 44);
+  const peg = (x: number, z: number) => { const l = Math.hypot(x, z), ox = x / l, oz = z / l; gear.push(rod(V(x + ox * 0.05, 0.09, z + oz * 0.05), V(x - ox * 0.03, -0.12, z - oz * 0.03), 0.01, PEG), rod(V(x + ox * 0.05, 0.085, z + oz * 0.05), V(x + ox * 0.012, 0.075, z + oz * 0.012), 0.008, PEG)); };
+  for (let k = 0; k < 4; k++) {
+    const foot = side(k, 1, FOOT), hold = side(k, 1, 0.5, 0.02), sx = Math.sign(foot.x), sz = Math.sign(foot.z - MID), x = 1.68 * sx, z = sz > 0 ? 1.1 : -1.68, end = V(x, 0.05, z);
+    gear.push(rod(foot.clone().setY(-0.08), side(k, 1, SKIRT + 0.02), 0.01, ALLOY), rod(hold, end, 0.006, CORD));
+    const slide = hold.clone().lerp(end, 0.72);
+    gear.push(rod(slide, slide.clone().lerp(end, 0.12), 0.013, DARK));
+    peg(x, z);
+    peg(foot.x + 0.05 * sx, foot.z + 0.05 * sz);
+  }
+
+  // the porch: an arch on the front (s from its top down to the ground and under it), and out to a ridge that comes down
+  // to a peg. Its left side is closed; the right one is rolled up under a hood, and shows the pale inner tent with its door
+  const AW = 0.8, AH = 1.1, NOSE = 1.52;
+  const arch = (s: number, w: number, h: number) => { const a = Math.min(s, 1) * Math.PI / 2; return [w * Math.sin(a), s > 1 ? 1 - s : h * Math.cos(a)]; };
+  const onFront = (x: number, y: number, out: number) => { const v = upTo(y); return side(0, x / (TW * bend.getPoint(v).x), v, out); };
+  const crest = onFront(0, AH, 0.045).z, ridge = (y: number) => V(0, y, lerp(NOSE, crest, y / AH) - 0.05 * Math.sin(Math.PI * clamp(y / AH, 0, 1)));
+  const wing = (sx: number) => (t: number, s: number) => {
+    const [x, y] = arch(s, AW, AH), p = onFront(sx * x, y, 0.016).lerp(ridge(y), t), slack = Math.sin(Math.PI * t) * Math.sin(Math.PI * Math.min(s, 1)) * smoothstep(s, 0.25, 0.7);
+    return p.add(V(-sx, 0, -1).multiplyScalar(slack * (0.018 + 0.005 * Math.sin(8 * s + 11 * t))));
+  };
+  const HOOD = 0.36, sHem = 0.9;
+  piece(wing(-1), [0, 1, 8], [0, sHem, 12], FLY);
+  piece(wing(-1), [0, 1, 8], [sHem, 1.1, 2], HEM);
+  piece(wing(1), [0, 1, 8], [0, HOOD, 4], FLY);
+  tube(cloth, steps(0, 1, 9).map((s) => ridge(arch(s, AW, AH)[1])), 0.009, SLEEVE);
+  tube(cloth, steps(0, 1, 8).map((t) => wing(1)(t, HOOD)), 0.012, HEM);
+  tube(cloth, steps(HOOD - 0.02, 0.86, 8).map((s) => { const [x, y] = arch(s, AW, AH); return onFront(x, y, 0.045); }), 0.045, FLY);
+  for (const s of [0.45, 0.6, 0.76]) { const [x, y] = arch(s, AW, AH), p = onFront(x, y, 0.045), d = onFront(...(arch(s + 0.02, AW, AH) as [number, number]), 0.045).sub(p).normalize(); gear.push(paint(new THREE.TorusGeometry(0.046, 0.007, 4, 12).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), d)).translate(p.x, p.y, p.z), DARK)); }
+  peg(0, NOSE + 0.04);
+  const inner = (w: number, h: number, out: number) => (u: number, s: number) => { const [x, y] = arch(s, w, h); return onFront(u * x, y, out); };
+  piece(inner(AW - 0.025, AH - 0.035, 0.008), [-1, 1, 12], [0, 1.1, 14], INNER);
+  piece(inner(0.44, 0.9, 0.012), [-1, 1, 8], [0.02, 0.58, 5], NET);
+  const zip = inner(0.52, 0.98, 0.014);
+  tube(cloth, [...steps(0.97, 0.03, 10).map((s) => zip(-1, s)), ...steps(0.03, 0.97, 10).map((s) => zip(1, s))], 0.006, DARK, 40);
+  gear.push(paint(new THREE.BoxGeometry(1.16, 0.12, 0.36).translate(0, -0.038, MID + B + 0.13), 0x4b5350));
   return { cloth: mergeGeometries(cloth, false)!, gear: mergeGeometries(gear, false)! };
 }
 
