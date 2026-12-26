@@ -2,7 +2,7 @@ import type { Layout } from './layout';
 import { E0, V_SCALE } from './layout';
 import type { Terrain } from './terrain';
 import { makeNearest } from './polyline';
-import { passAt, uPass } from './passair';
+import { atHorn, HORN_ICE, passAt, uPass } from './passair';
 import { clamp, lerp, smoothstep } from './noise';
 
 // The land as a printed map shows it, for bigmap.ts: the ground's own colours made paler, lit from the north-west so
@@ -28,7 +28,7 @@ export function paintLand(L: Layout, T: Terrain) {
     const gx = (H[k + (i < nx - 1 ? 1 : 0)] - H[k - (i > 0 ? 1 : 0)]) / (2 * CELL), gz = (H[k + (j < nz - 1 ? nx : 0)] - H[k - (j > 0 ? nx : 0)]) / (2 * CELL), up = 1 / Math.hypot(gx, 1, gz);
     const lit = (0.53 * gx + 0.66 + 0.53 * gz) * up / 0.66; // 1: as bright as flat ground
     const field = T.cover[k * 4] / 255, meadow = T.cover[k * 4 + 1] / 255;
-    const line = 205 - 22 * gz * up - uPass.value.w * passAt(x, z) - T.kind.get('snow', x, z), snow = smoothstep(line - 4, line + 20, h) * (1 - smoothstep(0.32, 0.5, 1 - up));
+    const line = 205 - 22 * gz * up - uPass.value.w * passAt(x, z) - T.kind.get('snow', x, z), snow = smoothstep(line - 4, line + 20, h) * (1 - smoothstep(0.32, 0.5, 1 - up - HORN_ICE * atHorn(x, z)));
     const dark = clamp((1 - lit) * 0.7, 0, 0.6), light = clamp((lit - 1) * 0.8, 0, 0.42);
     for (let c = 0; c < 3; c++) {
       let v = lerp(toScreen[ground[k * 4 + c]], PAPER[c], 0.42);

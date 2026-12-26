@@ -4,13 +4,14 @@ import { ROAD_HALF } from './layout';
 import { makeNearest } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
 import { rockMaterial } from './rock';
-import { passAt, setPass, uPass } from './passair';
+import { atHorn, passAt, setPass, uHorn, uPass } from './passair';
 import type { ReliefMap } from './relief';
 import { Far, FAR_CELL, FAR_PIECE } from './far';
 import { noiseAt } from './noisetex';
 import { erode, settle, cubicAt, type Relief } from './erode';
 import { Country } from './country';
 import { plotAt } from './fields';
+import { Horn } from './horn';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -100,7 +101,10 @@ vec2 groundRoad(vec2 xz) {
 float groundH(vec2 xz) { return groundRoad(xz).x; }
 `;
 
-export class Terrain {
+/** the ground's heights: the grid's, which fine patch covers a cell of it (-1: none), and the patches' own */
+export interface Surface { readonly heights: Float32Array; readonly patchOf: Int32Array; readonly patchH: Float32Array }
+
+export class Terrain implements Surface {
   readonly nx: number;
   readonly nz: number;
   readonly x0: number;
@@ -114,6 +118,10 @@ export class Terrain {
   patchTex!: THREE.DataTexture;
   patchHTex!: THREE.DataTexture;
   readonly group = new THREE.Group();
+  /** the sharp peak over Chang La, set down on the finished land; and the land as it lay before that. What is dealt out
+   *  over the whole map by chance goes by the latter, so that the peak changes nothing anywhere else. */
+  readonly horn: Horn;
+  before!: Surface & { readonly beds: Float32Array };
   /** the ranges beyond the map */
   far!: Far;
   readonly material: THREE.MeshLambertMaterial;
@@ -152,6 +160,8 @@ export class Terrain {
     this.heights = new Float32Array(this.nx * this.nz);
     const top = L.road.at(L.sChangLa);
     setPass(top[0], top[2]);
+    this.horn = new Horn(L);
+    uHorn.value.set(this.horn.tip.x, this.horn.tip.z, 190);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     // (out to the horizon: the far ranges end 7.2 km past the map)
     this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);
@@ -352,8 +362,9 @@ export class Terrain {
     }
 
     this.streams(dRoad, dRiver, dLake, ramp);
-    const normals = this.computeNormals();
     this.refine();
+    this.raise();
+    const normals = this.computeNormals();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     this.buildChunks(normals, colors);
     this.buildFar(noise, noise2);
@@ -393,10 +404,13 @@ export class Terrain {
     }
   }
 
-  /** how much a point lies in a dry stream bed, 0..1 */
+  /** how far the peak over Chang La has raised the ground here (m) */
+  raised(x: number, z: number) { return this.horn.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
+
+  /** how much a point lies in a dry stream bed, 0..1 (as the land lay before the peak over Chang La) */
   bedAt(x: number, z: number) {
     const i = Math.round((x - this.x0) / CELL), j = Math.round((z - this.z0) / CELL);
-    return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? 0 : this.floors[(j * this.nx + i) * 2];
+    return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? 0 : this.before.beds[j * this.nx + i];
   }
 
   /** Cut the cells along the road and the waterlines into 2 m ones; lay the ground flat under the tarmac. */
@@ -432,6 +446,41 @@ export class Terrain {
     this.shoreK = shoreK;
   }
   private shoreK: (x: number, z: number) => number = () => 0;
+
+  /** Set the peak over Chang La down on the land, with 2 m ground along its track and at its tops. */
+  private raise() {
+    const { nx, horn, heights: H, patchOf } = this, road = this.L.road, nr = makeNearest(), S = SV * SV;
+    const before = (this.before = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH, beds: this.floors.filter((_, k) => k % 2 === 0) });
+    const at = (v: number, v0: number) => Math.round((v - v0) / CELL), n = Math.ceil(horn.reach / CELL);
+    const ci = at(horn.tip.x, this.x0), cj = at(horn.tip.z, this.z0), cells: number[] = [];
+    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+      const k = j * nx + i, up = (H[k] = horn.height(this.x0 + i * CELL, this.z0 + j * CELL, H[k])) - before.heights[k];
+      // (no stream runs under it any more)
+      this.floors[k * 2] *= 1 - smoothstep(0.3, 2, Math.abs(up));
+    }
+    let count = this.patchH.length / S;
+    for (let j = cj - n; j < cj + n; j++) for (let i = ci - n; i < ci + n; i++) {
+      const k = j * nx + i, fine = horn.fine(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL, CELL * 0.75) > 0;
+      if (patchOf[k] < 0 && fine) patchOf[k] = count++;
+      if (patchOf[k] >= 0 && (fine || [k, k + 1, k + nx, k + nx + 1].some((q) => H[q] !== before.heights[q]))) cells.push(k);
+    }
+    const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
+    P.set(this.patchH); R.set(this.patchR);
+    for (const k of cells) {
+      const i = k % nx, j = (k / nx) | 0;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, o = (patchOf[k] * SV + v) * SV + u, w = horn.fine(x, z);
+        let h = this.triMix(H, 1, 0, i, j, u / SUB, v / SUB);
+        if (w > 0) h = lerp(h, horn.height(x, z, this.heightAt(x, z, before)), w);
+        if (road.nearest(x, z, ROAD_OUT, nr)) h = lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d));
+        P[o] = h;
+        // (nothing grows on the track either)
+        R[o] = Math.min(R[o], ROAD_HALF + Math.max(0, horn.off(x, z)));
+      }
+    }
+    this.patchH = P;
+    this.patchR = R;
+  }
 
   /** The coarse heights rounded off with a cubic B-spline. */
   private smoothAt(i: number, j: number, u: number, v: number) {
@@ -523,6 +572,10 @@ export class Terrain {
         const h = H[k];
         const ny = N[k * 3 + 1], nzn = N[k * 3 + 2];
         const slope = 1 - ny;
+        // (the peak over Chang La: how much a point belongs to it, and how far it is from the middle of the road or, just
+        // so, of the track up there)
+        const peak = this.horn.near(x, z) ? atHorn(x, z) : 0;
+        const dr = this.horn.near(x, z) ? Math.min(dRoad[k], ROAD_HALF + Math.max(0, this.horn.off(x, z))) : dRoad[k];
 
         this.country(x, z, h, slope, noise, noise2, c);
         const fine = noise.noise(x / 40, z / 40) * 0.06;
@@ -560,10 +613,9 @@ export class Terrain {
           c.lerp(PAL.lakeBed, 1 - smoothstep(-8, -2, ld));
         }
         c.lerp(PAL.riverBed, 1 - smoothstep(8, 13, dRiver[k]));
-        c.lerp(PAL.shoulder, (1 - smoothstep(7, 13, dRoad[k])) * 0.9);
+        c.lerp(PAL.shoulder, (1 - smoothstep(7, 13, dr)) * 0.9);
 
         // what grows and lies on the ground here (drawn near the camera by the ground cover)
-        const dr = dRoad[k];
         const wet = smoothstep(8, 11, dRiver[k]) * smoothstep(-1, 2, ld);
         const bare = (1 - field) * (1 - meadow) * (1 - snow) * wet;
         const tufts = bare * (1 - beach) * (1 - smoothstep(0.22, 0.45, slope)) * smoothstep(ROAD_HALF + 1.5, ROAD_HALF + 5, dr)
@@ -574,8 +626,8 @@ export class Terrain {
         cover[k * 4 + 1] = Math.round(Math.min(1, meadow) * 255);
         cover[k * 4 + 2] = Math.round(clamp(tufts, 0, 1) * 255);
         cover[k * 4 + 3] = Math.round(clamp(peb, 0, 1) * 255);
-        this.crag[k * 2] = this.cragAt(x, z, noise2);
-        this.crag[k * 2 + 1] = this.kind.get('cut', x, z);
+        this.crag[k * 2] = lerp(this.cragAt(x, z, noise2), 0.55, peak);
+        this.crag[k * 2 + 1] = lerp(this.kind.get('cut', x, z), 1.15, peak);
 
         out[k * 3] = c.r; out[k * 3 + 1] = c.g; out[k * 3 + 2] = c.b;
       }
@@ -810,7 +862,7 @@ export class Terrain {
             const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
             pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
             // its own slope near the road, turning into the coarse grid's where they join
-            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z));
+            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), this.horn.fine(x, z));
             const e = CELL / SUB;
             let ax = 0, ay = 1, az = 0;
             if (near > 0) {
@@ -858,14 +910,14 @@ export class Terrain {
   }
 
   /** Height of the rendered surface (same triangle split as the mesh). */
-  heightAt(x: number, z: number): number {
+  heightAt(x: number, z: number, land: Surface = this): number {
     const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001);
     const fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz);
     let u = fx - i, v = fz - j;
-    const nx = this.nx, patch = this.patchOf[j * nx + i];
+    const nx = this.nx, patch = land.patchOf[j * nx + i];
     if (patch >= 0) {
-      const P = this.patchH;
+      const P = land.patchH;
       u *= SUB; v *= SUB;
       const a = Math.min(SUB - 1, Math.floor(u)), b = Math.min(SUB - 1, Math.floor(v));
       u -= a; v -= b;
@@ -874,7 +926,7 @@ export class Terrain {
       if (u + v < 1) return pa + (pd - pa) * u + (pb - pa) * v;
       return pc + (pb - pc) * (1 - u) + (pd - pc) * (1 - v);
     }
-    const H = this.heights;
+    const H = land.heights;
     const ha = H[j * nx + i], hb = H[(j + 1) * nx + i], hc = H[(j + 1) * nx + i + 1], hd = H[j * nx + i + 1];
     if (u + v < 1) return ha + (hd - ha) * u + (hb - ha) * v;
     return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
@@ -929,10 +981,10 @@ export class Terrain {
   /** the ground anywhere: the map's, and past its edge the far ranges' */
   groundAt(x: number, z: number) { return this.inBounds(x, z) ? this.heightAt(x, z) : this.far.surface(x, z); }
 
-  slopeAt(x: number, z: number): number {
+  slopeAt(x: number, z: number, land: Surface = this): number {
     const e = 2;
-    const gx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e);
-    const gz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
+    const gx = (this.heightAt(x + e, z, land) - this.heightAt(x - e, z, land)) / (2 * e);
+    const gz = (this.heightAt(x, z + e, land) - this.heightAt(x, z - e, land)) / (2 * e);
     return Math.hypot(gx, gz);
   }
 

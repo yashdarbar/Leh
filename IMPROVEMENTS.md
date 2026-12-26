@@ -33,6 +33,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 16 | Flat tyres, overheating and fuel | Large | Doing (the flat tyre is built, waiting for your look; heat and fuel are not) |
 | 22 | Mouse look and fullscreen | Small | Built, waiting for your look |
 | 23 | A big map, and a marker to follow | Medium | Built, waiting for your look |
+| 24 | A sharp peak to climb at Chang La | Medium | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -202,7 +203,7 @@ With the old gravel put back as a test, the jeep drove exactly as it did before,
 - The evening light is kept. The sun reaches as much of the ground by the road as before at the golden hour (83%, was 80%) and at sunset (25%, was 23%). It is not the same everywhere: the last stretch before the lake loses its sun a little earlier, and the Indus valley keeps it a little longer.
 - The speed is the same. Starting takes about 1 second longer.
 - The road still sits on the ground everywhere.
-- There are still nine summits, and each has a way up no steeper than 21%. Their names, places and heights have changed, so summits you had already reached may not show as reached.
+- There are still nine summits, and the jeep gets up each of them. (This said "no steeper than 21%" before; measured again for step 24, the steepest bits are more than that.) Their names, places and heights have changed, so summits you had already reached may not show as reached.
 
 **Still to look at in the game:** drive the whole road and see if you can tell where you are.
 
@@ -451,6 +452,27 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 **Still to look at in the game:** the map's window and its list, which have not been seen on a screen yet; the arrow and the pin while driving; and all of it with mouse look on.
 
 **Files:** `src/bigmap.ts`, `src/mapland.ts`, `src/goal.ts`, `index.html`, with a few lines in `src/main.ts`, `src/hud.ts` and `src/logbook.ts`
+
+### 24. A sharp peak to climb at Chang La
+
+**Before:** the land at the pass had the lowest skyline on the whole road, and no mountain had a shape you would know again.
+
+- [x] **The peak:** Ser Kangri, just past the pass. Three sharp ridges and steep snow faces up to 7,290 m, as much as 138 m of game height above the old ground.
+- [x] **The track:** 750 m of gravel round the foot and up the back, with one full hairpin and several smaller bends, at a steady 17% or so. It leaves the road on the right, 50 m past the pass, at a brown board. Whitewashed stones mark the side where it drops away.
+- [x] **On top:** a flat place at 6,640 m, open to the west and the evening sun, with a cairn, a mast and flags. Stopping there counts as the tenth summit. The point above it is too steep for the jeep.
+- [x] It is on the little map and the big map, and in the logbook on Chang La's page.
+
+**What changed around it:** the land is the same as before beyond 290 m from the peak, and so is everything standing on it. The nine old summits kept their names, places and heights, so saved climbs still show. One old wheel track that ran where the new track goes is gone.
+
+**The light:** in the evening, at golden hour and at sunset, exactly as much of the road lies in the sun as before. In the morning the peak throws a shadow over parts of the road from Sakti to Chang La (km 48 to 65), about a tenth of the whole road, and over the viewpoint "The Climb to Chang La". At sunrise it reaches km 64 to 67.
+
+**Speed:** 2% more triangles in the land. Building the land takes about half a second longer. How fast it draws has not been measured.
+
+**Tested without a browser** (the game's own code): the land has no gaps; nothing solid stands on the track; the jeep's own physics drove up in 90 to 99 seconds and down in 101, without getting stuck; the ground and gravel shaders were compiled by this laptop's graphics driver; and all ten summits were climbed the same way.
+
+**Still to look at in the game:** the shape from the road, the snow on the faces, the cut banks along the track, which may look dark from the back, and the speed at the pass.
+
+**Files:** `src/horn.ts` and `src/climb.ts` are new. `src/terrain.ts`, `src/passair.ts`, `src/rock.ts`, `src/mapland.ts`, `src/peaks.ts`, `src/logbook.ts`, `src/bigmap.ts`, `src/pass.ts`, `src/road.ts`, `src/props.ts`, `src/tracks.ts` and `src/viewpoints.ts` have small changes.
 
 ---
 

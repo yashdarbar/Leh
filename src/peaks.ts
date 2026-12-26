@@ -5,14 +5,17 @@ import { makeNearest } from './polyline';
 
 // The summits worth a climb: along the whole road, the highest top standing over each stretch of it, near enough to see
 // and to reach. They are named after the place below, as hills are ("ri" is a mountain, "kangri" one with snow on it).
+// They are looked for on the land as it lay before the sharp peak over Chang La was set down (horn.ts), so that they are
+// the same ones as ever; that one comes after them. Its climb ends at the flat place on its shoulder.
 
-export interface Peak { name: string; x: number; z: number; y: number; alt: number; reached: boolean }
+/** (`place`: the one it stands over, for one with a name of its own) */
+export interface Peak { name: string; x: number; z: number; y: number; alt: number; reached: boolean; place?: string }
 
 const FROM = 110, TO = 620; // how far from the road (m)
 const APART = 420;
 
 export function findPeaks(L: Layout, T: Terrain): Peak[] {
-  const { nx, nz, heights: H } = T, nr = makeNearest(), W = 9;
+  const { nx, nz, horn } = T, H = T.before.heights, nr = makeNearest(), W = 9;
   const tops: { x: number; z: number; y: number; s: number; score: number }[] = [];
   for (let j = W + 6; j < nz - W - 6; j += 1) for (let i = W + 6; i < nx - W - 6; i += 1) {
     const k = j * nx + i, y = H[k];
@@ -41,11 +44,13 @@ export function findPeaks(L: Layout, T: Terrain): Peak[] {
   }
   const named = new Map<(typeof picked)[number], (typeof places)[number]>();
   for (let i = picked.length, j = places.length; i > 0; j--) if (cost[i][j] < cost[i][j - 1]) named.set(picked[--i], places[j - 1]);
-  return picked.map((t) => {
+  const list: Peak[] = picked.map((t) => {
     const place = named.get(t)!;
     const name = `${place.name.replace(/ (La|Tso)$/, '')} ${t.y > 215 ? 'Kangri' : 'Ri'}`;
     return { name, x: t.x, z: t.z, y: T.heightAt(t.x, t.z), alt: Math.round(toRealAlt(t.y) / 10) * 10, reached: done.has(name) };
   });
+  const { x, z, y } = horn.flat;
+  return [...list, { name: horn.name, place: horn.place, x, z, y, alt: Math.round(toRealAlt(y) / 10) * 10, reached: done.has(horn.name) }];
 }
 
 export const savePeaks = (list: Peak[]) => localStorage.setItem('jullay.peaks', JSON.stringify(list.filter((p) => p.reached).map((p) => p.name)));

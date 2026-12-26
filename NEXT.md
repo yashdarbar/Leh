@@ -27,7 +27,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | | **Exploring** | | | |
 | 13 | Mouse look and fullscreen | Small | Built, waiting for your look | 22 |
 | 14 | A big map | Medium | Built, waiting for your look | 23 |
-| 15 | One new mountain to climb, at Chang La, as a trial | Medium | To do | |
+| 15 | One new mountain to climb, at Chang La, as a trial | Medium | Built, waiting for your look | 24 |
 | 16 | More mountains with a shape of their own | Large | To do | |
 | 17 | Side roads: Khardung La, then Karu towards Upshi | Large | To do | |
 
@@ -213,8 +213,12 @@ The road data is already in `docs/reference/routes`.
 
 ### 15. One new mountain to climb, at Chang La
 
-- [ ] A sharp snow peak that stands clear of everything round it.
-- [ ] A track up to a flat place on top, with the view.
+- [x] A sharp snow peak that stands clear of everything round it: Ser Kangri, just past the pass.
+- [x] A track up to a flat place near the top, with the view. A brown board on the right of the road shows where it starts.
+
+**To see it at once:** `?km=67` starts you on the pass. The board is about 50 m ahead, on the right.
+
+**Done when:** you like its shape from the road, and the drive up is worth it. If not, we change it before making more.
 
 ### 16. More mountains with a shape of their own
 
@@ -249,6 +253,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 - [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
+- [ ] The new peak at Chang La (step 24): `?km=67`, then take the track at the brown board on the right, about 50 m ahead
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

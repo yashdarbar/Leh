@@ -284,7 +284,7 @@ export class Logbook {
     } else this.left.replaceChildren(el('div', 'empty', el('b', '', 'No photo yet'), el('span', '', been ? 'Drive here, press K, and take one' : 'There is room for one here')));
 
     // (a hill has its place's name: "Shey Ri", "Chang Kangri")
-    const short = p.name.replace(/ (La|Tso)$/, ''), tops = peaks.filter((q) => q.name.replace(/ (Ri|Kangri)$/, '') === short);
+    const short = p.name.replace(/ (La|Tso)$/, ''), tops = peaks.filter((q) => (q.place ? q.place === p.name : q.name.replace(/ (Ri|Kangri)$/, '') === short));
     const line = (done: boolean, what: string, how: string) => el('div', done ? 'done' : '', el('i', '', done ? '✓' : ''), el('b', '', what), el('span', '', how));
     const alt = `${num(Math.round(toRealAlt(L.road.at(p.s)[1]) / 10) * 10)} m`;
     this.right.replaceChildren(

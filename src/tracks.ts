@@ -17,7 +17,7 @@ export function buildTracks(L: Layout, T: Terrain, colliders: Colliders) {
   const rnd = mulberry32(909), group = new THREE.Group();
   const nr = makeNearest(), nl = makeNearest(), pt = [0, 0, 0, 0, 0];
   /** may a track go here */
-  const open = (x: number, z: number) => T.inBounds(x, z, 30) && T.slopeAt(x, z) < 0.3 && colliders.free(x, z, 1.6)
+  const open = (x: number, z: number) => T.inBounds(x, z, 30) && T.slopeAt(x, z, T.before) < 0.3 && colliders.free(x, z, 1.6)
     && !L.river.nearest(x, z, 16, nl) && !(L.lake.nearest(x, z, L.lakeHalfWidth + 12, nl) && nl.d < L.lakeHalfWidth + 9)
     && !L.villages.some((v) => Math.hypot(v.x - x, v.z - z) < v.r * 1.5);
   const paths: [number, number][][] = [];
@@ -54,6 +54,9 @@ export function buildTracks(L: Layout, T: Terrain, colliders: Colliders) {
     if (paths.some((p) => { const [x, z] = path[path.length >> 1]; return p.some(([a, b]) => Math.hypot(a - x, b - z) < 14); })) continue;
     paths.push(path);
   }
+
+  // (the track up Ser Kangri has taken the place of one: climb.ts)
+  for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.horn.off(x, z) < 1)) paths.splice(i, 1);
 
   // where the road ends: round in a loop, and back
   {

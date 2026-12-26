@@ -187,21 +187,25 @@ export class Viewpoints {
 
   /** a small brown board on two posts at the near end, to be read from both sides */
   private sign(v: View, T: Terrain, colliders: Colliders) {
-    const w = 1.7, h = 0.74, up = 1.05, p = [0, 0, 0, 0, 0];
-    const words = v.name.toUpperCase();
-    const map = boardPicture([{ text: 'VIEWPOINT', size: 40, color: '#e9c46a' }, { text: words, size: Math.min(72, Math.round(700 / words.length)), color: '#f4efe2' }], '#54351f', w, h);
-    const board = new THREE.BoxGeometry(w, h, 0.05).translate(0, up + h / 2, 0), uv = board.attributes.uv, dark = [8 / 512, 0.5];
-    for (let i = 0; i < 16; i++) uv.setXY(i, dark[0], dark[1]); // (its rims, and the posts, are of the frame's colour)
-    const posts = [-1, 1].map((e) => {
-      const g = new THREE.CylinderGeometry(0.035, 0.035, up + h + 0.35, 6).translate(e * (w / 2 + 0.03), (up + h - 0.35) / 2 + 0.03, 0);
-      for (let i = 0; i < g.attributes.uv.count; i++) g.attributes.uv.setXY(i, dark[0], dark[1]);
-      return g;
-    });
+    const p = [0, 0, 0, 0, 0], words = v.name.toUpperCase();
     this.point(v, -LONG * 0.86, INNER + 3, p);
-    const m = new THREE.Mesh(mergeGeometries([board, ...posts]), new THREE.MeshLambertMaterial({ map }));
+    const m = brownBoard([{ text: 'VIEWPOINT', size: 40, color: '#e9c46a' }, { text: words, size: Math.min(72, Math.round(700 / words.length)), color: '#f4efe2' }]);
     m.position.set(p[0], T.heightAt(p[0], p[2]), p[2]);
     m.rotation.y = Math.atan2(-p[3], -p[4]) - v.side * 0.16; // (it leans a little towards the road)
     colliders.add(p[0], p[2], 0.7);
     return m;
   }
+}
+
+/** the board itself: brown, on two posts, the same on both sides */
+export function brownBoard(lines: Parameters<typeof boardPicture>[0]) {
+  const w = 1.7, h = 0.74, up = 1.05, map = boardPicture(lines, '#54351f', w, h);
+  const board = new THREE.BoxGeometry(w, h, 0.05).translate(0, up + h / 2, 0), uv = board.attributes.uv, dark = [8 / 512, 0.5];
+  for (let i = 0; i < 16; i++) uv.setXY(i, dark[0], dark[1]); // (its rims, and the posts, are of the frame's colour)
+  const posts = [-1, 1].map((e) => {
+    const g = new THREE.CylinderGeometry(0.035, 0.035, up + h + 0.35, 6).translate(e * (w / 2 + 0.03), (up + h - 0.35) / 2 + 0.03, 0);
+    for (let i = 0; i < g.attributes.uv.count; i++) g.attributes.uv.setXY(i, dark[0], dark[1]);
+    return g;
+  });
+  return new THREE.Mesh(mergeGeometries([board, ...posts]), new THREE.MeshLambertMaterial({ map }));
 }

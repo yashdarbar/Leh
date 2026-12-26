@@ -21,6 +21,16 @@ export const PASS_GLSL = /* glsl */ `
 uniform vec4 uPass;
 float atPass(vec2 p) { return uPass.w == 0.0 ? 0.0 : 1.0 - smoothstep(0.15, 1.0, distance(p, uPass.xy) / uPass.z); }`;
 
+/** Ser Kangri, the peak over the pass (horn.ts): x, z, and how far from its tip the ice on it reaches (m). There snow holds
+ *  on to steeper rock than anywhere else, by this much (rock.ts) */
+export const uHorn = { value: new THREE.Vector3(0, 0, 1) };
+export const HORN_ICE = 0.13;
+/** how much a place belongs to the peak: 1 round the tip, 0 from its foot on */
+export const atHorn = (x: number, z: number) => 1 - THREE.MathUtils.smoothstep(Math.hypot(x - uHorn.value.x, z - uHorn.value.y) / uHorn.value.z, 0.37, 1);
+export const HORN_GLSL = /* glsl */ `
+uniform vec3 uHorn;
+float atHorn(vec2 p) { return 1.0 - smoothstep(0.37, 1.0, distance(p, uHorn.xy) / uHorn.z); }`;
+
 /** the bulb under the tea stall's eave: where it hangs, and how strongly it burns (0 by day). It is not a real light (one
  *  more of those would cost every surface in the game something), only a glow worked out for what stands round it. */
 export const uStall = { value: new THREE.Vector4(0, 0, 0, 0) };

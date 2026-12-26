@@ -19,12 +19,16 @@ import { noiseTexture, noiseAt } from './noisetex';
 import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
+import { buildClimb } from './climb';
 import { passAt, passHigh, uPass, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group();
   const rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
+  /** how steep it was before the peak over Chang La was set down (horn.ts): what goes where is dealt out by that, so that
+   *  it stays the same on all the rest of the map; what can't lie on the peak is then left out (`keepOff`, below) */
+  const leant = (x: number, z: number) => T.slopeAt(x, z, T.before);
   setKitQuality(low);
   const material = buildingMaterial(low);
   const flags = new Flags();
@@ -51,7 +55,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       const x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
       if (roadDist(x, z) < ROAD_HALF + 10) continue;
       if (riverDist(x, z) < 22 || lakeDist(x, z) < 8) continue;
-      if (T.slopeAt(x, z) > 0.32) continue;
+      if (leant(x, z) > 0.32) continue;
       if (!colliders.free(x, z, 6)) continue;
       const yaw = facingRoad(x, z) + (rnd() - 0.5) * 0.5;
       const hs = house(M, g, x, z, yaw, rnd);
@@ -291,7 +295,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     placeSign(sign, pt, -1, 7.6);
   }
 
-  // --- the summits: a cairn, a mast, and prayer flags down to the rocks round it -------------
+  // --- the summits (Ser Kangri has its own: climb.ts): a cairn, a mast, and prayer flags down to the rocks round it -------------
   const wood = new THREE.MeshLambertMaterial({ color: 0x5a4a3a });
   const mastWithFlags = (x: number, z: number, high: number, n: number, near: number, far: number, sag: number) => {
     const y = g(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, high + 1, 7), wood);
@@ -305,7 +309,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     }
     colliders.add(x, z, 0.5);
   };
-  for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05);
+  for (const p of peaks) if (!p.place) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05);
   // and where the road ends, by the lake
   {
     L.road.at(L.road.length, pt);
@@ -352,7 +356,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       const side = rnd() < 0.7 ? -L.riverSide : L.riverSide;
       const off = 12 + rnd() * 26;
       const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
-      if (lakeDist(x, z) < 5 || roadDist(x, z) < ROAD_HALF + 7 || T.slopeAt(x, z) > 0.25 || !colliders.free(x, z, 3)) continue;
+      if (lakeDist(x, z) < 5 || roadDist(x, z) < ROAD_HALF + 7 || leant(x, z) > 0.25 || !colliders.free(x, z, 3)) continue;
       const y = g(x, z);
       const yaw = Math.atan2(pt[3], pt[4]) + (rnd() - 0.5) * 0.4;
       const c = tentCols[Math.floor(rnd() * tentCols.length)];
@@ -380,7 +384,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   // shadow themselves into black blots)
   const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
-  scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null;
+  scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null
+    // (nor on the track up Ser Kangri, nor on the peak's steep sides, where nothing would stay)
+    || (T.horn.near(x, z) && (T.horn.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))));
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const C = (h: number) => new THREE.Color(h);
   const kinds = (kind: TreeKind, n: number, ...cols: number[]) => ({ geos: treeGeos(kind, n, low), cols: cols.map(C) });
@@ -397,7 +403,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map(C);
   const treeScale = low ? 0.6 : 1;
   const plant = (x: number, z: number, kind: keyof typeof trees) => {
-    if (roadDist(x, z) < ROAD_HALF + 4 || riverDist(x, z) < 11 || T.slopeAt(x, z) > 0.3 || !colliders.free(x, z, kind === 'young' ? 0.4 : 1)) return false;
+    if (roadDist(x, z) < ROAD_HALF + 4 || riverDist(x, z) < 11 || leant(x, z) > 0.3 || !colliders.free(x, z, kind === 'young' ? 0.4 : 1)) return false;
     // (on the banks between the fields, never in the crop)
     if (T.inField(x, z, 1.5)) return false;
     if (boards.some(([bx, bz, tx, tz]) => { const dx = x - bx, dz = z - bz, back = -(dx * tx + dz * tz); return back > -3 && back < 45 && Math.abs(dx * tz - dz * tx) < 5; })) return false;
@@ -429,7 +435,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
         const mean = (q: number) => { let a = 0, b = 0; for (let i = q - 3; i <= q + 3; i++) if (offs[i]) { a += offs[i]; b++; } return a / b; };
         const [x0, z0] = spot(k, mean(k)), [x1, z1] = spot(k + 1, mean(k + 1)), len = Math.hypot(x1 - x0, z1 - z0);
         const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-        if (len > 3.4 || !colliders.free(x, z, 0.8) || roadDist(x, z) < ROAD_HALF + 4.5 || T.slopeAt(x, z) > 0.25) continue;
+        if (len > 3.4 || !colliders.free(x, z, 0.8) || roadDist(x, z) < ROAD_HALF + 4.5 || leant(x, z) > 0.25) continue;
         const y0 = g(x0, z0), y1 = g(x1, z1), turn = rnd() < 0.5 ? 1 : -1;
         scatter.add(pick(walls), mat(x, (y0 + y1) / 2 - 0.08, z, Math.atan2(-(z1 - z0) * turn, (x1 - x0) * turn), (len / seg) * 1.02, 0.85 + rnd() * 0.25, 1, 0, Math.atan2(y1 - y0, len) * turn), C(0xa89c86).lerp(pick(rockCols), 0.4), 520);
         stop.push([(x0 + x) / 2, (z0 + z) / 2], [(x1 + x) / 2, (z1 + z) / 2]);
@@ -472,7 +478,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     // plots of young poplars, planted close in rows
     for (let grove = 0, tries = 0; grove < (low ? 1 : 2) && tries < 60; tries++) {
       const a = rnd() * 6.28, r = (0.5 + 0.9 * rnd()) * v.r, x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r, turn = rnd() * 3.14, c = Math.cos(turn), d = Math.sin(turn);
-      if (T.inField(x, z) || T.slopeAt(x, z) > 0.15 || roadDist(x, z) < 22 || !colliders.free(x, z, 7)) continue;
+      if (T.inField(x, z) || leant(x, z) > 0.15 || roadDist(x, z) < 22 || !colliders.free(x, z, 7)) continue;
       grove++;
       for (let i = -5; i <= 5; i++) for (let j = -2; j <= 2; j++) {
         if (rnd() < 0.08) continue;
@@ -507,11 +513,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   }
   // sea buckthorn thickets along the river banks
   const shrubAt = (x: number, z: number, set: THREE.BufferGeometry[], cols: THREE.Color[], sc: number) => {
-    if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || T.slopeAt(x, z) > 0.42 || T.inField(x, z) || !colliders.free(x, z, 0.6)) return false;
+    if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || leant(x, z) > 0.42 || T.inField(x, z) || !colliders.free(x, z, 0.6)) return false;
     const s = sc * (0.7 + rnd() * 0.6);
     const shape = pick(set), place = mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), col = pick(cols);
     // (nothing grows on top of Chang La)
-    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
+    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4 && T.raised(x, z) < 1) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
     return true;
   };
   for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
@@ -530,7 +536,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
     // (in clumps, and along the stream beds, where there is water underneath)
     if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 + T.bedAt(x + 5, z + 5) * 0.4 < 0.22) continue;
-    if (T.heightAt(x, z) > 230) continue;
+    if (T.heightAt(x, z, T.before) > 230) continue;
     if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
   }
 
@@ -544,8 +550,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     // the road doubles back on itself at hairpins: keep clear of every leg, not just this one
     if (roadDist(x, z) < ROAD_HALF + clear + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, sc > 1.1 ? 1.5 : 0.3) || T.inField(x, z)) return false;
     // set deeper into a slope, so its lower side isn't left hanging in the air; on the steepest only small ones hold
+    if (sc * leant(x, z) > 0.75) return false;
     const lean = T.slopeAt(x, z);
-    if (sc * lean > 0.75) return false;
     // (a big one lies flat; a tilted one is sunk until its raised side is in the ground too) and it wears the dust of
     // the ground it lies on
     const tip = 0.5 * Math.min(1, 0.5 / sc), rx = (rnd() - 0.5) * tip * 2, rz = (rnd() - 0.5) * tip * 2;
@@ -564,12 +570,12 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const off = ROAD_HALF + 6 + Math.pow(rnd(), 1.6) * 140;
     const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
     // thickest where they have rolled to: at the foot of the slopes, and in the stream beds
-    const lean = T.slopeAt(x, z);
+    const lean = leant(x, z);
     if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12) continue;
     if (boulder(x, z, 0.4 + Math.pow(rnd(), 3) * 2.6, 2)) placed++;
   }
   // the cairns under the summits' masts
-  for (const p of peaks) for (let k = 0; k < 26; k++) {
+  for (const p of peaks) if (!p.place) for (let k = 0; k < 26; k++) {
     const up = Math.floor(k / 9), a = k * 2.4, r = (1.15 - up * 0.42) * (0.75 + rnd() * 0.4), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, sc = 0.42 + rnd() * 0.2;
     scatter.add(pick(stoneGeos), mat(x, g(p.x, p.z) + up * 0.42, z, rnd() * 6.28, sc, sc * 0.9, sc, 0, 0), pick(rockCols), 500);
   }
@@ -588,6 +594,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
   });
   group.add(pass.group);
+  {
+    const keepOff = scatter.keepOff, chalk = C(0xd9d5ca);
+    scatter.keepOff = null; // (what goes along the track is meant to lie there)
+    group.add(buildClimb(L, T, colliders, low, flags, wood, (m, white, shade) =>
+      scatter.add(stoneGeos[Math.floor(shade * 1.999)], m, white ? tint.copy(chalk).multiplyScalar(0.86 + 0.14 * ((shade * 7) % 1)) : rockCols[Math.floor(shade * 3.999)], white ? 420 : 500)));
+    scatter.keepOff = keepOff;
+  }
   group.add(scatter.build());
 
   const flagGroup = flags.build();

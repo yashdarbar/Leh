@@ -56,7 +56,7 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
       for (let r = 0; r < rows; r++) {
         const ds = r * step - reach;
         const lump = 0.62 + 0.5 * noise.noise(ds / 23, side * 7) + 0.3 * noise.noise(ds / 6.1, side * 3 + 40);
-        const high = 1.05 * open(ds, side) * Math.max(0, lump);
+        const mid = at(ds, side * 6.5), high = 1.05 * open(ds, side) * Math.max(0, lump) * THREE.MathUtils.smoothstep(T.horn.off(mid.x, mid.z), 0.8, 3); // (and not where the track up Ser Kangri goes off)
         const out = 0.3 * noise.noise(ds / 9, side * 5 + 9);
         for (let k = 0; k < W; k++) {
           const a = side * (4.72 + (shape[k][0] - 4.72) * (0.3 + 0.7 * Math.min(1, high / 0.7)) + (k === 0 ? 0 : (out + 0.22 * noise.noise(ds / 2.3, side * 9 + k * 0.4)) * Math.min(1, 0.4 + k / 5)) + (k > 3 ? high * 0.5 : 0));
@@ -91,6 +91,7 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
       const side = rnd() < 0.5 ? -1 : 1, ds = (rnd() * 2 - 1) * (reach - 60), a = side * (4.35 + rnd() * rnd() * 1.3), sc = 0.1 + rnd() * rnd() * 0.3, turn = rnd() * 6.28, tip = rnd() - 0.5;
       if (open(ds, side) < 0.6) continue;
       const s = at(ds, a);
+      if (T.horn.off(s.x, s.z) < 0.5) continue;
       stone(mat(s.x, g(s.x, s.z) + sc * 0.25, s.z, turn, sc * 1.3, sc, sc * 1.1, tip, tip), 0.5, true);
     }
   }

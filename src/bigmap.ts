@@ -196,6 +196,7 @@ export class BigMap {
     c.lineCap = c.lineJoin = 'round';
     const at = this.o.at(), to = goal.spot;
     this.line(c, L.river, 0, L.river.length, WATER, 3.5);
+    this.line(c, T.horn.track, 0, T.horn.track.length, '#6b4a34', 1.8); // (the track up Ser Kangri)
     this.line(c, L.road, 0, L.road.length, '#5b2a1c', 5.5);
     this.line(c, L.road, 0, L.road.length, '#fff6e4', 3);
     // the way to the marker: along the road, or straight there
