@@ -224,7 +224,7 @@ With the old gravel put back as a test, the jeep drove exactly as it did before,
 - [x] Tyres: a hum on tar, a crunch on gravel, a splash in water, a squeal in a slide.
 - [x] Wind that grows with height and speed.
 - [ ] Places: flags flapping at the pass, the Indus, small waves at Pangong, monastery bells and horns, birds and dogs in villages.
-- [x] Bumps and crashes.
+- [x] Bumps and crashes. (The crash was made again: it sounded like crockery. Now it is a heavy blow and folding steel.)
 - [x] A mute key (`M`) and a volume setting (`-` and `+`).
 - [ ] Maybe later: quiet music when a big view opens.
 

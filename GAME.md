@@ -239,7 +239,8 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 
 - **Engine:** a four-cylinder turbo diesel. The starter cranks it, it catches and settles to an idle. Each cylinder's puff goes down an exhaust pipe and its bang rings the block, so it knocks at idle, growls when it pulls and goes hollow when you lift off. Gear changes, the turbo's breath and the whine of low range and reverse are there too. Its tone started from measured recordings of a real four-cylinder diesel truck, then was made deeper and softer. Much of its bass sits at 150-500 Hz, because laptop speakers play almost nothing lower.
 - **Tyres:** a roar on tar, stones ticking and pinging on gravel, a rougher crunch on open ground, a squeal when they slide.
-- **The rest:** wind that blows in the gusts you see and grows with speed and height, splashes and bubbles, springs, crashes, scraping, the handbrake, and a horn that comes back off the mountains.
+- **The rest:** wind that blows in the gusts you see and grows with speed and height, splashes and bubbles, springs, scraping, the handbrake, and a horn that comes back off the mountains.
+- **Crashes:** a heavy low blow, then steel folding up in many small crunches, then a few bits settling. It grows with how hard you hit, from a dull knock at walking pace to a long crunch at 80 km/h, and no two are the same. No clean notes anywhere: the first version had them, and it sounded like dropped crockery.
 - **Where you listen from:** muffled and boomy in the driver's seat, more exhaust from behind, more engine from in front.
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.

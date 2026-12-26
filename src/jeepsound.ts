@@ -45,8 +45,12 @@ const LEVEL = 0.8; // the whole mix
 // no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes
 // differ in length
 const STRONG = [1.2, 0.85, 1.08, 0.87], LATE = [0, 0.0009, 0.0014, 0.0004];
-// the body's panels: note, how long it rings, how loud
+// the body's panels, tapped: note, how long it rings, how loud
 const PLATE = [[205, 0.05, 0.8], [331, 0.042, 0.75], [517, 0.036, 0.7], [866, 0.028, 0.6], [1430, 0.02, 0.5], [2510, 0.012, 0.4]];
+// and the notes of a whole car's worth of them, for a crash or a scrape: many, and in no order an ear could follow
+const PANEL = [97, 131, 158, 203, 239, 287, 331, 402, 467, 559, 640, 777, 911, 1090, 1310];
+/** how long such a panel rings, seconds: hardly at all, lined and full of doors as it is */
+const dead = (f: number) => 0.003 + 4.4 / (f + 60);
 const IRON = [0.95, 0.75, 0.4, 0.38, 0.2];
 const N = 32; // worked out in blocks of this many samples
 const TAU = Math.PI * 2;
@@ -88,6 +92,66 @@ class Band {
   }
 }
 
+/** The jeep running into something, or coming down on its roof. Three things make it a car and not a dropped plate: the
+ *  weight (a low blow whose note falls), steel that folds up in many small steps instead of ringing once, and panels with
+ *  so many notes, so close together and so soon dead, that no single one can be picked out. Then the bits settle. */
+class Crash {
+  private seed = 90121;
+  private hard = 0; private quiet = 1;
+  private blow = 0; private blowT = 0; private blowPh = 0; private kBlow = 0;
+  private go = 0; private kGo = 0; private fold = 0;
+  private rest = 0; private drop = 0; private grit = 0;
+  private panels: Ring[]; private c1: Band; private c2: Band; private c3: Band; private c4: Band; private d1: Band; private g1: Band;
+  private kFold: number; private kRest: number; private kDrop: number; private kGrit: number;
+  constructor(private sr: number) {
+    const band = (f: number, q: number) => new Band(sr, f, q), k = (t: number) => Math.exp(-1 / (t * sr));
+    this.panels = PANEL.map((f) => new Ring(sr, f, 0.03));
+    this.c1 = band(210, 0.6); this.c2 = band(560, 0.55); this.c3 = band(1500, 0.55); this.c4 = band(3600, 0.6); this.d1 = band(300, 0.6); this.g1 = band(1700, 0.5);
+    this.kFold = k(0.012); this.kRest = k(0.24); this.kDrop = k(0.018); this.kGrit = k(0.003);
+  }
+  private r01() { return (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0) * 2.3283064365386963e-10 + 0.5; }
+  get on() { return this.quiet < 0.25; }
+  /** hit something: k from 0 (a touch) to 1 */
+  hit(k: number) {
+    const { sr } = this;
+    this.quiet = 0;
+    this.hard = Math.max(k, this.on ? this.hard * 0.6 : 0);
+    if (k > this.blow) { this.blow = k; this.blowT = 0; this.blowPh = 0; this.kBlow = Math.exp(-1 / ((0.05 + 0.06 * k) * sr)); }
+    // the harder the hit, the longer the steel goes on folding
+    this.go = Math.max(this.go, k); this.kGo = Math.exp(-1 / ((0.02 + 0.1 * k) * sr));
+    this.fold = Math.max(this.fold, 1.15 * k);
+    this.rest = Math.max(this.rest, clamp((k - 0.22) / 0.78, 0, 1));
+    // a different dent each time
+    for (const [j, f] of PANEL.entries()) this.panels[j].tune(f * (0.9 + 0.2 * this.r01()), dead(f) * (0.8 + 0.4 * this.r01()), 0.75 + 0.5 * this.r01());
+  }
+  tick() {
+    const { sr, hard } = this, w = this.r01() * 2 - 1, w2 = this.r01() * 2 - 1, u = this.r01();
+    // each fold is a small crash of its own
+    if (u < (85 * Math.min(1, this.go * 12)) / sr) this.fold += this.go * (0.25 + 0.75 * this.r01());
+    this.go *= this.kGo; this.fold *= this.kFold;
+    const e = this.fold + 0.3 * this.go, x = w * e;
+    // what falls and settles afterwards: dull knocks, and dirt
+    if (u > 1 - (11 * Math.min(1, this.rest * 8)) / sr) this.drop += this.rest * (0.15 + 0.4 * this.r01());
+    if (u > 0.4 && u < 0.4 + (170 * Math.min(1, this.rest * 8)) / sr) this.grit += this.rest * this.r01() ** 2;
+    this.rest *= this.kRest; this.drop *= this.kDrop; this.grit *= this.kGrit;
+    let p = 0;
+    // (only the big dull ones answer to what falls: the small ones would tinkle)
+    const struck = x + w * this.drop * 0.5;
+    for (let j = 0; j < this.panels.length; j++) p += this.panels[j].tick(j < 6 ? struck : x);
+    const steel = 2.6 * this.c1.tick(x) + 2 * this.c2.tick(x) + (0.35 + 0.85 * hard) * this.c3.tick(w2 * e) + (0.02 + 0.16 * hard) * this.c4.tick(w2 * e);
+    // the blow: from a slap down to the weight of the whole jeep, driven hard enough that a small speaker has something to play
+    this.blowT += 1 / sr;
+    this.blowPh += (56 + 16 * (1 - hard) + 125 * Math.exp(-this.blowT / 0.035)) / sr;
+    this.blow *= this.kBlow;
+    const b = soft(2.6 * this.blow * Math.sin(TAU * this.blowPh));
+    this.d1.tick(w * this.drop);
+    const y = (0.3 + 0.95 * hard) * (0.45 * b + 0.85 * soft(3.2 * steel + 0.045 * p) + 0.9 * this.d1.low + 0.12 * this.g1.tick(w2 * this.grit));
+    this.quiet += 1 / sr;
+    if (Math.abs(y) > 0.002) this.quiet = 0;
+    return y;
+  }
+}
+
 export class JeepSound {
   private want = new Float32Array(SIGNALS);
   private s = new Float64Array(SIGNALS);
@@ -109,7 +173,7 @@ export class JeepSound {
   private surge = 0; private splash = 0; private wasDepth = 0;
   private bub = Array.from({ length: 6 }, () => ({ f: 0, ph: 0, a: 0, d: 0, up: 0 })); private bubNext = 0;
   private stoneNext = 0; private stoneAt = new Int32Array(5); private stoneA = new Float64Array(5); private sq1 = 0; private sq2 = 0; private sqJ = 0;
-  private thumpA = 0; private thumpPh = 0; private thumpF = 60; private bumpWait = 0; private crashEnv = 0; private debris = 0; private crashWait = 0; private busy = 0;
+  private thumpA = 0; private thumpPh = 0; private thumpF = 60; private bumpWait = 0; private crashEnv = 0; private crash: Crash; private crashLp = 0; private crashWait = 0; private busy = 0;
   private lastGear = 1; private lastHand = 0; private ratchet = 0; private ratchetT = 0; private clunkIn = 0;
   private hornA = 0; private h1 = 0; private h2 = 0;
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
@@ -122,7 +186,7 @@ export class JeepSound {
   private yard: Float32Array; private yardAt = 0; private yLp = 0; private yLp2 = 0;
   private hills: Float32Array; private hillsAt = 0; private hLp = 0; private hLp2 = 0;
 
-  private iron: Band[]; private body: Band[]; private plate: Ring[]; private stones: Ring[]; private rattle: Ring[]; private boxes: Ring[]; private tick2: Ring[];
+  private iron: Band[]; private body: Band[]; private plate: Ring[]; private skin: Ring[]; private stones: Ring[]; private rattle: Ring[]; private boxes: Ring[]; private tick2: Ring[];
   private muff: Band; private mech: Band; private intake: Band; private fan: Band; private hiss: Band; private boom: Band; private chest: Band; private warm: Band;
   private tarL: Band; private tarR: Band; private gr1: Band; private gr2: Band; private gr3: Band; private lnd1: Band; private lnd2: Band; private scr: Band;
   private sqA: Band; private sqB: Band; private wA: Band; private wB: Band; private wistle: Band; private wat1: Band; private wat2: Band; private slosh: Band; private crunch: Band; private hornB: Band;
@@ -132,12 +196,14 @@ export class JeepSound {
     // how fast each reading is followed (seconds)
     const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
     for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
+    this.crash = new Crash(sr);
     this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
     // the iron of the block: the knock (broad bands, or it would ring like bells)
     this.iron = [band(880, 1.5), band(1480, 1.8), band(1960, 5), band(2700, 1.5), band(4600, 1.2)];
     // the hollow of the body and floor over the exhaust
     this.body = [band(140, 1.2), band(290, 1.3), band(520, 1.3)];
     this.plate = PLATE.map(([f, d, g]) => ring(f, d, g));
+    this.skin = PANEL.map((f) => ring(f, dead(f), 0.28));
     this.stones = Array.from({ length: 5 }, () => ring(1500, 0.006, 1));
     this.rattle = [ring(1180, 0.022, 0.5), ring(1830, 0.016, 0.45), ring(2740, 0.012, 0.35)];
     this.boxes = [ring(215, 0.028, 0.8), ring(365, 0.02, 0.5)];
@@ -165,12 +231,7 @@ export class JeepSound {
       this.bumpWait = 0.1;
     }
     if (w[SIG.crash] > 0.6 && this.crashWait <= 0) {
-      const k = Math.min(1, w[SIG.crash] / 11);
-      this.crashEnv = Math.max(this.crashEnv, k ** 0.8);
-      // (a different dent each time, or it would sound like a gong)
-      for (const [j, [f, d, g]] of PLATE.entries()) this.plate[j].tune(f * (1 + 0.16 * this.rnd()), d, g);
-      this.debris = Math.max(this.debris, k);
-      this.thump(0.75 * k, 58);
+      this.crash.hit(Math.min(1, w[SIG.crash] / 20) ** 0.65);
       this.crashWait = 0.12;
     }
     // a gear going in: a little clunk through the frame, more for low range
@@ -218,6 +279,7 @@ export class JeepSound {
     this.wind(n, dt);
     this.water(n, dt);
     this.knocks(n, dt);
+    this.smash(n);
     this.horn(n);
     this.mix(L, R, o, n);
   }
@@ -488,15 +550,14 @@ export class JeepSound {
 
   /** the springs, the body, the gear lever */
   private knocks(n: number, dt: number) {
-    const { s, sr, hit, plate, rattle, boxes, tick2 } = this;
+    const { s, sr, hit, plate, skin, rattle, boxes, tick2 } = this;
     let tk = 0, cl = 0;
     if (this.ratchet > 0 && (this.ratchetT -= dt) <= 0) { this.ratchet--; this.ratchetT = 0.032; tk = 0.05 + 0.02 * this.r01(); }
     if (this.clunkIn > 0) { cl = this.clunkIn * 0.16; tk = Math.max(tk, this.clunkIn * 0.035); this.clunkIn = 0; }
     const drag = clamp(s[SIG.scrape] / 9, 0, 1), dragA = drag > 0.01 ? 0.028 * Math.sqrt(drag) : 0;
-    if (tk + cl + dragA + this.thumpA + this.crashEnv + this.debris > 0.002) this.busy = 0.8;
+    if (tk + cl + dragA + this.thumpA + this.crashEnv > 0.002) this.busy = 0.8;
     if ((this.busy -= dt) < 0) return;
     const thK = Math.exp(-1 / (0.075 * sr)), crK = Math.exp(-1 / (0.05 * sr)), start = this.thumpA;
-    this.debris *= Math.exp(-dt / 0.3);
     for (let i = 0; i < n; i++) {
       const w = this.rnd(), fresh = this.thumpPh === 0 && start > 0.001;
       this.thumpPh += this.thumpF / sr;
@@ -504,16 +565,29 @@ export class JeepSound {
       let y = this.thumpA * Math.sin(TAU * Math.min(this.thumpPh, 40)) * 0.8;
       const kick = fresh ? this.thumpA : 0;
       for (const r of boxes) y += r.tick(kick * 1.0);
-      for (const r of rattle) y += r.tick(kick * 0.34 + (this.r01() < (14 * this.thumpA + 60 * this.debris) / sr ? 0.2 * this.r01() * Math.min(1, this.thumpA * 3 + this.debris) : 0));
-      // the panels: struck, or dragged along the ground
+      for (const r of rattle) y += r.tick(kick * 0.34 + (this.r01() < (14 * this.thumpA) / sr ? 0.2 * this.r01() * Math.min(1, this.thumpA * 3) : 0));
+      // the panels: tapped with the iron, or dragged along the ground
       this.crashEnv *= crK;
-      const grit = dragA > 0 && this.r01() < 0.02 + 0.05 * drag ? dragA * w * 2.2 : 0, hitIt = this.crashEnv * this.crashEnv * w * 0.24 + grit;
-      for (const r of plate) y += r.tick(hitIt * 0.5);
+      const grit = dragA > 0 && this.r01() < 0.02 + 0.05 * drag ? dragA * w * 2.2 : 0, tap = this.crashEnv * this.crashEnv * w * 0.12;
+      for (const r of plate) y += r.tick(tap);
+      for (const r of skin) y += r.tick(grit);
       this.crunch.tick(w * (this.crashEnv * 0.75 + dragA * 1.6));
       y += this.crunch.low + 0.1 * this.crashEnv * w;
       y += tick2[0].tick(i === 0 ? tk : 0) + tick2[1].tick(i === 0 ? tk : 0) + tick2[2].tick(i === 0 ? cl : 0) + tick2[3].tick(i === 0 ? cl : 0);
       hit[i] += y;
       this.far[i] += y * 0.25;
+    }
+  }
+
+  /** a crash; in the cab the steel round you takes the edge off it and adds to the boom */
+  private smash(n: number) {
+    if (!this.crash.on) return;
+    const { sr, hit, far } = this, cab = this.s[SIG.cab], k = 1 - Math.exp((-TAU * lerp(11000, 1700, cab)) / sr);
+    for (let i = 0; i < n; i++) {
+      const y = this.crash.tick();
+      this.crashLp += (y - this.crashLp) * k;
+      hit[i] += this.crashLp;
+      far[i] += y * 0.25;
     }
   }
 

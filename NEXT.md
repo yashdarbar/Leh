@@ -250,6 +250,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Summits to climb, and wheel tracks (step 20)
 - [ ] One night in camp (part of step 15): `E` in the evening
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
+- [ ] The new crash sound: drive into a wall or a rock, slowly and then fast
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 - [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
