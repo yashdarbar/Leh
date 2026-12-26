@@ -35,6 +35,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 23 | A big map, and a marker to follow | Medium | Built, waiting for your look |
 | 24 | A sharp peak to climb at Chang La | Medium | Taken out: it did not fit Ladakh |
 | 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
+| 26 | A throttle that goes down bit by bit | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -498,6 +499,37 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 **To try it:** a normal start, then turn round. `?km=-26` starts just under the pass, and `?km=-14` half way up.
 
 **Files:** `src/khardung.ts` (the land) and `src/khardungtop.ts` (what stands on the pass) are new. The road itself is laid out in `src/layout.ts`. `src/terrain.ts`, `src/road.ts`, `src/props.ts`, `src/pass.ts`, `src/passair.ts`, `src/colliders.ts`, `src/viewpoints.ts`, `src/main.ts`, `src/hud.ts`, `src/bigmap.ts`, `src/logbook.ts` and a few more have small changes.
+
+### 26. A throttle that goes down bit by bit
+
+**Before:** the throttle was nothing or everything. `W` had it almost all the way down in half a second, and letting go cut it at once. The brakes were on or off.
+
+- [x] **The throttle:** hold `W` and it goes all the way down in 1.6 s. Let go and it eases off, half up in 0.4 s. Press again and it carries on from there, so tapping the key keeps it part-way down.
+- [x] **The brake:** all the way down in half a second, so a short press is a soft brake.
+- [x] **Backwards:** hold `S` to a standstill, and the throttle starts from nothing again for the way back.
+- [x] **Slopes:** when you pull away uphill, the jeep is held on its brakes until the engine pulls harder than the slope does. Otherwise it would roll back while the pedal goes down.
+- [x] **On the screen:** a thin bar beside the speed, gold for the throttle and red for the brake.
+
+The engine is as strong as it was, and so are the brakes.
+
+| | Before | Now |
+|---|---|---|
+| From standing to 40 km/h | 2.1 s | 2.8 s |
+| From standing to 100 km/h | 9.6 s | 10.4 s |
+| Top speed on the flat | 132 km/h | 132 km/h |
+| Presses and releases to hold 40 km/h for 30 s | 34 | 15 |
+| Braking from 60 km/h | 16 m | 19 m |
+| Rolling back when you pull away on a slope | up to 3 cm | none |
+
+**Tested without a browser** (the game's own physics, with a driver who has only keys): Leh to Pangong and back and Khardung La up and down, at two speeds each. It never bumped into anything or got stuck, and it kept to the same line as before. The changes of push are about a third softer, and the drives take up to 4% longer. All nine summits can be climbed. The stop at the lake, driving afloat and coming out of the water work as before. 1,533 checks of the page passed.
+
+**Speed:** nothing to draw but the bar.
+
+**Still to look at in the game:** how it feels under your fingers, and the bar.
+
+**To try it:** hold `W`, tap `W`, brake with `S`. `?km=60` is on the climb to Chang La.
+
+**Files:** `src/vehicle.ts` (the foot and the pedals), `src/hud.ts` and `index.html` (the bar, and the line in the help), `src/main.ts`.
 
 ---
 

@@ -146,6 +146,7 @@ The first playable map, in this repo:
   - **Suspension:** each wheel has a spring, a damper, a bump stop and anti-roll bars, so the body rolls in corners, dives under braking, squats as it pulls away and can land a jump.
   - **Tyres:** the grip curve peaks and then falls away, inside a friction circle, so you can slide. Grip and rolling drag change on tarmac, dirt on the tarmac, loose ground and water. Below walking pace the tyres hold, so the jeep parks on a slope without creeping.
   - **Engine and gearbox:** a diesel torque curve, an automatic 5-speed with reverse, a torque converter, engine braking and power loss with altitude. The HUD shows the gear and an rpm bar.
+  - **Pedals:** a key is all or nothing, so the game has a foot. Hold `W` and the throttle goes down over 1.6 s; let go and it eases off, half up in 0.4 s; press again and it carries on from there, so tapping holds a speed. The brake takes half a second. The bar beside the speed shows the pedal: gold for the throttle, red for the brake. Pulling away up a slope, the jeep is held until the engine pulls harder than the slope, so it does not roll back.
   - **Brakes:** held a little under the point where the tyres let go, more so at the back, so it keeps its line when it brakes in a bend.
   - **Handbrake** (`Space`): locks the rear wheels for a slide or a hairpin turn.
   - **Crashes:** the body itself hits the ground, so the jeep can roll over. Hitting walls, rocks and trees pushes it back. `R` turns a rolled jeep back up where it lies; on its wheels, `R` puts it back on the road.

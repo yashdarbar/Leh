@@ -34,6 +34,7 @@ export interface World {
   collide(x: number, z: number, r: number, fn: (nx: number, nz: number, pen: number) => void): void;
   clampToMap(x: number, z: number): [number, number] | null;
 }
+/** throttle: how far down the driver wants the pedal, 1 forwards .. -1 brake, then reverse. (A key is all or nothing: the foot takes its time) */
 export interface Controls { throttle: number; steer: number; handbrake: boolean }
 
 const G = 9.81;
@@ -77,6 +78,12 @@ function engineTorque(rpm: number) {
   }
   return CURVE[CURVE.length - 1][1];
 }
+
+// the driver's foot, per second (the second number: and so much more the further down the pedal is). The throttle is all the
+// way down after 1.6 s. Let go of, it is half up in 0.4 s and all the way in 1.4, so tapping the key holds it part-way down.
+// The brake is down in half a second. For the other pedal the foot is lifted at once
+const GAS_DOWN = [0.45, 0.35], GAS_UP = [0.15, 1.8], BRAKE_DOWN = 2, BRAKE_UP = 5, LIFT = 8;
+const foot = (now: number, want: number, down: number, up: number) => (want > now ? Math.min(want, now + down) : Math.max(want, now - up));
 
 const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -133,7 +140,9 @@ export class Vehicle {
   /** -1 reverse, 0 low range, 1..5 */
   gear = 1;
   rpm = IDLE;
+  /** the two pedals: how far each is down, 0..1 */
   throttle = 0;
+  brake = 0;
   /** 0..1, for the brake lights */
   braking = 0;
   /** for the sound (sound.ts) and the camera's shake: how hard the engine pulls, 0..1 and a little over (below 0 it holds the jeep back), how
@@ -144,6 +153,8 @@ export class Vehicle {
   /** how much of its weight the water carries, 0..1 */
   afloat = 0;
   private shiftT = 0;
+  /** how hard the wheels pushed the way the gear goes, N, a step ago */
+  private push = 0;
   /** the slope it is on, smoothed */
   private lean = new THREE.Vector3(0, 1, 0);
   private hold = new THREE.Vector3();
@@ -177,7 +188,7 @@ export class Vehicle {
     this.steer = 0;
     this.gear = 1;
     this.rpm = IDLE;
-    this.throttle = 0;
+    this.throttle = this.brake = this.push = 0;
     this.shiftT = 0;
     for (const w of this.wheels) { w.len = w.prevLen = STATIC_LEN; w.contact = true; w.rate = 0; w.slip = 0; }
     this.hold.copy(this.x);
@@ -237,24 +248,33 @@ export class Vehicle {
     for (const w of this.wheels) w.steer = w.front ? Math.atan((WHEELBASE * tanS) / (WHEELBASE - w.lx * tanS)) : 0;
 
     // --- pedals: S brakes until stopped, then reverses (and W the other way) ----------------
-    let drive = 0, brake = 0;
+    const ask = Math.abs(ctl.throttle);
+    let gas = 0, stop = 0;
     if (ctl.throttle > 0) {
-      if (this.gear < 0) { if (vf < -0.8) brake = 1; else { this.gear = 1; drive = 1; } } else drive = 1;
+      if (this.gear < 0 && vf < -0.8) stop = ask;
+      else { gas = ask; if (this.gear < 0) { this.gear = 1; this.throttle = 0; } }
     } else if (ctl.throttle < 0) {
-      if (this.gear >= 0) { if (vf > 0.8) brake = 1; else { this.gear = -1; this.shiftT = 0; drive = 1; } } else drive = 1;
+      if (this.gear >= 0 && vf > 0.8) stop = ask;
+      else { gas = ask; if (this.gear >= 0) { this.gear = -1; this.shiftT = 0; this.throttle = 0; } }
     }
-    this.throttle += (drive - this.throttle) * Math.min(1, dt * (drive > this.throttle ? 4.5 : 10));
+    const dirSign = this.gear >= 0 ? 1 : -1, up1 = fwd.y * dirSign, off = gas === 0 && this.throttle < 0.05;
+    // pulling away up a slope: until the engine pulls harder than the slope does, it is held on the brakes, or it would
+    // roll back while the pedal goes down. (All the way down and still too weak: then it rolls)
+    const weak = !off && stop === 0 && this.throttle < 0.97 && vf * dirSign < 0.1 && this.push < MASS * G * up1;
     // parked: hold it on the brakes (an automatic's hill-hold)
-    const parked = drive === 0 && sp < 0.45 && this.contacts >= (up.y < 0.9 ? 2 : 3);
+    const parked = off ? sp < 0.45 && this.contacts >= (up.y < 0.9 ? 2 : 3) : weak && vf * dirSign > -0.95;
+    if (weak && !parked) stop = 0.7;
     // on a mountainside it brakes by itself when you let go of the pedals, or it would run away down the slope
-    if (drive === 0 && !parked && this.lean.y < 0.84) brake = Math.max(brake, 0.7);
+    if (gas === 0 && !parked && this.lean.y < 0.84 && (off || up1 < -0.2)) stop = Math.max(stop, 0.7);
+    this.throttle = foot(this.throttle, gas, (GAS_DOWN[0] + GAS_DOWN[1] * this.throttle) * dt, (stop > 0 ? LIFT : GAS_UP[0] + GAS_UP[1] * this.throttle) * dt);
+    this.brake = foot(this.brake, stop, BRAKE_DOWN * dt, (gas > 0 ? LIFT : BRAKE_UP) * dt);
+    const brake = this.brake;
     this.braking = Math.max(brake, ctl.handbrake ? 0.5 : 0);
 
     // --- engine and gearbox ----------------------------------------------------------------
     const alt = world.altitude(this.x.y);
     const offRoad = !this.wheels.some((w) => w.contact && w.g.road);
     // the pull the slope and the loose ground ask for, and what first gear has: beyond that it takes low range
-    const dirSign = this.gear >= 0 ? 1 : -1;
     const need = offRoad ? MASS * G * (clamp((-dirSign * (this.lean.x * fwd.x + this.lean.z * fwd.z)) / Math.max(this.lean.y, 0.3), 0, 1) + 0.17) : 0;
     const thin = 1 - 0.27 * clamp((alt - 3200) / 2200, 0, 1); // thin air: about a quarter gone at the top of a pass
     const pull = (g: number, rpm: number) => (engineTorque(rpm) * g * FD * ETA * thin) / WR;
@@ -284,7 +304,8 @@ export class Vehicle {
     // off the throttle, the engine holds the jeep back (going down Chang La in gear)
     if (this.throttle < 0.05 && coupled > IDLE * 1.15) crank = -(18 + coupled * 0.012);
     this.load = crank / 380;
-    const wheelForce = (crank * ratio * FD * ETA * dirSign) / WR; // all four wheels together
+    this.push = (crank * ratio * FD * ETA) / WR; // all four wheels together
+    const wheelForce = this.push * dirSign;
 
     // --- suspension: a ray down each leg -----------------------------------------------------
     const upright = up.y > 0.45 || (up.y > 0.2 && up.dot(this.lean) > 0.7);
@@ -424,7 +445,7 @@ export class Vehicle {
         let spinning = 0;
         if (tot > lim) {
           const k = lim / tot;
-          if (Math.abs(fx) > lim * 0.9 && drive) spinning = Math.min(1, Math.abs(fx) / lim - 0.9);
+          if (Math.abs(fx) > lim * 0.9 && this.throttle > 0.05) spinning = Math.min(1, Math.abs(fx) / lim - 0.9);
           fx *= k; fy *= k;
         }
         w.slip = Math.max(w.slip, spinning * 8);

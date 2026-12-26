@@ -424,7 +424,7 @@ async function init() {
     t += dt;
     acc += dt;
     // (at the end of the road it is brought to a stop for you)
-    const ctl = trip.arrived ? { throttle: jeep.forwardSpeed > 0.6 ? -0.65 : 0, steer: roadTurn(), handbrake: jeep.speed < 0.7 } : started && !camp.on && !flat.on ? controls() : { throttle: 0, steer: 0, handbrake: false };
+    const ctl = trip.arrived ? { throttle: jeep.forwardSpeed > 0.6 ? -1 : 0, steer: roadTurn(), handbrake: jeep.speed < 0.7 } : started && !camp.on && !flat.on ? controls() : { throttle: 0, steer: 0, handbrake: false };
     let n = 0;
     while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); sound.feel(jeep, STEP); chase.feel(jeep, STEP); acc -= STEP; n++; }
     if (n === 10) acc = 0;
@@ -497,7 +497,7 @@ async function init() {
     if (view) { book.see(view.name); hud.showPlace(view.name, 'Viewpoint  ·  press K for a photo'); }
     if (started) trip.update(dt, jeep, lastS || 0, offRoad);
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), lastS || 0, jeep.pos.x, jeep.pos.z, jeep.yaw);
-    hud.drive(jeep.gearLabel, jeep.rpm);
+    hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake);
     hud.clock(day.watch, day.stopped);
     picture(dt, real, jeep.pos);
     // (no pin in the driver's seat: it would hang over the dash)

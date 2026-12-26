@@ -30,6 +30,8 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 15 | One new mountain to climb, at Chang La, as a trial | Medium | Taken out: it did not fit Ladakh | 24 |
 | 16 | More mountains with a shape of their own | Large | To do | |
 | 17 | Side roads: Khardung La, then Karu towards Upshi | Large | Khardung La built, waiting for your look; Karu to do | 25 |
+| | **Driving** | | | |
+| 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 
 **Status** is one of:
 
@@ -239,6 +241,17 @@ One at a time, some with a track up.
 
 Nubra, beyond the pass, stays number 12.
 
+## Driving
+
+### 18. A throttle that goes down bit by bit
+
+- [x] `W` presses the pedal slowly, letting go eases it off, and pressing again carries on from there.
+- [x] The brake comes on bit by bit too, but quicker.
+- [x] A bar beside the speed shows the pedal.
+- [x] No rolling back when you pull away up a slope.
+
+**Done when:** you can drive at the speed you want without the jeep jerking.
+
 ## Built, waiting for your look
 
 These are not new work. Please drive once and tick what is good.
@@ -257,6 +270,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
+- [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

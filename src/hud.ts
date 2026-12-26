@@ -15,6 +15,7 @@ export class Hud {
   private gear = $('gear');
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
   private rpmText = $('rpm');
+  private pedal = $('pedal').firstElementChild as HTMLElement;
   private help = $('help');
   private promptBox = $('prompt');
   private promptWas: string | null = null;
@@ -133,14 +134,16 @@ export class Hud {
     if (t !== this.clockWas) this.clockText.textContent = this.clockWas = t;
   }
 
-  /** the gear and the engine speed, as a bar that turns red near the limiter */
-  drive(gear: string, rpm: number) {
+  /** the gear, the engine speed (a bar that turns red near the limiter), and how far down the pedal is: gold the throttle, red the brake */
+  drive(gear: string, rpm: number, gas: number, brake: number) {
     if (!this.fresh) return;
     this.gear.textContent = gear;
     this.rpmText.textContent = String(Math.round(rpm / 50) * 50);
     const k = Math.min(1, rpm / 4400);
     this.rpmBar.style.width = `${(k * 100).toFixed(1)}%`;
     this.rpmBar.style.background = rpm > 3900 ? '#ff5a3c' : 'var(--gold)';
+    this.pedal.style.transform = `scaleY(${(brake > 0.02 ? brake : gas).toFixed(2)})`;
+    this.pedal.style.background = brake > 0.02 ? '#ff5a3c' : 'var(--gold)';
   }
 
   /** the page is only touched some ten times a second: every change to it costs the browser a layout and a repaint */
