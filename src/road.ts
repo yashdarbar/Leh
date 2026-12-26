@@ -7,14 +7,14 @@ import type { Colliders } from './colliders';
 import type { Viewpoints } from './viewpoints';
 import { makeNearest } from './polyline';
 import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
-import { uPass, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
+import { uPass, uPass2, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
 import { uGust } from './wind';
 
 export const ROAD_LIFT = 0.04;
 
 export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
   const group = new THREE.Group();
-  const R = L.road;
+  const R = L.line; // (both roads, through Leh: layout.ts)
   // Two layers. The shoulders are ground, drawn by the ground's own shader, sloping down until they are under the
   // ground beside the road. The tar lies over them: solid down the middle, its last metre and a half each side eaten
   // away, more or less, so the shoulder shows through.
@@ -82,7 +82,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
     if (edge) mat.defines = { EDGE: 1 };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, {
-        tTar, tGrit, uPass, uPassTime, uGust, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
+        tTar, tGrit, uPass, uPass2, uPassTime, uGust, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
         uGrid: { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) },
         tRelief: { value: T.relief.value!.tex }, uRelBox: { value: T.relief.value!.box },
       });
@@ -90,7 +90,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
         .replace('#include <common>', '#include <common>\nattribute vec4 aRoad, aWear, aPaint;\nvarying vec4 vRoad, vWear, vPaint;\nvarying vec3 vRoadW;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoad = aRoad; vWear = aWear; vPaint = aPaint;\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + PASS_GLSL + 'uniform sampler2D tNoise;' + DRIFT_GLSL + STALL_GLSL + ROAD_GLSL(L, R.length))
+        .replace('#include <common>', '#include <common>\n' + PASS_GLSL + 'uniform sampler2D tNoise;' + DRIFT_GLSL + STALL_GLSL + ROAD_GLSL(L))
         .replace('#include <color_fragment>', `#include <color_fragment>\n${TAR_GLSL}`)
         // the stones, the chips in the tar and the sides of a pothole each take the light their own way
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - mat3(viewMatrix) * vec3(lean.x, 0.0, lean.y));')
@@ -156,7 +156,11 @@ if (wetK + gloss > 0.01) {
   const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
   let blockN = 0;
   const nb = makeNearest();
-  for (let s = 20; s < R.length - 20; s += 2.6) {
+  for (let k = 0, to = 0; ; k++) {
+    // (along the one road, then along the other)
+    let s = 20 + k * 2.6 - to;
+    if (!to && s >= R.length - 20) { to = k * 2.6; s = 20; }
+    if (to) { if (s >= -R.start - 20) break; s = -s; }
     R.at(s, pt);
     for (const side of [-1, 1]) {
       const ox = -pt[4] * side, oz = pt[3] * side;
@@ -177,10 +181,10 @@ if (wetK + gloss > 0.01) {
           walls.push(new THREE.Matrix4().compose(new THREE.Vector3(wx, foot + hgt / 2, wz), q, new THREE.Vector3(1, hgt, 1)));
           wallCol.push(stone);
         }
-        colliders.add(bx, bz, 0.55);
+        if (to) colliders.later(bx, bz, 0.55); else colliders.add(bx, bz, 0.55);
       }
     }
-    if (Math.abs(s - L.sChangLa) < L.sKm(22) && Math.round(s / 2.6) % 10 === 0) {
+    if ((Math.abs(s - L.sChangLa) < L.sKm(22) || s < 430 - L.side.sTop) && Math.round(s / 2.6) % 10 === 0) {
       for (const side of [-1, 1]) {
         const ox = -pt[4] * side, oz = pt[3] * side;
         const px = pt[0] + ox * (ROAD_HALF + 1.6), pz = pt[2] + oz * (ROAD_HALF + 1.6);
@@ -280,7 +284,7 @@ float sh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
   return m;
 }
 
-const ROAD_GLSL = (L: Layout, length: number) => /* glsl */ `
+const ROAD_GLSL = (L: Layout) => /* glsl */ `
 uniform sampler2D tGround, tTar, tGrit, tRelief;
 uniform vec4 uGrid, uRelBox;
 varying vec3 vRoadW;
@@ -289,9 +293,9 @@ float wetK = 0.0; // how wet the road is, and how much of that lies as water
 float poolK = 0.0;
 float gloss = 0.0; // how the dry tar shines
 vec2 lean = vec2(0.0); // the slope of what lies here (x, z)
-const float HALF = ${ROAD_HALF.toFixed(1)}, END = ${length.toFixed(1)};
+const float HALF = ${ROAD_HALF.toFixed(1)}, START = ${L.line.start.toFixed(1)}, END = ${L.line.length.toFixed(1)};
 // snow melted beside the road runs across it in these places (m along the road)
-const float RUNS[5] = float[5](${[-118, -47, 36, 92, 171].map((d) => (L.sChangLa + d).toFixed(1)).join(', ')});
+const float RUNS[8] = float[8](${[...[-118, -47, 36, 92, 171].map((d) => L.sChangLa + d), ...[31, 96, 158].map((d) => d - L.side.sTop)].map((s) => s.toFixed(1)).join(', ')});
 vec4 dice(vec2 p) {
   vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099));
   q += dot(q, q.wzxy + 33.33);
@@ -314,7 +318,7 @@ const TAR_GLSL = /* glsl */ `
   float fo = max(fwidth(off), 0.002), fs = max(fwidth(s), 0.002); // a pixel, across the road and along it
   float e = HALF - ao; // metres in from the road's edge (or its end)
 #ifdef EDGE
-  e = min(e, min(s, END - s) - 1.0);
+  e = min(e, min(s - START, END - s) - 1.0);
 #endif
   vec4 tar = texture2D(tTar, P / ${TAR_M.toFixed(1)}), grit = texture2D(tGrit, P / ${GRIT_M.toFixed(1)});
   float n1 = texture2D(tNoise, P * 0.09).r, n2 = texture2D(tNoise, P * 0.37).r, nz = n1 * 0.65 + n2 * 0.35;
@@ -401,12 +405,12 @@ const TAR_GLSL = /* glsl */ `
 
   float cold = atPass(P) * smoothstep(138.0, 162.0, vRoadW.y);
   if (cold > 0.0) {
-    // over Chang La: the road is wet with melting snow, water stands in the ruts, slush lies along its edges and
+    // over the passes: the road is wet with melting snow, water stands in the ruts, slush lies along its edges and
     // between the wheel tracks, and here and there a little stream runs across
     float b1 = texture2D(tNoise, P / 41.0 + 0.7).a, b2 = texture2D(tNoise, P / 6.3).r, b3 = texture2D(tNoise, P / 1.9).r;
     float rut = exp(-pow((ao - 1.35) / 0.55, 2.0));
     float run = 0.0;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 8; i++) {
       float d = s - RUNS[i] - off * 0.45 - (b2 - 0.5) * 3.0;
       run = max(run, 1.0 - smoothstep(0.18, 0.62, abs(d) + (b3 - 0.5) * 0.7));
     }

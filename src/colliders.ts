@@ -5,6 +5,7 @@ export interface Circle { x: number; z: number; r: number }
 export class Colliders {
   private cell = 16;
   private map = new Map<number, Circle[]>();
+  private late: Circle[] = [];
 
   private key(cx: number, cz: number) { return (cx + 4096) * 8192 + (cz + 4096); }
 
@@ -20,6 +21,10 @@ export class Colliders {
       }
     }
   }
+
+  /** One that is only there once everything that is dealt out by chance has found its place (`settle`), so that it shifts none of it. */
+  later(x: number, z: number, r: number) { this.late.push({ x, z, r }); }
+  settle() { for (const c of this.late.splice(0)) this.add(c.x, c.z, c.r); }
 
   /** take these away again */
   drop(which: (c: Circle) => boolean) {

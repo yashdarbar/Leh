@@ -12,6 +12,7 @@ import { erode, settle, cubicAt, type Relief } from './erode';
 import { Country } from './country';
 import { plotAt } from './fields';
 import { Horn } from './horn';
+import { Khardung } from './khardung';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -121,6 +122,8 @@ export class Terrain implements Surface {
   /** the sharp peak over Chang La, set down on the finished land; and the land as it lay before that. What is dealt out
    *  over the whole map by chance goes by the latter, so that the peak changes nothing anywhere else. */
   readonly horn: Horn;
+  /** and the mountains under the road from Leh to Khardung La, set down the same way */
+  readonly khardung: Khardung;
   before!: Surface & { readonly beds: Float32Array };
   /** the ranges beyond the map */
   far!: Far;
@@ -158,10 +161,10 @@ export class Terrain implements Surface {
     this.nx = Math.ceil((b.x1 - b.x0) / CELL / 10) * 10 + 1;
     this.nz = Math.ceil((b.z1 - b.z0) / CELL / 10) * 10 + 1;
     this.heights = new Float32Array(this.nx * this.nz);
-    const top = L.road.at(L.sChangLa);
-    setPass(top[0], top[2]);
+    setPass(L.road.at(L.sChangLa), L.side.road.at(L.side.sTop));
     this.horn = new Horn(L);
     uHorn.value.set(this.horn.tip.x, this.horn.tip.z, 190);
+    this.khardung = new Khardung(L);
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     // (out to the horizon: the far ranges end 7.2 km past the map)
     this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);
@@ -364,6 +367,7 @@ export class Terrain implements Surface {
     this.streams(dRoad, dRiver, dLake, ramp);
     this.refine();
     this.raise();
+    this.lift(ukAt, talusAt);
     const normals = this.computeNormals();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     this.buildChunks(normals, colors);
@@ -404,8 +408,8 @@ export class Terrain implements Surface {
     }
   }
 
-  /** how far the peak over Chang La has raised the ground here (m) */
-  raised(x: number, z: number) { return this.horn.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
+  /** how far the ground here has been raised by the peak over Chang La, or by the mountains under Khardung La (m) */
+  raised(x: number, z: number) { return this.horn.near(x, z) || this.khardung.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
 
   /** how much a point lies in a dry stream bed, 0..1 (as the land lay before the peak over Chang La) */
   bedAt(x: number, z: number) {
@@ -476,6 +480,64 @@ export class Terrain implements Surface {
         P[o] = h;
         // (nothing grows on the track either)
         R[o] = Math.min(R[o], ROAD_HALF + Math.max(0, horn.off(x, z)));
+      }
+    }
+    this.patchH = P;
+    this.patchR = R;
+  }
+
+  /** Raise the mountains under the road to Khardung La, in the map and past its edge, and cut the road into them. */
+  private lift(high: (x: number, z: number) => number, steep: (x: number, z: number) => number) {
+    const { nx, nz, khardung: K, heights: H, patchOf, before, far: F } = this, S = SV * SV, nr = makeNearest(), ns = makeNearest();
+    K.measure((x, z) => (this.inBounds(x, z) ? this.heightAt(x, z, before) : F.surface(x, z)), 60);
+    /** a piece of a grid of heights (its first point at ox, oz), lifted */
+    const piece = (h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, edge?: (x: number, z: number) => [number, number]) => {
+      const i0 = Math.max(0, Math.floor((K.box.x0 - ox) / cell)), j0 = Math.max(0, Math.floor((K.box.z0 - oz) / cell));
+      const mx = Math.min(w - 1, Math.ceil((K.box.x1 - ox) / cell)) - i0 + 1, mz = Math.min(d - 1, Math.ceil((K.box.z1 - oz) / cell)) - j0 + 1, M = mx * mz;
+      const g: Relief = { nx: mx, nz: mz, cell, h: new Float32Array(M), fixed: new Uint8Array(M), uk: new Float32Array(M), talus: new Float32Array(M) };
+      for (let j = 0; j < mz; j++) g.h.set(h.subarray((j0 + j) * w + i0, (j0 + j) * w + i0 + mx), j * mx);
+      K.raise(g, ox + i0 * cell, oz + j0 * cell, high, steep, edge);
+      for (let j = 0; j < mz; j++) h.set(g.h.subarray(j * mx, (j + 1) * mx), (j0 + j) * w + i0);
+      return { i0, j0, i1: i0 + mx - 1, j1: j0 + mz - 1 };
+    };
+    piece(F.h, F.nx, F.nz, FAR_CELL, F.x0, F.z0);
+    const at = piece(H, nx, nz, CELL, this.x0, this.z0, (x, z) => (z <= this.z0 ? [F.linear(x, z), 1] : z < this.z0 + 140 ? [F.cubic(x, z), 1 - smoothstep(0, 140, z - this.z0)] : [0, 0]));
+
+    // (the water has taken some of it away again: under the road it goes back to where the road is)
+    K.measure((x, z) => cubicAt(H, nx, nz, (x - this.x0) / CELL, (z - this.z0) / CELL), 14);
+    for (let j = Math.max(1, at.j0); j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) H[j * nx + i] += K.mend(this.x0 + i * CELL, this.z0 + j * CELL);
+
+    /** the ground with both roads in it: each has the ground that lies nearer to it */
+    const cut = (x: number, z: number, h: number) => {
+      const out = K.cut(x, z, h);
+      if (out === h || !this.L.road.nearest(x, z, 60, nr)) return out;
+      this.L.side.road.nearest(x, z, 60, ns);
+      return lerp(nr.d < ROAD_OUT ? lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d)) : h, out, smoothstep(-3, 3, nr.d - ns.d));
+    };
+    const cells: number[] = [], S1 = this.patchH.length / S;
+    let count = S1;
+    for (let j = Math.max(1, at.j0); j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) {
+      const k = j * nx + i;
+      H[k] = cut(this.x0 + i * CELL, this.z0 + j * CELL, H[k]);
+      // (no stream runs under it any more)
+      this.floors[k * 2] *= 1 - smoothstep(0.3, 2, Math.abs(H[k] - before.heights[k]));
+    }
+    for (let j = at.j0; j < at.j1; j++) for (let i = at.i0; i < at.i1; i++) {
+      const k = j * nx + i, fine = K.fine(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL, CELL * 0.75) > 0;
+      if (patchOf[k] < 0 && fine) patchOf[k] = count++;
+      if (patchOf[k] >= 0 && (fine || [k, k + 1, k + nx, k + nx + 1].some((q) => H[q] !== before.heights[q]))) cells.push(k);
+    }
+    const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
+    P.set(this.patchH); R.set(this.patchR);
+    for (const k of cells) {
+      const i = k % nx, j = (k / nx) | 0, was = patchOf[k] < S1;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, o = (patchOf[k] * SV + v) * SV + u, w = K.fine(x, z);
+        // (where the ground was fine already, along the main road and the river, what it was, and what has changed since)
+        let h = this.triMix(H, 1, 0, i, j, u / SUB, v / SUB);
+        if (was) h += P[o] - this.triMix(before.heights, 1, 0, i, j, u / SUB, v / SUB);
+        P[o] = w > 0 ? lerp(h, cut(x, z, h), w) : h;
+        if (this.L.side.road.nearest(x, z, 40, ns)) R[o] = Math.min(R[o], ns.d);
       }
     }
     this.patchH = P;
@@ -562,7 +624,7 @@ export class Terrain implements Surface {
   ): Float32Array {
     const { nx, nz, heights: H, L } = this;
     const out = new Float32Array(nx * nz * 3);
-    const cover = (this.cover = new Uint8Array(nx * nz * 4));
+    const cover = (this.cover = new Uint8Array(nx * nz * 4)), was = (this.dealing = new Uint8Array(nx * nz * 4)), B = this.before.heights;
     this.crag = new Float32Array(nx * nz * 2);
     const c = new THREE.Color(), t1 = new THREE.Color();
     for (let j = 0; j < nz; j++) {
@@ -575,7 +637,8 @@ export class Terrain implements Surface {
         // (the peak over Chang La: how much a point belongs to it, and how far it is from the middle of the road or, just
         // so, of the track up there)
         const peak = this.horn.near(x, z) ? atHorn(x, z) : 0;
-        const dr = this.horn.near(x, z) ? Math.min(dRoad[k], ROAD_HALF + Math.max(0, this.horn.off(x, z))) : dRoad[k];
+        const dAll = Math.min(dRoad[k], ROAD_HALF + Math.max(0, this.khardung.off(x, z)));
+        const dr = this.horn.near(x, z) ? Math.min(dAll, ROAD_HALF + Math.max(0, this.horn.off(x, z))) : dAll;
 
         this.country(x, z, h, slope, noise, noise2, c);
         const fine = noise.noise(x / 40, z / 40) * 0.06;
@@ -593,8 +656,9 @@ export class Terrain implements Surface {
         }
         let meadow = 1 - smoothstep(14, 46 + 14 * noise.noise(x / 60, z / 60), dRiver[k]);
         const flat = 1 - smoothstep(0.08, 0.18, slope), level = 1 - smoothstep(0.13, 0.24, slope); // (a field lies on a slope too, in steps)
-        const offRoad = smoothstep(9, 15, dRoad[k]);
-        field *= level * offRoad * smoothstep(13, 19, dRiver[k]);
+        const offRoad = smoothstep(9, 15, dAll);
+        const sown = field * smoothstep(13, 19, dRiver[k]);
+        field = sown * level * offRoad;
         meadow *= flat * offRoad * (1 - field) * smoothstep(10, 14, dRiver[k]);
         if (field > 0.01) c.lerp(PAL.fallow, field * 0.6);
         if (meadow > 0.01) {
@@ -622,7 +686,11 @@ export class Terrain implements Surface {
           * (1 - smoothstep(170, 225, h)) * smoothstep(-0.2, 0.4, noise.noise(x / 70 + 9, z / 70));
         const peb = (1 - field * 0.9) * (1 - snow) * smoothstep(-1, 1, ld) * smoothstep(ROAD_HALF + 0.3, ROAD_HALF + 1.2, dr)
           * (1 - smoothstep(0.5, 0.8, slope)) * (0.45 + 0.55 * (1 - smoothstep(8, 16, dr)) + 0.5 * (1 - smoothstep(9, 14, dRiver[k])));
-        cover[k * 4] = Math.round(field * 255);
+        cover[k * 4] = was[k * 4] = Math.round(field * 255);
+        if (sown > 0 && this.khardung.near(x, z)) { // (and how it was before the road to Khardung La)
+          const ex = B[j * nx + Math.max(0, i - 1)] - B[j * nx + Math.min(nx - 1, i + 1)], ez = B[Math.max(0, j - 1) * nx + i] - B[Math.min(nz - 1, j + 1) * nx + i];
+          was[k * 4] = Math.round(sown * (1 - smoothstep(0.13, 0.24, 1 - (2 * CELL) / Math.hypot(ex, 2 * CELL, ez))) * smoothstep(9, 15, dRoad[k]) * 255);
+        }
         cover[k * 4 + 1] = Math.round(Math.min(1, meadow) * 255);
         cover[k * 4 + 2] = Math.round(clamp(tufts, 0, 1) * 255);
         cover[k * 4 + 3] = Math.round(clamp(peb, 0, 1) * 255);
@@ -862,7 +930,7 @@ export class Terrain implements Surface {
             const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
             pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
             // its own slope near the road, turning into the coarse grid's where they join
-            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), this.horn.fine(x, z));
+            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), this.horn.fine(x, z), this.khardung.fine(x, z));
             const e = CELL / SUB;
             let ax = 0, ay = 1, az = 0;
             if (near > 0) {
@@ -940,6 +1008,9 @@ export class Terrain implements Surface {
     cover.push(this.triMix(this.cover, 4, 0, i, j, fx - i, fz - j) / 255, ...this.slow(x, z));
   }
 
+  /** the fields as they lay before the road to Khardung La: what is dealt out by chance goes by them, until it is `dealt` */
+  private dealing: Uint8Array | null = null;
+  dealt() { this.dealing = null; }
   /** the field a place lies in (fields.ts) */
   plotAt(x: number, z: number) { return plotAt(x, z, this.fieldiness); }
   /** whether a place is inside a field, further than `bank` metres from its edge */
@@ -954,7 +1025,7 @@ export class Terrain implements Surface {
     const n = Math.ceil((r + 9) / CELL), ci = Math.round((x - this.x0) / CELL), cj = Math.round((z - this.z0) / CELL);
     for (let j = Math.max(0, cj - n); j <= Math.min(this.nz - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(this.nx - 1, ci + n); i++) {
       const k = (j * this.nx + i) * 4;
-      if (this.cover[k]) this.cover[k] = Math.min(this.cover[k], 255 * smoothstep(r + 1, r + 9, Math.hypot(this.x0 + i * CELL - x, this.z0 + j * CELL - z)));
+      for (const c of [this.cover, this.dealing]) if (c?.[k]) c[k] = Math.min(c[k], 255 * smoothstep(r + 1, r + 9, Math.hypot(this.x0 + i * CELL - x, this.z0 + j * CELL - z)));
     }
     this.coverTex.needsUpdate = true;
   }
@@ -969,7 +1040,7 @@ export class Terrain implements Surface {
     this.coverTex.needsUpdate = true;
   }
   private fieldiness = (x: number, z: number) => {
-    const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001), fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), k = (j * this.nx + i) * 4, c = this.cover, n = this.nx * 4;
+    const fx = clamp((x - this.x0) / CELL, 0, this.nx - 1.001), fz = clamp((z - this.z0) / CELL, 0, this.nz - 1.001), i = Math.floor(fx), j = Math.floor(fz), k = (j * this.nx + i) * 4, c = this.dealing ?? this.cover, n = this.nx * 4;
     return ((c[k] * (1 - fx + i) + c[k + 4] * (fx - i)) * (1 - fz + j) + (c[k + n] * (1 - fx + i) + c[k + n + 4] * (fx - i)) * (fz - j)) / 255;
   };
 

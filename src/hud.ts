@@ -1,5 +1,5 @@
 import type { Layout } from './layout';
-import { toRealKm } from './layout';
+import { placeSpot, toRealKm } from './layout';
 import { drawPin } from './goal';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -34,12 +34,12 @@ export class Hud {
     this.map.style.width = `${W}px`;
     this.map.style.height = `${H}px`;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let i = 0; i < L.road.n; i += 8) {
-      x0 = Math.min(x0, L.road.x[i]); x1 = Math.max(x1, L.road.x[i]);
-      z0 = Math.min(z0, L.road.z[i]); z1 = Math.max(z1, L.road.z[i]);
+    for (let i = 0; i < L.line.n; i += 8) {
+      x0 = Math.min(x0, L.line.x[i]); x1 = Math.max(x1, L.line.x[i]);
+      z0 = Math.min(z0, L.line.z[i]); z1 = Math.max(z1, L.line.z[i]);
     }
     const pad = 14 * dpr;
-    const sc = Math.min((W * dpr - 2 * pad) / (x1 - x0), (H * dpr - 2 * pad) / (z1 - z0 + 300));
+    const sc = Math.min((W * dpr - 2 * pad) / (x1 - x0), (H * dpr - 2 * pad) / (z1 - z0 + 80));
     const ox = (W * dpr - (x1 - x0) * sc) / 2, oz = (H * dpr - (z1 - z0) * sc) / 2;
     this.proj = (x, z) => [ox + (x - x0) * sc, oz + (z - z0) * sc];
 
@@ -62,10 +62,12 @@ export class Hud {
     ctx.strokeStyle = 'rgba(255,248,235,0.95)';
     ctx.lineWidth = 2.6 * dpr;
     line(L.road.x, L.road.z, L.road.n, 6);
+    ctx.lineWidth = 1.8 * dpr;
+    line(L.side.road.x, L.side.road.z, L.side.road.n, 6);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     for (const p of L.places) {
-      if (!['Leh', 'Karu', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
-      const q = L.road.at(p.s + 60);
+      if (!['Leh', 'Khardung La', 'Karu', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
+      const q = L.line.at(placeSpot(p));
       const [px, pz] = this.proj(q[0], q[2]);
       ctx.fillStyle = '#ffd36b';
       ctx.beginPath(); ctx.arc(px, pz, 2.6 * dpr, 0, 7); ctx.fill();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildLayout, ROAD_HALF, toRealAlt } from './layout';
+import { buildLayout, placeSpot, ROAD_HALF, toRealAlt } from './layout';
 import { Terrain } from './terrain';
 import { buildRoad, ROAD_LIFT } from './road';
 import { buildWater, addRipple } from './water';
@@ -133,7 +133,7 @@ async function init() {
   const world: World = {
     ground(x, z, out: Ground) {
       const th = T.groundAt(x, z);
-      if (L.road.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4) {
+      if (L.line.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4) {
         // the shoulder is a ramp from the tarmac down to the ground, not a step that would trip a wheel
         out.h = THREE.MathUtils.lerp(nr.y + ROAD_LIFT, th, THREE.MathUtils.smoothstep(nr.d, ROAD_HALF + 0.3, ROAD_HALF + 1.4));
         out.road = nr.d < ROAD_HALF + 0.35; out.dirt = out.road ? L.dirt(nr.s) : 1;
@@ -188,14 +188,15 @@ async function init() {
   const skids = new Skids();
   scene.add(skids.mesh);
   const params = new URLSearchParams(location.search);
+  // (?km= below 0 starts on the road to Khardung La, looking up it)
   const startS = params.has('km') ? L.sKm(+params.get('km')!) : 14;
   const placeOnRoad = (s: number, dirHint?: number) => {
-    const p = L.road.at(s);
+    const p = L.line.at(s);
     let yaw = Math.atan2(p[3], p[4]);
     if (dirHint !== undefined && Math.cos(yaw - dirHint) < 0) yaw += Math.PI;
     jeep.place(p[0], p[2], yaw, world);
   };
-  placeOnRoad(startS);
+  { const p = L.line.at(startS); placeOnRoad(startS, startS < 0 ? Math.atan2(-p[3], -p[4]) : undefined); }
 
   const chase = new ChaseCam(camera, canvas);
   const hud = new Hud(L);
@@ -304,10 +305,10 @@ async function init() {
       if (top) return [top.name, alt];
       const view = stops.beside(p.x, p.z);
       if (view) return [view.name, alt];
-      if (!L.road.nearest(p.x, p.z, 12000, rn)) return ['Ladakh', alt];
-      const s = rn.s, near = L.places.reduce((a, b) => (Math.abs(b.s + 45 - s) < Math.abs(a.s + 45 - s) ? b : a)), lake = L.places.find((q) => q.name === 'Pangong Tso')!;
+      if (!L.line.nearest(p.x, p.z, 12000, rn)) return ['Ladakh', alt];
+      const s = rn.s, near = L.places.reduce((a, b) => (Math.abs(placeSpot(b) - s) < Math.abs(placeSpot(a) - s) ? b : a)), lake = L.places.find((q) => q.name === 'Pangong Tso')!;
       if (s > lake.s) return [lake.name, alt];
-      return [Math.abs(near.s + 45 - s) < 170 ? near.name : `The road to ${L.places.find((q) => q.s > s)?.name ?? lake.name}`, alt];
+      return [Math.abs(placeSpot(near) - s) < 170 ? near.name : `The road to ${s < 0 ? L.side.name : L.places.find((q) => q.s > s)?.name ?? lake.name}`, alt];
     },
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); display.release(); },
@@ -323,7 +324,7 @@ async function init() {
       return;
     }
     if (t - righted < 1.5) return;
-    L.road.nearest(jeep.pos.x, jeep.pos.z, 12000, rn);
+    L.line.nearest(jeep.pos.x, jeep.pos.z, 12000, rn);
     placeOnRoad(rn.s, jeep.yaw);
     skids.reset();
     hud.message('Back on the road');
@@ -346,7 +347,10 @@ async function init() {
     start.style.display = 'none';
     hud.showPlace(L.places[0].name, L.places[0].sub);
     hud.toggleHelp();
-    setTimeout(() => hud.toggleHelp(), 9000);
+    setTimeout(() => {
+      hud.toggleHelp();
+      if (!params.has('km') && Math.abs(lastS - startS) < 400) hud.message('Straight on: Pangong Tso. Turn round for the high road up to Khardung La', 7);
+    }, 9000);
   };
   if (started) start.style.display = 'none';
   start.addEventListener('click', begin);
@@ -358,7 +362,8 @@ async function init() {
   // --- loop -----------------------------------------------------------------------
   const STEP = 1 / 120;
   let acc = 0, t = 0;
-  let lastS = -1;
+  /** how far along the road (below 0: up to Khardung La); not known before the first frame */
+  let lastS = NaN;
   const emit = [new THREE.Vector3(), new THREE.Vector3()];
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
@@ -380,18 +385,18 @@ async function init() {
   let offRoad = 99;
   const roadAhead = () => {
     if (offRoad > 9 || jeep.forwardSpeed < 2) return null;
-    const p = L.road.at(lastS), on = Math.sin(jeep.yaw) * p[3] + Math.cos(jeep.yaw) * p[4] < 0 ? -1 : 1;
-    const q = L.road.at(THREE.MathUtils.clamp(lastS + on * (18 + jeep.speed * 0.9), 0, L.road.length));
+    const p = L.line.at(lastS), on = Math.sin(jeep.yaw) * p[3] + Math.cos(jeep.yaw) * p[4] < 0 ? -1 : 1;
+    const q = L.line.at(lastS + on * (18 + jeep.speed * 0.9));
     const dx = q[0] - jeep.pos.x, dz = q[2] - jeep.pos.z;
     return dx * dx + dz * dz > 60 ? Math.atan2(dx, dz) : null;
   };
-  const here = () => ({ x: jeep.pos.x, y: jeep.pos.y, z: jeep.pos.z, s: Math.max(0, lastS), off: offRoad });
+  const here = () => ({ x: jeep.pos.x, y: jeep.pos.y, z: jeep.pos.z, s: lastS || 0, off: offRoad });
   /** the steering that keeps it straight along the road */
   const roadTurn = () => {
-    const p = L.road.at(lastS), d = Math.atan2(p[3], p[4]) - jeep.yaw;
+    const p = L.line.at(lastS), d = Math.atan2(p[3], p[4]) - jeep.yaw;
     return jeep.speed > 1 ? THREE.MathUtils.clamp(Math.atan2(Math.sin(d), Math.cos(d)) * 2, -1, 1) : 0;
   };
-  const BIG = ['Shey', 'Thiksey', 'Chang La', 'Pangong Tso'];
+  const BIG = ['Shey', 'Thiksey', 'Khardung La', 'Chang La', 'Pangong Tso'];
   const bigViews = L.places.filter((p) => BIG.includes(p.name)).map((p) => p.s);
   const viewHere = () => {
     if (offRoad > 40) return 0;
@@ -447,7 +452,7 @@ async function init() {
       const w = jeep.phys.wheels[(splashW = (splashW + 1) % 4)];
       if ((w.contact || jeep.phys.afloat > 0.5) && w.g.water > 0.04) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
     }
-    rate *= 1 - 0.9 * passAt(jeep.pos.x, jeep.pos.z) * passHigh(jeep.pos.y); // (the top of Chang La is wet)
+    rate *= 1 - 0.9 * passAt(jeep.pos.x, jeep.pos.z) * passHigh(jeep.pos.y); // (the tops of the passes are wet)
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
     landDust.update(dt, camera, jeep.pos);
@@ -456,14 +461,14 @@ async function init() {
     // the time of day: the sun and every registered colour slide along; the lamps come on in the dusk
     frameNo++;
     const quick = day.sliding;
-    if (started && day.tick(dt, Math.max(0, lastS) / L.road.length)) {
+    if (started && day.tick(dt, Math.max(0, lastS || 0) / L.road.length)) {
       applyTime();
       // (its shade: redrawn every other frame while N hurries the sun along, else bit by bit)
       if (!quick) shade.creep(); else if (frameNo % 2 === 0) shade.update();
     }
     weather.update(dt, day.time);
     if (weather.grey < 0.05) saidGrey = false;
-    else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on Chang La', 5); }
+    else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on the passes', 5); }
     reflect(dt);
     lamps(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived;
@@ -477,21 +482,21 @@ async function init() {
     sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2);
 
     // where are we on the road: place banners and the HUD
-    if (L.road.nearest(jeep.pos.x, jeep.pos.z, 400, sNear)) {
+    if (L.line.nearest(jeep.pos.x, jeep.pos.z, 400, sNear)) {
       const s = sNear.s;
-      if (lastS >= 0 && started && Math.abs(s - lastS) < 40) {
+      if (started && Math.abs(s - lastS) < 40) {
         for (const p of L.places) {
-          if ((lastS < p.s && s >= p.s) || (lastS > p.s && s <= p.s)) if (p.s > 1) hud.showPlace(p.name, p.sub);
+          if ((lastS < p.s && s >= p.s) || (lastS > p.s && s <= p.s)) if (p.s || lastS < 0) hud.showPlace(p.name, p.sub);
         }
       }
       lastS = s;
       offRoad = sNear.d;
       if (started && offRoad < 60) for (const p of L.places) if (Math.abs(s - p.s) < 30) book.reach(p.name, day.watch);
-    } else if (frameNo % 30 === 0 && L.road.nearest(jeep.pos.x, jeep.pos.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
+    } else if (frameNo % 30 === 0 && L.line.nearest(jeep.pos.x, jeep.pos.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
     const view = started && stops.stopped(jeep.pos.x, jeep.pos.z, jeep.speed);
     if (view) { book.see(view.name); hud.showPlace(view.name, 'Viewpoint  ·  press K for a photo'); }
-    if (started) trip.update(dt, jeep, lastS, offRoad);
-    hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), Math.max(0, lastS), jeep.pos.x, jeep.pos.z, jeep.yaw);
+    if (started) trip.update(dt, jeep, lastS || 0, offRoad);
+    hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), lastS || 0, jeep.pos.x, jeep.pos.z, jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm);
     hud.clock(day.watch, day.stopped);
     picture(dt, real, jeep.pos);

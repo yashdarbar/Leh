@@ -2,13 +2,13 @@
 // Chang La, the Spangmik camps, plus trees and boulders.
 import * as THREE from 'three';
 import type { Layout, Hill } from './layout';
-import { ROAD_HALF } from './layout';
+import { H_SCALE, ROAD_HALF } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
 import type { Viewpoints } from './viewpoints';
-import { makeNearest } from './polyline';
+import { makeNearest, type Polyline } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
-import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
+import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, NIGHT_SPOTS, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
 import { buildingMaterial, K } from './buildmat';
 import { treeGeos, stook, foliage, floraTime, type TreeKind } from './flora';
 import { CUT } from './fields';
@@ -20,7 +20,8 @@ import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { buildClimb } from './climb';
-import { passAt, passHigh, uPass, PASS_GLSL } from './passair';
+import { buildKhardungTop } from './khardungtop';
+import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group();
@@ -36,6 +37,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const roadDist = (x: number, z: number) => (L.road.nearest(x, z, 60, nr) ? nr.d : 999);
   const riverDist = (x: number, z: number) => (L.river.nearest(x, z, 60, nv) ? nv.d : 999);
   const lakeDist = (x: number, z: number) => (L.lake.nearest(x, z, 400, nl) ? nl.d - L.lakeHalfWidth : 999);
+  /** in the way of the road to Khardung La, or on the steep sides it has. (All that is dealt out by chance is dealt as if that
+   *  road weren't there, and what is in its way is then left out: so nothing else on the map shifts.) */
+  const inWay = (x: number, z: number, r: number) => T.khardung.near(x, z)
+    && (T.khardung.off(x, z) < r || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.42));
+  const gone: { x: number; z: number }[] = [];
   const facingRoad = (x: number, z: number) => {
     L.road.nearest(x, z, 600, nr);
     const p = L.road.at(nr.s);
@@ -58,12 +64,14 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       if (leant(x, z) > 0.32) continue;
       if (!colliders.free(x, z, 6)) continue;
       const yaw = facingRoad(x, z) + (rnd() - 0.5) * 0.5;
-      const hs = house(M, g, x, z, yaw, rnd);
+      const out = inWay(x, z, 8), lit = Object.values(NIGHT_SPOTS).map((a) => a.length);
+      const hs = house(out ? new Merge() : M, g, x, z, yaw, rnd);
       colliders.add(x, z, hs.r);
       homes.push({ x, z, v: v.name });
       roofs.push(V(x, hs.roof, z));
+      if (out) { gone.push({ x, z }); Object.values(NIGHT_SPOTS).forEach((a, i) => { a.length = lit[i]; }); }
       // flags from the roof's pole across the roof
-      if (hs.pole) {
+      if (hs.pole && !out) {
         const dx = x - hs.pole.x, dz = z - hs.pole.z, l = Math.hypot(dx, dz) || 1;
         flags.string(hs.pole, V(hs.pole.x + (dx / l) * l * 1.6, hs.roof - 0.1, hs.pole.z + (dz / l) * l * 1.6), 0.06, 0.26);
       }
@@ -74,10 +82,14 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       const a = rnd() * 6.28, x = v.x + Math.cos(a) * v.r * 0.8, z = v.z + Math.sin(a) * v.r * 0.8;
       if (roadDist(x, z) <= ROAD_HALF + 6 || !colliders.free(x, z, 2)) continue;
       const size = 0.8 + rnd() * 0.4;
-      if (lakeDist(x, z) > 4 && riverDist(x, z) > 14) colliders.add(x, z, chorten(M, g, x, z, size)); // (not out in the water)
+      if (lakeDist(x, z) > 4 && riverDist(x, z) > 14) { // (not out in the water)
+        const out = inWay(x, z, 4);
+        colliders.add(x, z, chorten(out ? new Merge() : M, g, x, z, size));
+        if (out) gone.push({ x, z });
+      }
     }
     for (let k = 0; k + 1 < roofs.length && k < 6; k += 2) {
-      if (roofs[k].distanceTo(roofs[k + 1]) < 40) flags.string(roofs[k].clone().setY(roofs[k].y + 1.2), roofs[k + 1].clone().setY(roofs[k + 1].y + 1.2), 0.08, 0.3);
+      if (roofs[k].distanceTo(roofs[k + 1]) < 40 && !gone.some((q) => [roofs[k], roofs[k + 1]].some((f) => f.x === q.x && f.z === q.z))) flags.string(roofs[k].clone().setY(roofs[k].y + 1.2), roofs[k + 1].clone().setY(roofs[k + 1].y + 1.2), 0.08, 0.3);
     }
     finish(M);
   }
@@ -334,13 +346,14 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   L.road.at(L.road.length - L.sKm(11), pt);
   placeSign(signboard([{ text: 'PANGONG TSO', size: 80 }, { text: '4,225 M · DRIVE SLOW, KEEP IT CLEAN', size: 30 }], '#e8f0f2', 5, 2.2), pt, 1, 7.2);
 
-  function placeSign(sign: THREE.Group, p: number[], side: number, off: number) {
+  function placeSign(sign: THREE.Group, p: number[], side: number, off: number, late = false) {
     const [x, , z, tx, tz] = p;
     const sx = x - tz * side * off, sz = z + tx * side * off;
     sign.position.set(sx, g(sx, sz) - 0.3, sz);
-    // face oncoming traffic, angled slightly towards the road
-    sign.rotation.y = Math.atan2(-tx, -tz) + side * 0.5;
+    // face whoever comes along the road, turned a little (the later ones towards the road's middle)
+    sign.rotation.y = Math.atan2(-tx, -tz) + side * (late ? -0.3 : 0.5);
     group.add(sign);
+    if (late) return colliders.later(sx, sz, 1.6);
     colliders.add(sx, sz, 1.6);
     boards.push([sx, sz, tx, tz]);
   }
@@ -386,7 +399,10 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
   scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null
     // (nor on the track up Ser Kangri, nor on the peak's steep sides, where nothing would stay)
-    || (T.horn.near(x, z) && (T.horn.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))));
+    || (T.horn.near(x, z) && (T.horn.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))))
+    // (nor on the road to Khardung La, nor on its steep sides)
+    || (T.khardung.near(x, z) && (T.khardung.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))));
+  scatter.left.push(...gone);
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const C = (h: number) => new THREE.Color(h);
   const kinds = (kind: TreeKind, n: number, ...cols: number[]) => ({ geos: treeGeos(kind, n, low), cols: cols.map(C) });
@@ -516,8 +532,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || leant(x, z) > 0.42 || T.inField(x, z) || !colliders.free(x, z, 0.6)) return false;
     const s = sc * (0.7 + rnd() * 0.6);
     const shape = pick(set), place = mat(x, g(x, z) - 0.1, z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.4), s), col = pick(cols);
-    // (nothing grows on top of Chang La)
-    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4 && T.raised(x, z) < 1) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
+    // (nothing grows on top of the passes, nor on Ser Kangri)
+    if (passAt(x, z) * passHigh(place.elements[13]) < 0.4 && (T.raised(x, z) < 1 || (T.khardung.near(x, z) && place.elements[13] < 110))) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
     return true;
   };
   for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
@@ -546,6 +562,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const stoneGeos = makeRocks(2, 0);
   const noise = new Simplex2(4);
   const tint = new THREE.Color();
+  let solid = (x: number, z: number, r: number) => colliders.add(x, z, r);
   const boulder = (x: number, z: number, sc: number, clear: number) => {
     // the road doubles back on itself at hairpins: keep clear of every leg, not just this one
     if (roadDist(x, z) < ROAD_HALF + clear + sc || riverDist(x, z) < 12 || lakeDist(x, z) < 4 || !colliders.free(x, z, sc > 1.1 ? 1.5 : 0.3) || T.inField(x, z)) return false;
@@ -561,7 +578,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const shape = pick(sc < 0.6 ? stoneGeos : rockGeos), place = mat(x, g(x, z) - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz);
     if (spots.cleared(x, z, sc)) return true; // (where people stop at Chang La they have been moved aside)
     scatter.add(shape, place, c, sc * 480);
-    if (sc > 1.1) colliders.add(x, z, sc * 0.8);
+    if (sc > 1.1) solid(x, z, sc * 0.8);
     return true;
   };
   for (let k = 0, placed = 0; k < 9000 && placed < (low ? 700 : 1300); k++) {
@@ -589,17 +606,68 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (rnd() > much) continue;
     if (boulder(x, z, 0.12 + Math.pow(rnd(), 2.2) * 0.42, 0.7)) placed++;
   }
-  const pass = buildPass(L, T, colliders, low, material, flags, (m, shade, snow) => {
+  // and beside the road to Khardung La: boulders, stones, and shrubs on its lower half
+  {
+    const { road, sTop } = L.side;
+    solid = (x, z, r) => colliders.later(x, z, r);
+    const beside = (upTo: number, near: number, power: number, far: number) => {
+      road.at(rnd() * upTo, pt);
+      const side = rnd() < 0.5 ? -1 : 1, off = ROAD_HALF + near + Math.pow(rnd(), power) * far;
+      return [pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off];
+    };
+    // (not on another leg of the road, nor where people stop on top)
+    const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.khardung.off(x, z) > r && !(road.nearest(x, z, 15 + r, nr) && nr.s > sTop - 62);
+    for (let k = 0, placed = 0; k < 2600 && placed < (low ? 150 : 280); k++) {
+      const [x, z] = beside(road.length, 5, 1.6, 120), sc = 0.4 + Math.pow(rnd(), 3) * 2.4, lean = T.slopeAt(x, z);
+      if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 2 + sc)) continue;
+      if (boulder(x, z, sc, 2)) placed++;
+    }
+    for (let k = 0, placed = 0; k < 18000 && placed < (low ? 2600 : 5000); k++) {
+      const [x, z] = beside(road.length, 1.2, 1.4, 80), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
+      const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.08;
+      if (rnd() > much || !free(x, z, 0.7 + sc)) continue;
+      if (boulder(x, z, sc, 0.7)) placed++;
+    }
+    for (let k = 0, placed = 0; k < 6000 && placed < (low ? 260 : 480); k++) {
+      const [x, z] = beside(640, 4, 1.5, 90);
+      if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.16 || T.slopeAt(x, z) > 0.5 || !free(x, z, 2)) continue;
+      if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
+    }
+  }
+  const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
     if (snow) scatter.add(stoneGeos[0], m, tint.setRGB(0.8, 0.84, 0.9), 90);
     else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
-  });
+  };
+  const pass = buildPass(L, T, colliders, low, material, flags, lying);
   group.add(pass.group);
   {
     const keepOff = scatter.keepOff, chalk = C(0xd9d5ca);
     scatter.keepOff = null; // (what goes along the track is meant to lie there)
     group.add(buildClimb(L, T, colliders, low, flags, wood, (m, white, shade) =>
       scatter.add(stoneGeos[Math.floor(shade * 1.999)], m, white ? tint.copy(chalk).multiplyScalar(0.86 + 0.14 * ((shade * 7) % 1)) : rockCols[Math.floor(shade * 3.999)], white ? 420 : 500)));
+    // (and on top of Khardung La)
+    group.add(buildKhardungTop(L, T, colliders, low, material, flags, lying));
     scatter.keepOff = keepOff;
+  }
+  // which way to go, in Leh; then up the road to the pass. Each where no tree or house hides it
+  {
+    const board = (road: Polyline, from: number, to: number, sides: number[], sign: THREE.Group) => {
+      for (let s = from; s < to; s += 1.5) for (const side of sides) {
+        road.at(s, pt);
+        const [x, , z, tx, tz] = pt, off = 7, sx = x - tz * side * off, sz = z + tx * side * off;
+        let seen = colliders.free(sx, sz, 2.2) && (road !== L.road || T.khardung.off(sx, sz) > 1);
+        for (let k = 1; k <= 7 && seen; k++) seen = colliders.free(sx - tx * k * 3 - tz * -side * k * 0.75, sz - tz * k * 3 + tx * -side * k * 0.75, 1.3);
+        if (!seen) continue;
+        placeSign(sign, pt, side, off, true);
+        return;
+      }
+    };
+    const km = (m: number) => Math.round((m * H_SCALE) / 1000);
+    board(L.road, 27, 90, [-1, 1], signboard([{ text: `PANGONG TSO · ${km(L.road.length)} KM`, size: 44 }, { text: 'STRAIGHT ON', size: 28, color: '#3a3a3a' },
+      { text: `KHARDUNG LA · ${km(L.side.sTop)} KM`, size: 44 }, { text: 'BEHIND YOU: TURN ROUND', size: 28, color: '#3a3a3a' }], '#f3c623', 4.4, 2.3));
+    board(L.side.road, 26, 100, [-1, 1], signboard([{ text: `KHARDUNG LA · ${km(L.side.sTop)} KM`, size: 48 }, { text: 'THE HIGH PASS ABOVE LEH', size: 34 }], '#f3c623', 4, 1.6));
+    [['THE HIGHER YOU GO', 'THE SLOWER YOU SHOULD'], ['ALMOST IN THE SKY', 'MIND THE EDGE']].forEach(([a, b], k) =>
+      board(L.side.road, 300 + k * 430, 400 + k * 430, k ? [1, -1] : [-1, 1], signboard([{ text: a, size: 46 }, { text: b, size: 36 }], '#f3c623', 4, 1.8)));
   }
   group.add(scatter.build());
 
@@ -696,6 +764,7 @@ function rockMaterial(small = false) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tNoise = { value: noiseTexture() };
     sh.uniforms.uPass = uPass;
+    sh.uniforms.uPass2 = uPass2;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;\nvarying float vCold;' + PASS_GLSL)
       .replace('#include <begin_vertex>', `#include <begin_vertex>

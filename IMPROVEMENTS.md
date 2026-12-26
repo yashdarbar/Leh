@@ -34,6 +34,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 22 | Mouse look and fullscreen | Small | Built, waiting for your look |
 | 23 | A big map, and a marker to follow | Medium | Built, waiting for your look |
 | 24 | A sharp peak to climb at Chang La | Medium | Built, waiting for your look |
+| 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -474,6 +475,32 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 
 **Files:** `src/horn.ts` and `src/climb.ts` are new. `src/terrain.ts`, `src/passair.ts`, `src/rock.ts`, `src/mapland.ts`, `src/peaks.ts`, `src/logbook.ts`, `src/bigmap.ts`, `src/pass.ts`, `src/road.ts`, `src/props.ts`, `src/tracks.ts` and `src/viewpoints.ts` have small changes.
 
+### 25. A side road, from Leh up to Khardung La
+
+**Before:** there was one road. You could leave it anywhere, but no other road went anywhere.
+
+- [x] **The road:** from the start in Leh the other way, 27 km on the game's counter (1.1 km of game road), up to a pass at 5,359 m. It climbs in bends with low walls on the open side, and it ends at a closed barrier: Nubra is not in the game.
+- [x] **The land:** the hills north of Leh were far too low for a high pass. They are lifted into an arm of the mountains that rises from the town, with valleys worn into its sides by the same erosion as everywhere else. The old hills still show in it.
+- [x] **The top:** snow banks cut by the plough on the last bends, the yellow board, a chorten under prayer flags, tall banners, a café, two motorbikes, and a place to pull over with the view down to Leh. It counts as a viewpoint in the logbook.
+- [x] **Finding it:** a board by the road in Leh names both ways, a line on the screen says so at the start of a drive, and both maps show it. You can put a marker on it, and the distance is by road.
+- [x] The logbook has a page for Khardung La.
+
+**Not as in reality:** the river leaves the map close to where the pass should be, so the road is swung about 20° to the east. The real road is longer than 27 km too, because bends get lost when the land is squeezed.
+
+**What changed around it:** beyond the new land, the ground and everything on it stand where they stood. By the start of the new road, 27 things (trees, stones and the like) were set up or down with the ground, 5 m at most. The few houses in Leh that stood in the way of it are gone. The Leh Palace hill and the ten summits are the same.
+
+**The light:** the road to Pangong near Leh gets as much sun as before at every time of day. The village of Leh gets less in the morning, because there is a mountain behind it now: 74 of 172 points in the sun, where it was 95.
+
+**Speed:** 3% more triangles in the land and 4,100 more stones and shrubs (2,200 at the low setting). Loading takes about 1.7 seconds longer (1.2 at the low setting). How fast it draws has not been measured.
+
+**Tested without a browser** (the game's own code): the ground never comes through the tar; nothing solid stands on the road; the jeep's own physics drove up in 158 seconds and down in 161, without a bump; every new board faces the driver; 1,546 checks of the big map and the marker passed; and the shaders were compiled by this laptop's graphics driver.
+
+**Still to look at in the game:** the shape of the new mountain from Leh, the snow near the top, the view from the pull-over, and the speed.
+
+**To try it:** a normal start, then turn round. `?km=-26` starts just under the pass, and `?km=-14` half way up.
+
+**Files:** `src/khardung.ts` (the land) and `src/khardungtop.ts` (what stands on the pass) are new. The road itself is laid out in `src/layout.ts`. `src/terrain.ts`, `src/road.ts`, `src/props.ts`, `src/pass.ts`, `src/passair.ts`, `src/colliders.ts`, `src/viewpoints.ts`, `src/main.ts`, `src/hud.ts`, `src/bigmap.ts`, `src/logbook.ts` and a few more have small changes.
+
 ---
 
 ## Part 4: bigger
@@ -495,7 +522,7 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 
 ### 19. Khardung La and Nubra
 
-- [ ] The switchback climb to Khardung La.
+- [x] The climb to Khardung La (step 25).
 - [ ] The Diskit Buddha, the sand dunes at Hunder, and Turtuk.
 - [ ] Load each region as you come near it.
 

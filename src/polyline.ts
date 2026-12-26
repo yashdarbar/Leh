@@ -22,7 +22,9 @@ export class Polyline {
   readonly z: Float32Array;
   readonly y: Float32Array;
   readonly s: Float32Array;
+  /** how far along its last point is (and its first, unless the line begins at 0) */
   readonly length: number;
+  readonly start: number;
 
   /** unit tangent at each vertex (across its two neighbours) */
   private vx: Float32Array;
@@ -35,15 +37,17 @@ export class Polyline {
   private cellStart!: Int32Array;
   private cellItems!: Int32Array;
 
-  constructor(xs: ArrayLike<number>, zs: ArrayLike<number>, ys: ArrayLike<number>, cell = 32) {
+  constructor(xs: ArrayLike<number>, zs: ArrayLike<number>, ys: ArrayLike<number>, cell = 32, start = 0) {
     this.n = xs.length;
     this.x = Float32Array.from(xs);
     this.z = Float32Array.from(zs);
     this.y = Float32Array.from(ys);
     this.s = new Float32Array(this.n);
+    this.s[0] = start;
     for (let i = 1; i < this.n; i++) {
       this.s[i] = this.s[i - 1] + Math.hypot(this.x[i] - this.x[i - 1], this.z[i] - this.z[i - 1]);
     }
+    this.start = this.s[0];
     this.length = this.s[this.n - 1];
     this.vx = new Float32Array(this.n);
     this.vz = new Float32Array(this.n);
@@ -118,7 +122,7 @@ export class Polyline {
     // refine against the two segments touching the nearest vertex
     out.d = Infinity;
     for (let i = Math.max(0, best - 1); i <= Math.min(this.n - 2, best); i++) this.projectSegment(i, px, pz, out);
-    if (this.n === 1) { out.d = Math.sqrt(bestD2); out.s = 0; out.y = this.y[0]; out.i = 0; }
+    if (this.n === 1) { out.d = Math.sqrt(bestD2); out.s = this.start; out.y = this.y[0]; out.i = 0; }
     else this.smoothAlong(px, pz, out);
     return true;
   }
@@ -167,7 +171,7 @@ export class Polyline {
 
   /** Point at arc length s: [x, y, z, tx, tz]. */
   at(s: number, out: number[] = [0, 0, 0, 0, 0]): number[] {
-    s = Math.max(0, Math.min(this.length, s));
+    s = Math.max(this.start, Math.min(this.length, s));
     let lo = 0, hi = this.n - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;

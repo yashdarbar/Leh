@@ -1,5 +1,5 @@
 import type { Layout } from './layout';
-import { H_SCALE, toRealAlt, toRealKm } from './layout';
+import { H_SCALE, placeSpot, toRealAlt, toRealKm } from './layout';
 import type { Terrain } from './terrain';
 import type { Peak } from './peaks';
 import type { View } from './viewpoints';
@@ -7,7 +7,7 @@ import { makeNearest } from './polyline';
 import { paintLand } from './mapland';
 import { drawPin, isThere, kmText, wayText, wayTo, type Goal, type Here, type Spot } from './goal';
 
-// The big map: the whole land from Leh to Pangong, with the road, the places, the viewpoints and the summits. G or a
+// The big map: the whole land from Leh to Pangong, with the roads, the places, the viewpoints and the summits. G or a
 // click on the little map opens it, and the game waits. Pick something (or any spot at all) and a marker stands there;
 // goal.ts then shows the way while you drive.
 
@@ -79,9 +79,8 @@ export class BigMap {
       $(list).append(row);
       dots.push(dot);
     };
-    // (a place's banner comes up some way before it)
-    for (const p of L.places) { const s = Math.min(p.s + 45, L.road.length - 30), q = L.road.at(s); add('map-places', { kind: 'place', name: p.name, x: q[0], y: q[1], z: q[2], s }, p.sub, () => been(p.name)); }
-    for (const v of views) add('map-views', { kind: 'view', name: v.name, x: v.x, y: floor(v.x, v.z), z: v.z, s: v.s }, `Viewpoint at km ${Math.round(toRealKm(v.s))}`, () => been(v.name));
+    for (const p of L.places) { const s = Math.min(placeSpot(p), L.road.length - 30), q = L.line.at(s); add('map-places', { kind: 'place', name: p.name, x: q[0], y: q[1], z: q[2], s }, p.sub, () => been(p.name)); }
+    for (const v of views) add('map-views', { kind: 'view', name: v.name, x: v.x, y: floor(v.x, v.z), z: v.z, s: v.s }, `Viewpoint at km ${Math.round(toRealKm(Math.abs(v.s)))}`, () => been(v.name));
     for (const p of peaks) add('map-peaks', { kind: 'summit', name: p.name, x: p.x, y: p.y, z: p.z, s: null }, `${p.alt.toLocaleString('en-IN')} m`, () => p.reached);
     return dots;
   }
@@ -174,7 +173,7 @@ export class BigMap {
     if (dot) { this.mark(dot.spot); return; }
     let x = T.x0 + px / this.k, z = T.z0 + py / this.k, s: number | null = null;
     // (a click on the road means the road)
-    if (L.road.nearest(x, z, 9 / this.k, this.near)) { s = this.near.s; const q = L.road.at(s); x = q[0]; z = q[2]; }
+    if (L.line.nearest(x, z, 9 / this.k, this.near)) { s = this.near.s; const q = L.line.at(s); x = q[0]; z = q[2]; }
     this.mark({ kind: 'mine', name: 'Your marker', x, y: floor(x, z), z, s });
   }
 
@@ -197,11 +196,14 @@ export class BigMap {
     const at = this.o.at(), to = goal.spot;
     this.line(c, L.river, 0, L.river.length, WATER, 3.5);
     this.line(c, T.horn.track, 0, T.horn.track.length, '#6b4a34', 1.8); // (the track up Ser Kangri)
-    this.line(c, L.road, 0, L.road.length, '#5b2a1c', 5.5);
-    this.line(c, L.road, 0, L.road.length, '#fff6e4', 3);
+    const { road, side } = L;
+    this.line(c, side.road, 0, side.road.length, '#5b2a1c', 4.5);
+    this.line(c, road, 0, road.length, '#5b2a1c', 5.5);
+    this.line(c, side.road, 0, side.road.length, '#fff6e4', 2.2);
+    this.line(c, road, 0, road.length, '#fff6e4', 3);
     // the way to the marker: along the road, or straight there
     const [jx, jy] = this.px(at.x, at.z), ax = Math.min(w - 10, Math.max(10, jx)), ay = Math.min(h - 10, Math.max(10, jy));
-    if (to && to.s !== null) this.line(c, L.road, Math.min(to.s, at.s), Math.max(to.s, at.s), '#ff9d1f', 3);
+    if (to && to.s !== null) this.line(c, L.line, Math.min(to.s, at.s), Math.max(to.s, at.s), '#ff9d1f', 3);
     else if (to) {
       c.beginPath(); c.moveTo(ax, ay); c.lineTo(...this.px(to.x, to.z));
       c.setLineDash([2, 7]); c.lineWidth = 5; c.strokeStyle = INK; c.stroke();
@@ -274,11 +276,11 @@ export class BigMap {
   /** where everything is drawn at this size: the viewpoints beside the road, and the names where they cover the least */
   private arrange(c: CanvasRenderingContext2D) {
     const { L } = this.o, road: [number, number][] = [];
-    for (let s = 0; s < L.road.length; s += 5 / this.k) { const q = L.road.at(s); road.push(this.px(q[0], q[2])); }
+    for (let s = L.line.start; s < L.line.length; s += 5 / this.k) { const q = L.line.at(s); road.push(this.px(q[0], q[2])); }
     for (const d of this.dots) {
       [d.x, d.y] = this.px(d.spot.x, d.spot.z);
       if (d.spot.kind !== 'view') continue;
-      const q = L.road.at(d.spot.s!), ox = d.spot.x - q[0], oz = d.spot.z - q[2], l = Math.hypot(ox, oz) || 1, [x, y] = this.px(q[0], q[2]);
+      const q = L.line.at(d.spot.s!), ox = d.spot.x - q[0], oz = d.spot.z - q[2], l = Math.hypot(ox, oz) || 1, [x, y] = this.px(q[0], q[2]);
       d.x = x + (ox / l) * 13; d.y = y + (oz / l) * 13;
     }
     const named = this.dots.filter((d) => d.spot.kind !== 'view');

@@ -29,7 +29,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 14 | A big map | Medium | Built, waiting for your look | 23 |
 | 15 | One new mountain to climb, at Chang La, as a trial | Medium | Built, waiting for your look | 24 |
 | 16 | More mountains with a shape of their own | Large | To do | |
-| 17 | Side roads: Khardung La, then Karu towards Upshi | Large | To do | |
+| 17 | Side roads: Khardung La, then Karu towards Upshi | Large | Khardung La built, waiting for your look; Karu to do | 25 |
 
 **Status** is one of:
 
@@ -231,9 +231,14 @@ One at a time, some with a track up.
 
 ### 17. Side roads
 
-- [ ] From Leh up to Khardung La.
+- [x] From Leh up to Khardung La: 27 km on the game's counter, about two and a half minutes of driving, to a pass at 5,359 m. You come back the same way.
 - [ ] From Karu towards Upshi.
-- [ ] Both on the big map, as roads you may take or leave.
+- [x] The first one is on the big map and the little map, as a road you may take or leave.
+- [ ] The second one too, when it is built.
+
+**To see it at once:** `?km=-26` starts you just under the pass. From a normal start in Leh, turn round: the road goes up behind you.
+
+**Done when:** you see at the start that there are two ways to go, and the view from the top is worth the drive.
 
 Nubra, beyond the pass, stays number 12.
 
@@ -255,6 +260,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The new peak at Chang La (step 24): `?km=67`, then take the track at the brown board on the right, about 50 m ahead
+- [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

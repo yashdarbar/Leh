@@ -1,4 +1,4 @@
-import { toRealAlt, toRealKm, type Layout, type Place } from './layout';
+import { placeSpot, toRealAlt, toRealKm, type Layout, type Place } from './layout';
 import type { Peak } from './peaks';
 import type { View } from './viewpoints';
 import { makeNearest } from './polyline';
@@ -138,9 +138,8 @@ export class Logbook {
 
   /** the place whose page a spot belongs to: the nearest along the road */
   private placeAt(x: number, z: number): Place {
-    const { L } = this.h, s = L.road.nearest(x, z, 12000, this.near) ? this.near.s : 0;
-    // (a place's banner comes up some way before it)
-    return L.places.reduce((a, b) => (Math.abs(b.s + 45 - s) < Math.abs(a.s + 45 - s) ? b : a));
+    const { L } = this.h, s = L.line.nearest(x, z, 12000, this.near) ? this.near.s : 0;
+    return L.places.reduce((a, b) => (Math.abs(placeSpot(b) - s) < Math.abs(placeSpot(a) - s) ? b : a));
   }
 
   /** Stick a photo in: what is on this canvas now, taken at x, z, with these words under it. Says what became of it. */
@@ -253,7 +252,7 @@ export class Logbook {
       el('p', 'under', 'Leh to Pangong Tso, over Chang La'),
       el('div', 'places', ...L.places.map((p, i) => {
         const n = this.photosOf(p.name).length, been = !!reached[p.name];
-        return button(been ? 'been' : '', () => this.show(i + 1), el('i', '', been ? '✓' : ''), el('b', '', p.name), el('span', '', n ? many(n, 'photo') : been ? '' : `km ${num(toRealKm(p.s))}`));
+        return button(been ? 'been' : '', () => this.show(i + 1), el('i', '', been ? '✓' : ''), el('b', '', p.name), el('span', '', n ? many(n, 'photo') : been ? '' : `km ${num(toRealKm(Math.abs(p.s)))}`));
       })),
     );
     const been = L.places.filter((p) => reached[p.name]).length, tops = peaks.filter((p) => p.reached).length, seen = views.filter((v) => this.book.views[v.name]).length;
@@ -286,15 +285,15 @@ export class Logbook {
     // (a hill has its place's name: "Shey Ri", "Chang Kangri")
     const short = p.name.replace(/ (La|Tso)$/, ''), tops = peaks.filter((q) => (q.place ? q.place === p.name : q.name.replace(/ (Ri|Kangri)$/, '') === short));
     const line = (done: boolean, what: string, how: string) => el('div', done ? 'done' : '', el('i', '', done ? '✓' : ''), el('b', '', what), el('span', '', how));
-    const alt = `${num(Math.round(toRealAlt(L.road.at(p.s)[1]) / 10) * 10)} m`;
+    const alt = `${num(Math.round(toRealAlt(L.line.at(p.s && placeSpot(p))[1]) / 10) * 10)} m`;
     this.right.replaceChildren(
       el('h2', '', p.name),
       el('p', 'under', p.sub),
       ...(been ? [el('div', 'stamp', el('b', '', p.name), el('span', '', alt), el('span', '', shortDay.format(been.on)))] : []),
-      el('p', '', been ? `First reached on ${day.format(been.on)}, at ${been.watch} on the road.` : `Not reached yet. It lies ${num(toRealKm(p.s))} km from Leh.`),
+      el('p', '', been ? `First reached on ${day.format(been.on)}, at ${been.watch} on the road.` : `Not reached yet. It lies ${num(toRealKm(Math.abs(p.s)))} km from Leh.`),
       el('h3', '', 'Near here'),
       el('div', 'finds',
-        ...this.viewsOf(p).map((v) => ((on) => line(!!on, v.name, `Viewpoint at km ${num(toRealKm(v.s))}, ${on ? `stopped there on ${shortDay.format(on)}` : 'not stopped at yet'}`))(this.book.views[v.name])),
+        ...this.viewsOf(p).map((v) => ((on) => line(!!on, v.name, `Viewpoint at km ${num(toRealKm(Math.abs(v.s)))}, ${on ? `stopped there on ${shortDay.format(on)}` : 'not stopped at yet'}`))(this.book.views[v.name])),
         ...tops.map((t) => line(t.reached, t.name, `${num(t.alt)} m, ${t.reached ? 'climbed' : 'not climbed yet'}`))),
     );
   }

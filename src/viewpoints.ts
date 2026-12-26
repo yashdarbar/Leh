@@ -15,10 +15,12 @@ import { mulberry32 } from './noise';
 // Where to pull over: a gravel lay-by at the best view near each place, with a row of whitewashed stones along its
 // outer edge and a small sign. Stop there and the logbook has it.
 
-/** each: its name, where it is (real km from Leh), and on which side of the road (-1: the left, coming from Leh) */
+/** each: its name, where it is (real km from Leh; below 0 on the road to Khardung La), and on which side of the road (-1: the
+ *  left as you drive towards Pangong) */
 const SPOTS: [string, number, number][] = [
   ['Indus Valley', 5.7, -1], ['Shey Palace', 11.5, -1], ['Thiksey Monastery', 23, -1], ['The Indus at Karu', 33.3, -1], ['Sakti Valley', 48.6, 1],
   ['The Climb to Chang La', 58.8, 1], ['Durbuk Valley', 85.3, 1], ['Tangtse Valley', 101.8, -1], ['First Sight of the Lake', 126.5, -1], ['The Lake Shore', 135.9, -1],
+  ['Leh from Khardung La', -26.05, 1],
 ];
 const LONG = 15, WIDE = 6.6; // m: half its length, and how far it reaches out beside the road
 const INNER = ROAD_HALF + 0.05;
@@ -39,7 +41,7 @@ export class Viewpoints {
 
   constructor(private L: Layout) {
     this.views = SPOTS.map(([name, km, side]) => {
-      const s = L.sKm(km), [x, , z, tx, tz] = L.road.at(s), off = INNER + WIDE / 2;
+      const s = L.sKm(km), [x, , z, tx, tz] = L.line.at(s), off = INNER + WIDE / 2;
       return { name, s, side, x: x - tz * side * off, z: z + tx * side * off };
     });
   }
@@ -49,7 +51,7 @@ export class Viewpoints {
     for (const v of this.views) {
       if (Math.abs(v.x - x) > LONG + 6 + r || Math.abs(v.z - z) > LONG + 6 + r) continue;
       const n = this.near;
-      if (!this.L.road.nearest(x, z, 24, n) || n.side !== v.side) continue;
+      if (!this.L.line.nearest(x, z, 24, n) || n.side !== v.side) continue;
       const a = n.s - v.s;
       if (Math.abs(a) < LONG + r && n.d < outer(Math.max(0, Math.abs(a) - r)) + r) return v;
     }
@@ -58,6 +60,9 @@ export class Viewpoints {
 
   /** once everything else stands: the gravel, the stones and the signs */
   build(T: Terrain, colliders: Colliders, scatter: Scatter, grit: THREE.Texture, low: boolean) {
+    // (all that is dealt out by chance has its place now)
+    colliders.settle();
+    T.dealt();
     // the stones and bushes that would lie here have been left out (scatter.ts); then they can't be bumped into either
     const left = new Set(scatter.left.map((p) => `${p.x}:${p.z}`));
     colliders.drop((c) => left.has(`${c.x}:${c.z}`));
@@ -89,7 +94,7 @@ export class Viewpoints {
   }
 
   private point(v: View, a: number, off: number, out: number[]) {
-    const p = this.L.road.at(v.s + a, out), [x, y, z, tx, tz] = p;
+    const p = this.L.line.at(v.s + a, out), [x, y, z, tx, tz] = p;
     out[0] = x - tz * v.side * off; out[1] = y; out[2] = z + tx * v.side * off;
     return out;
   }
@@ -187,11 +192,11 @@ export class Viewpoints {
 
   /** a small brown board on two posts at the near end, to be read from both sides */
   private sign(v: View, T: Terrain, colliders: Colliders) {
-    const p = [0, 0, 0, 0, 0], words = v.name.toUpperCase();
-    this.point(v, -LONG * 0.86, INNER + 3, p);
+    const p = [0, 0, 0, 0, 0], words = v.name.toUpperCase(), from = v.s < 0 ? 1 : -1; // (the end nearest Leh)
+    this.point(v, from * LONG * 0.86, INNER + 3, p);
     const m = brownBoard([{ text: 'VIEWPOINT', size: 40, color: '#e9c46a' }, { text: words, size: Math.min(72, Math.round(700 / words.length)), color: '#f4efe2' }]);
     m.position.set(p[0], T.heightAt(p[0], p[2]), p[2]);
-    m.rotation.y = Math.atan2(-p[3], -p[4]) - v.side * 0.16; // (it leans a little towards the road)
+    m.rotation.y = Math.atan2(from * p[3], from * p[4]) + from * v.side * 0.16; // (it leans a little towards the road)
     colliders.add(p[0], p[2], 0.7);
     return m;
   }

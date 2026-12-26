@@ -7,7 +7,7 @@ import type { Layout } from './layout';
 import { ROAD_HALF } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
-import { makeNearest } from './polyline';
+import { makeNearest, type Polyline } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, mat, COL, NIGHT_SPOTS } from './kit';
 import { K } from './buildmat';
@@ -32,6 +32,51 @@ export function passSpots(L: Layout) {
   return { at, cleared: (x: number, z: number, r: number) => keep.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + r) };
 }
 
+/** Snow pushed up along both sides of a road, from one place to another (`at`: metres along, metres out from its middle);
+ *  `stand`: how much of it there is, 0..1. */
+export function ploughed(T: Terrain, road: Polyline, at: (ds: number, a: number) => { x: number; z: number }, from: number, to: number, low: boolean, seed: number, stand: (ds: number, side: number) => number) {
+  const noise = new Simplex2(seed), nr = makeNearest(), g = (x: number, z: number) => T.heightAt(x, z);
+  const step = low ? 2.4 : 1.5, rows = Math.round((to - from) / step) + 1;
+  // (metres from the road's middle, and how much of the bank's height is there; dirtiest at the road's side)
+  const shape = [[4.72, -0.3], [4.95, 0.34], [5.35, 0.8], [5.9, 1], [6.6, 0.74], [7.5, 0.32], [8.7, -0.3]], W = shape.length;
+  const pos: number[] = [], foot: number[] = [], thin: number[] = [], idx: number[] = [];
+  for (const side of [-1, 1]) {
+    const first = pos.length / 3;
+    for (let r = 0; r < rows; r++) {
+      const ds = r * step + from;
+      const lump = 0.62 + 0.5 * noise.noise(ds / 23, side * 7) + 0.3 * noise.noise(ds / 6.1, side * 3 + 40);
+      const high = 1.05 * stand(ds, side) * Math.max(0, lump);
+      const out = 0.3 * noise.noise(ds / 9, side * 5 + 9);
+      for (let k = 0; k < W; k++) {
+        const a = side * (4.72 + (shape[k][0] - 4.72) * (0.3 + 0.7 * Math.min(1, high / 0.7)) + (k === 0 ? 0 : (out + 0.22 * noise.noise(ds / 2.3, side * 9 + k * 0.4)) * Math.min(1, 0.4 + k / 5)) + (k > 3 ? high * 0.5 : 0));
+        const s = at(ds, a);
+        let h = shape[k][1] < 0 ? shape[k][1] : high * shape[k][1] * (1 + 0.42 * noise.noise(s.x / 1.9, s.z / 1.9) + 0.3 * noise.noise(s.x / 0.83, s.z / 0.83));
+        // nothing where the bank has run out, or where another bend of the road passes
+        if (high < 0.14 || (road.nearest(s.x, s.z, 9, nr) && nr.d < Math.abs(a) - 0.5)) h = Math.min(h, -0.3) - 0.2;
+        pos.push(s.x, g(s.x, s.z) + h, s.z);
+        thin.push(Math.max(k === W - 1 ? 1 : k === W - 2 ? 0.6 : k === W - 3 ? 0.2 : 0, 1 - high / 0.45));
+        foot.push(k <= 1 ? 1 : k === 2 ? 0.62 : k === 3 ? 0.25 : 0);
+      }
+    }
+    for (let r = 0; r < rows - 1; r++) for (let k = 0; k < W - 1; k++) {
+      const a = first + r * W + k, b = a + W;
+      if (side > 0) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aFoot', new THREE.Float32BufferAttribute(foot, 1));
+  geo.setAttribute('aThin', new THREE.Float32BufferAttribute(thin, 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, snowBank());
+  m.receiveShadow = true;
+  m.castShadow = !low;
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
 export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags, stone: (m: THREE.Matrix4, shade: number, snow?: boolean) => void) {
   const group = new THREE.Group();
   const rnd = mulberry32(5360);
@@ -42,50 +87,15 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
 
   // --- the snow ploughed up along both sides of the road ---------------------------------------
   {
-    const noise = new Simplex2(536), nr = makeNearest();
-    const step = low ? 2.4 : 1.5, reach = 250, rows = Math.round((2 * reach) / step) + 1;
-    // (metres from the road's middle, and how much of the bank's height is there; dirtiest at the road's side)
-    const shape = [[4.72, -0.3], [4.95, 0.34], [5.35, 0.8], [5.9, 1], [6.6, 0.74], [7.5, 0.32], [8.7, -0.3]], W = shape.length;
-    const pos: number[] = [], foot: number[] = [], thin: number[] = [], idx: number[] = [];
+    const reach = 250;
     const open = (ds: number, side: number) => { // how much of it stands: not before the stall, the chorten, the board
       const gap = (a: number, b: number) => THREE.MathUtils.smoothstep(ds, a - 5, a) * (1 - THREE.MathUtils.smoothstep(ds, b, b + 5));
       return (1 - (side < 0 ? gap(-13, 15) : gap(-9, 21))) * (1 - (side < 0 ? 0.6 * gap(-35, -26) : 0)) * (1 - THREE.MathUtils.smoothstep(Math.abs(ds), reach - 90, reach - 5));
     };
-    for (const side of [-1, 1]) {
-      const first = pos.length / 3;
-      for (let r = 0; r < rows; r++) {
-        const ds = r * step - reach;
-        const lump = 0.62 + 0.5 * noise.noise(ds / 23, side * 7) + 0.3 * noise.noise(ds / 6.1, side * 3 + 40);
-        const mid = at(ds, side * 6.5), high = 1.05 * open(ds, side) * Math.max(0, lump) * THREE.MathUtils.smoothstep(T.horn.off(mid.x, mid.z), 0.8, 3); // (and not where the track up Ser Kangri goes off)
-        const out = 0.3 * noise.noise(ds / 9, side * 5 + 9);
-        for (let k = 0; k < W; k++) {
-          const a = side * (4.72 + (shape[k][0] - 4.72) * (0.3 + 0.7 * Math.min(1, high / 0.7)) + (k === 0 ? 0 : (out + 0.22 * noise.noise(ds / 2.3, side * 9 + k * 0.4)) * Math.min(1, 0.4 + k / 5)) + (k > 3 ? high * 0.5 : 0));
-          const s = at(ds, a);
-          let h = shape[k][1] < 0 ? shape[k][1] : high * shape[k][1] * (1 + 0.42 * noise.noise(s.x / 1.9, s.z / 1.9) + 0.3 * noise.noise(s.x / 0.83, s.z / 0.83));
-          // nothing where the bank has run out, or where another bend of the road passes
-          if (high < 0.14 || (L.road.nearest(s.x, s.z, 9, nr) && nr.d < Math.abs(a) - 0.5)) h = Math.min(h, -0.3) - 0.2;
-          pos.push(s.x, g(s.x, s.z) + h, s.z);
-          thin.push(Math.max(k === W - 1 ? 1 : k === W - 2 ? 0.6 : k === W - 3 ? 0.2 : 0, 1 - high / 0.45));
-          foot.push(k <= 1 ? 1 : k === 2 ? 0.62 : k === 3 ? 0.25 : 0);
-        }
-      }
-      for (let r = 0; r < rows - 1; r++) for (let k = 0; k < W - 1; k++) {
-        const a = first + r * W + k, b = a + W;
-        if (side > 0) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('aFoot', new THREE.Float32BufferAttribute(foot, 1));
-    geo.setAttribute('aThin', new THREE.Float32BufferAttribute(thin, 1));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, snowBank());
-    m.receiveShadow = true;
-    m.castShadow = !low;
-    m.matrixAutoUpdate = false;
-    group.add(m);
+    group.add(ploughed(T, L.road, at, -reach, reach, low, 536, (ds, side) => {
+      const mid = at(ds, side * 6.5);
+      return open(ds, side) * THREE.MathUtils.smoothstep(T.horn.off(mid.x, mid.z), 0.8, 3); // (and not where the track up Ser Kangri goes off)
+    }));
     // lumps that have rolled off it
     for (let k = 0; k < (low ? 70 : 130); k++) {
       const side = rnd() < 0.5 ? -1 : 1, ds = (rnd() * 2 - 1) * (reach - 60), a = side * (4.35 + rnd() * rnd() * 1.3), sc = 0.1 + rnd() * rnd() * 0.3, turn = rnd() * 6.28, tip = rnd() - 0.5;
@@ -344,7 +354,7 @@ function signPlane(low: boolean) {
 }
 
 /** A loaded touring motorbike on its side stand; its front is +z before it is turned by ry. */
-function motorbike(M: Merge, x: number, y: number, z: number, ry: number, paint: number, n: number) {
+export function motorbike(M: Merge, x: number, y: number, z: number, ry: number, paint: number, n: number) {
   const at = mat(x, y, z, ry).multiply(mat(0, 0, 0, 0, 1, 1, 1, 0, 0.16)); // (leaning on the stand)
   const add = (kind: Parameters<Merge['add']>[0], col: number, lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, k: number, rx = 0, rz = 0, turn = 0) =>
     M.add(kind, col, at.clone().multiply(mat(lx, ly, lz, turn, sx, sy, sz, rx, rz)), 0, k);

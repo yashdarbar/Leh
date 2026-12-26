@@ -1,8 +1,8 @@
 # Places in the game
 
-All the places in the game today, Leh to Pangong Tso, in driving order. Taken from the game's own code, with no web research.
+All the places in the game today, Leh to Pangong Tso and up to Khardung La, in driving order. Taken from the game's own code, with no web research.
 
-- **Km** is the distance from Leh on the game's counter, 138 km in all. To see a place, open the game with its number, for example `http://localhost:5173/?km=67`.
+- **Km** is the distance from Leh on the game's counter, 138 km in all. The side road to Khardung La counts down from Leh, so there it is below 0. To see a place, open the game with its number, for example `http://localhost:5173/?km=67`.
 - **Height** is what the game shows.
 - **Photos saved** is how many free-to-use photos of it are already in `docs/reference/01-verified-reusable`.
 
@@ -20,6 +20,12 @@ All the places in the game today, Leh to Pangong Tso, in driving order. Taken fr
 | 8 | **Tangtse** | 100 | 3,950 m | Village and fields | 1 |
 | 9 | **Pangong Tso** | 125 | 4,270 m | First sight of the lake (the code calls this spot Lukung) | 23 |
 | 10 | **Spangmik** | 138 | 4,290 m | End of the road: houses, tents on the shore, flags | 5 |
+
+On the side road from Leh:
+
+| Place | Km | Height | What the game has there now |
+|---|---|---|---|
+| **Khardung La** | -27 | 5,359 m | The pass: snow banks, yellow board, chorten, prayer flags, café, a place to pull over with the view down to Leh, and a closed barrier where the road would go on to Nubra |
 
 ## 2. Landmarks and water (no name on the screen)
 
@@ -112,8 +118,11 @@ Pangong Tso first view Ladakh
 Pangong Tso mountains Ladakh
 Pangong range Ladakh
 Spangmik Pangong Ladakh
+Khardung La pass Ladakh
+Leh to Khardung La road Ladakh
+Leh from Khardung La road Ladakh
 ```
 
 **Search these first**, because we have almost no photos of them: Karu, Sakti, Durbuk, Tangtse, and stretches B to F.
 
-Khardung La, Nubra, Hanle, Tso Moriri, Zanskar and the Manali and Srinagar roads are only plans in `GAME.md`. They are not in the game yet, so they are not in this list.
+Nubra, Hanle, Tso Moriri, Zanskar and the Manali and Srinagar roads are only plans in `GAME.md`. They are not in the game yet, so they are not in this list.

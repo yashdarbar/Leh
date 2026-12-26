@@ -1,6 +1,7 @@
 // World layout built from the real Leh -> Pangong road (OpenStreetMap, ODbL).
 // Horizontal 1:25, vertical 1:12, so the HUD can show real km and altitude.
 import gpx from '../docs/reference/routes/pangong-tso-road-leh-spangmik.gpx?raw';
+import gpxKhardung from '../docs/reference/routes/khardung-la-road-leh-to-nubra.gpx?raw';
 import { Polyline, resampleSmooth, smoothSeries } from './polyline';
 import { Simplex2, smoothstep, lerp } from './noise';
 
@@ -12,6 +13,8 @@ export const E0 = 3200;
 export const toRealAlt = (y: number) => { const a = y * V_SCALE + E0; return a + 60 * smoothstep(4500, 5300, a); };
 export const toRealKm = (s: number) => (s * H_SCALE) / 1000;
 export const ROAD_HALF = 3.6;
+/** the road to Khardung La: how far it swings round to the east (radians), how high its top is, how far it runs on past it (m) */
+const SWING = 0.36, KHARDUNG_TOP = (5299 - E0) / V_SCALE, PAST = 34;
 
 const LAT0 = 34.03;
 const LON0 = 78.0;
@@ -24,8 +27,10 @@ export function project(lat: number, lon: number): [number, number] {
 export interface Place {
   name: string;
   sub: string;
-  s: number; // arc length on the road where the banner shows
+  s: number; // where the banner shows: how far along the road (Layout.line)
 }
+/** the place itself, along the road: its banner comes up some way before it, as you come from Leh */
+export const placeSpot = (p: Place) => p.s + (p.s < 0 ? -45 : 45);
 export interface Hill { x: number; z: number; r: number; h: number; base: number }
 export interface Village { name: string; x: number; z: number; r: number; houses: number; side: number; s: number; green: boolean }
 
@@ -45,8 +50,24 @@ export interface Surface {
   yellow: number;
 }
 
+/** A road off the main one that you may take or leave: up to a pass, and back the same way. */
+export interface Side {
+  /** it runs on from the main road's beginning (s = 0 there), the other way */
+  road: Polyline;
+  /** where it goes, and how far along the top is */
+  name: string;
+  sTop: number;
+  dirt: (s: number) => number;
+  surface: (s: number) => Surface;
+}
+
 export interface Layout {
   road: Polyline;
+  /** Leh to Khardung La */
+  side: Side;
+  /** Both roads as one line, through Leh. How far along it a place is (s) tells which road it is on: from 0 up it is the
+   *  road to Pangong, below 0 the one to Khardung La. So from any place to any other it is as far to drive as their s differ. */
+  line: Polyline;
   river: Polyline;
   lake: Polyline;
   lakeHalfWidth: number;
@@ -60,7 +81,7 @@ export interface Layout {
   sKm: (km: number) => number;
   sChangLa: number;
   valleyWidth: (s: number) => number;
-  /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it */
+  /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along either road) */
   dirt: (s: number) => number;
   surface: (s: number) => Surface;
   bounds: { x0: number; z0: number; x1: number; z1: number };
@@ -270,6 +291,12 @@ export function buildLayout(): Layout {
     return Math.min(1, pass * 0.9 + patch * 0.7 * column(s, 3, 14));
   };
 
+  const side = khardungLa(road, noise);
+  // (the second in the list, by how far it is from Leh)
+  places.splice(1, 0, P(side.name, `The high pass above Leh · ${fmt(Math.round(toRealAlt(side.road.at(side.sTop)[1]) / 10) * 10)} m`, 45 - side.sTop));
+  const S = side.road, back = (v: Float32Array, w: Float32Array) => [...v.slice(1).reverse(), ...w];
+  const line = new Polyline(back(S.x, road.x), back(S.z, road.z), back(S.y, road.y), 24, -S.length);
+
   // --- map bounds -----------------------------------------------------------
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   const grow = (x: number, z: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
@@ -279,8 +306,61 @@ export function buildLayout(): Layout {
   const bounds = { x0: x0 - M, z0: z0 - M, x1: x1 + M, z1: z1 + M };
 
   return {
-    road, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, valleyWidth, dirt, surface, bounds,
+    road, side, line, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
+    sKm, sChangLa, valleyWidth, bounds,
+    dirt: (s) => (s < 0 ? side.dirt(-s) : dirt(s)),
+    surface: (s) => (s < 0 ? side.surface(-s) : surface(s)),
+  };
+}
+
+/** The road from Leh up to Khardung La, from its real line as far as the top of the pass (khardung.ts raises the land under it). */
+function khardungLa(main: Polyline, noise: Simplex2): Side {
+  const all = [...gpxKhardung.matchAll(/<trkpt lat="([\d.]+)" lon="([\d.]+)"><ele>(-?[\d.]+)<\/ele>/g)].map((m) => [...project(+m[1], +m[2]), (+m[3] - E0) / V_SCALE]);
+  let top = 0;
+  while (all[top + 1][2] > all[top][2] || all[top + 1][2] < 150) top++;
+  // The Indus runs out of the map close to where the real pass would lie, 200 m under it. So the road swings round to the
+  // east as it climbs, on to the hills.
+  const [ox, oz] = all[0], px: number[] = [], pz: number[] = [], py: number[] = [];
+  for (const [x, z, y] of all.slice(0, top + 1)) {
+    const dx = x - ox, dz = z - oz, a = SWING * smoothstep(40, 420, Math.hypot(dx, dz)), c = Math.cos(a), s = Math.sin(a);
+    px.push(ox + dx * c - dz * s); pz.push(oz + dx * s + dz * c); py.push(y);
+  }
+  const fine = resampleSmooth(px, pz, smoothSeries(py, 1.2), 2), opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 30);
+  // it leaves the main road's beginning as if the two were one, and runs on level for a little past the top
+  const n = opened.x.length, out = Math.hypot(opened.x[n - 1] - opened.x[n - 12], opened.z[n - 1] - opened.z[n - 12]);
+  const cx: number[] = [], cz: number[] = [], cy: number[] = [], p = [0, 0, 0, 0, 0];
+  for (const s of [36, 24, 12, 0]) { main.at(s, p); cx.push(p[0]); cy.push(p[1]); cz.push(p[2]); }
+  for (let i = 24; i < n; i += i < n - 4 ? 3 : 1) { cx.push(opened.x[i]); cz.push(opened.z[i]); cy.push(opened.y[i]); }
+  for (const d of [12, 24, PAST]) { cx.push(opened.x[n - 1] + ((opened.x[n - 1] - opened.x[n - 12]) / out) * d); cz.push(opened.z[n - 1] + ((opened.z[n - 1] - opened.z[n - 12]) / out) * d); cy.push(opened.y[n - 1]); }
+  const line = resampleSmooth(cx, cz, cy, 2);
+  let from = 0;
+  for (let i = 1; i < 40; i++) if (Math.hypot(line.x[i] - main.x[0], line.z[i] - main.z[0]) < Math.hypot(line.x[from] - main.x[0], line.z[from] - main.z[0])) from = i;
+  // an even climb, easier in the bends, that leaves on the main road's level and comes level over the top
+  const x = [main.x[0], ...line.x.slice(from + 1)], z = [main.z[0], ...line.z.slice(from + 1)], m = x.length, rate: number[] = [];
+  for (let i = 0; i < m; i++) {
+    const a = Math.max(0, i - 4), b = Math.min(m - 1, i + 4);
+    const h0 = Math.atan2(z[i] - z[a], x[i] - x[a]), h1 = Math.atan2(z[b] - z[i], x[b] - x[i]);
+    const turn = Math.abs(((h1 - h0 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) / 8; // (radians to the metre)
+    rate.push((1 - 0.25 * smoothstep(0.02, 0.07, turn)) * smoothstep(-14, 40, i * 2) * smoothstep(PAST - 4, PAST + 60, (m - 1 - i) * 2));
+  }
+  const even = smoothSeries(rate, 5), up = [0];
+  for (let i = 1; i < m; i++) up.push(up[i - 1] + even[i]);
+  const road = new Polyline(x, z, up.map((v) => main.y[0] + (v / up[m - 1]) * (KHARDUNG_TOP - main.y[0])), 24);
+  const sTop = road.length - PAST;
+
+  // Town street; a good hill road, most of it laid new, up to South Pullu; the last climb, always being mended, broken by
+  // frost and water; gravel over the top
+  //                      from  age  broken gravel mended centre edge
+  const table: number[][] = [[0, 0.6, 0.34, 0.1, 0.8, 0.5, 0.4], [150, 0.3, 0.12, 0, 0.3, 0.8, 0.7], [sTop * 0.62, 0.72, 0.6, 0.55, 0.85, 0.12, 0], [sTop - 170, 0.85, 0.85, 1, 0.5, 0, 0]];
+  const column = (s: number, c: number, over: number) => {
+    let v = table[0][c];
+    for (let k = 1; k < table.length; k++) v = lerp(v, table[k][c], smoothstep(table[k][0] - over, table[k][0] + over, s));
+    return v;
+  };
+  return {
+    road, name: 'Khardung La', sTop,
+    dirt: (s) => Math.min(1, 0.9 * smoothstep(sTop - 190, sTop - 60, s) + smoothstep(0.3, 0.55, noise.noise(s * 0.014, 31.7)) * 0.75 * column(s, 3, 14)),
+    surface: (s) => ({ age: column(s, 1, 1), broken: column(s, 2, 14), mended: column(s, 4, 6), centre: column(s, 5, 4), edge: column(s, 6, 4), yellow: 1 }),
   };
 }
 

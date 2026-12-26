@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import { GUST_GLSL } from './wind';
 
-// Chang La's own weather, shared by everything that shows it: the ground and the stones (snow lies lower here than
+// The high passes' own weather (Chang La's, and Khardung La's), shared by everything that shows it: the ground and the stones (snow lies lower here than
 // anywhere else on the road), the tar (wet, with slush at its edges), the snow blown over it, and the wheels (no dust).
 
-/** the pass: x, z, how far its cold reaches (m), and how much lower the snow line is at the top (m) */
-export const uPass = { value: new THREE.Vector4(0, 0, 1, 0) };
-export const setPass = (x: number, z: number) => { uPass.value.set(x, z, 660, 72); };
+/** the two passes, Chang La and Khardung La: x, z, how far the cold reaches (m), and how much lower the snow line is at the
+ *  top (m, the same for both) */
+export const uPass = { value: new THREE.Vector4(0, 0, 1, 0) }, uPass2 = { value: new THREE.Vector4(0, 0, 1, 0) };
+// (Khardung La's stops short of Leh, right under it)
+export const setPass = (a: number[], b: number[]) => { uPass.value.set(a[0], a[2], 660, 72); uPass2.value.set(b[0], b[2], 420, 72); };
 /** the time, for what the wind moves (s) */
 export const uPassTime = { value: 0 };
 /** from the world to the jeep: no snow falls inside it */
 export const uJeep = { value: new THREE.Matrix4() };
 
-/** how much of the pass's cold there is at a place: 1 at the top, 0 from some way down */
+/** how much of a pass's cold there is at a place: 1 at the top, 0 from some way down */
 export const passAt = (x: number, z: number) => {
-  const p = uPass.value;
-  return p.w === 0 ? 0 : 1 - THREE.MathUtils.smoothstep(Math.hypot(x - p.x, z - p.y) / p.z, 0.15, 1);
+  const near = (p: THREE.Vector4) => (p.w === 0 ? 0 : 1 - THREE.MathUtils.smoothstep(Math.hypot(x - p.x, z - p.y) / p.z, 0.15, 1));
+  return Math.max(near(uPass.value), near(uPass2.value));
 };
 export const PASS_GLSL = /* glsl */ `
-uniform vec4 uPass;
-float atPass(vec2 p) { return uPass.w == 0.0 ? 0.0 : 1.0 - smoothstep(0.15, 1.0, distance(p, uPass.xy) / uPass.z); }`;
+uniform vec4 uPass, uPass2;
+float atPass(vec2 p) { return uPass.w == 0.0 ? 0.0 : 1.0 - smoothstep(0.15, 1.0, min(distance(p, uPass.xy) / uPass.z, distance(p, uPass2.xy) / uPass2.z)); }`;
 
 /** Ser Kangri, the peak over the pass (horn.ts): x, z, and how far from its tip the ice on it reaches (m). There snow holds
  *  on to steeper rock than anywhere else, by this much (rock.ts) */
