@@ -18,9 +18,11 @@ export class ChaseCam {
   mode = 0;
   private yaw = 0;
   private pos = new THREE.Vector3();
+  // how far round the mouse has turned it: less than 0 is to the right, in every camera
   private orbitYaw = 0;
   private orbitPitch = 0;
   private dragging = false;
+  private taken = false;
   private idle = 0;
   private zoom = 1;
   private first = true;
@@ -37,17 +39,30 @@ export class ChaseCam {
   private offY = 0; private velY = 0; private offX = 0; private velX = 0; private way = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
-    dom.addEventListener('pointerdown', (e) => { this.dragging = true; dom.setPointerCapture(e.pointerId); });
+    dom.addEventListener('pointerdown', (e) => { this.dragging = true; if (!this.taken) dom.setPointerCapture(e.pointerId); });
     dom.addEventListener('pointerup', () => { this.dragging = false; this.idle = 0; });
     dom.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
+      if (!this.dragging || this.taken) return;
       this.orbitYaw -= e.movementX * 0.006;
+      if (this.mode !== 2) this.orbitYaw = wrap(this.orbitYaw); // (outside, once round is back where it was)
       this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + e.movementY * 0.004, -0.25, 0.9);
+    });
+    // the mouse is taken (in the driver's seat the head only turns so far)
+    dom.addEventListener('mousemove', (e) => {
+      if (!this.taken) return;
+      const by = e.movementX * 0.003;
+      this.orbitYaw = this.mode === 2 ? clamp(this.orbitYaw - by, -Math.PI, Math.PI) : wrap(this.orbitYaw - by);
+      this.orbitPitch = clamp(this.orbitPitch + e.movementY * 0.002, -0.25, 0.9);
+      this.idle = 0;
     });
     dom.addEventListener('wheel', (e) => { this.zoom = THREE.MathUtils.clamp(this.zoom * (1 + Math.sign(e.deltaY) * 0.1), 0.6, 2.2); }, { passive: true });
   }
 
-  cycle() { this.mode = (this.mode + 1) % 3; this.first = true; }
+  /** the mouse is taken or given back (display.ts). While it is, it turns the camera with no button held; holding one keeps
+   *  the view from drifting back, and so does standing still. */
+  mouse(on: boolean) { this.taken = on; this.dragging = false; this.idle = 0; }
+
+  cycle() { this.mode = (this.mode + 1) % 3; this.first = true; this.orbitYaw = wrap(this.orbitYaw); }
 
   // somewhere else to look from for a while (the arrival at the lake): it swings round the jeep to get there, and back
   private stagePos = new THREE.Vector3();
@@ -112,11 +127,11 @@ export class ChaseCam {
     const sp = jeep.speed;
     const [sx, sy] = this.shake(dt, jeep);
 
-    if (!this.dragging) {
+    if (!this.dragging && !(this.taken && sp < 2)) {
       this.idle += dt;
       if (this.idle > 1.5) {
         const k = Math.min(1, dt * 1.8);
-        this.orbitYaw += (Math.atan2(Math.sin(-this.orbitYaw), Math.cos(-this.orbitYaw))) * k;
+        this.orbitYaw *= 1 - k;
         this.orbitPitch *= 1 - k;
       }
     }
@@ -128,7 +143,7 @@ export class ChaseCam {
       // and pitching with the body
       const p = _seat.set(-0.4 + sx * 0.5, 1.78 + sy * 0.5, -0.04);
       jeep.group.localToWorld(p);
-      const t = _at.set(-0.4 + this.orbitYaw * -8, 1.62 - this.orbitPitch * 6, 12);
+      const t = _at.set(-0.4 + this.orbitYaw * 8, 1.62 - this.orbitPitch * 6, 12);
       jeep.group.localToWorld(t);
       cam.position.copy(p);
       cam.up.set(0, 1, 0).applyQuaternion(jeep.group.quaternion);

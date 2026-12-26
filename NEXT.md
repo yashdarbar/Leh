@@ -1,6 +1,6 @@
 # Jullay Road: what to do next
 
-The 12 things we can do next, in the order suggested on 25 December 2026. We take one at a time, and you can change the order whenever you like.
+The things we can do next: 12 in the order suggested on 25 December 2026, and five more for exploring, planned on 26 December. We take one at a time, and you can change the order whenever you like.
 
 `IMPROVEMENTS.md` keeps the full notes for each step: what was built, how it was tested, and which files changed. This file is the short list. "Step" below is the number of the same job in `IMPROVEMENTS.md`.
 
@@ -24,6 +24,12 @@ The 12 things we can do next, in the order suggested on 25 December 2026. We tak
 | 10 | Faster start | Medium | To do | 17 |
 | 11 | Gamepad and phone controls | Medium | To do | 18 |
 | 12 | Khardung La and Nubra | Very large | To do | 19 |
+| | **Exploring** | | | |
+| 13 | Mouse look and fullscreen | Small | Built, waiting for your look | 22 |
+| 14 | A big map | Medium | To do | |
+| 15 | One new mountain to climb, at Chang La, as a trial | Medium | To do | |
+| 16 | More mountains with a shape of their own | Large | To do | |
+| 17 | Side roads: Khardung La, then Karu towards Upshi | Large | To do | |
 
 **Status** is one of:
 
@@ -186,6 +192,45 @@ The road data is already in `docs/reference/routes`.
 
 **Done when:** you can drive from Leh over Khardung La to Turtuk.
 
+## Exploring
+
+### 13. Mouse look and fullscreen
+
+- [x] A "Mouse look" button at the top right, and "Drive with mouse look" on the start page: the cursor goes away, and moving the mouse looks around with no button held. `Esc` gives the mouse back.
+- [x] A "Fullscreen" button beside it, and on the start page.
+- [x] The logbook and the photo mode get the cursor by themselves, and mouse look comes back when they close.
+- [x] Dragging to look around still works, and two old problems with it in the driver's seat are gone: right is right there too, and it no longer sticks looking to the side.
+
+**Done when:** you find both buttons without being told, and looking around feels easy.
+
+### 14. A big map
+
+- [ ] `G`, or a click on the little map, opens it, and the game waits.
+- [ ] The road, the places, the summits and the pull-over spots.
+- [ ] Pick one, and a marker shows how far it is and which way.
+
+### 15. One new mountain to climb, at Chang La
+
+- [ ] A sharp snow peak that stands clear of everything round it.
+- [ ] A track up to a flat place on top, with the view.
+
+### 16. More mountains with a shape of their own
+
+One at a time, some with a track up.
+
+- [ ] A striped pyramid at Pangong.
+- [ ] Granite towers near Durbuk.
+- [ ] A tilted red ridge at Tangtse.
+- [ ] A flat-topped cliff above the Indus.
+
+### 17. Side roads
+
+- [ ] From Leh up to Khardung La.
+- [ ] From Karu towards Upshi.
+- [ ] Both on the big map, as roads you may take or leave.
+
+Nubra, beyond the pass, stays number 12.
+
 ## Built, waiting for your look
 
 These are not new work. Please drive once and tick what is good.
@@ -200,6 +245,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] One night in camp (part of step 15): `E` in the evening
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
+- [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

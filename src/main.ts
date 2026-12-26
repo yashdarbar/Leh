@@ -9,6 +9,7 @@ import { Colliders } from './colliders';
 import { Dust, LandDust } from './dust';
 import { Jeep, type Ground, type World, type Controls } from './jeep';
 import { ChaseCam } from './camera';
+import { Display } from './display';
 import { Hud } from './hud';
 import { makeNearest } from './polyline';
 import { detectTier, DynamicResolution } from './quality';
@@ -196,6 +197,8 @@ async function init() {
 
   const chase = new ChaseCam(camera, canvas);
   const hud = new Hud(L);
+  // the buttons for the mouse and the whole screen (the logbook and the photo mode need the cursor back while they are open)
+  const display = new Display(canvas, chase, (text, secs) => hud.message(text, secs));
   const gTmp: Ground = { h: 0, road: false, water: 0, dirt: 0 };
   const groundAt = (x: number, z: number) => world.ground(x, z, gTmp).h;
 
@@ -266,8 +269,8 @@ async function init() {
   let started = params.has('auto'), redraw = 0;
   const book: Logbook = new Logbook({
     L, peaks, views: stops.views, can: () => !photo.on, where: () => (started && !trip.arrived ? jeep.pos : null),
-    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); },
-    onClose: () => sound.hold(false),
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
+    onClose: () => { sound.hold(false); display.release(); },
   });
   addEventListener('resize', () => { redraw = 12; });
   const trip = new Trip(L, peaks, hud, chase, day, (note) => book.trip(note));
@@ -296,8 +299,8 @@ async function init() {
       if (s > lake.s) return [lake.name, alt];
       return [Math.abs(near.s + 45 - s) < 170 ? near.name : `The road to ${L.places.find((q) => q.s > s)?.name ?? lake.name}`, alt];
     },
-    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); },
-    onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); },
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
+    onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); display.release(); },
   });
   let righted = -9;
   function recover() {

@@ -167,6 +167,7 @@ The first playable map, in this repo:
 - **Cameras** (`C`, `src/camera.ts`): chase, far, and the driver's seat on the right-hand side, with the dashboard in view.
   - **Framing:** the jeep rides low in the picture and the horizon lies under the middle, so the mountains and the sky get the larger part. Where the skyline stands high it looks up further, and at the big views (Shey, Thiksey, Chang La, the lake) it stands back a little.
   - **Bends:** it looks part of the way to where the road goes next, so a hairpin opens up before the jeep turns into it.
+  - **Mouse look** (`src/display.ts`): drag to look around, or press the button at the top right and the mouse turns the camera by itself until `Esc`. The button beside it makes the game fullscreen. The logbook and the photo mode take the cursor back while they are open.
   - **Shake:** every knock from the wheels, felt at each step of the physics, moves a spring; loose ground adds a fine tremble.
 - **Buildings** (`src/kit.ts`, `src/buildmat.ts`): one shader draws plaster, wood, brushwood, gold, rubble stone, glass, paint, tin and cloth, with fine detail worked out per pixel. No photo textures are used.
   - **Houses:** walls lean in a little on a rubble-stone footing, with a brushwood band under the roof edge. Windows sit in the Ladakhi black trapezoid frame, with a lintel and dentils. The whitewash has old patches, streaks and grime at the foot, and the mud bricks show where it has chipped.

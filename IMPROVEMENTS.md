@@ -31,6 +31,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 20 | Summits to climb, and wheel tracks | Medium | Built, waiting for your look |
 | 15 | Camping | Large | Doing (one night is built, waiting for your look; saving is not) |
 | 16 | Flat tyres, overheating and fuel | Large | Doing (the flat tyre is built, waiting for your look; heat and fuel are not) |
+| 22 | Mouse look and fullscreen | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -409,6 +410,25 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 - [x] Nine summits along the road, each named after the place below it, with a cairn and prayer flags on top. They are on the little map, and stay filled in once you have been there.
 - [x] Wheel tracks behind the jeep on sand, gravel and snow, which fade after a few minutes.
 - [x] The camera shakes with every bump, not only with a few.
+
+### 22. Mouse look and fullscreen
+
+**Before:** you could look around only while holding a mouse button, and there was no way to fullscreen in the game.
+
+- [x] **Mouse look:** a button at the top right, and "Drive with mouse look" on the start page. The cursor goes away and moving the mouse turns the camera. On the move the view drifts back behind the jeep as before; standing still, or with a mouse button held, it stays where you look. `Esc` gives the mouse back.
+- [x] **Fullscreen:** a button beside it, and on the start page. The gauges, the map and the logbook come along.
+- [x] The two buttons go away while the mouse is taken, in the photo mode and at the arrival.
+- [x] The logbook and the photo mode give the cursor back while they are open. Mouse look goes on when they close.
+- [x] **Dragging in the driver's seat goes the right way.** Dragging right used to turn the view left there, and right everywhere else.
+- [x] **The driver's seat no longer sticks looking to the side.** That happened after dragging a full circle outside, or a long way round in the seat itself.
+
+**What the browser decides:** both need a click. `Esc` always ends mouse look, and fullscreen with it. For about a second after `Esc` the browser won't take the mouse again; the game then waits and asks once more by itself. Where a browser can't do one of them, as on most phones, its button is not shown.
+
+**Tested without a browser** (the game's own code, with a small stand-in that keeps the browser's rules): without mouse look, each of the three cameras stood and looked as before in 14,400 frames of driving, dragging and zooming; in the driver's seat that is with the drag the other way round. Up to five full circles of dragging outside, and long drags in the seat, all come back to looking ahead. Mouse look turns the right way in all three, keeps its side when `C` changes the camera, and comes back to the middle after many turns.
+
+**Still to look at in the game:** the buttons, which have not been seen on a screen yet; how fast the mouse turns the view; both in a real browser; and dragging in the driver's seat.
+
+**Files:** `src/display.ts`, `src/camera.ts`, `index.html`, with a few lines in `src/main.ts`
 
 ---
 
