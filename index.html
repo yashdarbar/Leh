@@ -257,7 +257,7 @@
     <div class="panel" id="prompt"></div>
     <div class="panel" id="trip"><h2>Jullay, Pangong!</h2><div id="trip-sub"></div><div id="trip-rows"></div><div class="more">Press any key to drive on · <kbd>L</kbd> opens your logbook</div></div>
     <div id="screen">
-      <button class="do-look" title="Look around by moving the mouse. Esc gives it back"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Mouse look</span></button>
+      <button class="do-look" title="Look around by moving the mouse. Esc lets it go"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Mouse look</span></button>
       <button class="do-full" title="Fullscreen on or off. Esc leaves it too"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
     </div>
     <div class="panel" id="help">
@@ -271,7 +271,7 @@
       <kbd>L</kbd> your logbook: the places, your photos and your trips<br />
       <kbd>J</kbd> drive something else (stop first)<br />
       <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>-</kbd> <kbd>+</kbd> volume<br />
-      drag to look around, or press <b>Mouse look</b> and just move the mouse (<kbd>Esc</kbd> gives it back) · scroll to zoom · <kbd>H</kbd> hide help
+      move the mouse to look around · <kbd>Esc</kbd> lets the mouse go, a click in the game takes it back · scroll to zoom · <kbd>H</kbd> hide help
     </div>
     <div id="credit">Road lines © OpenStreetMap contributors (ODbL) · elevation SRTM · map compressed 1:25</div>
     <div id="photo">
@@ -299,11 +299,10 @@
       <div class="card panel" style="position: static; pointer-events: auto">
         <h1>Jullay Road</h1>
         <p>Drive the real road from Leh, along the Indus, over Chang La at 5,360 m, down to the shore of Pangong Tso.<br />The world is squeezed 25 times; the altimeter and kilometres are real.<br />Leave the road whenever you like: the jeep climbs the mountains and floats across the water.</p>
-        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>J</kbd> change vehicle · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help</p>
+        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>J</kbd> change vehicle · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help · <kbd>Esc</kbd> free the mouse</p>
         <div class="rides" id="start-rides" role="group" aria-label="What to drive"></div>
         <div class="go" id="go">Building Ladakh…</div>
         <div class="also">
-          <button class="do-look"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Drive with mouse look</span></button>
           <button class="do-full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
         </div>
         <button id="start-book" hidden>Look in your logbook</button>

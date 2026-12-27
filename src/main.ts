@@ -389,9 +389,10 @@ async function init() {
   const start = document.getElementById('start')!;
   start.classList.remove('loading');
   status.textContent = 'Press any key or click to drive';
-  const begin = () => {
+  const begin = (e: Event) => {
     if (started || garage.waiting) return;
     started = true;
+    display.enter(e);
     start.style.display = 'none';
     hud.showPlace(L.places[0].name, L.places[0].sub);
     hud.toggleHelp();
@@ -405,7 +406,7 @@ async function init() {
   const look = document.getElementById('start-book')!;
   look.hidden = !book.begun;
   look.addEventListener('click', (e) => { e.stopPropagation(); look.blur(); book.open(); });
-  addEventListener('keydown', (e) => { if (e.key !== 'Tab' && e.key !== 'Shift') begin(); }); // (Tab goes to the buttons)
+  addEventListener('keydown', (e) => { if (e.key !== 'Tab' && e.key !== 'Shift') begin(e); }); // (Tab goes to the buttons)
 
   // --- loop -----------------------------------------------------------------------
   const STEP = 1 / 120;

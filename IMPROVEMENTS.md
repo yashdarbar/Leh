@@ -430,7 +430,13 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 - [x] **Dragging in the driver's seat goes the right way.** Dragging right used to turn the view left there, and right everywhere else.
 - [x] **The driver's seat no longer sticks looking to the side.** That happened after dragging a full circle outside, or a long way round in the seat itself.
 
-**What the browser decides:** both need a click. `Esc` always ends mouse look, and fullscreen with it. For about a second after `Esc` the browser won't take the mouse again; the game then waits and asks once more by itself. Where a browser can't do one of them, as on most phones, its button is not shown.
+**Changed on 27 December 2026, the mouse belongs to the game from the start:** you had to press a button for it, and until then the cursor could wander out of the window.
+
+- [x] The click or the key that starts the drive also takes the mouse. "Drive with mouse look" is gone from the start page: every drive is that now.
+- [x] After `Esc`, or after another window, a click anywhere in the game takes the mouse back.
+- [x] On a touch screen nothing changes: you drag to look around.
+
+**What the browser decides:** both need a click or a key. `Esc` always ends mouse look, and fullscreen with it. For about a second after `Esc` the browser won't take the mouse again; the game then waits and asks once more by itself. Where a browser can't do one of them, as on most phones, its button is not shown.
 
 **Tested without a browser** (the game's own code, with a small stand-in that keeps the browser's rules): without mouse look, each of the three cameras stood and looked as before in 14,400 frames of driving, dragging and zooming; in the driver's seat that is with the drag the other way round. Up to five full circles of dragging outside, and long drags in the seat, all come back to looking ahead. Mouse look turns the right way in all three, keeps its side when `C` changes the camera, and comes back to the middle after many turns.
 

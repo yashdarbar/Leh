@@ -201,10 +201,10 @@ The road data is already in `docs/reference/routes`.
 
 ### 13. Mouse look and fullscreen
 
-- [x] A "Mouse look" button at the top right, and "Drive with mouse look" on the start page: the cursor goes away, and moving the mouse looks around with no button held. `Esc` gives the mouse back.
+- [x] The game takes the mouse when you set off: the cursor goes away and can't leave the window, and moving the mouse looks around. `Esc` lets the mouse go; a click in the game, or the "Mouse look" button at the top right, takes it back.
 - [x] A "Fullscreen" button beside it, and on the start page.
 - [x] The logbook and the photo mode get the cursor by themselves, and mouse look comes back when they close.
-- [x] Dragging to look around still works, and two old problems with it in the driver's seat are gone: right is right there too, and it no longer sticks looking to the side.
+- [x] Dragging to look around still works while the mouse is free, and two old problems with it in the driver's seat are gone: right is right there too, and it no longer sticks looking to the side.
 
 **Done when:** you find both buttons without being told, and looking around feels easy.
 
@@ -298,7 +298,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
 - [ ] The new crash sound: drive into a wall or a rock, slowly and then fast
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
-- [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
+- [ ] The mouse and fullscreen (step 22): click to drive, and the cursor should be gone. Then `Esc`, and a click in the game. The two buttons at the top right show while the mouse is free
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
 - [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
