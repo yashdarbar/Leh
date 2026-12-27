@@ -84,7 +84,7 @@ export function buildKhardungTop(L: Layout, T: Terrain, colliders: Colliders, lo
 
   // --- the café, its board, and the motorbikes of whoever is in it ---------------------------------
   {
-    const s = at(21, 10), ry = s.yaw - Math.PI / 2, hs = house(M, g, s.x, s.z, ry, rnd, { w: 8, d: 4.6, floors: 1, color: 0x9fb7a8 });
+    const s = at(21, 10), ry = s.yaw + Math.PI / 2, hs = house(M, g, s.x, s.z, ry, rnd, { w: 8, d: 4.6, floors: 1, color: 0x9fb7a8 });
     solid(s.x, s.z, hs.r);
     const q = at(13.6, 7.6), board = signboard([{ text: 'CAFÉ AT THE TOP', size: 58, color: '#f4efe2' }, { text: 'HOT TEA · MAGGI · MOMOS', size: 36, color: '#f4efe2' }], '#7c2622', 2.4, 0.9);
     board.scale.setScalar(0.8);

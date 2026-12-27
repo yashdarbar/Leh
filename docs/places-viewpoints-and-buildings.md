@@ -130,7 +130,7 @@ This one has no name on the screen. It stands on its hill between Karu and Sakti
 
 *On the screen: "The high pass above Leh"*
 
-- **Café**: a one-storey grey-green house. Its board says "CAFÉ AT THE TOP · HOT TEA · MAGGI · MOMOS".
+- **Café**: a one-storey grey-green house that faces the road. Its board says "CAFÉ AT THE TOP · HOT TEA · MAGGI · MOMOS".
 - **A chorten** on a heap of stones, with a mast.
 - Prayer flags over the road, 5 tall banners, 2 parked motorbikes, and snow banks.
 - **A red and white barrier** where the road ends: "NUBRA VALLEY · ROAD CLOSED".

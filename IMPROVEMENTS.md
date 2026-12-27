@@ -497,6 +497,8 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 
 **Tested without a browser** (the game's own code): the ground never comes through the tar; nothing solid stands on the road; the jeep's own physics drove up in 158 seconds and down in 161, without a bump; every new board faces the driver; 1,546 checks of the big map and the marker passed; and the shaders were compiled by this laptop's graphics driver.
 
+**Mended later:** the café at the top stood with its back to the road. It faces the road now.
+
 **Still to look at in the game:** the shape of the new mountain from Leh, the snow near the top, the view from the pull-over, and the speed.
 
 **To try it:** a normal start, then turn round. `?km=-26` starts just under the pass, and `?km=-14` half way up.
