@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Colliders } from './colliders';
 import type { Scatter } from './scatter';
-import type { Jeep, Ground, World } from './jeep';
+import { Jeep } from './jeep';
+import type { Ride } from './ride';
 import type { ChaseCam } from './camera';
 import type { Clock } from './clock';
 import type { Hud } from './hud';
@@ -10,13 +11,14 @@ import type { Sound } from './sound';
 import { box, can, lanternGeometry, paint, rod } from './camp';
 import { eveningOf } from './daytime';
 import { TAP } from './jeepsound';
-import { SAG, WHEELS, WR } from './vehicle';
+import { SAG, WHEELS, WR, type Ground, type World } from './vehicle';
 
 // Flat tyres. The stones lying off the road are the ones you see, and a wheel driven over them slowly comes to no harm.
 // Fast, each one wears at the tyres, the bigger the more, until one is cut. The air goes, the wheel sags and drags,
 // and the jeep limps on for as long as you like. Stopped on level ground, E changes the wheel: hold it to undo the nuts,
 // to work the jack, to tighten the nuts again and to let the jack down. The spare goes on; the old tyre is plugged and
-// takes its place on the tailgate, so there is always a spare. It costs time, nothing else.
+// takes its place on the tailgate, so there is always a spare. It costs time, nothing else. Only the jeep has all this:
+// in anything else no tyre is ever cut, and a flat one on the jeep waits until you are back in it.
 //
 // Everything the hands do is drawn in the frame of the standing jeep, `work`: x to its left, z ahead, y = 0 about where
 // the ground is. Only the picture of the jeep is jacked up (Jeep.jack); its physics stands on four wheels all along.
@@ -98,8 +100,11 @@ export class Flat {
   private said: string | null = null;
   private jackUp = 0;
   private handle = 0;
-  private old: Carried;
-  private new: Carried;
+  private jeep!: Jeep;
+  /** you are in the jeep */
+  private here = false;
+  private old!: Carried;
+  private new!: Carried;
   private jack = new THREE.Group();
   private ram: THREE.Mesh;
   private lever = new THREE.Group();
@@ -113,7 +118,7 @@ export class Flat {
   private look = V(0, 0, 0);
   private g: Ground = { h: 0, road: false, water: 0, dirt: 0 };
 
-  constructor(private world: World, private colliders: Pick<Colliders, 'free'>, private scatter: Pick<Scatter, 'stoneOn' | 'stoneSize'>, private jeep: Jeep, private day: Clock,
+  constructor(private world: World, private colliders: Pick<Colliders, 'free'>, private scatter: Pick<Scatter, 'stoneOn' | 'stoneSize'>, ride: Ride, private day: Clock,
     private chase: Pick<ChaseCam, 'stage'>, private hud: Pick<Hud, 'message' | 'prompt' | 'camped'>, private sound: Pick<Sound, 'leak' | 'tap'>) {
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
     const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material = plain, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = shadow; return m; };
@@ -124,17 +129,27 @@ export class Flat {
     this.brace = mesh(braceGeometry());
     this.bare = mesh(hubGeometry());
     this.lantern.add(mesh(l.solid), mesh(l.glass, this.glass, false));
-    this.old = { g: jeep.wheelCopy(), roll: 0, was: null };
-    this.new = { g: jeep.wheelCopy(), roll: 0, was: null };
-    this.work.add(this.jack, this.brace, this.bare, this.lantern, this.old.g, this.new.g);
+    this.work.add(this.jack, this.brace, this.bare, this.lantern);
     this.work.visible = false;
+    this.take(ride);
     this.again();
+  }
+
+  /** what you drive from now on */
+  take(ride: Ride) {
+    this.here = ride instanceof Jeep;
+    this.say(null);
+    if (!(ride instanceof Jeep) || ride === this.jeep) return;
+    this.jeep = ride;
+    this.old = { g: ride.wheelCopy(), roll: 0, was: null };
+    this.new = { g: ride.wheelCopy(), roll: 0, was: null };
+    this.work.add(this.old.g, this.new.g);
   }
 
   /** at work on it: the jeep stands, the engine is off */
   get on() { return this.step !== 'none'; }
   /** a tyre is flat (then there is no camping: the wheel first) */
-  get busy() { return this.which >= 0; }
+  get busy() { return this.here && this.which >= 0; }
   /** how much of the jeep's own lamps is left */
   get headlamps() { return 1 - smoothstep(this.dark, 0, 0.5); }
 
@@ -143,6 +158,7 @@ export class Flat {
   /** F: breakdowns or none */
   toggle() {
     if (this.on) return 'Finish the wheel first';
+    if (!this.here) return 'Only the jeep gets flat tyres';
     this.enabled = !this.enabled;
     localStorage.setItem('jullay.breakdowns', this.enabled ? 'on' : 'off');
     if (this.enabled) return 'Flat tyres: on';
@@ -155,7 +171,7 @@ export class Flat {
 
   /** a tyre is cut: its air is gone in a few seconds */
   cut(i: number) {
-    if (this.which >= 0) return;
+    if (!this.here || this.which >= 0) return;
     this.which = i;
     this.leaking = true;
     this.hud.message(`A sharp stone has cut the ${NAME[i]} tyre`, 4);
@@ -191,7 +207,7 @@ export class Flat {
 
   /** E: true if it was for the wheel */
   press() {
-    if (this.which < 0) return false;
+    if (!this.busy) return false;
     if (this.on) return true;
     const no = this.why();
     if (no) { this.hud.message(no); return true; }
@@ -216,6 +232,7 @@ export class Flat {
   update(dt: number, open: boolean, held: boolean) {
     const { jeep } = this;
     this.sound.leak = 0;
+    if (!this.here) return;
     if (!this.on) {
       if (this.which < 0) {
         if (open && this.enabled) { if (jeep.speed > 1) this.calm -= dt; this.roll(); }

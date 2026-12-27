@@ -39,6 +39,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 27 | Three roads from Karu | Large | Doing (three of four parts are built; the second and third wait for your look) |
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
+| 30 | Vehicles to choose from | Large | Doing (part 1 of 4 is built, waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -645,6 +646,27 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Tested without a browser** (the game's own code, with a small stand-in for the page): 434 checks passed. They cover the right page on every side of the leaf, on and back through the whole book, fast clicks, a held key, and closing the book in the middle of a turn. How it looks on a screen has not been seen yet.
 
 **Files:** `src/logbook.ts`, `index.html` (how the leaf moves)
+
+### 30. Vehicles to choose from
+
+**Before:** the jeep was the only thing to drive, and many parts of the game had its size and weight written into them. The plan for the others is in `VEHICLES.md`.
+
+**Part 1, choosing a vehicle:**
+
+- [x] The start screen shows four pictures: jeep, motorcycle, camper van and pickup. The last three are grey until they are built.
+- [x] On the way: stop and press `J`. The game waits while you choose. The new vehicle stands where the old one stood.
+- [x] It can't be changed while you are moving, camping, changing a wheel or in the water, and the game says why.
+- [x] The choice is remembered. `?vehicle=jeep` picks one by name.
+- [x] Each vehicle brings its own weight, wheels, engine, lamps, cameras and colour. The jeep's are what they were.
+- [x] Flat tyres are for the jeep only. If you leave it with a flat, the flat is still there when you come back to it.
+
+**Changed besides:** `Tab` on the start screen now goes to the buttons instead of starting the drive. In a very low window the start screen scrolls.
+
+**Tested without a browser** (the game's own code, old against new): the jeep is the same to the last digit, in 160 drives, in every part of its model, and in 36,000 pictures' worth of driving with all three cameras, its lamps on and off. Changing a wheel gives the same result too. The choosing was tested in the whole game with a made-up second vehicle: 63 checks passed. How it looks on a screen has not been seen yet.
+
+**Speed:** loading takes as long as before (about 10.7 s in the test). The game's file is 3 kB bigger to download, 1%. The jeep gives the graphics card the same work. How fast it draws was not measured.
+
+**Files:** `src/ride.ts` (what every vehicle has) and `src/garage.ts` (the choosing) are new. `src/vehicle.ts` (the driving, for any numbers), `src/jeep.ts`, `src/main.ts`, `index.html`, and small changes in `src/camera.ts`, `src/camp.ts`, `src/flat.ts`, `src/hud.ts`, `src/passair.ts`, `src/photo.ts`, `src/snowfall.ts`, `src/sound.ts`, `src/trip.ts` and `src/upscale.ts`.
 
 ---
 

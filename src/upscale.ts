@@ -225,6 +225,9 @@ export class Upscale {
   blur = 0;
   /** for the picture that is kept: many more looks at it, too slow to do every frame */
   fine = false;
+  /** a box round the vehicle, in its own frame: its middle, and half its size */
+  readonly boxMid = new THREE.Vector3();
+  readonly boxHalf = new THREE.Vector3();
   private soft: Record<'to' | 'tiles' | 'reach', THREE.WebGLRenderTarget> & Record<'near' | 'spread' | 'gather' | 'present', THREE.ShaderMaterial> | null = null;
   private frame = 0;
   private keep = false;
@@ -246,8 +249,8 @@ export class Upscale {
       tCur: { value: this.input.texture }, tHist: { value: null },
       uIn: { value: new THREE.Vector2() }, uOut: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uProj: { value: new THREE.Vector2() },
       uRe: { value: new THREE.Matrix4() }, uReJeep: { value: new THREE.Matrix4() }, uToJeep: { value: new THREE.Matrix4() },
-      // the jeep with its roof rack and flags, down to just above where its tyres meet the ground
-      uBoxMid: { value: new THREE.Vector3(0, 1.48, -0.12) }, uBoxHalf: { value: new THREE.Vector3(1.15, 1.43, 2.63) }, uLean: { value: new THREE.Vector3() },
+      // what you drive with all it carries, down to just above where its tyres meet the ground (Kind.whole)
+      uBoxMid: { value: this.boxMid }, uBoxHalf: { value: this.boxHalf }, uLean: { value: new THREE.Vector3() },
       uKeep: { value: 0 }, uFrame: { value: 0 },
     }, { TAPS: low ? 5 : 9 });
     this.present = mk(VERT, PRESENT, { tSrc: { value: null }, uFrame: { value: 0 }, uSharp: { value: 0.15 } });

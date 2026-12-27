@@ -11,8 +11,8 @@ export const uPass = { value: new THREE.Vector4(0, 0, 1, 0) }, uPass2 = { value:
 export const setPass = (a: number[], b: number[]) => { uPass.value.set(a[0], a[2], 660, 72); uPass2.value.set(b[0], b[2], 420, 72); };
 /** the time, for what the wind moves (s) */
 export const uPassTime = { value: 0 };
-/** from the world to the jeep: no snow falls inside it */
-export const uJeep = { value: new THREE.Matrix4() };
+/** from the world to the jeep (or whatever you drive), and the box in it where no snow falls: its middle and half its size (Kind.dry) */
+export const uJeep = { value: new THREE.Matrix4() }, uDryMid = { value: new THREE.Vector3() }, uDryHalf = { value: new THREE.Vector3() };
 
 /** how much of a pass's cold there is at a place: 1 at the top, 0 from some way down */
 export const passAt = (x: number, z: number) => {

@@ -34,6 +34,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
+| 21 | Vehicles to choose from | Large | Doing: part 1 of 4 is built | 30 |
 
 **Status** is one of:
 
@@ -270,6 +271,18 @@ A real crossroads: left to Chang La and Pangong, straight on along the Indus to 
 
 **Done when:** you can drive at the speed you want without the jeep jerking.
 
+### 21. Vehicles to choose from
+
+The jeep stays the default. The whole plan is in `VEHICLES.md`.
+
+- [x] Part 1: choosing a vehicle, on the start screen or with `J`.
+- [ ] Part 2: a motorcycle.
+- [ ] Part 3: a camper van you can sleep in.
+- [ ] Part 4: a pickup.
+- Later: a cycle.
+
+**Done when:** each one feels different to drive, and the jeep is as it was.
+
 ## Built, waiting for your look
 
 These are not new work. Please drive once and tick what is good.
@@ -293,6 +306,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road
 - [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
+- [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`. Only the jeep can be picked yet
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

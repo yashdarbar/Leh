@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Clock } from './clock';
-import type { Jeep } from './jeep';
+import type { Ride } from './ride';
 import { DAY_LENGTH } from './daytime';
 
 // The photo mode: the game stops, and the camera comes loose. It flies where you like, the sun goes where you put it,
@@ -24,7 +24,7 @@ const LONG = 3840, DRAWN = { low: 2304, high: 3072 }, SHOTS = 72;
 interface Host {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
-  jeep: Jeep;
+  jeep: Ride;
   day: Clock;
   low: boolean;
   /** may it open now? */
@@ -153,6 +153,7 @@ export class Photo {
     this.keys.clear();
     this.sharp.copy(jeep.pos).y += 1;
     this.jeepSeen(true);
+    $('photo-jeep-name').textContent = `Show the ${jeep.kind.word}`;
     this.box.classList.add('on');
     this.box.classList.remove('bare');
     document.body.classList.add('photo');

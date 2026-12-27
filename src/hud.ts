@@ -135,13 +135,13 @@ export class Hud {
   }
 
   /** the gear, the engine speed (a bar that turns red near the limiter), and how far down the pedal is: gold the throttle, red the brake */
-  drive(gear: string, rpm: number, gas: number, brake: number) {
+  drive(gear: string, rpm: number, gas: number, brake: number, [full, red]: [number, number]) {
     if (!this.fresh) return;
     this.gear.textContent = gear;
     this.rpmText.textContent = String(Math.round(rpm / 50) * 50);
-    const k = Math.min(1, rpm / 4400);
+    const k = Math.min(1, rpm / full);
     this.rpmBar.style.width = `${(k * 100).toFixed(1)}%`;
-    this.rpmBar.style.background = rpm > 3900 ? '#ff5a3c' : 'var(--gold)';
+    this.rpmBar.style.background = rpm > red ? '#ff5a3c' : 'var(--gold)';
     this.pedal.style.transform = `scaleY(${(brake > 0.02 ? brake : gas).toFixed(2)})`;
     this.pedal.style.background = brake > 0.02 ? '#ff5a3c' : 'var(--gold)';
   }

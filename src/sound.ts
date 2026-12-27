@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import url from './sound.worklet.ts?worker&url';
 import { SIG, SIGNALS } from './jeepsound';
-import { WR } from './vehicle';
 import { gustAt } from './wind';
-import type { Jeep, Controls } from './jeep';
+import type { Ride } from './ride';
+import type { Controls } from './vehicle';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 const _d = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -81,7 +81,7 @@ export class Sound {
   tap(kind: number) { this.tool = ((Math.floor(this.tool / 10) + 1) % 1000) * 10 + kind; }
 
   /** after each step of the physics */
-  feel(jeep: Jeep, dt: number) {
+  feel(jeep: Ride, dt: number) {
     const p = jeep.phys;
     for (const w of p.wheels) if (w.contact) this.bump = Math.max(this.bump, Math.min(6, (w.prevLen - w.len) / dt));
     this.crash = Math.max(this.crash, p.crash);
@@ -90,13 +90,13 @@ export class Sound {
   }
 
   /** once a frame */
-  update(jeep: Jeep, ctl: Controls, altitude: number, camera: THREE.Camera, cab: boolean) {
+  update(jeep: Ride, ctl: Controls, altitude: number, camera: THREE.Camera, cab: boolean) {
     if (this.node && this.ctx?.state === 'running') {
       const p = this.p, V = jeep.phys;
       let tar = 0, gravel = 0, land = 0, squeal = 0, slide = 0, depth = 0, wheel = 0, flat = 0;
       for (const w of V.wheels) {
         depth = Math.max(depth, w.g.water);
-        wheel += (Math.abs(w.rate) * WR) / 4;
+        wheel += (Math.abs(w.rate) * V.spec.wr) / 4;
         if (!w.contact) continue;
         flat = Math.max(flat, w.flat);
         const loose = smoothstep(w.g.dirt, 0.2, 0.7);

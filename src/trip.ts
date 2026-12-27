@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import { H_SCALE, toRealAlt } from './layout';
-import type { Jeep } from './jeep';
+import type { Ride } from './ride';
 import type { ChaseCam } from './camera';
 import type { Clock } from './clock';
 import type { Hud } from './hud';
@@ -41,7 +41,7 @@ export class Trip {
     addEventListener('pointerdown', () => this.goOn());
   }
 
-  update(dt: number, jeep: Jeep, s: number, off: number) {
+  update(dt: number, jeep: Ride, s: number, off: number) {
     const L = this.L;
     if (this.arrived) { this.since += dt; this.look(jeep); return; }
     const g = this.leg;
@@ -63,7 +63,7 @@ export class Trip {
     else if (this.armed && off < 14 && left < ARRIVE) this.arrive(jeep);
   }
 
-  private arrive(jeep: Jeep) {
+  private arrive(jeep: Ride) {
     this.arrived = true; this.armed = false; this.since = 0;
     if (this.L.lake.nearest(jeep.pos.x, jeep.pos.z, 900, this.nl)) { const p = this.L.lake.at(this.nl.s); this.lake.set(p[0] - jeep.pos.x, 0, p[2] - jeep.pos.z).normalize(); }
     const e = eveningOf(this.day.time), rising = this.day.time > 4.6;
@@ -90,7 +90,7 @@ export class Trip {
   }
 
   /** the camera's place in the arrival: across the road from the lake, going slowly round */
-  private look(jeep: Jeep) {
+  private look(jeep: Ride) {
     const { pos, at } = this.ways, a = Math.atan2(-this.lake.x, -this.lake.z) + 0.62 - this.since * 0.016, r = 19 + Math.min(14, this.since * 0.5);
     pos.set(jeep.pos.x + Math.sin(a) * r, jeep.pos.y + 6.5 + Math.min(4, this.since * 0.15), jeep.pos.z + Math.cos(a) * r);
     at.set(jeep.pos.x - Math.sin(a) * 60, jeep.pos.y + 3, jeep.pos.z - Math.cos(a) * 60);

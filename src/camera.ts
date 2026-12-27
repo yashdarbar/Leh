@@ -1,14 +1,11 @@
 import * as THREE from 'three';
-import type { Jeep } from './jeep';
+import type { Ride } from './ride';
 
 const { lerp, clamp } = THREE.MathUtils;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-// wheels: how far down the lower half of the screen the back wheels sit (1 is its bottom edge). The jeep goes low in the
-// picture and the horizon under the middle, so the mountains and the sky get the larger part of it.
-const MODES = [
-  { dist: 9.1, height: 2.35, look: 1.4, wheels: 0.88 },
-  { dist: 16, height: 5, look: 1.2, wheels: 0.66 },
-];
+// Where the two cameras behind it stand is the vehicle's own (Kind.views). Its wheels: how far down the lower half of the
+// screen the back wheels sit (1 is its bottom edge). The vehicle goes low in the picture and the horizon under the middle,
+// so the mountains and the sky get the larger part of it.
 // the shake: a spring the size of a head on a neck (about 5 a second), knocked by the wheels and by crashes
 const SHAKE_K = 990, SHAKE_C = 17;
 const _want = new THREE.Vector3(), _at = new THREE.Vector3(), _seat = new THREE.Vector3();
@@ -62,6 +59,9 @@ export class ChaseCam {
    *  the view from drifting back, and so does standing still. */
   mouse(on: boolean) { this.taken = on; this.dragging = false; this.idle = 0; }
 
+  /** the next frame starts afresh behind it (another vehicle, or somewhere else) */
+  cut() { this.first = true; }
+
   cycle() { this.mode = (this.mode + 1) % 3; this.first = true; this.orbitYaw = wrap(this.orbitYaw); }
 
   // somewhere else to look from for a while (the arrival at the lake): it swings round the jeep to get there, and back
@@ -76,7 +76,7 @@ export class ChaseCam {
     this.staged = !!pos;
     if (pos && at) { this.stagePos.copy(pos); this.stageAt.copy(at); this.stageSecs = secs; this.stageLow = low; }
   }
-  private toStage(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number) {
+  private toStage(dt: number, jeep: Ride, groundAt: (x: number, z: number) => number) {
     this.stageK = this.staged ? Math.min(1, this.stageK + dt / this.stageSecs) : Math.max(0, this.stageK - dt / 2.2);
     if (this.stageK === 0) return;
     const cam = this.camera, k = this.stageK * this.stageK * (3 - 2 * this.stageK), a = cam.position, b = this.stagePos, j = jeep.pos;
@@ -93,12 +93,12 @@ export class ChaseCam {
   }
 
   /** after each step of the physics (a knock lasts only a step or two, so once a frame would miss most of them) */
-  feel(jeep: Jeep, dt: number) {
+  feel(jeep: Ride, dt: number) {
     for (const w of jeep.phys.wheels) if (w.contact) this.knock = Math.max(this.knock, (w.prevLen - w.len) / dt);
     this.crash = Math.max(this.crash, jeep.phys.crash);
   }
 
-  private shake(dt: number, jeep: Jeep) {
+  private shake(dt: number, jeep: Ride) {
     const push = Math.min(5, Math.max(0, this.knock - 0.6)) * 24;
     if (this.crash > 1) {
       const k = Math.min(12, this.crash) * 0.13;
@@ -122,7 +122,7 @@ export class ChaseCam {
    * groundAt: the ground with the road on it; landAt: the bare land (quicker). ahead: the way to the road some
    * distance ahead (a yaw), or null off the road. view: 0..1, a big view is opening: stand back and look up a little.
    */
-  update(dt: number, jeep: Jeep, groundAt: (x: number, z: number) => number, landAt: (x: number, z: number) => number, ahead: number | null = null, view = 0) {
+  update(dt: number, jeep: Ride, groundAt: (x: number, z: number) => number, landAt: (x: number, z: number) => number, ahead: number | null = null, view = 0) {
     const cam = this.camera;
     const sp = jeep.speed;
     const [sx, sy] = this.shake(dt, jeep);
@@ -139,11 +139,11 @@ export class ChaseCam {
     if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
 
     if (this.mode === 2) {
-      // the driver's seat (right-hand drive): the dash, the wheel turning, the bonnet ahead, the head rolling
+      // the driver's seat: the dash, the wheel turning, the bonnet ahead, the head rolling
       // and pitching with the body
-      const p = _seat.set(-0.4 + sx * 0.5, 1.78 + sy * 0.5, -0.04);
+      const { at: [ex, ey, ez], to: [tx, ty, tz] } = jeep.kind.eye, p = _seat.set(ex + sx * 0.5, ey + sy * 0.5, ez);
       jeep.group.localToWorld(p);
-      const t = _at.set(-0.4 + this.orbitYaw * 8, 1.62 - this.orbitPitch * 6, 12);
+      const t = _at.set(tx + this.orbitYaw * 8, ty - this.orbitPitch * 6, tz);
       jeep.group.localToWorld(t);
       cam.position.copy(p);
       cam.up.set(0, 1, 0).applyQuaternion(jeep.group.quaternion);
@@ -159,7 +159,7 @@ export class ChaseCam {
     if (jeep.forwardSpeed > 2) target = Math.atan2(jeep.vel.x, jeep.vel.z);
     this.yaw += wrap(target - this.yaw) * Math.min(1, dt * (this.first ? 100 : 3.2));
 
-    const m = MODES[this.mode];
+    const m = jeep.kind.views[this.mode];
     const dist = (m.dist + sp * 0.05) * this.zoom * (1 + 0.14 * view);
     const yaw = this.yaw + this.orbitYaw;
     const pitch = 0.18 + this.orbitPitch;

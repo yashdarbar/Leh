@@ -1,4 +1,4 @@
-// The jeep's physics: one rigid body (mass, inertia, centre of mass) on four spring-damper wheels.
+// How a vehicle drives: one rigid body (mass, inertia, centre of mass) on four spring-damper wheels. Its numbers are its Spec.
 //
 // Each wheel casts a ray down its suspension leg onto the ground. The spring and damper push the body up at that
 // corner, so pitch under braking, squat under power, roll in corners and the bounce over a crest all come out of
@@ -38,45 +38,82 @@ export interface World {
 export interface Controls { throttle: number; steer: number; handbrake: boolean }
 
 const G = 9.81;
-export const WR = 0.42; // tyre radius
-export const WHEELBASE = 2.45;
-export const TRACK = 1.64;
-export const WHEELS: [number, number][] = [[TRACK / 2, 1.25], [-TRACK / 2, 1.25], [TRACK / 2, -1.2], [-TRACK / 2, -1.2]];
 
-const MASS = 1750;
-const COM = new THREE.Vector3(0, 0.64, 0.03);
-/** inverse principal inertia, body frame: x pitch, y yaw, z roll */
-const INV_I = new THREE.Vector3(1 / 2900, 1 / 3100, 1 / 1150);
-// suspension: the leg runs down from MOUNT_Y; length is mount to wheel centre
-export const MOUNT_Y = 0.58;
-const REST = 0.255, MAX_LEN = 0.36, BUMP = 0.03;
-const K_SPRING = 40000, C_BUMP = 3000, C_REB = 4500, K_STOP = 260000;
-export const STATIC_LEN = REST - (MASS * G) / 4 / K_SPRING;
-const ARB = [5500, 2800]; // anti-roll bars, front and rear (front stiffer: it pushes a little wide before the tail goes)
+/** Everything that makes one vehicle drive unlike another. The jeep's are below; the others keep theirs beside their models.
+ *  All in metres, kilograms, newtons and seconds, in the body's frame. A pair is [front, rear] unless it says otherwise. */
+export interface Spec {
+  mass: number;
+  /** the centre of mass, and how hard it is to turn about it: pitch, yaw, roll (kg m²) */
+  com: [number, number, number]; inertia: [number, number, number];
+  /** the wheels, x and z: front left, front right, rear left, rear right; the tyre's radius */
+  wheels: [number, number][]; wr: number;
+  /** suspension: the leg runs down from this height; its lengths (to the wheel's centre) at rest, let down, and at the bump stop */
+  mount: number; rest: number; maxLen: number; bump: number;
+  /** a wheel's spring, its damper going in and coming out, the bump stop; the anti-roll bars */
+  spring: number; damp: [number, number]; stop: number; arb: [number, number];
+  /** the front wheels' lock at a standstill (rad), and how much less of it there is per m/s */
+  lock: [number, number];
+  /** air drag, N per (m/s)² */
+  air: number;
+  /** afloat: water holds it up from `floor` and it sits `draft` deeper than that; its damping, the pull of its wheels, and the
+   *  water's drag, along and sideways */
+  floor: number; draft: number; dampFloat: number; paddle: number; wade: number; keel: number;
+  /** gearbox: the forward gears (the first is low range, for the mountains), reverse, the final drive, what of the pull gets through */
+  gears: number[]; reverse: number; final: number; eta: number;
+  /** the engine: rpm at idle and at the limiter, its torque (Nm against rpm) and the most there is of it */
+  idle: number; limit: number; curve: [number, number][]; peak: number;
+  /** when the box changes, rpm: up (light foot, heavy foot), down, down for a kick (under this, if the gear below stays under that), into
+   *  low range under, out of it over; and the rpm first gear's pull is judged by */
+  up: [number, number]; down: number; kick: [number, number]; low: [number, number]; judge: number;
+  /** the torque converter: how far it lets the engine run up over idle, and the rpm at which it has caught up */
+  stall: [number, number];
+  /** what the engine holds back with off the throttle: Nm, and more per rpm */
+  drag: [number, number];
+  /** points on the body that can touch the ground when it rolls or bottoms out */
+  hull: [number, number, number][];
+  /** the circles along the body that meet houses, trees and rocks: where, and how wide */
+  circles: number[]; round: number;
+}
+
+/** the jeep: five forward gears and low range, a diesel */
+export const JEEP: Spec = {
+  mass: 1750, com: [0, 0.64, 0.03], inertia: [2900, 3100, 1150],
+  wheels: [[0.82, 1.25], [-0.82, 1.25], [0.82, -1.2], [-0.82, -1.2]], wr: 0.42,
+  mount: 0.58, rest: 0.255, maxLen: 0.36, bump: 0.03,
+  spring: 40000, damp: [3000, 4500], stop: 260000,
+  arb: [5500, 2800], // (front stiffer: it pushes a little wide before the tail goes)
+  lock: [0.6, 0.05], air: 0.85,
+  floor: 0.5, draft: 0.36, dampFloat: 2200, paddle: 9000, wade: 1500, keel: 2600,
+  gears: [4.6, 3.0, 1.9, 1.35, 1.0, 0.78], reverse: 3.4, final: 6.6, eta: 0.85,
+  idle: 850, limit: 4300, curve: [[0, 180], [1000, 230], [1500, 340], [2000, 380], [2800, 380], [3500, 340], [4000, 285], [4400, 200]], peak: 380,
+  up: [2400, 3650], down: 1250, kick: [1900, 3300], low: [3600, 1500], judge: 2400, stall: [1300, 2150], drag: [18, 0.012],
+  hull: [
+    [0.9, 0.5, 2.05], [-0.9, 0.5, 2.05], [0.9, 0.5, -2.0], [-0.9, 0.5, -2.0],
+    [0.86, 1.3, 2.05], [-0.86, 1.3, 2.05],
+    [0.86, 2.15, 0.45], [-0.86, 2.15, 0.45], [0.86, 2.15, -1.6], [-0.86, 2.15, -1.6],
+    [0.72, 2.5, -0.6], [-0.72, 2.5, -0.6], [0, 2.5, -0.6],
+  ],
+  circles: [1.3, 0, -1.25], round: 1.0,
+};
+/** a wheel's leg as the vehicle stands: mount to wheel centre */
+export const standing = (s: Spec) => s.rest - (s.mass * G) / 4 / s.spring;
+
+// the jeep's own, for its model and its flat tyres
+export const WHEELS = JEEP.wheels, WR = JEEP.wr, MOUNT_Y = JEEP.mount, STATIC_LEN = standing(JEEP);
+export const TRACK = 1.64;
+
 const ROLL_K = 0.12; // tyre forces act this far up from the ground towards the centre of mass (less roll moment)
-const M_EFF = MASS / 4;
 /** a flat tyre: how much lower its wheel rides (m) and how unevenly it rolls (m) */
 export const SAG = 0.09, LUMP = 0.012;
-// afloat: water holds it up from FLOOR (the floor pan's height) and it sits DRAFT deeper than that
-const FLOOR = 0.5, DRAFT = 0.36, K_FLOAT = (MASS * G) / 4 / DRAFT, C_FLOAT = 2200, PADDLE = 9000;
 
-// drivetrain: five forward gears, reverse, a final drive; diesel torque curve (Nm against rpm)
-const GEARS = [4.6, 3.0, 1.9, 1.35, 1.0, 0.78]; // (the first is low range, for the mountains)
-const REV = 3.4;
-const FD = 6.6;
-const ETA = 0.85;
-export const IDLE = 850;
-export const REDLINE = 4200;
-const LIMIT = 4300;
-const CURVE: [number, number][] = [[0, 180], [1000, 230], [1500, 340], [2000, 380], [2800, 380], [3500, 340], [4000, 285], [4400, 200]];
-function engineTorque(rpm: number) {
-  for (let i = 1; i < CURVE.length; i++) {
-    if (rpm <= CURVE[i][0]) {
-      const [r0, t0] = CURVE[i - 1], [r1, t1] = CURVE[i];
+function engineTorque(curve: [number, number][], rpm: number) {
+  for (let i = 1; i < curve.length; i++) {
+    if (rpm <= curve[i][0]) {
+      const [r0, t0] = curve[i - 1], [r1, t1] = curve[i];
       return t0 + ((t1 - t0) * (rpm - r0)) / (r1 - r0);
     }
   }
-  return CURVE[CURVE.length - 1][1];
+  return curve[curve.length - 1][1];
 }
 
 // the driver's foot, per second (the second number: and so much more the further down the pedal is). The throttle is all the
@@ -109,14 +146,6 @@ const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 
-// points on the body that can touch the ground when it rolls or bottoms out (body frame)
-const HULL: [number, number, number][] = [
-  [0.9, 0.5, 2.05], [-0.9, 0.5, 2.05], [0.9, 0.5, -2.0], [-0.9, 0.5, -2.0],
-  [0.86, 1.3, 2.05], [-0.86, 1.3, 2.05],
-  [0.86, 2.15, 0.45], [-0.86, 2.15, 0.45], [0.86, 2.15, -1.6], [-0.86, 2.15, -1.6],
-  [0.72, 2.5, -0.6], [-0.72, 2.5, -0.6], [0, 2.5, -0.6],
-];
-
 export class Vehicle {
   /** centre of mass, world */
   readonly x = new THREE.Vector3();
@@ -131,15 +160,12 @@ export class Vehicle {
   readonly fwd = new THREE.Vector3(0, 0, 1);
   readonly ground = new THREE.Vector3(0, 1, 0); // the plane under the wheels
 
-  readonly wheels: WheelState[] = WHEELS.map(([lx, lz], i) => ({
-    lx, lz, front: i < 2, len: STATIC_LEN, prevLen: STATIC_LEN, contact: true, load: 0, steer: 0,
-    spin: 0, rate: 0, slip: 0, flat: 0, locked: false, g: { h: 0, road: true, water: 0, dirt: 0 }, hit: new THREE.Vector3(),
-  }));
+  readonly wheels: WheelState[];
 
   steer = 0;
   /** -1 reverse, 0 low range, 1..5 */
   gear = 1;
-  rpm = IDLE;
+  rpm: number;
   /** the two pedals: how far each is down, 0..1 */
   throttle = 0;
   brake = 0;
@@ -159,12 +185,37 @@ export class Vehicle {
   private lean = new THREE.Vector3(0, 1, 0);
   private hold = new THREE.Vector3();
   private lastGood = new THREE.Vector3();
+  // from the Spec: the centre of mass, one over the inertia, a wheel's share of the mass, the springs as it stands, how far the
+  // wheels are apart, along and across, and the lift of the water per metre and wheel
+  private com: THREE.Vector3;
+  private inv: THREE.Vector3;
+  private share: number;
+  readonly stand: number;
+  private base: number;
+  private track: number;
+  private lift: number;
+
+  constructor(readonly spec: Spec = JEEP) {
+    const { mass, com, inertia: [ix, iy, iz], wheels: w } = spec;
+    this.com = new THREE.Vector3(...com);
+    this.inv = new THREE.Vector3(1 / ix, 1 / iy, 1 / iz);
+    this.share = mass / 4;
+    this.stand = standing(spec);
+    this.base = w[0][1] - w[2][1];
+    this.track = w[0][0] - w[1][0];
+    this.lift = (mass * G) / 4 / spec.draft;
+    this.rpm = spec.idle;
+    this.wheels = w.map(([lx, lz], i) => ({
+      lx, lz, front: i < 2, len: this.stand, prevLen: this.stand, contact: true, load: 0, steer: 0,
+      spin: 0, rate: 0, slip: 0, flat: 0, locked: false, g: { h: 0, road: true, water: 0, dirt: 0 }, hit: new THREE.Vector3(),
+    }));
+  }
 
   get contacts() { let n = 0; for (const w of this.wheels) if (w.contact) n++; return n; }
 
   /** body point -> world */
   toWorld(bx: number, by: number, bz: number, out: THREE.Vector3) {
-    return out.set(bx - COM.x, by - COM.y, bz - COM.z).applyQuaternion(this.q).add(this.x);
+    return out.set(bx - this.com.x, by - this.com.y, bz - this.com.z).applyQuaternion(this.q).add(this.x);
   }
   /** where the model's origin is */
   origin(out: THREE.Vector3) { return this.toWorld(0, 0, 0, out); }
@@ -173,24 +224,24 @@ export class Vehicle {
     const g: Ground = { h: 0, road: true, water: 0, dirt: 0 };
     const c = Math.cos(yaw), s = Math.sin(yaw);
     let level = -Infinity;
-    const h = WHEELS.map(([lx, lz]) => {
+    const h = this.spec.wheels.map(([lx, lz]) => {
       world.ground(x + lx * c + lz * s, z - lx * s + lz * c, g);
       if (g.water > 0) level = Math.max(level, g.h + g.water);
       return g.h;
     });
-    const ps = ((h[0] + h[1]) - (h[2] + h[3])) / 2 / WHEELBASE;
-    const rs = ((h[0] + h[2]) - (h[1] + h[3])) / 2 / TRACK;
+    const ps = ((h[0] + h[1]) - (h[2] + h[3])) / 2 / this.base;
+    const rs = ((h[0] + h[2]) - (h[1] + h[3])) / 2 / this.track;
     this.q.setFromEuler(_e.set(-Math.atan(ps), yaw, Math.atan(rs), 'YXZ'));
-    const y = Math.max((h[0] + h[1] + h[2] + h[3]) / 4, level - FLOOR - DRAFT); // (afloat, if it is deep there)
-    this.x.copy(COM).applyQuaternion(this.q).add(_p.set(x, y + 0.01, z));
+    const y = Math.max((h[0] + h[1] + h[2] + h[3]) / 4, level - this.spec.floor - this.spec.draft); // (afloat, if it is deep there)
+    this.x.copy(this.com).applyQuaternion(this.q).add(_p.set(x, y + 0.01, z));
     this.v.set(0, 0, 0);
     this.w.set(0, 0, 0);
     this.steer = 0;
     this.gear = 1;
-    this.rpm = IDLE;
+    this.rpm = this.spec.idle;
     this.throttle = this.brake = this.push = 0;
     this.shiftT = 0;
-    for (const w of this.wheels) { w.len = w.prevLen = STATIC_LEN; w.contact = true; w.rate = 0; w.slip = 0; }
+    for (const w of this.wheels) { w.len = w.prevLen = this.stand; w.contact = true; w.rate = 0; w.slip = 0; }
     this.hold.copy(this.x);
     this.lastGood.copy(this.x);
     this.afloat = 0;
@@ -215,13 +266,13 @@ export class Vehicle {
   /** world inverse inertia times a world vector */
   private invI(vec: THREE.Vector3, out: THREE.Vector3) {
     _q.copy(this.q).invert();
-    out.copy(vec).applyQuaternion(_q).multiply(INV_I).applyQuaternion(this.q);
+    out.copy(vec).applyQuaternion(_q).multiply(this.inv).applyQuaternion(this.q);
     return out;
   }
 
   /** an impulse j (world) at point p */
   private impulse(j: THREE.Vector3, p: THREE.Vector3) {
-    this.v.addScaledVector(j, 1 / MASS);
+    this.v.addScaledVector(j, 1 / this.spec.mass);
     _r.subVectors(p, this.x);
     this.w.add(this.invI(_t.crossVectors(_r, j), _u));
   }
@@ -234,18 +285,18 @@ export class Vehicle {
 
   step(dt: number, ctl: Controls, world: World) {
     this.axes();
-    const { up, fwd } = this;
-    this.F.set(0, -MASS * G, 0);
+    const { up, fwd, spec: S, share: M4 } = this;
+    this.F.set(0, -S.mass * G, 0);
     this.T.set(0, 0, 0);
     this.crash = this.scrape = 0;
     const sp = Math.hypot(this.v.x, this.v.z);
     const vf = this.v.dot(fwd);
 
     // --- steering: less lock at speed, Ackermann on the front pair ---------------------------
-    const maxSteer = 0.6 / (1 + Math.abs(vf) * 0.05);
+    const maxSteer = S.lock[0] / (1 + Math.abs(vf) * S.lock[1]);
     this.steer += (ctl.steer * maxSteer - this.steer) * Math.min(1, dt * 6);
     const tanS = Math.tan(this.steer);
-    for (const w of this.wheels) w.steer = w.front ? Math.atan((WHEELBASE * tanS) / (WHEELBASE - w.lx * tanS)) : 0;
+    for (const w of this.wheels) w.steer = w.front ? Math.atan((this.base * tanS) / (this.base - w.lx * tanS)) : 0;
 
     // --- pedals: S brakes until stopped, then reverses (and W the other way) ----------------
     const ask = Math.abs(ctl.throttle);
@@ -260,7 +311,7 @@ export class Vehicle {
     const dirSign = this.gear >= 0 ? 1 : -1, up1 = fwd.y * dirSign, off = gas === 0 && this.throttle < 0.05;
     // pulling away up a slope: until the engine pulls harder than the slope does, it is held on the brakes, or it would
     // roll back while the pedal goes down. (All the way down and still too weak: then it rolls)
-    const weak = !off && stop === 0 && this.throttle < 0.97 && vf * dirSign < 0.1 && this.push < MASS * G * up1;
+    const weak = !off && stop === 0 && this.throttle < 0.97 && vf * dirSign < 0.1 && this.push < S.mass * G * up1;
     // parked: hold it on the brakes (an automatic's hill-hold)
     const parked = off ? sp < 0.45 && this.contacts >= (up.y < 0.9 ? 2 : 3) : weak && vf * dirSign > -0.95;
     if (weak && !parked) stop = 0.7;
@@ -275,36 +326,37 @@ export class Vehicle {
     const alt = world.altitude(this.x.y);
     const offRoad = !this.wheels.some((w) => w.contact && w.g.road);
     // the pull the slope and the loose ground ask for, and what first gear has: beyond that it takes low range
-    const need = offRoad ? MASS * G * (clamp((-dirSign * (this.lean.x * fwd.x + this.lean.z * fwd.z)) / Math.max(this.lean.y, 0.3), 0, 1) + 0.17) : 0;
+    const need = offRoad ? S.mass * G * (clamp((-dirSign * (this.lean.x * fwd.x + this.lean.z * fwd.z)) / Math.max(this.lean.y, 0.3), 0, 1) + 0.17) : 0;
     const thin = 1 - 0.27 * clamp((alt - 3200) / 2200, 0, 1); // thin air: about a quarter gone at the top of a pass
-    const pull = (g: number, rpm: number) => (engineTorque(rpm) * g * FD * ETA * thin) / WR;
-    const steep = need > 0.7 * pull(GEARS[1], 2400);
+    const pull = (g: number, rpm: number) => (engineTorque(S.curve, rpm) * g * S.final * S.eta * thin) / S.wr;
+    const steep = need > 0.7 * pull(S.gears[1], S.judge);
     const lowRange = this.gear === 0 || (this.gear < 0 && steep);
     const power = lowRange ? 1 : thin;
-    const ratio = this.gear >= 0 ? GEARS[this.gear] : steep ? GEARS[0] : REV;
-    const coupled = (Math.max(0, vf * dirSign) / WR) * (30 / Math.PI) * ratio * FD;
+    const ratio = this.gear >= 0 ? S.gears[this.gear] : steep ? S.gears[0] : S.reverse;
+    const coupled = (Math.max(0, vf * dirSign) / S.wr) * (30 / Math.PI) * ratio * S.final;
+    const top = S.gears.length - 1;
     if (this.gear >= 0 && this.shiftT <= 0) {
-      const next = GEARS[Math.min(5, this.gear + 1)], after = (coupled * next) / ratio;
+      const next = S.gears[Math.min(top, this.gear + 1)], after = (coupled * next) / ratio;
       // (off the road it only changes up if the next gear can hold the slope)
       const holds = !offRoad || pull(next, after) > need * 1.1;
-      if (this.gear === 1 && steep && (coupled * GEARS[0]) / ratio < 3600) { this.gear = 0; this.shiftT = 0.15; }
-      else if (this.gear === 0) { if (!steep && holds && coupled > 1500) { this.gear = 1; this.shiftT = 0.15; } }
-      else if (this.gear < 5 && holds && coupled > (this.throttle > 0.6 ? 3650 : 2400)) { this.gear++; this.shiftT = 0.22; }
-      else if (this.gear > 1 && (coupled < 1250 || (this.throttle > 0.95 && coupled < 1900 && (coupled * GEARS[this.gear - 1]) / GEARS[this.gear] < 3300))) { this.gear--; this.shiftT = 0.2; }
+      if (this.gear === 1 && steep && (coupled * S.gears[0]) / ratio < S.low[0]) { this.gear = 0; this.shiftT = 0.15; }
+      else if (this.gear === 0) { if (!steep && holds && coupled > S.low[1]) { this.gear = 1; this.shiftT = 0.15; } }
+      else if (this.gear < top && holds && coupled > (this.throttle > 0.6 ? S.up[1] : S.up[0])) { this.gear++; this.shiftT = 0.22; }
+      else if (this.gear > 1 && (coupled < S.down || (this.throttle > 0.95 && coupled < S.kick[0] && (coupled * S.gears[this.gear - 1]) / S.gears[this.gear] < S.kick[1]))) { this.gear--; this.shiftT = 0.2; }
     }
     if (this.gear > 1 && sp < 1) this.gear = 1;
     this.shiftT -= dt;
     // the torque converter lets the engine run up to its stall speed before the wheels catch up
-    const target = Math.max(coupled, IDLE + this.throttle * 1300 * clamp(1 - coupled / 2150, 0, 1));
-    this.rpm += (clamp(target, IDLE * 0.9, LIMIT + 50) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 6 : 9));
+    const target = Math.max(coupled, S.idle + this.throttle * S.stall[0] * clamp(1 - coupled / S.stall[1], 0, 1));
+    this.rpm += (clamp(target, S.idle * 0.9, S.limit + 50) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 6 : 9));
     const conv = 1 + 0.6 * clamp(1 - coupled / Math.max(this.rpm, 1), 0, 1);
-    let crank = engineTorque(this.rpm) * this.throttle * power * conv;
-    if (coupled > LIMIT) crank = 0;
+    let crank = engineTorque(S.curve, this.rpm) * this.throttle * power * conv;
+    if (coupled > S.limit) crank = 0;
     if (this.shiftT > 0) crank *= 0.15;
     // off the throttle, the engine holds the jeep back (going down Chang La in gear)
-    if (this.throttle < 0.05 && coupled > IDLE * 1.15) crank = -(18 + coupled * 0.012);
-    this.load = crank / 380;
-    this.push = (crank * ratio * FD * ETA) / WR; // all four wheels together
+    if (this.throttle < 0.05 && coupled > S.idle * 1.15) crank = -(S.drag[0] + coupled * S.drag[1]);
+    this.load = crank / S.peak;
+    this.push = (crank * ratio * S.final * S.eta) / S.wr; // all four wheels together
     const wheelForce = this.push * dirSign;
 
     // --- suspension: a ray down each leg -----------------------------------------------------
@@ -312,7 +364,7 @@ export class Vehicle {
     let maxH = -Infinity, buried = 0;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
-      const m = this.toWorld(w.lx, MOUNT_Y, w.lz, _a);
+      const m = this.toWorld(w.lx, S.mount, w.lz, _a);
       w.prevLen = w.len;
       if (upright) {
         // where the leg meets the ground: from the ground under its top and under a point part-way down it, straight
@@ -322,16 +374,16 @@ export class Vehicle {
         const f = m.y - up.y * t - world.ground(m.x - up.x * t, m.z - up.z * t, w.g).h;
         if (Math.abs(gap - f) > 1e-3) t += clamp((f * t) / (gap - f), -0.6, 0.6);
         w.hit.set(m.x - up.x * t, m.y - up.y * t, m.z - up.z * t);
-        const len = t - (WR - w.flat * (SAG + LUMP * Math.cos(w.spin)));
+        const len = t - (S.wr - w.flat * (SAG + LUMP * Math.cos(w.spin)));
         // a leg buried far past its bump stop means the body is on the ground: the hull points take that
         // (and it is lifted out again below, or it would sit there with no wheel to drive on)
-        w.contact = len < MAX_LEN && len > -0.25;
+        w.contact = len < S.maxLen && len > -0.25;
         if (len <= -0.25 && up.dot(this.lean) > 0.6) buried = Math.max(buried, -0.2 - len);
-        w.len = w.contact ? Math.max(len, -0.04) : Math.min(MAX_LEN, w.prevLen + dt * 3);
+        w.len = w.contact ? Math.max(len, -0.04) : Math.min(S.maxLen, w.prevLen + dt * 3);
       } else {
         w.hit.set(m.x, world.ground(m.x, m.z, w.g).h, m.z);
         w.contact = false;
-        w.len = MAX_LEN;
+        w.len = S.maxLen;
       }
       maxH = Math.max(maxH, w.hit.y);
     }
@@ -348,17 +400,17 @@ export class Vehicle {
       const w = this.wheels[i];
       if (!w.contact) continue;
       const rate = clamp((w.len - w.prevLen) / dt, -6, 6);
-      let f = K_SPRING * (REST - w.len) - (rate < 0 ? C_BUMP : C_REB) * rate;
-      if (w.len < BUMP) {
+      let f = S.spring * (S.rest - w.len) - (rate < 0 ? S.damp[0] : S.damp[1]) * rate;
+      if (w.len < S.bump) {
         // (soft on the way back out, so a hard landing doesn't throw it up again)
         const out = smooth(this.pointVel(w.hit, _p).dot(n), 0.2, 1.5);
-        f += K_STOP * (BUMP - w.len) * (1 - 0.65 * out) - (rate < 0 ? 9000 * rate : 0);
+        f += S.stop * (S.bump - w.len) * (1 - 0.65 * out) - (rate < 0 ? 9000 * rate : 0);
       }
       loads[i] = f;
     }
     for (let a = 0; a < 2; a++) {
       const l = this.wheels[a * 2], r = this.wheels[a * 2 + 1];
-      const d = ((l.contact ? REST - l.len : 0) - (r.contact ? REST - r.len : 0)) * ARB[a];
+      const d = ((l.contact ? S.rest - l.len : 0) - (r.contact ? S.rest - r.len : 0)) * S.arb[a];
       if (l.contact) loads[a * 2] += d;
       if (r.contact) loads[a * 2 + 1] -= d;
     }
@@ -369,7 +421,7 @@ export class Vehicle {
     // off the road the axles are locked together: the pull goes to the wheels that stand on something
     let stood = 0;
     if (offRoad) for (const [i, w] of this.wheels.entries()) if (w.contact && (w.front || rearDrive)) stood += Math.max(0, loads[i]);
-    const bTotal = (parked ? 1.4 : brake) * 1.05 * MASS * G;
+    const bTotal = (parked ? 1.4 : brake) * 1.05 * S.mass * G;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       w.locked = !w.front && ctl.handbrake;
@@ -381,7 +433,7 @@ export class Vehicle {
         continue;
       }
       // suspension force up the leg, at the wheel
-      const wc = this.toWorld(w.lx, MOUNT_Y, w.lz, _p).addScaledVector(up, -w.len);
+      const wc = this.toWorld(w.lx, S.mount, w.lz, _p).addScaledVector(up, -w.len);
       this.force(_u.copy(up).multiplyScalar(N), wc);
 
       // the tyre's own axes, in the ground plane
@@ -412,8 +464,8 @@ export class Vehicle {
           fx = -vl * k; fy = -vs * k;
           w.slip = vt;
         } else {
-          fx = clamp(-M_EFF * (vl / dt) + M_EFF * G * _f.y, -lim, lim);
-          fy = clamp(-M_EFF * (vs / dt) + M_EFF * G * _s.y, -lim, lim);
+          fx = clamp(-M4 * (vl / dt) + M4 * G * _f.y, -lim, lim);
+          fy = clamp(-M4 * (vs / dt) + M4 * G * _s.y, -lim, lim);
         }
         w.rate = 0;
       } else {
@@ -422,9 +474,9 @@ export class Vehicle {
         const alpha = Math.atan2(vs, Math.max(vla, 1.5));
         const B = 1.86 / peak;
         let fp = -lim * Math.sin(1.45 * Math.atan(B * alpha));
-        const cap = (M_EFF * Math.abs(vs)) / dt;
+        const cap = (M4 * Math.abs(vs)) / dt;
         fp = clamp(fp, -cap, cap);
-        const fst = clamp(-M_EFF * (vs / dt) + M_EFF * G * _s.y, -lim, lim);
+        const fst = clamp(-M4 * (vs / dt) + M4 * G * _s.y, -lim, lim);
         const low = 1 - smooth(vla, 1.2, 3.5);
         fy = fp + (fst - fp) * low;
         if (Math.abs(alpha) > peak * 1.3) w.slip = Math.abs(vs) * smooth(Math.abs(alpha), peak * 1.3, peak * 3);
@@ -433,12 +485,12 @@ export class Vehicle {
         fx = wheelForce * (w.front || rearDrive ? (stood > 0 ? N / stood : driveShare) : 0);
         const bw = bTotal * (w.front ? 0.4 : 0.19);
         if (bw > 0) {
-          fx += clamp(-M_EFF * (vl / dt) + M_EFF * G * _f.y - fx, -(bw + crr * N), bw + crr * N);
+          fx += clamp(-M4 * (vl / dt) + M4 * G * _f.y - fx, -(bw + crr * N), bw + crr * N);
           // (never quite all the grip there is, and less at the back, which goes light as the jeep stops: the tyres keep
           // something for holding their line, or it would swap ends whenever it brakes in a bend)
           if (brake > 0) { const most = lim * (w.front ? 0.97 : 0.84); fx = clamp(fx, -most, most); }
         } else {
-          fx -= Math.sign(vl) * Math.min(crr * N, (M_EFF * vla) / dt);
+          fx -= Math.sign(vl) * Math.min(crr * N, (M4 * vla) / dt);
         }
         // the friction circle: grip spent driving or braking is grip not there for turning
         const tot = Math.hypot(fx, fy);
@@ -449,7 +501,7 @@ export class Vehicle {
           fx *= k; fy *= k;
         }
         w.slip = Math.max(w.slip, spinning * 8);
-        w.rate = vl / WR + spinning * dirSign * 30;
+        w.rate = vl / S.wr + spinning * dirSign * 30;
       }
       // tyre forces act part-way up towards the centre of mass, which keeps roll moments believable
       _p.copy(w.hit).addScaledVector(up, ROLL_K * _r.subVectors(this.x, w.hit).dot(up));
@@ -459,7 +511,7 @@ export class Vehicle {
     // --- a steep slope: pressed onto it --------------------------------------------------------
     const cosL = this.lean.y, sinL = Math.sqrt(Math.max(0, 1 - cosL * cosL));
     const press = clamp(1.85 * sinL - cosL, 0, 1.6) * Math.min(1, this.contacts / 2);
-    if (press > 0 && up.dot(this.lean) > 0.4) this.F.addScaledVector(this.lean, -press * MASS * G);
+    if (press > 0 && up.dot(this.lean) > 0.4) this.F.addScaledVector(this.lean, -press * S.mass * G);
     // off the road, a jeep tipping over or flying is turned gently back to lie along the ground
     if (offRoad && this.contacts < 4 && upright && !ctl.handbrake) {
       _a.crossVectors(up, n);
@@ -467,14 +519,14 @@ export class Vehicle {
       if (tilt > 0.12) {
         const k = this.contacts ? 45 : 9;
         _b.copy(this.w).addScaledVector(n, -this.w.dot(n)).multiplyScalar(-3.2);
-        _b.addScaledVector(_a, (k * (tilt - 0.12)) / tilt).applyQuaternion(_q.copy(this.q).invert()).divide(INV_I).applyQuaternion(this.q);
+        _b.addScaledVector(_a, (k * (tilt - 0.12)) / tilt).applyQuaternion(_q.copy(this.q).invert()).divide(this.inv).applyQuaternion(this.q);
         this.T.add(_b);
       }
     }
 
     // --- air, water ---------------------------------------------------------------------------
     const vv = this.v.length();
-    this.F.addScaledVector(this.v, -0.85 * vv);
+    this.F.addScaledVector(this.v, -S.air * vv);
     let wet = 0, held = 0;
     for (const w of this.wheels) {
       if (w.g.water <= 0) continue;
@@ -482,38 +534,38 @@ export class Vehicle {
       const p = this.toWorld(w.lx, 0, w.lz, _p);
       wet = Math.max(wet, Math.min(w.g.water, level - p.y));
       // the hull pushes back up once the water is over the floor
-      this.toWorld(w.lx, FLOOR, w.lz, p);
+      this.toWorld(w.lx, S.floor, w.lz, p);
       const sub = clamp(level - p.y, 0, 1.4);
       if (sub <= 0) continue;
-      const f = Math.max(0, K_FLOAT * sub - C_FLOAT * this.pointVel(p, _t).y);
-      held += K_FLOAT * sub;
+      const f = Math.max(0, this.lift * sub - S.dampFloat * this.pointVel(p, _t).y);
+      held += this.lift * sub;
       this.force(_u.set(0, f, 0), p);
     }
-    if (wet > 0.15) this.F.addScaledVector(this.v, -1500 * Math.min(wet, 1.2));
-    this.afloat = clamp(held / (MASS * G), 0, 1);
+    if (wet > 0.15) this.F.addScaledVector(this.v, -S.wade * Math.min(wet, 1.2));
+    this.afloat = clamp(held / (S.mass * G), 0, 1);
     if (this.afloat > 0.2) {
       const k = this.afloat;
       _f.set(fwd.x, 0, fwd.z).normalize();
-      this.F.addScaledVector(_f, PADDLE * k * this.throttle * dirSign);
+      this.F.addScaledVector(_f, S.paddle * k * this.throttle * dirSign);
       // no sliding sideways like a puck, and the front wheels steer it
       _s.set(_f.z, 0, -_f.x);
-      this.F.addScaledVector(_s, -2600 * k * this.v.dot(_s));
+      this.F.addScaledVector(_s, -S.keel * k * this.v.dot(_s));
       const turn = clamp(vf * 0.35, -0.7, 0.7) * (this.steer / 0.5);
-      this.T.y += ((turn - this.w.y) * 2.5 * k) / INV_I.y;
-      this.T.x -= (this.w.x * 1.4 * k) / INV_I.x; this.T.z -= (this.w.z * 1.4 * k) / INV_I.z;
+      this.T.y += ((turn - this.w.y) * 2.5 * k) / this.inv.y;
+      this.T.x -= (this.w.x * 1.4 * k) / this.inv.x; this.T.z -= (this.w.z * 1.4 * k) / this.inv.z;
     }
 
     // --- stability aid: damps a spin the driver did not ask for (off with the handbrake) -----
     if (!ctl.handbrake && sp > 6 && this.contacts >= 3) {
       const beta = Math.atan2(this.v.dot(this.right), Math.abs(vf));
-      const want = clamp((vf * tanS) / WHEELBASE, -9 / Math.max(sp, 1), 9 / Math.max(sp, 1));
+      const want = clamp((vf * tanS) / this.base, -9 / Math.max(sp, 1), 9 / Math.max(sp, 1));
       const wy = this.w.dot(up);
       const over = Math.abs(wy) > Math.abs(want) && Math.abs(beta) > 0.1;
-      if (over) this.T.addScaledVector(up, -(wy - want) * 2.2 * smooth(Math.abs(beta), 0.1, 0.35) / INV_I.y);
+      if (over) this.T.addScaledVector(up, -(wy - want) * 2.2 * smooth(Math.abs(beta), 0.1, 0.35) / this.inv.y);
     }
 
     // --- integrate --------------------------------------------------------------------------------
-    this.v.addScaledVector(this.F, dt / MASS);
+    this.v.addScaledVector(this.F, dt / S.mass);
     this.w.add(this.invI(this.T, _u).multiplyScalar(dt));
     this.w.multiplyScalar(1 - dt * 0.1);
     if (this.w.length() > 14) this.w.setLength(14);
@@ -522,7 +574,7 @@ export class Vehicle {
     // --- the body on the ground (rolled over, or nosing into a bank): impulses, which stay stable however
     // many corners touch at once
     let deepest = 0;
-    for (const [bx, by, bz] of HULL) {
+    for (const [bx, by, bz] of S.hull) {
       const p = this.toWorld(bx, by, bz, _p);
       if (p.y - maxH > 0.4) continue;
       const pen = world.ground(p.x, p.z, _hullG).h - p.y;
@@ -531,7 +583,7 @@ export class Vehicle {
       const vn = this.pointVel(p, _t).dot(n);
       if (vn >= 0) continue;
       _r.subVectors(p, this.x);
-      const k = 1 / MASS + n.dot(_a.crossVectors(this.invI(_u.crossVectors(_r, n), _u), _r));
+      const k = 1 / S.mass + n.dot(_a.crossVectors(this.invI(_u.crossVectors(_r, n), _u), _r));
       const j = (-1.15 * vn) / k;
       this.impulse(_b.copy(n).multiplyScalar(j), p);
       this.crash = Math.max(this.crash, -vn);
@@ -543,7 +595,7 @@ export class Vehicle {
       if (vt < 1e-4) continue;
       _a.divideScalar(vt);
       _r.subVectors(p, this.x);
-      const kt = 1 / MASS + _a.dot(_b.crossVectors(this.invI(_u.crossVectors(_r, _a), _u), _r));
+      const kt = 1 / S.mass + _a.dot(_b.crossVectors(this.invI(_u.crossVectors(_r, _a), _u), _r));
       this.impulse(_a.multiplyScalar(-Math.min(0.55 * j, vt / kt)), p);
     }
     if (deepest > 0) this.x.addScaledVector(n, Math.min(deepest, 0.2) * 0.25);
@@ -561,25 +613,25 @@ export class Vehicle {
 
     // --- houses, trees, rocks, posts: three circles along the body ----------------------------
     this.axes();
-    for (const off of [1.3, 0, -1.25]) {
+    for (const off of S.circles) {
       const cx = this.x.x + this.fwd.x * off, cz = this.x.z + this.fwd.z * off;
-      world.collide(cx, cz, 1.0, (nx, nz, pen) => {
+      world.collide(cx, cz, S.round, (nx, nz, pen) => {
         this.x.x += nx * pen;
         this.x.z += nz * pen;
-        const p = _a.set(cx - nx * 1.0, this.x.y, cz - nz * 1.0);
+        const p = _a.set(cx - nx * S.round, this.x.y, cz - nz * S.round);
         const pv = this.pointVel(p, _b);
         const vn = pv.x * nx + pv.z * nz;
         if (vn >= 0) return;
         _n.set(nx, 0, nz);
         _r.subVectors(p, this.x);
-        const k = 1 / MASS + _n.dot(_t.crossVectors(this.invI(_u.crossVectors(_r, _n), _u), _r));
+        const k = 1 / S.mass + _n.dot(_t.crossVectors(this.invI(_u.crossVectors(_r, _n), _u), _r));
         const j = (-(1.25) * vn) / k;
         this.impulse(_u.copy(_n).multiplyScalar(j), p);
         // scraping along the wall
         const pv2 = this.pointVel(p, _b);
         _t.copy(pv2).addScaledVector(_n, -pv2.dot(_n)).setY(0);
         const vt = _t.length();
-        if (vt > 1e-3) this.impulse(_t.multiplyScalar(-Math.min(0.3 * j, (vt * MASS) / 4) / vt), p);
+        if (vt > 1e-3) this.impulse(_t.multiplyScalar(-Math.min(0.3 * j, (vt * S.mass) / 4) / vt), p);
         this.crash = Math.max(this.crash, -vn);
       });
     }

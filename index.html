@@ -74,6 +74,7 @@
       #photo-panel label span { font-weight: 700; font-variant-numeric: tabular-nums; }
       #photo-panel input[type=range] { grid-column: 1 / 3; width: 100%; margin: 3px 0 0; accent-color: var(--gold); }
       #photo-panel label.tick { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+      #photo-panel label.tick span { font-weight: inherit; }
       #photo-panel label.tick input { accent-color: var(--gold); margin: 0; }
       #photo-panel button { font: inherit; border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; background: rgba(255,255,255,0.18); color: #fff; }
       #photo-panel #photo-save { background: var(--gold); color: #2a1d06; font-weight: 800; }
@@ -89,7 +90,7 @@
       .photo #title, .photo #gauges, .photo #mapbox, .photo #goal, .photo #pin, .photo #banner, .photo #msg, .photo #prompt, .photo #trip, .photo #help, .photo #credit { opacity: 0; visibility: hidden; transition: none; }
       #credit { position: fixed; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.75; text-shadow: 0 1px 2px rgba(0,0,0,0.5); pointer-events: none; white-space: nowrap; }
       #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(31,82,173,0.55), rgba(20,30,46,0.6)); cursor: pointer; }
-      #start .card { text-align: center; max-width: 520px; padding: 28px 32px; }
+      #start .card { text-align: center; max-width: 520px; max-height: 100vh; overflow: auto; padding: 28px 32px; }
       #start h1 { margin: 0; font-size: 44px; letter-spacing: 0.04em; }
       #start p { opacity: 0.92; line-height: 1.5; }
       #start .go { display: inline-block; margin-top: 10px; padding: 10px 22px; border-radius: 999px; background: var(--gold); color: #2a1d06; font-weight: 800; }
@@ -98,6 +99,33 @@
       #start .also button { background: rgba(255,255,255,0.18); }
       #start .also button:hover { background: rgba(255,255,255,0.3); }
       #start.loading .also { display: none; }
+      .rides { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; cursor: default; }
+      .rides button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 12px 6px 10px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.12); color: #fff; font: inherit; cursor: pointer; transition: background 0.15s; }
+      .rides button:hover { background: rgba(255,255,255,0.22); }
+      .rides button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      .rides button.now { background: rgba(255, 211, 107, 0.16); box-shadow: inset 0 0 0 2px var(--gold); }
+      .rides button:disabled { background: rgba(255,255,255,0.06); cursor: default; }
+      .rides button:disabled > * { opacity: 0.5; }
+      .rides i { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 44px; margin-bottom: 8px; }
+      .rides svg { height: 100%; max-width: 100%; fill: currentColor; fill-rule: evenodd; }
+      .rides .now svg { fill: var(--gold); }
+      .rides b { font-size: 14px; }
+      .rides span { margin-top: 1px; font-size: 12px; opacity: 0.8; }
+      #start .rides { margin: 18px 0 8px; }
+      #start.loading .rides { display: none; }
+      #garage { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); }
+      #garage.on { display: flex; }
+      #garage .sheet { position: relative; width: min(760px, 94vw); padding: 24px 28px 20px; border-radius: 14px; background: rgba(14, 22, 34, 0.88); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
+      #garage h2 { margin: 0 70px 16px 0; font-size: 22px; line-height: 1.2; }
+      #garage .rides { gap: 12px; }
+      #garage .rides button { padding: 20px 8px 14px; }
+      #garage .rides i { height: 64px; margin-bottom: 12px; }
+      #garage .rides b { font-size: 16px; }
+      #garage .rides span { font-size: 13px; }
+      #garage p { margin: 16px 0 0; font-size: 13px; opacity: 0.85; }
+      #garage-close { position: absolute; top: 20px; right: 20px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+      #garage-close:hover { background: rgba(255,255,255,0.15); }
+      #garage-close:focus-visible { outline: 2px solid var(--gold); }
       #start-book { display: block; margin: 16px auto 0; padding: 4px 10px; border: 0; background: none; color: #fff; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
       #start-book[hidden], #start.loading #start-book { display: none; }
       #book { --pen: #2f2a24; --faint: #7d6f5c; --rule: rgba(90, 70, 40, 0.2); --stamp: #a3362b; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); color: var(--pen); font-family: Georgia, 'Noto Serif', 'DejaVu Serif', 'Times New Roman', serif; }
@@ -241,6 +269,7 @@
       <kbd>K</kbd> take a photo: the game stops and the camera flies free<br />
       <kbd>G</kbd> or a click on the little map: the big map, to pick where to go<br />
       <kbd>L</kbd> your logbook: the places, your photos and your trips<br />
+      <kbd>J</kbd> drive something else (stop first)<br />
       <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>-</kbd> <kbd>+</kbd> volume<br />
       drag to look around, or press <b>Mouse look</b> and just move the mouse (<kbd>Esc</kbd> gives it back) · scroll to zoom · <kbd>H</kbd> hide help
     </div>
@@ -256,7 +285,7 @@
         <label>Light <span id="photo-light-v"></span><input type="range" id="photo-light" min="-1.5" max="1.5" step="0.05" /></label>
         <label>Tilt <span id="photo-tilt-v"></span><input type="range" id="photo-tilt" min="-30" max="30" step="0.5" /></label>
         <label class="tick"><input type="checkbox" id="photo-framed" /> Frame with the place and height</label>
-        <label class="tick"><input type="checkbox" id="photo-jeep" checked /> Show the jeep</label>
+        <label class="tick"><input type="checkbox" id="photo-jeep" checked /> <span id="photo-jeep-name">Show the jeep</span></label>
         <div class="go"><button id="photo-save">Save the picture</button><button id="photo-close">Drive on</button></div>
         <div class="more">
           <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> fly · <kbd>E</kbd> <kbd>Q</kbd> up, down · <kbd>Shift</kbd> faster<br />
@@ -270,13 +299,22 @@
       <div class="card panel" style="position: static; pointer-events: auto">
         <h1>Jullay Road</h1>
         <p>Drive the real road from Leh, along the Indus, over Chang La at 5,360 m, down to the shore of Pangong Tso.<br />The world is squeezed 25 times; the altimeter and kilometres are real.<br />Leave the road whenever you like: the jeep climbs the mountains and floats across the water.</p>
-        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help</p>
+        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>J</kbd> change vehicle · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help</p>
+        <div class="rides" id="start-rides" role="group" aria-label="What to drive"></div>
         <div class="go" id="go">Building Ladakh…</div>
         <div class="also">
           <button class="do-look"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Drive with mouse look</span></button>
           <button class="do-full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
         </div>
         <button id="start-book" hidden>Look in your logbook</button>
+      </div>
+    </div>
+    <div id="garage" role="dialog" aria-label="Choose what to drive">
+      <div class="sheet">
+        <button id="garage-close">Close</button>
+        <h2>What do you want to drive?</h2>
+        <div class="rides" id="garage-rides"></div>
+        <p><kbd>←</kbd> <kbd>→</kbd> look along · <kbd>Enter</kbd> take it · <kbd>J</kbd> drive on as you are</p>
       </div>
     </div>
     <div id="book" role="dialog" aria-label="Logbook">

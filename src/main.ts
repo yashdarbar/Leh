@@ -7,7 +7,9 @@ import { buildSky } from './sky';
 import { buildProps } from './props';
 import { Colliders, meets } from './colliders';
 import { Dust, LandDust } from './dust';
-import { Jeep, type Ground, type World, type Controls } from './jeep';
+import type { Ground, World, Controls } from './vehicle';
+import type { Ride } from './ride';
+import { Garage } from './garage';
 import { ChaseCam } from './camera';
 import { Display } from './display';
 import { Hud } from './hud';
@@ -37,7 +39,7 @@ import { bakeEnvironment } from './envmap';
 import { Skids } from './skids';
 import { buildTracks } from './tracks';
 import { Hidden } from './hidden';
-import { passAt, passHigh, passSnow, uJeep } from './passair';
+import { passAt, passHigh, passSnow, uDryHalf, uDryMid, uJeep } from './passair';
 import { Sound } from './sound';
 import { blow } from './wind';
 import { Weather } from './weather';
@@ -128,7 +130,7 @@ async function init() {
   let pangongOn = new URLSearchParams(location.search).get('pangong') !== '0';
   sky.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
 
-  // --- world interface for the jeep -------------------------------------------
+  // --- world interface for what you drive -------------------------------------------
   const nr = makeNearest(), nl = makeNearest(), nv = makeNearest();
   const world: World = {
     ground(x, z, out: Ground) {
@@ -162,11 +164,29 @@ async function init() {
     },
   };
 
-  const jeep = new Jeep();
+  // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
+  // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
+  const garage: Garage = new Garage({
+    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : camp.on || camp.headlamps < 1 ? 'Pack up the tent first' : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
+      : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? 'Stop first, then press J' : null),
+    take: (ride) => take(ride),
+    say: (text) => hud.message(text),
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
+    onClose: () => { sound.hold(false); display.release(); },
+  });
+  let jeep: Ride = await garage.first();
   // the body colour you last picked with P (kept between visits); ?paint=2 picks one by number
-  const paintParam = new URLSearchParams(location.search).get('paint');
-  jeep.setPaint(Number(paintParam ?? localStorage.getItem('jullay.paint') ?? 0) || 0);
-  scene.add(jeep.group, jeep.shade);
+  const paintParam = new URLSearchParams(location.search).get('paint'), painted = new Set<Ride>();
+  const paintKey = () => (jeep.kind.id === 'jeep' ? 'jullay.paint' : `jullay.paint.${jeep.kind.id}`);
+  /** into the world with it (one real light in all, so never two of them at once), and tell whoever has to know its size */
+  const bringOut = () => {
+    if (!painted.has(jeep)) { painted.add(jeep); jeep.setPaint(Number(paintParam ?? localStorage.getItem(paintKey()) ?? 0) || 0); }
+    scene.add(jeep.group, jeep.shade);
+    const { whole, dry } = jeep.kind;
+    post.upscale.boxMid.set(...whole.mid); post.upscale.boxHalf.set(...whole.half);
+    uDryMid.value.set(...dry.mid); uDryHalf.value.set(...dry.half);
+  };
+  bringOut();
   // the skies the paint and glass reflect: the afternoon's, the evening's, the sunrise's and the morning's, dimmed to
   // almost nothing at night. From one to the next they dim for a moment, so the change doesn't show.
   const envs = [bakeEnvironment(renderer, SUN_POS), bakeEnvironment(renderer, new THREE.Vector3(-0.83, 0.1, -0.54), true),
@@ -234,8 +254,9 @@ async function init() {
     if (e.code === 'KeyN') hud.message(day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
     if (e.code === 'KeyP') {
-      hud.message(`Paint: ${jeep.setPaint(jeep.paintIndex + 1)}`);
-      localStorage.setItem('jullay.paint', String(jeep.paintIndex));
+      const paint = jeep.setPaint(jeep.paintIndex + 1);
+      hud.message(paint ? `Paint: ${paint}` : 'It comes in this colour only');
+      if (paint) localStorage.setItem(paintKey(), String(jeep.paintIndex));
     }
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
@@ -302,7 +323,7 @@ async function init() {
   });
   // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
-    camera, renderer, jeep, day, low, can: () => started, far: (u, v) => post.distance(u, v),
+    camera, renderer, get jeep() { return jeep; }, day, low, can: () => started, far: (u, v) => post.distance(u, v),
     floor,
     keep: (picture, at, label) => book.keep(picture, at.x, at.z, label),
     label: (p) => {
@@ -319,6 +340,24 @@ async function init() {
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); display.release(); },
   });
+  /** another vehicle, where this one stands (garage.ts) */
+  const take = (ride: Ride) => {
+    ride.place(jeep.pos.x, jeep.pos.z, jeep.yaw, world);
+    scene.remove(jeep.group, jeep.shade);
+    jeep = ride;
+    bringOut();
+    jeep.setEnv(envs[env]);
+    reflect(0);
+    lamps(post.lampOn);
+    camp.jeep = jeep;
+    flat.take(jeep);
+    skids.reset();
+    chase.cut();
+    post.upscale.cut();
+    if (started) hud.message(`Now the ${jeep.kind.word}`);
+    warm();
+    redraw = 12;
+  };
   let righted = -9;
   function recover() {
     // rolled over: back on its wheels where it is, so a climb isn't lost. Otherwise back to the road.
@@ -340,15 +379,18 @@ async function init() {
   for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
-  water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], 1, true);
-  water.mirror(scene, camera, [], 0);
+  const warm = () => {
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], 1, true);
+    water.mirror(scene, camera, [], 0);
+  };
+  warm();
 
   // --- start screen --------------------------------------------------------------
   const start = document.getElementById('start')!;
   start.classList.remove('loading');
   status.textContent = 'Press any key or click to drive';
   const begin = () => {
-    if (started) return;
+    if (started || garage.waiting) return;
     started = true;
     start.style.display = 'none';
     hud.showPlace(L.places[0].name, L.places[0].sub);
@@ -363,7 +405,7 @@ async function init() {
   const look = document.getElementById('start-book')!;
   look.hidden = !book.begun;
   look.addEventListener('click', (e) => { e.stopPropagation(); look.blur(); book.open(); });
-  addEventListener('keydown', begin);
+  addEventListener('keydown', (e) => { if (e.key !== 'Tab' && e.key !== 'Shift') begin(); }); // (Tab goes to the buttons)
 
   // --- loop -----------------------------------------------------------------------
   const STEP = 1 / 120;
@@ -374,7 +416,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { jeep, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -416,8 +458,9 @@ async function init() {
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
-    // the logbook or the map is open: nothing moves, so the picture behind it is drawn again only if the window has changed its size
-    if (book.on || map.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, jeep.pos); } return; }
+    // the logbook, the map or the choice of a vehicle is open: nothing moves, so the picture behind it is drawn again only if
+    // the window has changed its size or another vehicle stands there
+    if (book.on || map.on || garage.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, jeep.pos); } return; }
     if (photo.on) {
       // the game stands still; only the camera and, if you like, the sun move
       frameNo++;
@@ -499,7 +542,7 @@ async function init() {
     if (view) { book.see(view.name); hud.showPlace(view.name, 'Viewpoint  ·  press K for a photo'); }
     if (started) trip.update(dt, jeep, lastS || 0, offRoad);
     hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), lastS || 0, jeep.pos.x, jeep.pos.z, jeep.yaw);
-    hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake);
+    hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake, jeep.kind.dial);
     hud.clock(day.watch, day.stopped);
     picture(dt, real, jeep.pos);
     // (no pin in the driver's seat: it would hang over the dash)

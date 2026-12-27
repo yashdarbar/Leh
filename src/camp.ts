@@ -5,7 +5,8 @@ import { ROAD_HALF } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
 import type { Scatter } from './scatter';
-import type { Jeep, Ground, World } from './jeep';
+import type { Ride } from './ride';
+import type { Ground, World } from './vehicle';
 import type { ChaseCam } from './camera';
 import type { Clock } from './clock';
 import type { Hud } from './hud';
@@ -17,7 +18,7 @@ import { makeNearest } from './polyline';
 // the clock waits for as long as you like to sit. E again, and the night goes by until sunrise; once more, and the tent
 // is packed and the engine starts.
 //
-// The lantern on the roof rack is the jeep's own headlight, borrowed while the headlamps are out (Jeep.lend).
+// The lantern on the roof rack is the jeep's own headlight, borrowed while the headlamps are out (Ride.lend).
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -219,7 +220,8 @@ export class Camp {
   private g: Ground = { h: 0, road: false, water: 0, dirt: 0 };
 
   constructor(private L: Layout, private T: Terrain, private world: World, private colliders: Colliders, private scatter: Pick<Scatter, 'clear'>,
-    private jeep: Jeep, private day: Clock, private chase: Pick<ChaseCam, 'stage'>, private hud: Pick<Hud, 'message' | 'prompt' | 'camped'>) {
+    /** what you drive (main.ts changes it) */
+    public jeep: Ride, private day: Clock, private chase: Pick<ChaseCam, 'stage'>, private hud: Pick<Hud, 'message' | 'prompt' | 'camped'>) {
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
     const add = (to: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true) => {
       const m = new THREE.Mesh(geo, mat);

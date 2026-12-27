@@ -1,0 +1,120 @@
+# Jullay Road: vehicles
+
+The plan for driving something other than the jeep, agreed on 27 December 2026. We build **one part at a time**, and stop after each one so you can look at it.
+
+`NEXT.md` has this as number 21, and `IMPROVEMENTS.md` as step 30.
+
+## The parts
+
+| Part | What | Size | Status |
+|---|---|---|---|
+| 1 | Choosing a vehicle | Medium | Built (waiting for your look) |
+| 2 | Motorcycle | Large | To do |
+| 3 | Camper van | Large | To do |
+| 4 | Pickup | Medium | To do |
+| 5 | Cycle | Large | Later |
+
+**Status** is one of: To do, Doing, Built (waiting for your look), Done, Later.
+
+**The jeep stays the default.** Its inside, the driver's view and the way it drives stay exactly as they are.
+
+## The vehicles
+
+| Vehicle | Like the real | How it should feel | At night |
+|---|---|---|---|
+| **Jeep** | (the one we have) | As now | Tent, as now |
+| **Motorcycle** | Royal Enfield Himalayan 450, an off-road touring bike | Light and quick. Leans into bends and climbs almost anywhere | Tent |
+| **Camper van** | Force Tempo Traveller | Heavy and slow. Best on the road | You sleep inside, with lit windows and an awning |
+| **Pickup** | Isuzu V-Cross, a double-cab 4x4 | Close to the jeep, but longer and steadier | Tent, with the camping gear in the back |
+| **Cycle** | A mountain bike | Slow uphill, fun downhill | To be decided |
+
+We copy the shapes only. No brand names and no logos.
+
+**Why a camper van and not a trailer behind the jeep:** a trailer swings about on tight mountain bends and is hard to reverse.
+
+**Not to drive, but good as traffic later:** shared taxis and painted trucks. That belongs to "Life on the road" (number 7 in `NEXT.md`).
+
+## Part 1. Choosing a vehicle
+
+- [x] The driving code can take any vehicle's numbers. The jeep's numbers do not change.
+- [x] Pick a vehicle on the start screen.
+- [x] Change it on the way: stop, then press `J`.
+- [x] The game remembers your choice.
+- [x] Vehicles that are not built yet are shown grey. For now that is all but the jeep.
+- [x] Only the vehicle you picked is loaded.
+- [x] Test: the jeep drives exactly as before.
+- [x] Measure: how long the jeep takes to load, before and after. No slower: about 10.7 s both times in the test. The game's file is 1% bigger.
+
+**You cannot change it** while you are moving, camping, changing a wheel or in the water. The game says why.
+
+**To look at:** the four pictures on the start screen, and the same four with `J`.
+
+**Done when:** the jeep looks and drives as it did, and a second vehicle can be added without touching the jeep.
+
+## Part 2. Motorcycle
+
+- [ ] The bike: a tall front wheel, a round lamp, a crash frame round the tank, bags at the back.
+- [ ] A rider who leans with the bike and puts a foot down when it stops.
+- [ ] It leans into bends and balances itself. It falls only in a hard crash, and `R` picks it up.
+- [ ] A view over the handlebar for `C`.
+- [ ] Its own engine sound: one cylinder.
+- [ ] One track in the dust, not two.
+- [ ] Camping beside it, with the same tent.
+
+**Done when:** it is fun on the bends up to Khardung La, and the rider looks right from behind.
+
+## Part 3. Camper van
+
+- [ ] The van: tall, with a roof that lifts, and curtains in the windows.
+- [ ] Its own driver's view.
+- [ ] Heavy: slow to pull away, slow uphill, and it leans in bends.
+- [ ] It fits under every string of flags and every gate on the road.
+- [ ] At night: the roof goes up, the windows are lit and an awning comes out. No tent.
+- [ ] Its own engine sound.
+
+**Done when:** a night in it looks as good as a night in the tent.
+
+## Part 4. Pickup
+
+- [ ] The pickup: four doors and an open back.
+- [ ] Camping gear in the back: boxes, a rolled tent, water cans.
+- [ ] Longer and steadier than the jeep, and it turns wider.
+- [ ] Its own driver's view.
+
+**Done when:** you can feel the difference from the jeep.
+
+## Part 5. Cycle (later)
+
+- [ ] A mountain bike and its rider, built on the motorcycle's balancing.
+- [ ] Legs that pedal. No engine sound, only wind, chain and tyres.
+- [ ] Rolling down from Khardung La to Leh, as people do there.
+
+## What to know before we start
+
+- **The driving code is made for four wheels.** So the motorcycle is the part most likely to need a second try.
+- **A rider is hard to make look right.** Please look closely at that one.
+- **Flat tyres are made for the jeep only.** The other vehicles get none at first.
+- **Loading:** only the picked vehicle is built, so the start should not get much slower. It is measured in each part.
+- **How it looks** is checked by you. The tests run the game's own code without a browser.
+
+## Real sizes
+
+What the shapes and the driving are based on.
+
+| | Motorcycle | Camper van | Pickup | Our jeep |
+|---|---|---|---|---|
+| Length | about 2.25 m | 5.62 m | 5.33 m | about 4.4 m |
+| Width | 0.85 m | 1.90 m | 1.88 m | about 1.9 m |
+| Height | 1.32 m | 2.55 m, more with a raised roof | 1.86 m | about 1.9 m |
+| Between the axles | 1.51 m | 3.35 m | 3.10 m | 2.45 m |
+| Weight | 196 kg, and the rider | up to 3,965 kg loaded | 1,990 kg | 1,750 kg |
+| Under the belly | 230 mm | 200 mm | 225 mm | |
+| Power | 40 hp, 40 Nm | 115 hp | 163 hp, 360 Nm | 380 Nm |
+| Wheels | 21 inch front, 17 inch back | 15 inch | 18 inch | |
+
+## Where the facts come from
+
+- Motorcycle: [Royal Enfield's data sheet](https://www.royalenfield.com/content/dam/open-pdf/royal-enfield-himalayan-450-updated-technical-specifications-india.pdf). Bikes to hire in Leh: [Rent n Hop](https://www.rentnhop.com/blogs/?p=4105), [Discover with Dheeraj](https://discoverwithdheeraj.com/leh-ladakh-bike-rental-rates/).
+- Camper van: [Force Traveller 3350](https://www.trucksbuses.com/scv/vans-and-maxi-cab/force-tempo-traveller-3350-9-12-13-14-seater/specifications). Tempo Travellers are common taxis there: [taxi rates](https://discoverwithdheeraj.com/leh-ladakh-taxi-rates/). A camper truck that people have slept in around Leh: [Green Dot Expeditions](https://www.greendotexpeditions.com/caravan-campervan-motorhome-leh-ladakh-corona-safe-family-holidays-riverside-camping-exotic-luxury-camp-glamping/). They leave it behind on the Khardung La day and take a smaller car.
+- Pickup: [Isuzu V-Cross](https://www.autocarindia.com/cars/isuzu/d-max-v-cross/specifications). Small pickups carry supplies in Ladakh in winter: [Trucks Buses](https://www.trucksbuses.com/news/small-trucks-big-mountains-winter-logistics-in-ladakh).
+- Cycle: about 40 km downhill from Khardung La to Leh: [Rough Guides](https://www.roughguides.com/articles/mountain-biking-in-ladakh/).

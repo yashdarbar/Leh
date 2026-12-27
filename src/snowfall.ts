@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { atTimes, inGrey } from './daytime';
-import { PASS_WIND, uJeep, uPassTime } from './passair';
+import { PASS_WIND, uDryHalf, uDryMid, uJeep, uPassTime } from './passair';
 import type { Flags } from './kit';
 
 // Light snow falling over Chang La. It comes in flurries: a thin one now and then on a fair day, a thick one when the
@@ -27,7 +27,7 @@ export function buildSnowfall(low: boolean, lamp: Flags['uniforms']) {
   inGrey(shade, 0xd4d8e0, 0.86);
   const u = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: uPassTime, uCam: { value: new THREE.Vector3() }, uMuch: { value: 0 }, uH: { value: 1 },
-    uLit: { value: lit }, uShade: { value: shade }, uWind: { value: PASS_WIND }, uJeep, uHead: lamp.uHead, uHeadTo: lamp.uHeadTo,
+    uLit: { value: lit }, uShade: { value: shade }, uWind: { value: PASS_WIND }, uJeep, uDryMid, uDryHalf, uHead: lamp.uHead, uHeadTo: lamp.uHeadTo,
   };
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true, uniforms: u,
@@ -38,6 +38,7 @@ export function buildSnowfall(low: boolean, lamp: Flags['uniforms']) {
       uniform vec3 uCam;
       uniform vec2 uWind;
       uniform mat4 uJeep; // (from the world to the jeep)
+      uniform vec3 uDryMid, uDryHalf;
       uniform vec4 uHead, uHeadTo;
       varying float vA, vLamp;
       #include <fog_pars_vertex>
@@ -56,8 +57,8 @@ export function buildSnowfall(low: boolean, lamp: Flags['uniforms']) {
         float far = -mvPosition.z, px = (0.028 + 0.034 * own) * uH / max(far, 0.4);
         vec3 e = min(q, box - q) / box; // (none comes or goes in sight at the box's sides)
         vA = clamp((uMuch - aRank) * 14.0, 0.0, 1.0) * smoothstep(0.0, 0.12, min(e.x, min(e.y, e.z))) * smoothstep(1.2, 3.2, far) * clamp(px / 1.7, 0.12, 1.0);
-        vec3 j = abs((uJeep * vec4(w, 1.0)).xyz - vec3(0.0, 0.9, 0.0));
-        if (vA < 0.02 || (j.x < 1.05 && j.y < 1.25 && j.z < 2.3)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
+        vec3 j = abs((uJeep * vec4(w, 1.0)).xyz - uDryMid);
+        if (vA < 0.02 || (j.x < uDryHalf.x && j.y < uDryHalf.y && j.z < uDryHalf.z)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
         // the jeep's lamps light them up at night
         vec3 to = w - uHead.xyz;
         float d2 = dot(to, to);

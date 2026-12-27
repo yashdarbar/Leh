@@ -1,4 +1,4 @@
-// The 4x4: a detailed procedural model on top of the rigid-body physics in vehicle.ts.
+// The 4x4: a detailed procedural model on what every vehicle has (ride.ts) and the rigid-body physics in vehicle.ts.
 //
 // The body is one extruded side profile, so it has real wheel arches, a bonnet line and a tub. Around it are the
 // flares, bumpers, a winch, a snorkel, lamps, mirrors, a soft top with vinyl windows, a roof rack with jerry cans,
@@ -10,12 +10,24 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp } from './noise';
-import { noiseTexture } from './noisetex';
 import { Parts, V, box, castAsOne, cyl, rb } from './parts';
 import { exterior } from './jeepbody';
-import { Vehicle, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
+import { Ride, type Kind } from './ride';
+import { JEEP, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
 
 export type { Ground, World, Controls };
+
+const KIND: Kind = {
+  id: 'jeep', word: 'jeep', spec: JEEP,
+  // low beams: a little below level, so the road ahead is bright and the far ground falls off
+  lamp: [0.6, 1.02, 2.1], beam: { from: [0, 1.05, 2.15], to: [0, -0.6, 26] },
+  shade: [2.7, 4.9],
+  views: [{ dist: 9.1, height: 2.35, look: 1.4, wheels: 0.88 }, { dist: 16, height: 5, look: 1.2, wheels: 0.66 }],
+  eye: { at: [-0.4, 1.78, -0.04], to: [-0.4, 1.62, 12] }, // (right-hand drive)
+  whole: { mid: [0, 1.48, -0.12], half: [1.15, 1.43, 2.63] }, // (with the roof rack and the flags)
+  dry: { mid: [0, 0.9, 0], half: [1.05, 1.25, 2.3] },
+  dial: [4400, 3900],
+};
 
 /** body colours the P key steps through (the first is the default) */
 export const PAINTS = [
@@ -64,44 +76,6 @@ function plateTexture(text: string) {
   return t;
 }
 
-const dirtU = { uDirt: { value: 0 }, uDustCol: { value: new THREE.Color(0xb59a76) } };
-
-/** Dust on the lower body, thickest behind the wheels; it kills the clear-coat and the shine where it lies. */
-function dirty<T extends THREE.MeshStandardMaterial>(m: T, how: 'body' | 'all' = 'body'): T {
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uDirt = dirtU.uDirt;
-    sh.uniforms.uDustCol = dirtU.uDustCol;
-    sh.uniforms.tNoise = { value: noiseTexture() };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDirtP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirtP = position;');
-    const mask = how === 'all'
-      ? 'float dirtK = uDirt * (0.45 + 0.35 * texture2D(tNoise, vDirtP.yz * 2.3 + vDirtP.x).r);'
-      : `float dirtK;
-{
-  vec3 p = vDirtP;
-  float low = smoothstep(1.25, 0.55, p.y);
-  float splash = 0.0;
-  // thrown up behind each wheel
-  splash += exp(-pow((p.z - (1.25 - 0.75)) * 1.6, 2.0) - pow((p.y - 0.75) * 2.2, 2.0));
-  splash += exp(-pow((p.z - (-1.2 - 0.75)) * 1.6, 2.0) - pow((p.y - 0.75) * 2.2, 2.0));
-  float n = texture2D(tNoise, p.zy * vec2(0.9, 1.6) + p.x * 0.2).r * 0.6 + texture2D(tNoise, p.zy * 4.0 + 0.3).a * 0.4;
-  // streaks running down the panels
-  float streak = texture2D(tNoise, vec2(p.z * 3.0 + p.x, p.y * 0.25)).a;
-  dirtK = uDirt * clamp((low * 0.9 + splash * 0.7) * (0.35 + 1.1 * n) + streak * low * 0.25 - 0.25, 0.0, 1.0);
-  dirtK = max(dirtK, uDirt * uDirt * 0.12 * n);
-}`;
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDirt;\nuniform vec3 uDustCol;\nuniform sampler2D tNoise;\nvarying vec3 vDirtP;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${mask}\ndiffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, dirtK);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, dirtK);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - dirtK;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - dirtK;\n#endif');
-  };
-  m.customProgramCacheKey = () => `dirty-${how}`;
-  return m;
-}
-
 /** A chunky all-terrain tyre: a lathe with its tread cut into two staggered rows of blocks and shoulder lugs. */
 function tyreGeometry(seg = 120) {
   const prof: [number, number][] = [[0.255, -0.12], [0.33, -0.135], [0.375, -0.137], [0.402, -0.128], [0.415, -0.112], [0.42, -0.09], [0.42, -0.03], [0.42, 0.03], [0.42, 0.09], [0.415, 0.112], [0.402, 0.128], [0.375, 0.137], [0.33, 0.135], [0.255, 0.12]];
@@ -126,13 +100,11 @@ function tyreGeometry(seg = 120) {
   return g;
 }
 
-export class Jeep {
-  readonly group = new THREE.Group(); // the body's pose
+export class Jeep extends Ride {
   private body = this.group;
   /** the body as the driver sees it, and as everybody else does: only one of them shows (seenFrom) */
   private fromSeat = new THREE.Group();
   private fromOutside = new THREE.Group();
-  readonly phys = new Vehicle();
   private wheelPivots: THREE.Group[] = [];
   /** the four wheels as they turn, and the spare on the tailgate */
   readonly wheelSpins: THREE.Group[] = [];
@@ -144,85 +116,11 @@ export class Jeep {
   private axles: THREE.Object3D[] = [];
   private shocks: THREE.Object3D[] = [];
   private steeringWheel = new THREE.Group();
-  /** a soft dark patch on the ground under the jeep, for the sky-lit shade the sun's shadow does not give */
-  readonly shade: THREE.Mesh;
-
-  pos = new THREE.Vector3(); // the model's origin: on the ground between the wheels
-  vel = this.phys.v;
-  yaw = 0;
-  speed = 0;
-  forwardSpeed = 0;
-  onGround = true;
-  surface: Ground = { h: 0, road: true, water: 0, dirt: 0 };
-  upsideDownTime = 0;
-  get steer() { return this.phys.steer; }
-  get rpm() { return this.phys.rpm; }
-  get gearLabel() { return this.phys.gear < 0 ? 'R' : this.speed < 0.3 && this.phys.throttle < 0.05 ? 'N' : this.phys.gear === 0 ? 'L' : String(this.phys.gear); }
-  get dirt() { return dirtU.uDirt.value; }
-
-  /** the headlamps' light on the ground (one spot between the two lamps: at any distance they light the same
-   *  ground), and the lamps' and tail lights' own glow */
-  readonly headlight = new THREE.SpotLight(0xfff0d8, 0, 200, 0.5, 0.55, 2);
-  private lampMat!: THREE.MeshBasicMaterial;
-  private tailMat!: THREE.MeshStandardMaterial;
-  private revMat!: THREE.MeshStandardMaterial;
   private paintMat!: THREE.MeshPhysicalMaterial;
-  private envMats: THREE.MeshStandardMaterial[] = [];
-  private lampK = 0;
-  private lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number } | null = null;
-  /** which of PAINTS the body wears */
-  paintIndex = 0;
 
   constructor() {
+    super(KIND);
     this.buildModel();
-    // low beams: a little below level, so the road ahead is bright and the far ground falls off
-    this.headlight.position.set(0, 1.05, 2.15);
-    this.headlight.target.position.set(0, -0.6, 26);
-    this.body.add(this.headlight, this.headlight.target);
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
-    const c = cv.getContext('2d')!;
-    const gr = c.createRadialGradient(32, 32, 4, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(0,0,0,1)');
-    gr.addColorStop(0.55, 'rgba(0,0,0,0.75)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = gr;
-    c.fillRect(0, 0, 64, 64);
-    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 4.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-      color: 0x000000, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.5, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    }));
-    this.shade.renderOrder = 1;
-  }
-
-  /** the sky the paint, glass and chrome reflect; k scales it (the night) */
-  setEnv(tex: THREE.Texture) { for (const m of this.envMats) { m.envMap = tex; m.needsUpdate = true; } }
-  setEnvIntensity(k: number) { for (const m of this.envMats) m.envMapIntensity = (m.userData.env ?? 1) * k; }
-
-  /** k: 0 off, 1 on (night). Lit lamps run hot so they bloom; the tail lights a deep red. */
-  setLamps(k: number) {
-    this.lampK = k;
-    this.headlight.intensity = 1300 * k;
-    this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(0.6 + 24 * k);
-  }
-
-  /**
-   * The headlamps' light, lent to a lantern while they are out (from, to: in the jeep's own frame). One more real light
-   * would cost every surface in the game something, all day long. Call after setLamps, every frame, then giveBack once.
-   */
-  lend(from: number[], to: number[], angle: number, intensity: number) {
-    const h = this.headlight;
-    this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra };
-    h.position.fromArray(from); h.target.position.fromArray(to);
-    h.color.set(0xffb066);
-    h.angle = angle; h.penumbra = 0.85; h.intensity = intensity;
-  }
-  giveBack() {
-    const h = this.headlight, o = this.lent;
-    if (!o) return;
-    h.position.copy(o.pos); h.target.position.copy(o.to); h.color.copy(o.color);
-    h.angle = o.angle; h.penumbra = o.penumbra;
-    this.lent = null;
   }
 
   /** another wheel just like the spare, for the hands to carry (it shares its shapes and materials) */
@@ -256,15 +154,8 @@ export class Jeep {
     this.fromOutside.visible = !this.fromSeat.visible;
   }
 
-  /** where the two headlamps are and which way they point, in world space */
-  lampPose(a: THREE.Vector3, b: THREE.Vector3, dir: THREE.Vector3) {
-    this.body.updateWorldMatrix(true, false);
-    a.set(-0.6, 1.02, 2.1).applyMatrix4(this.body.matrixWorld);
-    b.set(0.6, 1.02, 2.1).applyMatrix4(this.body.matrixWorld);
-    dir.set(0, -0.023, 1).transformDirection(this.body.matrixWorld);
-  }
-
   private buildModel() {
+    const dirty = this.dirty.bind(this) as typeof this.dirty;
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => {
       const m = new THREE.MeshStandardMaterial(o);
       m.userData.env = env;
@@ -590,38 +481,9 @@ export class Jeep {
     castAsOne(this.body);
   }
 
-  place(x: number, z: number, yaw: number, world: World) {
-    this.phys.place(x, z, yaw, world);
-    this.upsideDownTime = 0;
-    this.sync(world);
-    this.syncObject();
-  }
-
-  step(dt: number, ctl: Controls, world: World) {
-    this.phys.step(dt, ctl, world);
-    this.sync(world);
-    // dust settles on the body off the tarmac; a river crossing washes it off
-    const p = this.phys;
-    const loose = !this.surface.road || this.surface.dirt > 0.45;
-    if (this.surface.water > 0.35) dirtU.uDirt.value = Math.max(0, dirtU.uDirt.value - dt * 0.25 * Math.min(1, this.speed / 3 + 0.3));
-    else if (loose && p.contacts > 0) dirtU.uDirt.value = Math.min(1, dirtU.uDirt.value + dt * Math.min(1, this.speed / 12) * 0.012);
-    this.upsideDownTime = p.up.y < 0.35 && this.speed < 2 ? this.upsideDownTime + dt : 0;
-  }
-
-  private sync(world: World) {
-    const p = this.phys;
-    p.origin(this.pos);
-    this.yaw = Math.atan2(p.fwd.x, p.fwd.z);
-    this.speed = Math.hypot(p.v.x, p.v.z);
-    this.forwardSpeed = (p.v.x * Math.sin(this.yaw) + p.v.z * Math.cos(this.yaw));
-    this.onGround = p.contacts > 0;
-    world.ground(this.pos.x, this.pos.z, this.surface);
-  }
-
   syncObject() {
+    super.syncObject();
     const p = this.phys;
-    this.group.position.copy(this.pos);
-    this.group.quaternion.copy(p.q);
     // up on the jack: the body tilts away from that corner, most of it there and a little less than nothing at the far one
     const { wheel, lift: off, body } = this.jack;
     let a = 0, b = 0, c = 0;
@@ -660,28 +522,6 @@ export class Jeep {
       (s.userData.rod as THREE.Mesh).scale.y = (top - bottom) / 0.5;
     }
     this.steeringWheel.rotation.z = -p.steer * 14;
-    // brake lights in the day too, the tail lights at night, the reversing lamps
-    // kept low: ACES (and the night exposure) turns a hot red orange, then white
-    const k = this.lampK, brake = 1.3 - 0.5 * k;
-    this.tailMat.emissiveIntensity = 0.4 * k + (brake - 0.4 * k) * p.braking;
-    this.revMat.emissiveIntensity = p.gear < 0 && (p.throttle > 0.05 || this.speed > 0.3) ? 4 : 0;
-
-    // the shade under it, flat on the ground, fading as the jeep leaves it
-    let gy = 0;
-    for (const w of p.wheels) gy += w.hit.y / 4;
-    const lift = this.pos.y - gy;
-    const sm = this.shade.material as THREE.MeshBasicMaterial;
-    sm.opacity = 0.55 * clamp(1 - lift / 1.6, 0, 1) * clamp((p.up.y - 0.3) / 0.4, 0, 1);
-    this.shade.visible = sm.opacity > 0.01;
-    this.shade.position.set(this.pos.x, gy + 0.03, this.pos.z);
-    this.shade.quaternion.setFromUnitVectors(V(0, 1, 0), p.ground);
-    this.shade.rotateY(this.yaw);
-  }
-
-  /** World positions of the rear tyre contact points (for dust). */
-  rearContacts(out: THREE.Vector3[]) {
-    for (let i = 0; i < 2; i++) out[i].copy(this.phys.wheels[i + 2].hit).setY(this.phys.wheels[i + 2].hit.y + 0.1);
-    return out;
   }
 }
 
