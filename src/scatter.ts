@@ -42,16 +42,17 @@ export class Scatter {
   keepOff: ((x: number, z: number, r: number) => boolean) | null = null;
   readonly left: { x: number; z: number }[] = [];
 
-  /** reach: how far off it is still drawn (m) */
+  /** reach: how far off it is still drawn (m). Says whether it lies there: not if it was left out. */
   add(geo: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color, reach = 1e9) {
     const x = m.elements[12], z = m.elements[14];
-    if (this.keepOff?.(x, z, geo.attributes.leaf ? 0.7 : Math.min(2, m.getMaxScaleOnAxis()))) { this.left.push({ x, z }); return; }
+    if (this.keepOff?.(x, z, geo.attributes.leaf ? 0.7 : Math.min(2, m.getMaxScaleOnAxis()))) { this.left.push({ x, z }); return false; }
     let k = this.kindOf.get(geo);
     if (k === undefined) { this.kindOf.set(geo, (k = this.count.length)); this.count.push(0); }
     this.count[k]++;
     const e = m.elements;
     this.kind.push(k); this.at.push(e[12], e[13], e[14], m.getMaxScaleOnAxis()); this.reach.push(reach); this.isFar.push(0);
     this.mats.push(...e); this.cols.push(c.r, c.g, c.b);
+    return true;
   }
 
   build() {

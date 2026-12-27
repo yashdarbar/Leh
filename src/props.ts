@@ -36,10 +36,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const roadDist = (x: number, z: number) => (L.road.nearest(x, z, 60, nr) ? nr.d : 999);
   const riverDist = (x: number, z: number) => (L.river.nearest(x, z, 60, nv) ? nv.d : 999);
   const lakeDist = (x: number, z: number) => (L.lake.nearest(x, z, 400, nl) ? nl.d - L.lakeHalfWidth : 999);
-  /** in the way of the road to Khardung La, or on the steep sides it has. (All that is dealt out by chance is dealt as if that
-   *  road weren't there, and what is in its way is then left out: so nothing else on the map shifts.) */
-  const inWay = (x: number, z: number, r: number) => T.khardung.near(x, z)
-    && (T.khardung.off(x, z) < r || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.42));
+  /** in the way of the road to Khardung La or of a branch, or on the steep sides the first has. (All that is dealt out by chance
+   *  is dealt as if those roads weren't there, and what is in their way is then left out: so nothing else on the map shifts.) */
+  const inWay = (x: number, z: number, r: number) => T.offCut(x, z) < r || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.42);
   const gone: { x: number; z: number }[] = [];
   const facingRoad = (x: number, z: number) => {
     L.road.nearest(x, z, 600, nr);
@@ -397,8 +396,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
   scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null
-    // (nor on the road to Khardung La, nor on its steep sides, where nothing would stay)
-    || (T.khardung.near(x, z) && (T.khardung.off(x, z) < r + 0.3 || (T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r))));
+    // (nor on the road to Khardung La, nor on its steep sides, where nothing would stay; nor on a branch)
+    || T.offCut(x, z) < r + 0.3 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r));
   scatter.left.push(...gone);
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const C = (h: number) => new THREE.Color(h);
@@ -450,8 +449,10 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
         const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
         if (len > 3.4 || !colliders.free(x, z, 0.8) || roadDist(x, z) < ROAD_HALF + 4.5 || leant(x, z) > 0.25) continue;
         const y0 = g(x0, z0), y1 = g(x1, z1), turn = rnd() < 0.5 ? 1 : -1;
-        scatter.add(pick(walls), mat(x, (y0 + y1) / 2 - 0.08, z, Math.atan2(-(z1 - z0) * turn, (x1 - x0) * turn), (len / seg) * 1.02, 0.85 + rnd() * 0.25, 1, 0, Math.atan2(y1 - y0, len) * turn), C(0xa89c86).lerp(pick(rockCols), 0.4), 520);
-        stop.push([(x0 + x) / 2, (z0 + z) / 2], [(x1 + x) / 2, (z1 + z) / 2]);
+        const there = scatter.add(pick(walls), mat(x, (y0 + y1) / 2 - 0.08, z, Math.atan2(-(z1 - z0) * turn, (x1 - x0) * turn), (len / seg) * 1.02, 0.85 + rnd() * 0.25, 1, 0, Math.atan2(y1 - y0, len) * turn), C(0xa89c86).lerp(pick(rockCols), 0.4), 520);
+        const ends = [[(x0 + x) / 2, (z0 + z) / 2], [(x1 + x) / 2, (z1 + z) / 2]];
+        stop.push(...ends);
+        if (!there) scatter.left.push(...ends.map(([x, z]) => ({ x, z }))); // (then nothing may stop you there either)
       }
       // (it stops a wheel; told only once it all stands, so that it isn't in its own way)
       for (const [x, z] of stop) colliders.add(x, z, 0.5);
@@ -613,7 +614,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       return [pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off];
     };
     // (not on another leg of the road, nor where people stop on top)
-    const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.khardung.off(x, z) > r && !(road.nearest(x, z, 15 + r, nr) && nr.s > sTop - 62);
+    const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !(road.nearest(x, z, 15 + r, nr) && nr.s > sTop - 62);
     for (let k = 0, placed = 0; k < 2600 && placed < (low ? 150 : 280); k++) {
       const [x, z] = beside(road.length, 5, 1.6, 120), sc = 0.4 + Math.pow(rnd(), 3) * 2.4, lean = T.slopeAt(x, z);
       if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 2 + sc)) continue;
@@ -649,7 +650,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       for (let s = from; s < to; s += 1.5) for (const side of sides) {
         road.at(s, pt);
         const [x, , z, tx, tz] = pt, off = 7, sx = x - tz * side * off, sz = z + tx * side * off;
-        let seen = colliders.free(sx, sz, 2.2) && (road !== L.road || T.khardung.off(sx, sz) > 1);
+        let seen = colliders.free(sx, sz, 2.2) && (road !== L.road || T.offCut(sx, sz) > 1);
         for (let k = 1; k <= 7 && seen; k++) seen = colliders.free(sx - tx * k * 3 - tz * -side * k * 0.75, sz - tz * k * 3 + tx * -side * k * 0.75, 1.3);
         if (!seen) continue;
         placeSign(sign, pt, side, off, true);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import { ROAD_HALF } from './layout';
-import { makeNearest } from './polyline';
+import { makeNearest, type Polyline } from './polyline';
 import { Simplex2, smoothstep, lerp, clamp } from './noise';
 import { rockMaterial } from './rock';
 import { passAt, setPass, uPass } from './passair';
@@ -12,6 +12,7 @@ import { erode, settle, cubicAt, type Relief } from './erode';
 import { Country } from './country';
 import { plotAt } from './fields';
 import { Khardung } from './khardung';
+import { Cutting } from './cutting';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -121,6 +122,8 @@ export class Terrain implements Surface {
   /** the mountains under the road from Leh to Khardung La, set down on the finished land; and the land as it lay before that.
    *  What is dealt out over the whole map by chance goes by the latter, so that they change nothing anywhere else. */
   readonly khardung: Khardung;
+  /** the roads cut into the finished land: that one, then every branch (roads.ts) */
+  readonly cuttings: Cutting[];
   before!: Surface & { readonly beds: Float32Array };
   /** the ranges beyond the map */
   far!: Far;
@@ -160,6 +163,7 @@ export class Terrain implements Surface {
     this.heights = new Float32Array(this.nx * this.nz);
     setPass(L.road.at(L.sChangLa), L.side.road.at(L.side.sTop));
     this.khardung = new Khardung(L);
+    this.cuttings = [this.khardung.cutting, ...L.roads.branches.map((b) => new Cutting(b.road))];
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     // (out to the horizon: the far ranges end 7.2 km past the map)
     this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);
@@ -405,6 +409,9 @@ export class Terrain implements Surface {
   /** how far the ground here has been raised by the mountains under Khardung La (m) */
   raised(x: number, z: number) { return this.khardung.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
 
+  /** how far outside the edge of the nearest of the roads cut into the land a place is (m; 99: far) */
+  offCut(x: number, z: number) { let d = 99; for (const c of this.cuttings) d = Math.min(d, c.off(x, z)); return d; }
+
   /** how much a point lies in a dry stream bed, 0..1 (as the land lay before the road to Khardung La) */
   bedAt(x: number, z: number) {
     const i = Math.round((x - this.x0) / CELL), j = Math.round((z - this.z0) / CELL);
@@ -445,20 +452,24 @@ export class Terrain implements Surface {
   }
   private shoreK: (x: number, z: number) => number = () => 0;
 
-  /** Raise the mountains under the road to Khardung La, in the map and past its edge, and cut the road into them. */
+  /** Raise the mountains under the road to Khardung La, in the map and past its edge, and cut that road into them; then the
+   *  branches into the land they cross. */
   private lift(high: (x: number, z: number) => number, steep: (x: number, z: number) => number) {
-    const { nx, nz, khardung: K, heights: H, patchOf, far: F } = this, S = SV * SV, nr = makeNearest(), ns = makeNearest();
+    const { nx, nz, khardung: K, heights: H, patchOf, far: F } = this;
     const before = (this.before = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH, beds: this.floors.filter((_, k) => k % 2 === 0) });
     K.measure((x, z) => (this.inBounds(x, z) ? this.heightAt(x, z, before) : F.surface(x, z)), 60);
-    /** a piece of a grid of heights (its first point at ox, oz), lifted */
+    /** the points of a grid (w by d, its first at ox, oz) that lie in a box */
+    const within = (b: Cutting['box'], w: number, d: number, cell: number, ox: number, oz: number) => ({
+      i0: Math.max(0, Math.floor((b.x0 - ox) / cell)), j0: Math.max(0, Math.floor((b.z0 - oz) / cell)), i1: Math.min(w - 1, Math.ceil((b.x1 - ox) / cell)), j1: Math.min(d - 1, Math.ceil((b.z1 - oz) / cell)),
+    });
+    /** a piece of such a grid of heights, lifted */
     const piece = (h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, edge?: (x: number, z: number) => [number, number]) => {
-      const i0 = Math.max(0, Math.floor((K.box.x0 - ox) / cell)), j0 = Math.max(0, Math.floor((K.box.z0 - oz) / cell));
-      const mx = Math.min(w - 1, Math.ceil((K.box.x1 - ox) / cell)) - i0 + 1, mz = Math.min(d - 1, Math.ceil((K.box.z1 - oz) / cell)) - j0 + 1, M = mx * mz;
+      const at = within(K.box, w, d, cell, ox, oz), { i0, j0 } = at, mx = at.i1 - i0 + 1, mz = at.j1 - j0 + 1, M = mx * mz;
       const g: Relief = { nx: mx, nz: mz, cell, h: new Float32Array(M), fixed: new Uint8Array(M), uk: new Float32Array(M), talus: new Float32Array(M) };
       for (let j = 0; j < mz; j++) g.h.set(h.subarray((j0 + j) * w + i0, (j0 + j) * w + i0 + mx), j * mx);
       K.raise(g, ox + i0 * cell, oz + j0 * cell, high, steep, edge);
       for (let j = 0; j < mz; j++) h.set(g.h.subarray(j * mx, (j + 1) * mx), (j0 + j) * w + i0);
-      return { i0, j0, i1: i0 + mx - 1, j1: j0 + mz - 1 };
+      return at;
     };
     piece(F.h, F.nx, F.nz, FAR_CELL, F.x0, F.z0);
     const at = piece(H, nx, nz, CELL, this.x0, this.z0, (x, z) => (z <= this.z0 ? [F.linear(x, z), 1] : z < this.z0 + 140 ? [F.cubic(x, z), 1 - smoothstep(0, 140, z - this.z0)] : [0, 0]));
@@ -467,12 +478,23 @@ export class Terrain implements Surface {
     K.measure((x, z) => cubicAt(H, nx, nz, (x - this.x0) / CELL, (z - this.z0) / CELL), 14);
     for (let j = Math.max(1, at.j0); j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) H[j * nx + i] += K.mend(this.x0 + i * CELL, this.z0 + j * CELL);
 
-    /** the ground with both roads in it: each has the ground that lies nearer to it */
+    this.cuttings.forEach((c, k) => (k ? this.carve(c, within(c.box, nx, nz, CELL, this.x0, this.z0), H.slice(), [this.L.line, ...this.cuttings.slice(1, k).map((q) => q.road)])
+      : this.carve(c, at, before.heights, [this.L.road])));
+  }
+
+  /** Cut one road into the land. at: the part of the grid that may have changed since its heights were `was`; others: the roads
+   *  that lie there already. */
+  private carve(C: Cutting, at: { i0: number; j0: number; i1: number; j1: number }, was: Float32Array, others: Polyline[]) {
+    const { nx, heights: H, patchOf } = this, S = SV * SV, nr = makeNearest(), ns = makeNearest();
+    /** the ground with all these roads in it: each has the ground that lies nearer to it */
     const cut = (x: number, z: number, h: number) => {
-      const out = K.cut(x, z, h);
-      if (out === h || !this.L.road.nearest(x, z, 60, nr)) return out;
-      this.L.side.road.nearest(x, z, 60, ns);
-      return lerp(nr.d < ROAD_OUT ? lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d)) : h, out, smoothstep(-3, 3, nr.d - ns.d));
+      const out = C.cut(x, z, h);
+      if (out === h) return out;
+      let d = Infinity, y = 0;
+      for (const o of others) if (o.nearest(x, z, 60, nr) && nr.d < d) { d = nr.d; y = nr.y; }
+      if (d === Infinity) return out;
+      C.road.nearest(x, z, 60, ns);
+      return lerp(d < ROAD_OUT ? lerp(y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, d)) : h, out, smoothstep(-3, 3, d - ns.d));
     };
     const cells: number[] = [], S1 = this.patchH.length / S;
     let count = S1;
@@ -480,24 +502,31 @@ export class Terrain implements Surface {
       const k = j * nx + i;
       H[k] = cut(this.x0 + i * CELL, this.z0 + j * CELL, H[k]);
       // (no stream runs under it any more)
-      this.floors[k * 2] *= 1 - smoothstep(0.3, 2, Math.abs(H[k] - before.heights[k]));
+      this.floors[k * 2] *= 1 - smoothstep(0.3, 2, Math.abs(H[k] - was[k]));
     }
     for (let j = at.j0; j < at.j1; j++) for (let i = at.i0; i < at.i1; i++) {
-      const k = j * nx + i, fine = K.fine(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL, CELL * 0.75) > 0;
+      const k = j * nx + i, fine = C.fine(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL, CELL * 0.75) > 0;
       if (patchOf[k] < 0 && fine) patchOf[k] = count++;
-      if (patchOf[k] >= 0 && (fine || [k, k + 1, k + nx, k + nx + 1].some((q) => H[q] !== before.heights[q]))) cells.push(k);
+      if (patchOf[k] >= 0 && (fine || [k, k + 1, k + nx, k + nx + 1].some((q) => H[q] !== was[q]))) cells.push(k);
     }
     const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
     P.set(this.patchH); R.set(this.patchR);
     for (const k of cells) {
-      const i = k % nx, j = (k / nx) | 0, was = patchOf[k] < S1;
+      const i = k % nx, j = (k / nx) | 0, old = patchOf[k] < S1;
       for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
-        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, o = (patchOf[k] * SV + v) * SV + u, w = K.fine(x, z);
-        // (where the ground was fine already, along the main road and the river, what it was, and what has changed since)
+        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, o = (patchOf[k] * SV + v) * SV + u, w = C.fine(x, z);
+        // (where the ground was fine already, along an older road or the river, what it was, and what has changed since)
         let h = this.triMix(H, 1, 0, i, j, u / SUB, v / SUB);
-        if (was) h += P[o] - this.triMix(before.heights, 1, 0, i, j, u / SUB, v / SUB);
+        if (old) {
+          h += P[o] - this.triMix(was, 1, 0, i, j, u / SUB, v / SUB);
+          // (but the bed of an older road stays where it is, whatever moves beside it; at Leh, where the road to Khardung La
+          // leaves, nothing moves enough to matter)
+          let d = ROAD_OUT;
+          if (C !== this.khardung.cutting) for (const q of others) if (q.nearest(x, z, ROAD_OUT, nr)) d = Math.min(d, nr.d);
+          if (d < ROAD_OUT) h = lerp(P[o], h, smoothstep(ROAD_FLAT, ROAD_OUT, d));
+        }
         P[o] = w > 0 ? lerp(h, cut(x, z, h), w) : h;
-        if (this.L.side.road.nearest(x, z, 40, ns)) R[o] = Math.min(R[o], ns.d);
+        if (C.road.nearest(x, z, 40, ns)) R[o] = Math.min(R[o], ns.d);
       }
     }
     this.patchH = P;
@@ -594,8 +623,8 @@ export class Terrain implements Surface {
         const h = H[k];
         const ny = N[k * 3 + 1], nzn = N[k * 3 + 2];
         const slope = 1 - ny;
-        // (how far it is from the middle of either road)
-        const dr = Math.min(dRoad[k], ROAD_HALF + Math.max(0, this.khardung.off(x, z)));
+        // (how far it is from the middle of any road)
+        const cut = this.offCut(x, z), dr = Math.min(dRoad[k], ROAD_HALF + Math.max(0, cut));
 
         this.country(x, z, h, slope, noise, noise2, c);
         const fine = noise.noise(x / 40, z / 40) * 0.06;
@@ -644,7 +673,7 @@ export class Terrain implements Surface {
         const peb = (1 - field * 0.9) * (1 - snow) * smoothstep(-1, 1, ld) * smoothstep(ROAD_HALF + 0.3, ROAD_HALF + 1.2, dr)
           * (1 - smoothstep(0.5, 0.8, slope)) * (0.45 + 0.55 * (1 - smoothstep(8, 16, dr)) + 0.5 * (1 - smoothstep(9, 14, dRiver[k])));
         cover[k * 4] = was[k * 4] = Math.round(field * 255);
-        if (sown > 0 && this.khardung.near(x, z)) { // (and how it was before the road to Khardung La)
+        if (sown > 0 && (cut < 99 || this.khardung.near(x, z))) { // (and how it was before the road to Khardung La, and the branches)
           const ex = B[j * nx + Math.max(0, i - 1)] - B[j * nx + Math.min(nx - 1, i + 1)], ez = B[Math.max(0, j - 1) * nx + i] - B[Math.min(nz - 1, j + 1) * nx + i];
           was[k * 4] = Math.round(sown * (1 - smoothstep(0.13, 0.24, 1 - (2 * CELL) / Math.hypot(ex, 2 * CELL, ez))) * smoothstep(9, 15, dRoad[k]) * 255);
         }
@@ -887,7 +916,7 @@ export class Terrain implements Surface {
             const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
             pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
             // its own slope near the road, turning into the coarse grid's where they join
-            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), this.khardung.fine(x, z));
+            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), ...this.cuttings.map((c) => c.fine(x, z)));
             const e = CELL / SUB;
             let ax = 0, ay = 1, az = 0;
             if (near > 0) {

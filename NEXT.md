@@ -29,7 +29,8 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 14 | A big map | Medium | Built, waiting for your look | 23 |
 | 15 | One new mountain to climb, at Chang La, as a trial | Medium | Taken out: it did not fit Ladakh | 24 |
 | 16 | More mountains with a shape of their own | Large | To do | |
-| 17 | Side roads: Khardung La, then Karu towards Upshi | Large | Khardung La built, waiting for your look; Karu to do | 25 |
+| 17 | Side roads: Khardung La | Large | Built, waiting for your look | 25 |
+| 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: part 1 of 4 is built | 27 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 
@@ -231,15 +232,24 @@ One at a time, some with a track up.
 ### 17. Side roads
 
 - [x] From Leh up to Khardung La: 27 km on the game's counter, about two and a half minutes of driving, to a pass at 5,359 m. You come back the same way.
-- [ ] From Karu towards Upshi.
-- [x] The first one is on the big map and the little map, as a road you may take or leave.
-- [ ] The second one too, when it is built.
+- [x] It is on the big map and the little map, as a road you may take or leave.
 
 **To see it at once:** `?km=-26` starts you just under the pass. From a normal start in Leh, turn round: the road goes up behind you.
 
 **Done when:** you see at the start that there are two ways to go, and the view from the top is worth the drive.
 
 Nubra, beyond the pass, stays number 12.
+
+### 19. Three roads from Karu
+
+A real crossroads: left to Chang La and Pangong, straight on along the Indus to Upshi (about 13 km on the counter), right over a bridge to Hemis Monastery (about 7 km). At Upshi and Hemis the road ends, and you come back the same way.
+
+- [x] Part 1: the game can hold many roads. It went by one long line before. You see no change.
+- [ ] Part 2: the crossroads and the road to Upshi, with a village and a viewpoint.
+- [ ] Part 3: the bridge, the road to Hemis and the monastery.
+- [ ] Part 4: a big direction board before Karu, and the new roads on both maps and in the logbook.
+
+**Done when:** at Karu you stop and think about which way to go.
 
 ## Driving
 

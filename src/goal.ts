@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { H_SCALE, toRealKm } from './layout';
+import type { Roads } from './roads';
 
 // The marker you put on the map (bigmap.ts): at the top of the screen how far it is and which way, and in the world a
 // small pin where it stands. It goes away when you get there.
 
 const $ = (id: string) => document.getElementById(id)!;
 
-/** somewhere to go. s: how far along the road it lies (m), or null if you have to leave the road for it */
+/** somewhere to go. s: where on the roads it lies (roads.ts), or null if you have to leave the road for it */
 export interface Spot { kind: 'place' | 'view' | 'summit' | 'mine'; name: string; x: number; y: number; z: number; s: number | null }
-/** where the jeep is: s along the road, and off it (m) */
+/** where the jeep is: s on the roads, and off them (m) */
 export interface Here { x: number; y: number; z: number; s: number; off: number }
 
-/** real km to it: along the road to what stands beside it, straight across to the rest */
-export function wayTo(to: Spot, at: Here) {
-  return to.s !== null ? toRealKm(Math.abs(to.s - at.s) + (at.off > 12 ? at.off : 0)) : (Math.hypot(to.x - at.x, to.z - at.z) * H_SCALE) / 1000;
+/** real km to it: by road to what stands beside it, straight across to the rest */
+export function wayTo(roads: Roads, to: Spot, at: Here) {
+  return to.s !== null ? toRealKm(roads.apart(to.s, at.s) + (at.off > 12 ? at.off : 0)) : (Math.hypot(to.x - at.x, to.z - at.z) * H_SCALE) / 1000;
 }
 export const kmText = (km: number) => (km < 0.975 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : km < 9.95 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString('en-IN')} km`);
-export const wayText = (to: Spot, at: Here) => `${kmText(wayTo(to, at))} ${to.s !== null ? 'by road' : 'in a straight line'}`;
+export const wayText = (roads: Roads, to: Spot, at: Here) => `${kmText(wayTo(roads, to, at))} ${to.s !== null ? 'by road' : 'in a straight line'}`;
 
 /** the pin on a map, with its point at x, y */
 export function drawPin(c: CanvasRenderingContext2D, x: number, y: number, k: number) {
@@ -27,9 +28,9 @@ export function drawPin(c: CanvasRenderingContext2D, x: number, y: number, k: nu
   c.beginPath(); c.arc(x, up, 3 * k, 0, 7); c.fillStyle = '#2a1d06'; c.fill();
 }
 
-export function isThere(to: Spot, at: Here) {
+export function isThere(roads: Roads, to: Spot, at: Here) {
   // (a place is as long as its houses; a summit counts when the trip counts it: trip.ts)
-  if (to.kind === 'place') return Math.abs(to.s! - at.s) < 50 && at.off < 60;
+  if (to.kind === 'place') return roads.apart(to.s!, at.s) < 50 && at.off < 60;
   if (to.kind === 'summit') return Math.abs(to.x - at.x) <= 15 && Math.abs(to.z - at.z) <= 15 && to.y - at.y <= 8;
   return Math.hypot(to.x - at.x, to.z - at.z) < 24;
 }
@@ -48,6 +49,8 @@ export class Goal {
   private wait = 0;
   private turned = 999;
 
+  constructor(private roads: Roads) {}
+
   set(spot: Spot | null) {
     this.spot = spot;
     this.wait = 0;
@@ -60,7 +63,7 @@ export class Goal {
   update(dt: number, at: Here, camera: THREE.PerspectiveCamera, pin: boolean, landAt: (x: number, z: number) => number): Spot | null {
     const to = this.spot;
     if (!to) return null;
-    if (isThere(to, at)) { this.set(null); return to; }
+    if (isThere(this.roads, to, at)) { this.set(null); return to; }
     // which way: as seen from the camera, up is straight ahead
     camera.getWorldDirection(_d);
     const a = Math.atan2(_d.x, _d.z) - Math.atan2(to.x - at.x, to.z - at.z), turn = Math.round(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))));
@@ -74,7 +77,7 @@ export class Goal {
     this.wait = 0.15;
     this.pin.classList.toggle('on', seen);
     if (seen) this.pin.classList.toggle('behind', !this.inSight(camera.position, to.x, y, to.z, landAt));
-    const text = wayText(to, at);
+    const text = wayText(this.roads, to, at);
     if (this.far.textContent !== text) this.far.textContent = text;
     return null;
   }

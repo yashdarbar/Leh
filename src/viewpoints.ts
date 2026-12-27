@@ -41,7 +41,7 @@ export class Viewpoints {
 
   constructor(private L: Layout) {
     this.views = SPOTS.map(([name, km, side]) => {
-      const s = L.sKm(km), [x, , z, tx, tz] = L.line.at(s), off = INNER + WIDE / 2;
+      const s = L.sKm(km), [x, , z, tx, tz] = L.roads.at(s), off = INNER + WIDE / 2;
       return { name, s, side, x: x - tz * side * off, z: z + tx * side * off };
     });
   }
@@ -51,7 +51,7 @@ export class Viewpoints {
     for (const v of this.views) {
       if (Math.abs(v.x - x) > LONG + 6 + r || Math.abs(v.z - z) > LONG + 6 + r) continue;
       const n = this.near;
-      if (!this.L.line.nearest(x, z, 24, n) || n.side !== v.side) continue;
+      if (!this.L.roads.nearest(x, z, 24, n) || n.side !== v.side) continue;
       const a = n.s - v.s;
       if (Math.abs(a) < LONG + r && n.d < outer(Math.max(0, Math.abs(a) - r)) + r) return v;
     }
@@ -94,7 +94,7 @@ export class Viewpoints {
   }
 
   private point(v: View, a: number, off: number, out: number[]) {
-    const p = this.L.line.at(v.s + a, out), [x, y, z, tx, tz] = p;
+    const p = this.L.roads.at(v.s + a, out), [x, y, z, tx, tz] = p;
     out[0] = x - tz * v.side * off; out[1] = y; out[2] = z + tx * v.side * off;
     return out;
   }

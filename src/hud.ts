@@ -35,9 +35,9 @@ export class Hud {
     this.map.style.width = `${W}px`;
     this.map.style.height = `${H}px`;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let i = 0; i < L.line.n; i += 8) {
-      x0 = Math.min(x0, L.line.x[i]); x1 = Math.max(x1, L.line.x[i]);
-      z0 = Math.min(z0, L.line.z[i]); z1 = Math.max(z1, L.line.z[i]);
+    for (const r of L.roads.lines) for (let i = 0; i < r.n; i += 8) {
+      x0 = Math.min(x0, r.x[i]); x1 = Math.max(x1, r.x[i]);
+      z0 = Math.min(z0, r.z[i]); z1 = Math.max(z1, r.z[i]);
     }
     const pad = 14 * dpr;
     const sc = Math.min((W * dpr - 2 * pad) / (x1 - x0), (H * dpr - 2 * pad) / (z1 - z0 + 80));
@@ -64,11 +64,11 @@ export class Hud {
     ctx.lineWidth = 2.6 * dpr;
     line(L.road.x, L.road.z, L.road.n, 6);
     ctx.lineWidth = 1.8 * dpr;
-    line(L.side.road.x, L.side.road.z, L.side.road.n, 6);
+    for (const r of [L.side.road, ...L.roads.branches.map((b) => b.road)]) line(r.x, r.z, r.n, 6);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     for (const p of L.places) {
       if (!['Leh', 'Khardung La', 'Karu', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
-      const q = L.line.at(placeSpot(p));
+      const q = L.roads.at(placeSpot(p));
       const [px, pz] = this.proj(q[0], q[2]);
       ctx.fillStyle = '#ffd36b';
       ctx.beginPath(); ctx.arc(px, pz, 2.6 * dpr, 0, 7); ctx.fill();
@@ -159,7 +159,7 @@ export class Hud {
     const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
     put(this.speed, String(Math.round(kmh)));
     put(this.alt, this.thousands.format(Math.round(altM)));
-    put(this.remain, Math.max(0, toRealKm(this.L.road.length - s)).toFixed(0));
+    put(this.remain, toRealKm(this.L.roads.apart(s, this.L.road.length)).toFixed(0));
 
     const ctx = this.map.getContext('2d')!;
     ctx.clearRect(0, 0, this.map.width, this.map.height);

@@ -36,7 +36,7 @@ export function findPeaks(L: Layout, T: Terrain): Peak[] {
   const done = new Set<string>(JSON.parse(localStorage.getItem('jullay.peaks') ?? '[]') as string[]);
   // each place gives its name once, in the order they come along the road, to the summits they fit best:
   // cost[i][j] is the least the first i summits can be off, with the first j places to choose from
-  const places = L.places.filter((p) => p.s >= 0).sort((a, b) => a.s - b.s), cost = [places.map(() => 0).concat(0)];
+  const places = L.places.filter((p) => p.s >= 0 && !L.roads.on(p.s)).sort((a, b) => a.s - b.s), cost = [places.map(() => 0).concat(0)];
   for (let i = 1; i <= picked.length; i++) {
     cost.push([Infinity]);
     for (let j = 1; j <= places.length; j++) cost[i].push(Math.min(cost[i][j - 1], cost[i - 1][j - 1] + (picked[i - 1].s - places[j - 1].s) ** 2));

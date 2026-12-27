@@ -4,6 +4,7 @@ import gpx from '../docs/reference/routes/pangong-tso-road-leh-spangmik.gpx?raw'
 import gpxKhardung from '../docs/reference/routes/khardung-la-road-leh-to-nubra.gpx?raw';
 import { Polyline, resampleSmooth, smoothSeries } from './polyline';
 import { Simplex2, smoothstep, lerp } from './noise';
+import { Roads } from './roads';
 
 export const H_SCALE = 25;
 export const V_SCALE = 12;
@@ -27,7 +28,7 @@ export function project(lat: number, lon: number): [number, number] {
 export interface Place {
   name: string;
   sub: string;
-  s: number; // where the banner shows: how far along the road (Layout.line)
+  s: number; // where the banner shows: how far along the road (roads.ts)
 }
 /** the place itself, along the road: its banner comes up some way before it, as you come from Leh */
 export const placeSpot = (p: Place) => p.s + (p.s < 0 ? -45 : 45);
@@ -66,8 +67,10 @@ export interface Layout {
   /** Leh to Khardung La */
   side: Side;
   /** Both roads as one line, through Leh. How far along it a place is (s) tells which road it is on: from 0 up it is the
-   *  road to Pangong, below 0 the one to Khardung La. So from any place to any other it is as far to drive as their s differ. */
+   *  road to Pangong, below 0 the one to Khardung La. */
   line: Polyline;
+  /** this line, and every road that branches off it */
+  roads: Roads;
   river: Polyline;
   lake: Polyline;
   lakeHalfWidth: number;
@@ -81,7 +84,7 @@ export interface Layout {
   sKm: (km: number) => number;
   sChangLa: number;
   valleyWidth: (s: number) => number;
-  /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along either road) */
+  /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along any road) */
   dirt: (s: number) => number;
   surface: (s: number) => Surface;
   bounds: { x0: number; z0: number; x1: number; z1: number };
@@ -296,6 +299,7 @@ export function buildLayout(): Layout {
   places.splice(1, 0, P(side.name, `The high pass above Leh · ${fmt(Math.round(toRealAlt(side.road.at(side.sTop)[1]) / 10) * 10)} m`, 45 - side.sTop));
   const S = side.road, back = (v: Float32Array, w: Float32Array) => [...v.slice(1).reverse(), ...w];
   const line = new Polyline(back(S.x, road.x), back(S.z, road.z), back(S.y, road.y), 24, -S.length);
+  const roads = new Roads(line);
 
   // --- map bounds -----------------------------------------------------------
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -306,10 +310,10 @@ export function buildLayout(): Layout {
   const bounds = { x0: x0 - M, z0: z0 - M, x1: x1 + M, z1: z1 + M };
 
   return {
-    road, side, line, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
+    road, side, line, roads, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
     sKm, sChangLa, valleyWidth, bounds,
-    dirt: (s) => (s < 0 ? side.dirt(-s) : dirt(s)),
-    surface: (s) => (s < 0 ? side.surface(-s) : surface(s)),
+    dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
+    surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },
   };
 }
 

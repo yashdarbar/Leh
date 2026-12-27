@@ -36,6 +36,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 24 | A sharp peak to climb at Chang La | Medium | Taken out: it did not fit Ladakh |
 | 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
 | 26 | A throttle that goes down bit by bit | Small | Built, waiting for your look |
+| 27 | Three roads from Karu | Large | Doing (the first of four parts is built) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -530,6 +531,31 @@ The engine is as strong as it was, and so are the brakes.
 **To try it:** hold `W`, tap `W`, brake with `S`. `?km=60` is on the climb to Chang La.
 
 **Files:** `src/vehicle.ts` (the foot and the pedals), `src/hud.ts` and `index.html` (the bar, and the line in the help), `src/main.ts`.
+
+### 27. Three roads from Karu
+
+**Before:** the whole game went by one long line. It could not hold a road that leaves another one in the middle.
+
+At Karu you will choose: left to Chang La and Pangong, straight on along the Indus to Upshi, or right over a bridge to Hemis Monastery.
+
+- [x] **Part 1: the game can hold many roads.** You see no change.
+- [ ] **Part 2:** the crossroads and the road to Upshi, with a village and a viewpoint.
+- [ ] **Part 3:** the bridge, the road to Hemis and the monastery.
+- [ ] **Part 4:** a big direction board before Karu, and the new roads on both maps and in the logbook.
+
+**What part 1 did:** the ground, the tar, the walls beside the road, both maps, the arrow to your marker, the banners, the logbook, the trip and `R` all ask the net of roads now, not the one line.
+
+**Tested without a browser:**
+
+- Today's game is the same: the land and everything drawn on it to the last bit, and the 3,143 things you can bump into to a millionth of a metre. The big map draws the same picture. 1,533 checks of the page passed, and the drives on every road went without a bump.
+- With two made-up roads, one from Karu along the Indus and one off that: 4,046 checks passed on both picture settings. They cover the land, the tar, what stands beside the road, distances, the map, the marker, the banners, the logbook and the end of the trip. These roads are only in the test, not in the game.
+- The test found three faults that would have shown at the new crossroads, and they are mended: walls you could not see but could hit, a step between two roads where they meet, and a hole beside the older road.
+
+**Speed:** the game loads as fast as before. How fast it draws was not measured; there is nothing new to draw.
+
+**For part 2:** the made-up crossroads was a sharp corner, and the test driver cut it by up to 7 m. The real one needs a curve.
+
+**Files:** `src/roads.ts` (the net) and `src/cutting.ts` (cutting a road into the land, taken out of `src/khardung.ts`) are new. `src/layout.ts`, `src/terrain.ts`, `src/road.ts`, `src/goal.ts`, `src/bigmap.ts`, `src/hud.ts`, `src/main.ts` and nine more have small changes.
 
 ---
 

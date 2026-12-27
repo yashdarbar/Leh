@@ -5,7 +5,7 @@ import { ROAD_HALF, toRealKm } from './layout';
 import type { Terrain } from './terrain';
 import type { Colliders } from './colliders';
 import type { Viewpoints } from './viewpoints';
-import { makeNearest } from './polyline';
+import { makeNearest, type Polyline } from './polyline';
 import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
 import { uPass, uPass2, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
 import { uGust } from './wind';
@@ -14,62 +14,68 @@ export const ROAD_LIFT = 0.04;
 
 export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
   const group = new THREE.Group();
-  const R = L.line; // (both roads, through Leh: layout.ts)
+  const attrs = (g: THREE.BufferGeometry, list: [string, number[], number][]) => { for (const [k, v, size] of list) g.setAttribute(k, new THREE.Float32BufferAttribute(v, size)); return g; };
+  /** where the metres painted along a road begin: on the main line at Leh, on a branch where it leaves (roads.ts) */
+  const zeroOf = (R: Polyline) => (R === L.line ? 0 : R.start);
   // Two layers. The shoulders are ground, drawn by the ground's own shader, sloping down until they are under the
   // ground beside the road. The tar lies over them: solid down the middle, its last metre and a half each side eaten
   // away, more or less, so the shoulder shows through.
   const EDGE = ROAD_HALF - 1.35;
   const across = [-ROAD_HALF - 0.5, -EDGE, 0, EDGE, ROAD_HALF + 0.5];
   const beside = [-ROAD_HALF - 1.5, -ROAD_HALF - 0.45, -EDGE + 0.1, EDGE - 0.1, ROAD_HALF + 0.45, ROAD_HALF + 1.5];
-  // of the tar, at each point: where it is (metres off the middle, metres along, and the way the road goes), how worn it
-  // is (layout.ts: age, broken, mended, gone to gravel), and its paint (middle, edges, yellow, a line without gaps)
-  const pos: number[] = [], nor: number[] = [], at: number[] = [], wear: number[] = [], paint: number[] = [];
-  const sPos: number[] = [], sNor: number[] = [], sCol: number[] = [], sCov: number[] = [];
   const W = across.length, V = beside.length;
-  const rows = R.n;
-  const way = (i: number) => { const a = Math.max(0, i - 1), b = Math.min(R.n - 1, i + 1); return Math.atan2(R.x[b] - R.x[a], R.z[b] - R.z[a]); };
   // the tar has FINE rows to each of the road's own, on a curve through them, so that its lines bend without corners
-  const FINE = 3, tRows = (rows - 1) * FINE + 1;
-  const curve = (v: ArrayLike<number>, i: number, f: number) => {
-    const p = v[Math.max(0, i - 1)], a = v[i], b = v[Math.min(rows - 1, i + 1)], q = v[Math.min(rows - 1, i + 2)];
-    return a + 0.5 * f * (b - p + f * (2 * p - 5 * a + 4 * b - q + f * (3 * (a - b) + q - p)));
+  const FINE = 3;
+  /** what one road is made of: its tar, then its shoulders */
+  const shapes = (R: Polyline) => {
+    // of the tar, at each point: where it is (metres off the middle, metres along, and the way the road goes), how worn it
+    // is (layout.ts: age, broken, mended, gone to gravel), and its paint (middle, edges, yellow, a line without gaps)
+    const pos: number[] = [], nor: number[] = [], at: number[] = [], wear: number[] = [], paint: number[] = [];
+    const sPos: number[] = [], sNor: number[] = [], sCol: number[] = [], sCov: number[] = [];
+    const rows = R.n, zero = zeroOf(R);
+    const way = (i: number) => { const a = Math.max(0, i - 1), b = Math.min(R.n - 1, i + 1); return Math.atan2(R.x[b] - R.x[a], R.z[b] - R.z[a]); };
+    const tRows = (rows - 1) * FINE + 1;
+    const curve = (v: ArrayLike<number>, i: number, f: number) => {
+      const p = v[Math.max(0, i - 1)], a = v[i], b = v[Math.min(rows - 1, i + 1)], q = v[Math.min(rows - 1, i + 2)];
+      return a + 0.5 * f * (b - p + f * (2 * p - 5 * a + 4 * b - q + f * (3 * (a - b) + q - p)));
+    };
+    for (let j = 0; j < tRows; j++) {
+      const i = Math.min(rows - 2, Math.floor(j / FINE)), f = j / FINE - i, d = 0.12;
+      const x = curve(R.x, i, f), z = curve(R.z, i, f), y = R.y[i] + (R.y[i + 1] - R.y[i]) * f, s = R.s[i] + (R.s[i + 1] - R.s[i]) * f;
+      // (the way it goes: from a little before to a little after, across the joint between two rows)
+      const from = f < d && i > 0 ? [i - 1, 1 + f - d] : [i, Math.max(0, f - d)], to = f > 1 - d && i < rows - 2 ? [i + 1, f + d - 1] : [i, Math.min(1, f + d)];
+      let tx = curve(R.x, to[0], to[1]) - curve(R.x, from[0], from[1]), tz = curve(R.z, to[0], to[1]) - curve(R.z, from[0], from[1]);
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 2), grade = (R.y[i1] - R.y[i0]) / (R.s[i1] - R.s[i0] || 1), nl = Math.hypot(1, grade);
+      const w = L.surface(s), gone = L.dirt(s);
+      // (no overtaking in a bend: its line has no gaps)
+      const turn = way(Math.min(rows - 1, i + 5)) - way(Math.max(0, i - 5)), solid = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.3 ? 1 : 0;
+      for (const a of across) {
+        pos.push(x - tz * a, y + ROAD_LIFT, z + tx * a);
+        nor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
+        at.push(a, s - zero, tx, tz);
+        wear.push(w.age, w.broken, w.mended, gone);
+        paint.push(w.centre, w.edge, w.yellow, solid);
+      }
+    }
+    for (let i = 0; i < rows; i++) {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
+      let tx = R.x[i1] - R.x[i0], tz = R.z[i1] - R.z[i0];
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const grade = (R.y[i1] - R.y[i0]) / tl, nl = Math.hypot(1, grade);
+      for (let k = 0; k < V; k++) {
+        const a = beside[k], x = R.x[i] - tz * a, z = R.z[i] + tx * a;
+        sPos.push(x, R.y[i] + ROAD_LIFT - (k === 0 || k === V - 1 ? 0.4 : 0.015), z);
+        sNor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
+        T.skin(x, z, sCol, sCov);
+      }
+    }
+    const geo = attrs(new THREE.BufferGeometry(), [['position', pos, 3], ['normal', nor, 3], ['aRoad', at, 4], ['aWear', wear, 4], ['aPaint', paint, 4]]);
+    const sGeo = attrs(new THREE.BufferGeometry(), [['position', sPos, 3], ['normal', sNor, 3], ['color', sCol, 3], ['cover', sCov, 4]]);
+    return [geo, sGeo];
   };
-  for (let j = 0; j < tRows; j++) {
-    const i = Math.min(rows - 2, Math.floor(j / FINE)), f = j / FINE - i, d = 0.12;
-    const x = curve(R.x, i, f), z = curve(R.z, i, f), y = R.y[i] + (R.y[i + 1] - R.y[i]) * f, s = R.s[i] + (R.s[i + 1] - R.s[i]) * f;
-    // (the way it goes: from a little before to a little after, across the joint between two rows)
-    const from = f < d && i > 0 ? [i - 1, 1 + f - d] : [i, Math.max(0, f - d)], to = f > 1 - d && i < rows - 2 ? [i + 1, f + d - 1] : [i, Math.min(1, f + d)];
-    let tx = curve(R.x, to[0], to[1]) - curve(R.x, from[0], from[1]), tz = curve(R.z, to[0], to[1]) - curve(R.z, from[0], from[1]);
-    const tl = Math.hypot(tx, tz) || 1;
-    tx /= tl; tz /= tl;
-    const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 2), grade = (R.y[i1] - R.y[i0]) / (R.s[i1] - R.s[i0] || 1), nl = Math.hypot(1, grade);
-    const w = L.surface(s), gone = L.dirt(s);
-    // (no overtaking in a bend: its line has no gaps)
-    const turn = way(Math.min(rows - 1, i + 5)) - way(Math.max(0, i - 5)), solid = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.3 ? 1 : 0;
-    for (const a of across) {
-      pos.push(x - tz * a, y + ROAD_LIFT, z + tx * a);
-      nor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
-      at.push(a, s, tx, tz);
-      wear.push(w.age, w.broken, w.mended, gone);
-      paint.push(w.centre, w.edge, w.yellow, solid);
-    }
-  }
-  for (let i = 0; i < rows; i++) {
-    const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
-    let tx = R.x[i1] - R.x[i0], tz = R.z[i1] - R.z[i0];
-    const tl = Math.hypot(tx, tz) || 1;
-    tx /= tl; tz /= tl;
-    const grade = (R.y[i1] - R.y[i0]) / tl, nl = Math.hypot(1, grade);
-    for (let k = 0; k < V; k++) {
-      const a = beside[k], x = R.x[i] - tz * a, z = R.z[i] + tx * a;
-      sPos.push(x, R.y[i] + ROAD_LIFT - (k === 0 || k === V - 1 ? 0.4 : 0.015), z);
-      sNor.push((-grade * tx) / nl, 1 / nl, (-grade * tz) / nl);
-      T.skin(x, z, sCol, sCov);
-    }
-  }
-  const attrs = (g: THREE.BufferGeometry, list: [string, number[], number][]) => { for (const [k, v, size] of list) g.setAttribute(k, new THREE.Float32BufferAttribute(v, size)); return g; };
-  const geo = attrs(new THREE.BufferGeometry(), [['position', pos, 3], ['normal', nor, 3], ['aRoad', at, 4], ['aWear', wear, 4], ['aPaint', paint, 4]]);
-  const sGeo = attrs(new THREE.BufferGeometry(), [['position', sPos, 3], ['normal', sNor, 3], ['color', sCol, 3], ['cover', sCov, 4]]);
   /** the triangles between row r0 and r1, for these strips across a row of w points */
   const strip = (r0: number, r1: number, w: number, ks: number[]) => {
     const idx: number[] = [];
@@ -77,14 +83,15 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
     return idx;
   };
   const tTar = { value: tarPicture(low ? 512 : 1024, low ? 4 : 8) }, tGrit = { value: gritPicture(low ? 512 : 1024, 4) };
-  const surface = (edge: boolean) => {
+  /** the tar; or its edges, for the road that begins and ends here (m) */
+  const surface = (edge: boolean, ends = new THREE.Vector2()) => {
     const mat = new THREE.MeshLambertMaterial({ transparent: edge, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     if (edge) mat.defines = { EDGE: 1 };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, {
         tTar, tGrit, uPass, uPass2, uPassTime, uGust, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
         uGrid: { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) },
-        tRelief: { value: T.relief.value!.tex }, uRelBox: { value: T.relief.value!.box },
+        tRelief: { value: T.relief.value!.tex }, uRelBox: { value: T.relief.value!.box }, uEnds: { value: ends },
       });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 aRoad, aWear, aPaint;\nvarying vec4 vRoad, vWear, vPaint;\nvarying vec3 vRoadW;')
@@ -111,31 +118,34 @@ if (wetK + gloss > 0.01) {
     mat.customProgramCacheKey = () => (edge ? 'road-edge' : 'road');
     return mat;
   };
-  const mid = surface(false), rim = surface(true);
+  const mid = surface(false);
   // in pieces, so that road out of sight isn't drawn
   const PIECE = 300, TIP = 5;
-  for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
-    const r1 = Math.min(rows - 1, r0 + PIECE);
-    const box = new THREE.Box3();
-    for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(R.x[r], R.y[r], R.z[r]));
-    box.expandByScalar(8);
-    const piece = (from: THREE.BufferGeometry, idx: number[], mat: THREE.Material, order: number) => {
-      const g = new THREE.BufferGeometry();
-      for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
-      g.setIndex(idx);
-      g.boundingBox = box;
-      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      const m = new THREE.Mesh(g, mat);
-      m.renderOrder = order;
-      m.receiveShadow = true;
-      m.matrixAutoUpdate = false;
-      group.add(m);
-    };
-    // (the first and last few metres are worn away all across)
-    const a0 = Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
-    piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2]), mid, 0);
-    piece(sGeo, strip(r0, r1, V, [0, 1, 3, 4]).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
-    piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3]).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1); // (after everything solid, before the skid marks)
+  for (const R of L.roads.lines) {
+    const [geo, sGeo] = shapes(R), rows = R.n, rim = surface(true, new THREE.Vector2(R.start - zeroOf(R), R.length - zeroOf(R)));
+    for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
+      const r1 = Math.min(rows - 1, r0 + PIECE);
+      const box = new THREE.Box3();
+      for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(R.x[r], R.y[r], R.z[r]));
+      box.expandByScalar(8);
+      const piece = (from: THREE.BufferGeometry, idx: number[], mat: THREE.Material, order: number) => {
+        const g = new THREE.BufferGeometry();
+        for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+        g.setIndex(idx);
+        g.boundingBox = box;
+        g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        const m = new THREE.Mesh(g, mat);
+        m.renderOrder = order;
+        m.receiveShadow = true;
+        m.matrixAutoUpdate = false;
+        group.add(m);
+      };
+      // (the first and last few metres are worn away all across)
+      const a0 = Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
+      piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2]), mid, 0);
+      piece(sGeo, strip(r0, r1, V, [0, 1, 3, 4]).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
+      piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3]).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1); // (after everything solid, before the skid marks)
+    }
   }
 
   // --- BRO parapet blocks where the road edge drops away, snow poles near the pass
@@ -156,18 +166,17 @@ if (wetK + gloss > 0.01) {
   const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
   let blockN = 0;
   const nb = makeNearest();
-  for (let k = 0, to = 0; ; k++) {
-    // (along the one road, then along the other)
-    let s = 20 + k * 2.6 - to;
-    if (!to && s >= R.length - 20) { to = k * 2.6; s = 20; }
-    if (to) { if (s >= -R.start - 20) break; s = -s; }
+  // along the road to Pangong, then along the one to Khardung La, then along every branch
+  const ways = [{ R: L.line, from: 0, on: 1, long: L.line.length }, { R: L.line, from: 0, on: -1, long: -L.line.start }, ...L.roads.branches.map(({ road: R }) => ({ R, from: R.start, on: 1, long: R.length - R.start }))];
+  for (const [w, { R, from, on, long }] of ways.entries()) for (let k = 0; 20 + k * 2.6 < long - 20; k++) {
+    const s = from + on * (20 + k * 2.6);
     R.at(s, pt);
     for (const side of [-1, 1]) {
       const ox = -pt[4] * side, oz = pt[3] * side;
       const bx = pt[0] + ox * (ROAD_HALF + 0.9), bz = pt[2] + oz * (ROAD_HALF + 0.9);
       const drop = pt[1] - T.heightAt(pt[0] + ox * 12, pt[2] + oz * 12);
-      // on the inside of a tight bend the post would stand on the road itself
-      const clear = !R.nearest(bx, bz, ROAD_HALF + 0.6, nb) || nb.d > ROAD_HALF + 0.5;
+      // on the inside of a tight bend the post would stand on the road itself, and where one leaves another on that
+      const clear = !L.roads.nearest(bx, bz, ROAD_HALF + 0.6, nb) || nb.d > ROAD_HALF + 0.5;
       if (drop > 4.5 && clear) {
         e.set(0, Math.atan2(-pt[4], pt[3]), 0);
         q.setFromEuler(e);
@@ -181,7 +190,7 @@ if (wetK + gloss > 0.01) {
           walls.push(new THREE.Matrix4().compose(new THREE.Vector3(wx, foot + hgt / 2, wz), q, new THREE.Vector3(1, hgt, 1)));
           wallCol.push(stone);
         }
-        if (to) colliders.later(bx, bz, 0.55); else colliders.add(bx, bz, 0.55);
+        if (w) colliders.later(bx, bz, 0.55); else colliders.add(bx, bz, 0.55);
       }
     }
     if ((Math.abs(s - L.sChangLa) < L.sKm(22) || s < 430 - L.side.sTop) && Math.round(s / 2.6) % 10 === 0) {
@@ -293,7 +302,8 @@ float wetK = 0.0; // how wet the road is, and how much of that lies as water
 float poolK = 0.0;
 float gloss = 0.0; // how the dry tar shines
 vec2 lean = vec2(0.0); // the slope of what lies here (x, z)
-const float HALF = ${ROAD_HALF.toFixed(1)}, START = ${L.line.start.toFixed(1)}, END = ${L.line.length.toFixed(1)};
+uniform vec2 uEnds; // where this road begins and ends
+const float HALF = ${ROAD_HALF.toFixed(1)};
 // snow melted beside the road runs across it in these places (m along the road)
 const float RUNS[8] = float[8](${[...[-118, -47, 36, 92, 171].map((d) => L.sChangLa + d), ...[31, 96, 158].map((d) => d - L.side.sTop)].map((s) => s.toFixed(1)).join(', ')});
 vec4 dice(vec2 p) {
@@ -318,7 +328,7 @@ const TAR_GLSL = /* glsl */ `
   float fo = max(fwidth(off), 0.002), fs = max(fwidth(s), 0.002); // a pixel, across the road and along it
   float e = HALF - ao; // metres in from the road's edge (or its end)
 #ifdef EDGE
-  e = min(e, min(s - START, END - s) - 1.0);
+  e = min(e, min(s - uEnds.x, uEnds.y - s) - 1.0);
 #endif
   vec4 tar = texture2D(tTar, P / ${TAR_M.toFixed(1)}), grit = texture2D(tGrit, P / ${GRIT_M.toFixed(1)});
   float n1 = texture2D(tNoise, P * 0.09).r, n2 = texture2D(tNoise, P * 0.37).r, nz = n1 * 0.65 + n2 * 0.35;

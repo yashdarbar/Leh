@@ -55,8 +55,8 @@ export function buildTracks(L: Layout, T: Terrain, colliders: Colliders) {
     paths.push(path);
   }
 
-  // (none goes over the road to Khardung La, or up its steep new sides)
-  for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.khardung.off(x, z) < 2 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.36))) paths.splice(i, 1);
+  // (none goes over the road to Khardung La or a branch, or up the steep new sides of the first)
+  for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.offCut(x, z) < 2 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.36))) paths.splice(i, 1);
 
   // where the road ends: round in a loop, and back
   {

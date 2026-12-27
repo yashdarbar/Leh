@@ -46,7 +46,7 @@ export class Trip {
     if (this.arrived) { this.since += dt; this.look(jeep); return; }
     const g = this.leg;
     if (jeep.speed > 0.5) { this.secs += dt; this.metres += jeep.speed * dt; g.secs += dt; g.metres += jeep.speed * dt; }
-    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(jeep.pos.y)); g.back = Math.min(g.back, s);
+    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(jeep.pos.y)); g.back = Math.min(g.back, L.roads.trunk(s));
     this.top = Math.max(this.top, jeep.speed);
     this.high = Math.max(this.high, toRealAlt(jeep.pos.y));
     for (const p of this.peaks) {
@@ -58,8 +58,9 @@ export class Trip {
       this.hud.showPlace(p.name, `${p.alt.toLocaleString('en-IN')} m · ${n === this.peaks.length ? 'every summit on the road is yours' : `summit ${n} of ${this.peaks.length}`}`);
       this.hud.drawMap(this.peaks);
     }
-    if (s < L.road.length - 250) this.armed = true;
-    else if (this.armed && off < 14 && s > L.road.length - ARRIVE) this.arrive(jeep);
+    const left = L.roads.apart(s, L.road.length);
+    if (left > 250) this.armed = true;
+    else if (this.armed && off < 14 && left < ARRIVE) this.arrive(jeep);
   }
 
   private arrive(jeep: Jeep) {

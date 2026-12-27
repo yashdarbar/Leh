@@ -1,13 +1,13 @@
 import type { Layout } from './layout';
-import { ROAD_HALF } from './layout';
 import { makeNearest } from './polyline';
-import { Simplex2, clamp, lerp, smoothstep } from './noise';
+import { Simplex2, lerp, smoothstep } from './noise';
 import { erode, settle, type Relief } from './erode';
+import { BENCH, Cutting } from './cutting';
 
 // The land under the road from Leh to Khardung La. The main map knows nothing of that road: north of Leh its hills stand
 // some 50 m high, and the pass is at 175. So here the land is lifted to meet the road, as a broad arm of the Ladakh range
 // that rises from the town to a crest with the pass in it, and runs out past the edge of the map. The old hills are still
-// there, riding on it; then water cuts new valleys into its flanks (erode.ts), and last the road is cut in.
+// there, riding on it; then water cuts new valleys into its flanks (erode.ts), and last the road is cut in (cutting.ts).
 //
 // It is set down on the finished land, so nothing outside it is changed by it.
 
@@ -23,15 +23,15 @@ const SPURS = 46;
 const RIVER = 46, BANKS_OF_IT = 190;
 /** and how near the palace hill's middle (m) */
 const PALACE = 84, PALACE_FAR = 190;
-/** the bed: how wide it is each side of the middle, and how steep the banks beside it are, and how far out they reach */
-const BENCH = 6, BANK = 1.15, REACH = 30, UNDER = 0.14;
-/** on top of the pass it is wider by this much, to pull over on: from so far before the top, over so many metres */
+/** on top of the pass the road's bed is wider by this much, to pull over on: from so far before the top, over so many metres */
 const WIDER = 6.5, FROM = 66, OVER = 22;
 
 export class Khardung {
   /** what may change: a box round it (m); its north side lies outside the map */
   readonly box: { x0: number; z0: number; x1: number; z1: number };
   readonly top: { x: number; z: number; y: number };
+  /** the road, cut into it */
+  readonly cutting: Cutting;
   private nr = makeNearest();
   /** along the road, every so many metres: where it is, and how much too low the land there was */
   private low: { x: number; z: number; need: number }[] = [];
@@ -46,6 +46,7 @@ export class Khardung {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < R.n; i++) { x0 = Math.min(x0, R.x[i]); x1 = Math.max(x1, R.x[i]); z0 = Math.min(z0, R.z[i]); z1 = Math.max(z1, R.z[i]); }
     this.box = { x0: x0 - 120, z0: z0 - 560, x1: x1 + 560, z1: z1 + 40 };
+    this.cutting = new Cutting(R, (s) => BENCH + WIDER * smoothstep(L.side.sTop - FROM, L.side.sTop - FROM + OVER, s));
   }
 
   near(x: number, z: number) { const b = this.box; return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1; }
@@ -115,31 +116,5 @@ export class Khardung {
     erode(g, 5, 0.3);
     settle(g, 2);
     for (let k = 0; k < N; k++) if (!g.fixed[k]) h[k] = lerp(lifted[k], h[k], smoothstep(1, 16, up[k]));
-  }
-
-  /** how far outside the road's edge a place is (m; less than 0: on it) */
-  off(x: number, z: number) { return this.near(x, z) && this.L.side.road.nearest(x, z, 40, this.nr) ? this.nr.d - ROAD_HALF : 99; }
-
-  /** how wide the bed is each side of the middle, so far along the road (m) */
-  private bench(s: number) { return BENCH + WIDER * smoothstep(this.L.side.sTop - FROM, this.L.side.sTop - FROM + OVER, s); }
-
-  /** where the ground is cut into 2 m cells for the road: 1, falling to 0 where they join the 8 m ones; `r`: anywhere within r of here */
-  fine(x: number, z: number, r = 0) { return this.near(x, z) && this.L.side.road.nearest(x, z, 32 + r, this.nr) ? 1 - smoothstep(8, 14, this.nr.d - r - this.bench(this.nr.s)) : 0; }
-
-  /** The ground here with the road cut into it, and banked up under it; `land`: without. */
-  cut(x: number, z: number, land: number) {
-    const R = this.L.side.road, nr = this.nr;
-    if (!this.near(x, z) || !R.nearest(x, z, REACH, nr)) return land;
-    const d = nr.d, reach = d + 24, y = nr.y, bench = this.bench(nr.s);
-    // the height of the road round here: between two legs of it, something of both
-    let w = 0, sum = 0;
-    for (let i = 0; i < R.n; i++) {
-      const dx = R.x[i] - x, dz = R.z[i] - z, q = dx * dx + dz * dz;
-      if (q > reach * reach) continue;
-      const k = 1 / ((q + 1) * (q + 1));
-      w += k; sum += k * R.y[i];
-    }
-    const bed = lerp(y, w > 0 ? sum / w : y, smoothstep(BENCH, BENCH + 4, d)) - UNDER, bank = BANK * Math.max(0, d - bench);
-    return lerp(clamp(land, bed - bank, bed + bank), land, smoothstep(REACH - 10, REACH, d));
   }
 }
