@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { V } from './parts';
-import { Vehicle, type Spec, type Ground, type World, type Controls } from './vehicle';
+import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
 type XYZ = [number, number, number];
 
@@ -29,6 +29,13 @@ export interface Kind {
   dry: { mid: XYZ; half: XYZ };
   /** the rev counter: rpm at its end, and where the red begins */
   dial: [number, number];
+  /** nothing round the driver: the wind and the engine are as loud from the driver's seat as from outside */
+  open?: boolean;
+  /** where the camp's lantern stands (its middle), if there is no roof rack to hang it from */
+  lantern?: XYZ;
+  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder */
+  track?: number;
+  motor?: number;
 }
 
 interface Dirt { uDirt: { value: number }; uDustCol: { value: THREE.Color } }
@@ -168,6 +175,20 @@ export abstract class Ride {
 
   /** the eye is at p (world space): for a vehicle that looks different from the driver's seat */
   seenFrom(_p: THREE.Vector3) {}
+
+  /** it cannot drive on: over on its side or its roof (R turns it back up); and what is said about it (first: when you
+   *  want something else from it meanwhile) */
+  get down() { return this.phys.up.dot(this.phys.ground) < 0.5; }
+  readonly words: { down: string; up: string; first?: string } = { down: 'Rolled over! Press R to turn it back up', up: 'Back on its wheels' };
+  /** the tyres as they are seen, for the marks and the dust they leave */
+  get tyres(): WheelState[] { return this.phys.wheels; }
+  /** what the driver's view goes by, if the driver's head does not sit still in the body */
+  readonly head: THREE.Object3D | null = null;
+  /** for one who rides on the outside. The camp is up: over to one of these seats, by the fire; then asleep in the tent, or
+   *  not; and the camp is packed again */
+  rest(_seats: THREE.Vector3[], _fire: THREE.Vector3) {}
+  sleep(_yes: boolean) {}
+  ready() {}
 
   /** where the two headlamps are and which way they point, in world space */
   lampPose(a: THREE.Vector3, b: THREE.Vector3, dir: THREE.Vector3) {

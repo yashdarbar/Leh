@@ -167,7 +167,7 @@ async function init() {
   // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
   // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
   const garage: Garage = new Garage({
-    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : camp.on || camp.headlamps < 1 ? 'Pack up the tent first' : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
+    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : camp.on || camp.headlamps < 1 ? 'Pack up the tent first' : jeep.words.first && jeep.down ? jeep.words.first : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
       : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? 'Stop first, then press J' : null),
     take: (ride) => take(ride),
     say: (text) => hud.message(text),
@@ -361,10 +361,10 @@ async function init() {
   let righted = -9;
   function recover() {
     // rolled over: back on its wheels where it is, so a climb isn't lost. Otherwise back to the road.
-    if (jeep.phys.up.dot(jeep.phys.ground) < 0.5) {
+    if (jeep.down) {
       jeep.place(jeep.pos.x, jeep.pos.z, jeep.yaw, world);
       skids.reset();
-      hud.message('Back on its wheels');
+      hud.message(jeep.words.up);
       righted = t;
       return;
     }
@@ -483,7 +483,7 @@ async function init() {
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
-    if (jeep.upsideDownTime > 2) { hud.message('Rolled over! Press R to turn it back up', 4); jeep.upsideDownTime = -30; }
+    if (jeep.upsideDownTime > 2) { hud.message(jeep.words.down, 4); jeep.upsideDownTime = -30; }
 
     // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
@@ -491,7 +491,7 @@ async function init() {
     let smokeRate = 0;
     smokeAt.length = 0;
     dustAt.length = 0;
-    for (const w of jeep.phys.wheels) {
+    for (const w of jeep.tyres) {
       if (!w.contact || w.g.water > 0.2 || w.slip < 1.5) continue;
       const tarmac = w.g.road && w.g.dirt < 0.45;
       if (tarmac) { if (w.slip > 3) { smokeRate += (w.slip - 3) * 14; smokeAt.push(w.hit); } } else { rate += w.slip * 10; dustAt.push(w.hit); }
@@ -505,7 +505,7 @@ async function init() {
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
     landDust.update(dt, camera, jeep.pos);
-    skids.update(dt, jeep.phys.wheels, jeep.phys.ground, jeep.speed);
+    skids.update(dt, jeep.tyres, jeep.phys.ground, jeep.speed, jeep.kind.track);
 
     // the time of day: the sun and every registered colour slide along; the lamps come on in the dusk
     frameNo++;
@@ -528,7 +528,7 @@ async function init() {
     chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
     sound.horn = started && keys.has('KeyB');
     sound.engine = !camp.quiet && !flat.on;
-    sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2);
+    sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2 && !jeep.kind.open);
 
     // where are we on the road: place banners and the HUD
     if (L.roads.nearest(jeep.pos.x, jeep.pos.z, 400, sNear)) {

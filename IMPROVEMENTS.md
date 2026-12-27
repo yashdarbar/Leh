@@ -39,7 +39,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 27 | Three roads from Karu | Large | Doing (three of four parts are built; the second and third wait for your look) |
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
-| 30 | Vehicles to choose from | Large | Doing (part 1 of 4 is built, waiting for your look) |
+| 30 | Vehicles to choose from | Large | Doing (parts 1 and 2 of 4 are built, waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -653,7 +653,7 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 
 **Part 1, choosing a vehicle:**
 
-- [x] The start screen shows four pictures: jeep, motorcycle, camper van and pickup. The last three are grey until they are built.
+- [x] The start screen shows four pictures: jeep, motorcycle, camper van and pickup. Those that are not built yet are grey.
 - [x] On the way: stop and press `J`. The game waits while you choose. The new vehicle stands where the old one stood.
 - [x] It can't be changed while you are moving, camping, changing a wheel or in the water, and the game says why.
 - [x] The choice is remembered. `?vehicle=jeep` picks one by name.
@@ -667,6 +667,22 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Speed:** loading takes as long as before (about 10.7 s in the test). The game's file is 3 kB bigger to download, 1%. The jeep gives the graphics card the same work. How fast it draws was not measured.
 
 **Files:** `src/ride.ts` (what every vehicle has) and `src/garage.ts` (the choosing) are new. `src/vehicle.ts` (the driving, for any numbers), `src/jeep.ts`, `src/main.ts`, `index.html`, and small changes in `src/camera.ts`, `src/camp.ts`, `src/flat.ts`, `src/hud.ts`, `src/passair.ts`, `src/photo.ts`, `src/snowfall.ts`, `src/sound.ts`, `src/trip.ts` and `src/upscale.ts`.
+
+**Part 2, the motorcycle:**
+
+- [x] A light touring bike for rough roads, with bags, a rolled mat and prayer flags at the back. `P` changes its colour.
+- [x] A rider who leans into bends, stands on the pegs over rough ground, puts a foot down at a stop and walks the bike back.
+- [x] It balances by itself. A hard crash throws it over; then `R` picks it up where it lies. Until then you can't camp or change the vehicle.
+- [x] `C` has a view over the handlebar, from the rider's eyes.
+- [x] An engine with one cylinder, its own starter and a smaller horn.
+- [x] One narrow track in the dust.
+- [x] In camp the rider gets off, walks to a stool and sits by the stove. The lantern stands on the bags. At night the rider is in the tent.
+
+**Tested without a browser:** the whole game with the bike in it, 120 checks passed (riding, falling, camping, water, changing to the jeep and back). The jeep was played through the same drive with the code from before and after: driving, rolling over, a wheel change and a night in camp, 6,070 pictures, and all of it is the same to the last digit. Its sound is the same too, in every one of 11.5 million samples. On all the roads at a normal pace the bike never fell. Its shape was looked at in pictures drawn by a small test program, which can't show the dial, the number plates or the real light.
+
+**Speed:** loading takes as long as with the jeep (about 17 s for both on a busy machine; it varies by 3 s). The bike's file is 18 kB to download, and only if you pick it; the game's own file is 4 kB bigger, 1%. The bike has a third fewer triangles to draw than the jeep. Moving it and its rider takes about 0.3 ms per picture, against 0.1 ms for the jeep. How fast it draws was not measured.
+
+**Files:** `src/motorcycle.ts` (the bike in the game), `src/balance.ts` (how it stays up), `src/bikemodel.ts` and `src/rider.ts` (what you see) and `src/shapes.ts` are new. `src/jeepsound.ts` has the engine. Small changes in `src/ride.ts`, `src/garage.ts`, `src/main.ts`, `src/camp.ts`, `src/camera.ts`, `src/skids.ts` and `src/sound.ts`.
 
 ---
 

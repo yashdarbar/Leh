@@ -31,7 +31,7 @@ export const RIDES: Choice[] = [
       'M12 6H52V8H12Z M17 2H33V6H17Z M36 3.500H46V6H36Z', 'M3 18Q3 16 5 16H7V34H5Q3 34 3 32Z', wheel(25, 42, 8.5, 3), wheel(73, 42, 8.5, 3)]],
   },
   {
-    id: 'motorcycle', name: 'Motorcycle', note: 'Light and quick', make: null,
+    id: 'motorcycle', name: 'Motorcycle', note: 'Light and quick', make: async () => new (await import('./motorcycle')).Motorcycle(),
     shape: [100, 58, [
       wheel(19, 43, 13, 9.5), wheel(81, 42, 14, 10.5), wheel(19, 43, 3, 1), wheel(81, 42, 3, 1),
       'M79.500 42L64 11L67 9.500L82.500 41Z', 'M42 25Q45 15 55 15L65 17L68 25L58 31L44 30Z', 'M43 29L38 24L13 21Q9 21 10 24L24 28L41 32Z',

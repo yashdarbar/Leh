@@ -141,12 +141,12 @@ export class ChaseCam {
     if (this.mode === 2) {
       // the driver's seat: the dash, the wheel turning, the bonnet ahead, the head rolling
       // and pitching with the body
-      const { at: [ex, ey, ez], to: [tx, ty, tz] } = jeep.kind.eye, p = _seat.set(ex + sx * 0.5, ey + sy * 0.5, ez);
-      jeep.group.localToWorld(p);
+      const { at: [ex, ey, ez], to: [tx, ty, tz] } = jeep.kind.eye, p = _seat.set(ex + sx * 0.5, ey + sy * 0.5, ez), from = jeep.head ?? jeep.group;
+      from.localToWorld(p);
       const t = _at.set(tx + this.orbitYaw * 8, ty - this.orbitPitch * 6, tz);
-      jeep.group.localToWorld(t);
+      from.localToWorld(t);
       cam.position.copy(p);
-      cam.up.set(0, 1, 0).applyQuaternion(jeep.group.quaternion);
+      cam.up.set(0, 1, 0).applyQuaternion(from.quaternion);
       cam.lookAt(t);
       cam.up.set(0, 1, 0);
       if (cam.fov !== 70) { cam.fov = 70; cam.updateProjectionMatrix(); }

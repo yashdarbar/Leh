@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { WheelState } from './vehicle';
 
 const N = 9000; // quads
-const W = 0.34; // m: the tread and the edges it pushes up
+const W = 0.34; // m: the jeep's tread and the edges it pushes up
 const STEP = 0.35, ROLL = 0.75; // m from one quad to the next: sliding, and just rolling along
 
 export class Skids {
@@ -74,15 +74,15 @@ export class Skids {
   /** forget where each wheel last left a mark (after a teleport) */
   reset() { this.last = [null, null, null, null]; }
 
-  update(dt: number, wheels: WheelState[], ground: THREE.Vector3, speed: number) {
+  update(dt: number, wheels: WheelState[], ground: THREE.Vector3, speed: number, width = W) {
     this.t += dt;
     this.uTime.value = this.t;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < wheels.length; i++) {
       const w = wheels[i];
       const road = w.g.road && w.g.dirt < 0.5;
       const slide = Math.min(1, Math.max(0, (w.slip - (road ? 1.2 : 0.6)) / (road ? 4 : 3)));
       // (the back wheels roll over what the front ones left)
-      const roll = !road && i > 1 && speed > 0.3 ? (w.g.road ? 0.3 : 0.62) : 0;
+      const roll = !road && !w.front && speed > 0.3 ? (w.g.road ? 0.3 : 0.62) : 0;
       const k = w.contact && w.g.water < 0.12 ? Math.max(road ? slide * 0.8 : slide, roll) : 0;
       if (k <= 0.02) { this.last[i] = null; continue; }
       const p = w.hit;
@@ -93,7 +93,7 @@ export class Skids {
       if (d > 4) { this.last[i] = p.clone(); continue; }
       // a quad from the last point to this one, flat on the ground
       const dir = _d.subVectors(p, prev).normalize();
-      const side = _s.crossVectors(ground, dir).normalize().multiplyScalar(W / 2);
+      const side = _s.crossVectors(ground, dir).normalize().multiplyScalar(width / 2);
       const lift = 0.025;
       const q = this.next++ % N;
       const put = (j: number, v: THREE.Vector3, s: number, a: number, far: number) => {

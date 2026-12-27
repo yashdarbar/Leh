@@ -38,6 +38,8 @@ const BACK = 14.5, EYE = 2.05, HALF = Math.tan(THREE.MathUtils.degToRad(23));
 
 /** the kitchen's place, from the jeep's middle: out to the tent's side, and forward */
 const KIT = [2.15, 1.35];
+/** its two stools, from the middle of the box, and how each is turned */
+const STOOLS = [[0.95, 0.25, 0.5], [-0.35, 0.95, -0.4]] as const;
 
 export interface Spot { x: number; z: number; y: number; yaw: number; side: number; normal: THREE.Vector3 }
 type State = 'off' | 'evening' | 'stars' | 'sleep' | 'morning';
@@ -170,7 +172,7 @@ export function kitchenGeometry() {
   for (let k = 0; k < 3; k++) { const a = k * 2.094; g.push(rod(V(-0.12, 0.48, 0), V(-0.12 + Math.cos(a) * 0.09, 0.53, Math.sin(a) * 0.09), 0.005, 0x9a9da0)); }
   g.push(can(0.1, 0.12, -0.12, 0.595, 0, 0xb4b8bc), can(0.104, 0.012, -0.12, 0.661, 0, 0xc8ccd0), can(0.012, 0.03, -0.12, 0.68, 0, 0x202020), rod(V(-0.22, 0.6, 0), V(-0.38, 0.63, 0.04), 0.009, 0x202020));
   g.push(can(0.035, 0.08, 0.14, 0.405, 0.08, 0xe9e4d8, 0.04), can(0.035, 0.08, 0.22, 0.405, -0.05, 0x2f5fa8, 0.04));
-  for (const [x, z, a] of [[0.95, 0.25, 0.5], [-0.35, 0.95, -0.4]] as const) {
+  for (const [x, z, a] of STOOLS) {
     const c = Math.cos(a), s = Math.sin(a), P = (px: number, y: number, pz: number) => V(x + px * c + pz * s, y, z - px * s + pz * c);
     g.push(paint(new THREE.BoxGeometry(0.4, 0.025, 0.34).rotateY(a).translate(x, 0.41, z), 0x3f5a78));
     for (const q of [-0.16, 0.16]) g.push(rod(P(-0.17, -0.05, q), P(0.17, 0.4, q), 0.012, 0x8f949a), rod(P(0.17, -0.05, q), P(-0.17, 0.4, q), 0.012, 0x8f949a));
@@ -193,6 +195,9 @@ export class Camp {
   private tent = new THREE.Group();
   private kitchen = new THREE.Group();
   private lantern = new THREE.Group();
+  /** the arm it hangs by from the jeep's rack, or not (it stands) */
+  private hung!: THREE.Mesh;
+  private stood!: THREE.Mesh;
   private glow = { value: new THREE.Color(0, 0, 0) };
   private flame = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private glass = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -223,18 +228,20 @@ export class Camp {
     /** what you drive (main.ts changes it) */
     public jeep: Ride, private day: Clock, private chase: Pick<ChaseCam, 'stage'>, private hud: Pick<Hud, 'message' | 'prompt' | 'camped'>) {
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const add = (to: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true) => {
+    const add = (to: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true): THREE.Mesh => {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = m.receiveShadow = shadow;
       m.frustumCulled = false;
       to.add(m);
+      return m;
     };
     const t = tentGeometry(), k = kitchenGeometry(), l = lanternGeometry();
     add(this.tent, t.cloth, tentCloth(this.glow, THREE.DoubleSide));
     add(this.tent, t.gear, plain);
     add(this.kitchen, k.solid, plain);
     add(this.kitchen, k.flame, this.flame, false);
-    add(this.lantern, l.solid, plain);
+    this.hung = add(this.lantern, l.solid, plain);
+    this.stood = add(this.lantern, lanternGeometry(false).solid, plain);
     add(this.lantern, l.glass, this.glass, false);
     this.group.add(this.tent, this.kitchen, this.lantern);
     // (drawn for the first few frames, deep under the ground, so that its shaders are ready before they are wanted)
@@ -260,9 +267,11 @@ export class Camp {
       this.pitchAt(s);
     } else if (this.state === 'stars') {
       this.go('sleep');
+      this.jeep.sleep(true);
       this.day.runTo(SUNRISE, 0.2);
     } else if (this.state === 'morning') {
       this.go('off');
+      this.jeep.ready();
       this.still = 0; this.spot = null; this.asked = false; this.offered = null;
       this.chase.stage(null);
       this.hud.camped(false);
@@ -283,9 +292,15 @@ export class Camp {
     const x = jeep.pos.x + KIT[0] * s.side * c + KIT[1] * sn, z = jeep.pos.z - KIT[0] * s.side * sn + KIT[1] * c;
     kitchen.position.set(x, this.T.groundAt(x, z) + 0.01, z);
     kitchen.rotation.y = jeep.yaw + 0.35 * s.side;
-    // and the lantern on the roof rack
+    // (one who rides on the outside goes over to a stool there)
+    kitchen.scale.setScalar(1);
+    kitchen.updateWorldMatrix(true, false);
+    jeep.rest(STOOLS.map(([sx, sz]) => kitchen.localToWorld(V(sx, 0, sz))), kitchen.localToWorld(V(-0.12, 0, 0)));
+    // and the lantern on the roof rack, or on top of the bags
     jeep.group.updateWorldMatrix(true, false);
-    jeep.group.localToWorld(lantern.position.set(1.08 * s.side, 2.0, -0.35));
+    const stands = jeep.kind.lantern;
+    this.hung.visible = !stands; this.stood.visible = !!stands;
+    jeep.group.localToWorld(stands ? lantern.position.set(...stands) : lantern.position.set(1.08 * s.side, 2.0, -0.35));
     lantern.quaternion.copy(jeep.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), s.side > 0 ? 0 : Math.PI));
     this.spot = s;
     this.mid.set((jeep.pos.x + s.x) / 2, (jeep.pos.y + s.y) / 2, (jeep.pos.z + s.z) / 2);
@@ -296,6 +311,7 @@ export class Camp {
   /** a place for the tent beside the jeep, or why there is none */
   find(): Spot | string {
     const { L, T, jeep, world, g, nr } = this, j = jeep.pos, c = Math.cos(jeep.yaw), sn = Math.sin(jeep.yaw);
+    if (jeep.words.first && jeep.down) return jeep.words.first;
     if (jeep.phys.afloat > 0.05 || world.ground(j.x, j.z, g).water > 0.05) return 'You can\'t camp in the water';
     if (L.roads.nearest(j.x, j.z, 14, nr) && nr.d < ROAD_HALF + 1.4) return 'Get off the road first, then camp';
     if (jeep.phys.up.y < 0.96) return 'Too steep to camp here';
@@ -354,7 +370,7 @@ export class Camp {
       else hud.prompt(day.sliding ? 'Night is falling…' : 'Pitching the tent…');
     } else if (this.state === 'stars') hud.prompt('Sleep until sunrise', 'E');
     else if (this.state === 'sleep') {
-      if (!day.sliding) { day.held = false; this.go('morning'); } else hud.prompt('Sleeping…');
+      if (!day.sliding) { day.held = false; this.go('morning'); jeep.sleep(false); } else hud.prompt('Sleeping…');
     } else hud.prompt('Pack up and drive on', 'E');
 
     const on = this.on;
@@ -383,7 +399,7 @@ export class Camp {
     this.flame.color.setScalar(this.state === 'sleep' ? 0 : 2.6);
     if (this.dark > 0.5 && this.spot) {
       const s = this.spot.side;
-      this.jeep.lend([1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
+      this.jeep.lend(this.jeep.kind.lantern ?? [1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
       this.borrowed = true;
     } else if (this.borrowed) { this.jeep.giveBack(); this.borrowed = false; }
   }

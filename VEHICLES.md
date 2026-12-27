@@ -9,7 +9,7 @@ The plan for driving something other than the jeep, agreed on 27 December 2026. 
 | Part | What | Size | Status |
 |---|---|---|---|
 | 1 | Choosing a vehicle | Medium | Built (waiting for your look) |
-| 2 | Motorcycle | Large | To do |
+| 2 | Motorcycle | Large | Built (waiting for your look) |
 | 3 | Camper van | Large | To do |
 | 4 | Pickup | Medium | To do |
 | 5 | Cycle | Large | Later |
@@ -40,7 +40,7 @@ We copy the shapes only. No brand names and no logos.
 - [x] Pick a vehicle on the start screen.
 - [x] Change it on the way: stop, then press `J`.
 - [x] The game remembers your choice.
-- [x] Vehicles that are not built yet are shown grey. For now that is all but the jeep.
+- [x] Vehicles that are not built yet are shown grey.
 - [x] Only the vehicle you picked is loaded.
 - [x] Test: the jeep drives exactly as before.
 - [x] Measure: how long the jeep takes to load, before and after. No slower: about 10.7 s both times in the test. The game's file is 1% bigger.
@@ -53,13 +53,38 @@ We copy the shapes only. No brand names and no logos.
 
 ## Part 2. Motorcycle
 
-- [ ] The bike: a tall front wheel, a round lamp, a crash frame round the tank, bags at the back.
-- [ ] A rider who leans with the bike and puts a foot down when it stops.
-- [ ] It leans into bends and balances itself. It falls only in a hard crash, and `R` picks it up.
-- [ ] A view over the handlebar for `C`.
-- [ ] Its own engine sound: one cylinder.
-- [ ] One track in the dust, not two.
-- [ ] Camping beside it, with the same tent.
+- [x] The bike: a tall front wheel, a round lamp, a crash frame round the tank, bags at the back.
+- [x] A rider who leans with the bike and puts a foot down when it stops.
+- [x] It leans into bends and balances itself. It falls only in a hard crash, and `R` picks it up.
+- [x] A view over the handlebar for `C`.
+- [x] Its own engine sound: one cylinder.
+- [x] One track in the dust, not two.
+- [x] Camping beside it, with the same tent. The rider gets off, sits on a stool by the stove, and sleeps in the tent.
+- [x] Test: the jeep is exactly as before.
+- [x] Measure: loading takes as long as with the jeep. The bike is a file of its own (18 kB), fetched only when you pick it.
+
+**How it drives, next to the jeep** (from the tests):
+
+| | Motorcycle | Jeep |
+|---|---|---|
+| 0 to 60 km/h on tar | 3.7 s | 4.6 s |
+| 0 to 60 km/h off the road | 4.6 s | 6.3 s |
+| Top speed on tar | 135 km/h | 132 km/h |
+| Stopping from 90 km/h | 38 m | 39 m |
+| Climbs slopes of | 55° | 60° |
+
+**Still simple:** in deep water it floats and paddles like the jeep, which no real bike does. It gets no flat tyres.
+
+**To look at:**
+
+1. Press `J` when you stand still and pick the motorcycle, or open the game with `?vehicle=motorcycle`.
+2. The rider from behind, riding and leaning.
+3. The bends up to Khardung La: start in Leh and turn round, or `?km=-26` for the top. Coming down very fast, it runs off the road, and so does the jeep.
+4. Stop, and look at the foot. Then `S` to walk it back.
+5. `C` twice, for the view over the handlebar. The dial and the number plates have not been seen by anyone yet.
+6. Hit a wall fast, then press `R`.
+7. A night in camp (`E` in the evening).
+8. The sound. It has only been measured, not listened to.
 
 **Done when:** it is fun on the bends up to Khardung La, and the rider looks right from behind.
 

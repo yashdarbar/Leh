@@ -112,7 +112,7 @@ export class Sound {
       p[SIG.height] = smoothstep(altitude, 3300, 5400);
       p[SIG.cab] = cab ? 1 : 0; p[SIG.behind] = 0.5 - (0.5 * d.dot(V.fwd)) / far; p[SIG.pan] = clamp(side, -1, 1); p[SIG.near] = clamp((8 / far) ** 0.7, 0.3, 1.25);
       p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake ? 1 : 0; p[SIG.engine] = this.engine ? 1 : 0;
-      p[SIG.flat] = flat; p[SIG.leak] = this.leak; p[SIG.tool] = this.tool; p[SIG.gust] = gustAt(camera.position.x, camera.position.z);
+      p[SIG.flat] = flat; p[SIG.leak] = this.leak; p[SIG.tool] = this.tool; p[SIG.gust] = gustAt(camera.position.x, camera.position.z); p[SIG.motor] = jeep.kind.motor ?? 0;
       this.node.port.postMessage(p);
     }
     this.bump = this.crash = this.scrape = this.load = this.steps = 0;
