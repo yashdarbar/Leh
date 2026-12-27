@@ -31,9 +31,11 @@ export interface Kind {
   dial: [number, number];
   /** nothing round the driver: the wind and the engine are as loud from the driver's seat as from outside */
   open?: boolean;
-  /** where the camp's lantern stands (its middle), if there is no roof rack to hang it from */
+  /** where the camp's lantern stands (its middle), if there is no roof rack to hang it from (x: out to the camp's side) */
   lantern?: XYZ;
-  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder */
+  /** you sleep in it: no tent, but an awning (`house` below). Its middle and the kitchen's place: out to the camp's side, and ahead */
+  home?: { awning: [number, number]; kitchen: [number, number] };
+  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder; 2, a big slow diesel */
   track?: number;
   motor?: number;
 }
@@ -189,6 +191,9 @@ export abstract class Ride {
   rest(_seats: THREE.Vector3[], _fire: THREE.Vector3) {}
   sleep(_yes: boolean) {}
   ready() {}
+  /** for one with a home in it, every frame while the camp stands and until all is put away. side: 1 left, -1 right; how far the
+   *  roof is up and the awning out, how far the door is open, how bright its lamps are, each 0..1; and how high the ground is */
+  house(_side: number, _up: number, _door: number, _glow: number, _ground: (x: number, z: number) => number) {}
 
   /** where the two headlamps are and which way they point, in world space */
   lampPose(a: THREE.Vector3, b: THREE.Vector3, dir: THREE.Vector3) {

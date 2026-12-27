@@ -6,11 +6,12 @@
 // a hard crash; and gets off at the camp, walks over to the stool by the stove and sits there until morning.
 import * as THREE from 'three';
 import { BIKE, Balance } from './balance';
-import { BikeModel, PAINTS, dialTexture, plateTexture, type Mats } from './bikemodel';
+import { BikeModel, PAINTS, dialTexture, type Mats } from './bikemodel';
 import { clamp } from './noise';
 import { V } from './parts';
 import { Ride, type Kind } from './ride';
 import { Pose, Rider } from './rider';
+import { plateTexture } from './shapes';
 import type { Controls, Ground, WheelState, World } from './vehicle';
 
 const { lerp } = THREE.MathUtils;

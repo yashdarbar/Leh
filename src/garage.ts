@@ -39,7 +39,7 @@ export const RIDES: Choice[] = [
       'M71 24L92 27L90 29.500L72 27Z', 'M8 25H25V37H11Z', 'M42 42L24 37L25 34L43 38Z']],
   },
   {
-    id: 'van', name: 'Camper van', note: 'Sleep inside', make: null,
+    id: 'van', name: 'Camper van', note: 'Sleep inside', make: async () => new (await import('./van')).Van(),
     shape: [120, 60, [
       'M5 50V16Q5 11 10 11H84Q89 11 91.500 15L101 31L112 34.500Q115 36 115 40V50H106A10 10 0 0 0 86 50H37A10 10 0 0 0 17 50Z M11 17H30V29H11Z M34 17H53V29H34Z M57 17H75V29H57Z M79 17H87L95 31H79Z',
       'M14 9L18 4H66L70 9Z', wheel(27, 50, 8, 3), wheel(96, 50, 8, 3)]],

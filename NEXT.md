@@ -34,7 +34,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
-| 21 | Vehicles to choose from | Large | Doing: parts 1 and 2 of 4 are built | 30 |
+| 21 | Vehicles to choose from | Large | Doing: parts 1, 2 and 3 of 4 are built | 30 |
 
 **Status** is one of:
 
@@ -277,7 +277,7 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 
 - [x] Part 1: choosing a vehicle, on the start screen or with `J`.
 - [x] Part 2: a motorcycle.
-- [ ] Part 3: a camper van you can sleep in.
+- [x] Part 3: a camper van you can sleep in.
 - [ ] Part 4: a pickup.
 - Later: a cycle.
 
@@ -308,6 +308,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
+- [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

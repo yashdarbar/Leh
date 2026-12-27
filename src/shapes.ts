@@ -1,5 +1,5 @@
-// Shapes that are drawn by a line or by slices, for the motorcycle and its rider: a skin over cross-sections, a tube
-// along a curve, a rod between two points, a bent sheet.
+// Shapes that are drawn by a line or by slices, for the vehicles and the motorcycle's rider: a skin over cross-sections,
+// a tube along a curve, a rod between two points, a bent sheet. And the number plates.
 import * as THREE from 'three';
 import { V } from './parts';
 
@@ -74,4 +74,22 @@ export function mirrored(g: THREE.BufferGeometry) {
     a.setComponent(i + 1, k, a.getComponent(i + 2, k)); a.setComponent(i + 2, k, t);
   }
   return out;
+}
+
+/** an Indian number plate, in one line or two */
+export function plateTexture(lines: string[]) {
+  const cv = document.createElement('canvas'), h = lines.length > 1 ? 256 : 112;
+  cv.width = 512; cv.height = h;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#f4f3ee'; c.fillRect(0, 0, 512, h);
+  c.strokeStyle = '#111'; c.lineWidth = 7; c.strokeRect(6, 6, 500, h - 12);
+  c.fillStyle = '#1d4fa0'; c.fillRect(12, 12, 44, h - 24);
+  c.fillStyle = '#fff'; c.font = 'bold 21px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('IND', 34, h - 24);
+  c.fillStyle = '#111'; c.textBaseline = 'middle';
+  c.font = `bold ${lines.length > 1 ? 104 : 74}px "Arial Narrow", Arial, sans-serif`;
+  lines.forEach((l, i) => c.fillText(l, 284, lines.length > 1 ? 72 + i * 114 : 60, 430));
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }

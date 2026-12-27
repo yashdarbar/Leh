@@ -167,7 +167,7 @@ async function init() {
   // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
   // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
   const garage: Garage = new Garage({
-    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : camp.on || camp.headlamps < 1 ? 'Pack up the tent first' : jeep.words.first && jeep.down ? jeep.words.first : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
+    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : jeep.words.first && jeep.down ? jeep.words.first : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
       : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? 'Stop first, then press J' : null),
     take: (ride) => take(ride),
     say: (text) => hud.message(text),

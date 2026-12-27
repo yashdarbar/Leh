@@ -39,7 +39,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 27 | Three roads from Karu | Large | Doing (three of four parts are built; the second and third wait for your look) |
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
-| 30 | Vehicles to choose from | Large | Doing (parts 1 and 2 of 4 are built, waiting for your look) |
+| 30 | Vehicles to choose from | Large | Doing (parts 1, 2 and 3 of 4 are built, waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -683,6 +683,23 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Speed:** loading takes as long as with the jeep (about 17 s for both on a busy machine; it varies by 3 s). The bike's file is 18 kB to download, and only if you pick it; the game's own file is 4 kB bigger, 1%. The bike has a third fewer triangles to draw than the jeep. Moving it and its rider takes about 0.3 ms per picture, against 0.1 ms for the jeep. How fast it draws was not measured.
 
 **Files:** `src/motorcycle.ts` (the bike in the game), `src/balance.ts` (how it stays up), `src/bikemodel.ts` and `src/rider.ts` (what you see) and `src/shapes.ts` are new. `src/jeepsound.ts` has the engine. Small changes in `src/ride.ts`, `src/garage.ts`, `src/main.ts`, `src/camp.ts`, `src/camera.ts`, `src/skids.ts` and `src/sound.ts`.
+
+**Part 3, the camper van:**
+
+- [x] A tall van in two colours, with curtains in the windows, a ladder, a solar panel and a small kitchen inside. `P` changes its colour.
+- [x] Its own driver's view, with a big flat steering wheel, two dials, a prayer wheel that the road turns, and flags over the windscreen.
+- [x] Heavy: 7.9 s to 60 km/h, 110 km/h at most, slow uphill, and it leans twice as far as the jeep in bends.
+- [x] A diesel engine with a slow, deep beat, its own starter and horn.
+- [x] In camp the roof lifts at the front, an awning rolls out on the side the camera sees best, and the door slides open. The windows, the roof's cloth and the awning are lit from inside. When you sleep, the door shuts and the lamps go out. In the morning it all folds away.
+- [x] The awning's legs reach the ground on a slope.
+
+**Changed besides:** with every vehicle, `J` now waits until the camp is fully packed.
+
+**Tested without a browser:** the whole game with the van in it, 62 checks passed (driving, three nights in camp at different places, water, rolling over, changing to the jeep and back), and 104 checks of the choosing. At a normal pace the van drove every road without trouble. Coming down from Khardung La in a hurry it had to be put back on the road once; the jeep, twice. It stays up in every swerve we tried. The jeep was played through the same drive with the code from before and after, 6,070 pictures, and all of it is the same to the last digit. The sounds of the jeep and the motorcycle are the same in every one of 11.5 million samples each. The van and its camp were looked at in pictures drawn by a small test program, which can't show the dials, the number plates or the game's real light.
+
+**Speed:** loading takes as long as with the jeep (about 20 s for both on a busy machine). The van's file is 13 kB to download, and only if you pick it; the game's own file is less than 1 kB bigger. The van has 13% fewer triangles to draw than the jeep, in 64 draws against 58. How fast it draws was not measured.
+
+**Files:** `src/van.ts` (the van in the game) and `src/vanmodel.ts` (what you see) are new. `src/camp.ts` has its night and `src/jeepsound.ts` its engine. Small changes in `src/ride.ts`, `src/garage.ts`, `src/main.ts`, `src/shapes.ts` and `src/jeepbody.ts`.
 
 ---
 

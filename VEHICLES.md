@@ -10,7 +10,7 @@ The plan for driving something other than the jeep, agreed on 27 December 2026. 
 |---|---|---|---|
 | 1 | Choosing a vehicle | Medium | Built (waiting for your look) |
 | 2 | Motorcycle | Large | Built (waiting for your look) |
-| 3 | Camper van | Large | To do |
+| 3 | Camper van | Large | Built (waiting for your look) |
 | 4 | Pickup | Medium | To do |
 | 5 | Cycle | Large | Later |
 
@@ -90,12 +90,37 @@ We copy the shapes only. No brand names and no logos.
 
 ## Part 3. Camper van
 
-- [ ] The van: tall, with a roof that lifts, and curtains in the windows.
-- [ ] Its own driver's view.
-- [ ] Heavy: slow to pull away, slow uphill, and it leans in bends.
-- [ ] It fits under every string of flags and every gate on the road.
-- [ ] At night: the roof goes up, the windows are lit and an awning comes out. No tent.
-- [ ] Its own engine sound.
+- [x] The van: tall, with a roof that lifts, and curtains in the windows.
+- [x] Its own driver's view.
+- [x] Heavy: slow to pull away, slow uphill, and it leans in bends.
+- [x] It fits under every string of flags and every gate on the road. The lowest thing over the road is 3.92 m up, on the bridge to Hemis. The van is about 2.75 m high.
+- [x] At night: the roof goes up, the windows are lit and an awning comes out. No tent. The stove and the stools stand under the awning.
+- [x] Its own engine sound: a slow, deep diesel.
+- [x] Test: the jeep is exactly as before, and so is its sound.
+- [x] Measure: loading takes as long as with the jeep. The van is a file of its own (13 kB), fetched only when you pick it.
+
+**How it drives, next to the jeep** (from the tests):
+
+| | Camper van | Jeep |
+|---|---|---|
+| 0 to 60 km/h on tar | 7.9 s | 4.6 s |
+| Top speed on tar | 110 km/h | 132 km/h |
+| Top speed off the road | 57 km/h | 103 km/h |
+| Fastest on the way up to Khardung La | 45 km/h | 65 km/h |
+| Stopping from 90 km/h | 39 m | 39 m |
+| Leans in a tight bend | 7° | 4° |
+
+**Good to know:** it finds room to camp as often as the jeep does with its tent, about every second place we tried. You can't change the vehicle until the roof is down again. It gets no flat tyres.
+
+**To look at:**
+
+1. Press `J` when you stand still and pick the camper van, or open the game with `?vehicle=van`.
+2. The van from all sides. `P` changes its colour (seven of them).
+3. **The night in camp, most of all:** `?vehicle=van&time=sunset`, drive off the road to level ground, stop, and press `E`. Look at the roof, the awning, the lit curtains and the open door.
+4. In the morning: press `E` and watch it pack up.
+5. `C` twice, for the driver's view. The dials and the number plates have not been seen by anyone yet.
+6. A few bends, for the lean, and the way up to Khardung La, for the weight.
+7. The sound. It has only been measured, not listened to.
 
 **Done when:** a night in it looks as good as a night in the tent.
 

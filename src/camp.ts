@@ -19,6 +19,9 @@ import { makeNearest } from './polyline';
 // is packed and the engine starts.
 //
 // The lantern on the roof rack is the jeep's own headlight, borrowed while the headlamps are out (Ride.lend).
+//
+// One that has a home in it (Kind.home: the camper van) needs no tent. What goes up is its own (Ride.house): the roof, and an
+// awning beside it, with the kitchen and the lantern under that. All that is about the tent here is then about the awning.
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -40,6 +43,8 @@ const BACK = 14.5, EYE = 2.05, HALF = Math.tan(THREE.MathUtils.degToRad(23));
 const KIT = [2.15, 1.35];
 /** its two stools, from the middle of the box, and how each is turned */
 const STOOLS = [[0.95, 0.25, 0.5], [-0.35, 0.95, -0.4]] as const;
+/** with a home: the camera a little further off and higher; and an awning can do with worse ground than a bed */
+const HOME = { back: 17, eye: 2.3, level: 0.2, bumpy: 0.24 };
 
 export interface Spot { x: number; z: number; y: number; yaw: number; side: number; normal: THREE.Vector3 }
 type State = 'off' | 'evening' | 'stars' | 'sleep' | 'morning';
@@ -205,6 +210,10 @@ export class Camp {
   private up = 0;
   private dark = 0;
   private lamp = 0;
+  /** a home's door: how far open; which side the camp is on; whether it is not all put away yet */
+  private door = 0;
+  private side = 1;
+  private out = false;
   private spot: Spot | null = null;
   private still = 0;
   private asked = false;
@@ -252,6 +261,8 @@ export class Camp {
   get on() { return this.state !== 'off'; }
   /** the engine is off */
   get quiet() { return this.on; }
+  /** all is put away again */
+  get packed() { return !this.on && this.dark === 0 && this.up === 0 && !this.out; }
   /** how much of the jeep's own lamps is left */
   get headlamps() { return 1 - smoothstep(this.dark, 0, 0.5); }
 
@@ -287,20 +298,23 @@ export class Camp {
     if (this.day.time < NIGHT) this.day.runTo(NIGHT);
     this.group.position.set(0, 0, 0);
     tent.position.set(s.x, s.y, s.z);
+    tent.visible = !jeep.kind.home;
+    this.side = s.side;
     tent.quaternion.setFromUnitVectors(V(0, 1, 0), s.normal).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), s.yaw));
     // the kitchen between the tent and the jeep, toward the jeep's nose
-    const x = jeep.pos.x + KIT[0] * s.side * c + KIT[1] * sn, z = jeep.pos.z - KIT[0] * s.side * sn + KIT[1] * c;
+    const kit = jeep.kind.home?.kitchen ?? KIT, x = jeep.pos.x + kit[0] * s.side * c + kit[1] * sn, z = jeep.pos.z - kit[0] * s.side * sn + kit[1] * c;
     kitchen.position.set(x, this.T.groundAt(x, z) + 0.01, z);
     kitchen.rotation.y = jeep.yaw + 0.35 * s.side;
     // (one who rides on the outside goes over to a stool there)
     kitchen.scale.setScalar(1);
     kitchen.updateWorldMatrix(true, false);
     jeep.rest(STOOLS.map(([sx, sz]) => kitchen.localToWorld(V(sx, 0, sz))), kitchen.localToWorld(V(-0.12, 0, 0)));
-    // and the lantern on the roof rack, or on top of the bags
+    // and the lantern on the roof rack, or on top of the bags, or under the awning
     jeep.group.updateWorldMatrix(true, false);
     const stands = jeep.kind.lantern;
     this.hung.visible = !stands; this.stood.visible = !!stands;
     jeep.group.localToWorld(stands ? lantern.position.set(...stands) : lantern.position.set(1.08 * s.side, 2.0, -0.35));
+    if (jeep.kind.home) jeep.group.localToWorld(lantern.position.set(...this.hook(s.side)));
     lantern.quaternion.copy(jeep.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), s.side > 0 ? 0 : Math.PI));
     this.spot = s;
     this.mid.set((jeep.pos.x + s.x) / 2, (jeep.pos.y + s.y) / 2, (jeep.pos.z + s.z) / 2);
@@ -308,24 +322,29 @@ export class Camp {
     this.hud.camped(true);
   }
 
+  /** where the lantern hangs under the awning (in the vehicle's own frame) */
+  private hook(side: number): [number, number, number] { const [x, y, z] = this.jeep.kind.lantern!; return [x * side, y, z]; }
+
   /** a place for the tent beside the jeep, or why there is none */
   find(): Spot | string {
     const { L, T, jeep, world, g, nr } = this, j = jeep.pos, c = Math.cos(jeep.yaw), sn = Math.sin(jeep.yaw);
     if (jeep.words.first && jeep.down) return jeep.words.first;
     if (jeep.phys.afloat > 0.05 || world.ground(j.x, j.z, g).water > 0.05) return 'You can\'t camp in the water';
-    if (L.roads.nearest(j.x, j.z, 14, nr) && nr.d < ROAD_HALF + 1.4) return 'Get off the road first, then camp';
+    if (L.roads.nearest(j.x, j.z, 14, nr) && nr.d < ROAD_HALF + (jeep.kind.home ? 1.9 : 1.4)) return 'Get off the road first, then camp';
     if (jeep.phys.up.y < 0.96) return 'Too steep to camp here';
     if (T.inField(j.x, j.z) || L.villages.some((v) => v.green && Math.hypot(v.x - j.x, v.z - j.z) < v.r * 1.6)) return 'These are the village\'s fields. Camp further on';
     const no = { steep: 0, wet: 0, near: 0, full: 0 };
     let best: Spot | null = null, least = 1e9;
+    // (an awning is always at the same place beside the van, and needs less room than a tent with its cords)
+    const home = jeep.kind.home, kit = home?.kitchen ?? KIT, outs = home ? [home.awning[0]] : [4.15, 5], alongs = home ? [home.awning[1]] : [-0.5, 0.7, -1.7, 1.9], level = home ? HOME.level : LEVEL, bumpy = home ? HOME.bumpy : BUMPY;
     for (const side of [1, -1]) {
-      const kx = j.x + side * KIT[0] * c + KIT[1] * sn, kz = j.z - side * KIT[0] * sn + KIT[1] * c, room = this.colliders.free(kx, kz, 0.9) && this.scatter.clear(kx, kz, 0.8, 0.3);
-      for (const out of [4.15, 5]) for (const along of [-0.5, 0.7, -1.7, 1.9]) {
+      const kx = j.x + side * kit[0] * c + kit[1] * sn, kz = j.z - side * kit[0] * sn + kit[1] * c, room = this.colliders.free(kx, kz, 0.9) && this.scatter.clear(kx, kz, 0.8, 0.3);
+      for (const out of outs) for (const along of alongs) {
         const x = j.x + side * out * c + along * sn, z = j.z - side * out * sn + along * c;
-        if (L.roads.nearest(x, z, 14, nr) && nr.d < ROAD_HALF + 3.2) { no.near++; continue; }
-        if (!room || T.inField(x, z) || !this.colliders.free(x, z, 2) || !this.scatter.clear(x, z, 1.7, 0.3)) { no.full++; continue; }
+        if (L.roads.nearest(x, z, 14, nr) && nr.d < ROAD_HALF + (home ? 2.2 : 3.2)) { no.near++; continue; }
+        if (!room || T.inField(x, z) || !this.colliders.free(x, z, home ? 1.5 : 2) || !this.scatter.clear(x, z, home ? 1.4 : 1.7, 0.3)) { no.full++; continue; }
         // the flat sheet that fits the ground there best, and how far the ground leaves it
-        const R = 1.7, h: number[] = [];
+        const R = home ? 1.3 : 1.7, h: number[] = [];
         let wet = false, sum = 0;
         for (let k = 0; k < 8; k++) {
           const px = x + Math.cos(k * 0.7854) * R, pz = z + Math.sin(k * 0.7854) * R, y = T.groundAt(px, pz);
@@ -339,8 +358,9 @@ export class Camp {
         let off = Math.abs(T.groundAt(x, z) - sum);
         for (let k = 0; k < 8; k++) off = Math.max(off, Math.abs(h[k] - sum - R * (gx * Math.cos(k * 0.7854) + gz * Math.sin(k * 0.7854))));
         const slope = Math.hypot(gx, gz);
-        if (slope > LEVEL || off > BUMPY) { no.steep++; continue; }
-        const cost = slope * 4 + off * 6 + Math.abs(along) * 0.1 + (out - 4.15) * 0.25;
+        if (slope > level || off > bumpy) { no.steep++; continue; }
+        // (the awning rather on the side the camera looks from at night)
+        const cost = slope * 4 + off * 6 + (home ? 0.5 * side * (c * Math.sin(SOUTH) - sn * Math.cos(SOUTH)) : Math.abs(along) * 0.1 + (out - 4.15) * 0.25);
         if (cost >= least) continue;
         least = cost;
         best = { x, z, y: sum - 0.02, side, yaw: Math.atan2(-side * c, side * sn) + 0.12, normal: V(-gx, 1, -gz).normalize() };
@@ -348,7 +368,7 @@ export class Camp {
     }
     if (best) return best;
     const why = (Object.keys(no) as (keyof typeof no)[]).sort((a, b) => no[b] - no[a])[0];
-    return { steep: 'The ground is too steep or rough to camp here', wet: 'Too wet to camp here', near: 'A little further from the road, then camp', full: 'No room for the tent here' }[why];
+    return { steep: 'The ground is too steep or rough to camp here', wet: 'Too wet to camp here', near: 'A little further from the road, then camp', full: jeep.kind.home ? 'No room for the awning here' : 'No room for the tent here' }[why];
   }
 
   /** once a frame, before the camera (open: the game is on, and nothing else has hold of the jeep) */
@@ -367,14 +387,15 @@ export class Camp {
       if (offer !== this.offered) { this.offered = offer; hud.prompt(offer ? 'Camp here for the night' : null, 'E'); }
     } else if (this.state === 'evening') {
       if (!day.sliding && this.since > 4) this.go('stars');
-      else hud.prompt(day.sliding ? 'Night is falling…' : 'Pitching the tent…');
+      else hud.prompt(day.sliding ? 'Night is falling…' : jeep.kind.home ? 'Raising the roof…' : 'Pitching the tent…');
     } else if (this.state === 'stars') hud.prompt('Sleep until sunrise', 'E');
     else if (this.state === 'sleep') {
       if (!day.sliding) { day.held = false; this.go('morning'); jeep.sleep(false); } else hud.prompt('Sleeping…');
     } else hud.prompt('Pack up and drive on', 'E');
 
-    const on = this.on;
-    this.up = clamp(this.up + dt * (on ? 0.8 : -1.6), 0, 1);
+    const on = this.on, home = !!jeep.kind.home;
+    this.up = clamp(this.up + dt * (on ? (home ? 0.3 : 0.8) : home ? -1.1 : -1.6), 0, 1);
+    this.door = clamp(this.door + dt * (home && on && this.state !== 'sleep' && this.up > 0.4 ? 0.8 : -1.1), 0, 1);
     this.dark = clamp(this.dark + dt * (on ? 0.7 : -1.4), 0, 1);
     const lit = this.state === 'evening' || this.state === 'stars' ? smoothstep(e, 1.5, 2.6) : 0;
     this.lamp += (lit - this.lamp) * Math.min(1, dt * 1.6);
@@ -391,6 +412,8 @@ export class Camp {
     if (on) this.look(dt);
   }
 
+  private floor = (x: number, z: number) => this.T.groundAt(x, z);
+
   /** the lantern: its glass, the tent's glow, and the light it throws (call after the jeep's lamps are set) */
   private light() {
     const t = this.since, waver = 1 + 0.025 * Math.sin(t * 9.1) + 0.02 * Math.sin(t * 13.7 + 1), k = this.lamp * smoothstep(this.dark, 0.5, 1);
@@ -399,9 +422,15 @@ export class Camp {
     this.flame.color.setScalar(this.state === 'sleep' ? 0 : 2.6);
     if (this.dark > 0.5 && this.spot) {
       const s = this.spot.side;
-      this.jeep.lend(this.jeep.kind.lantern ?? [1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
+      if (this.jeep.kind.home) this.jeep.lend(this.hook(s), [2.7 * s, 0, -0.6], 1.25, 11 * k * waver);
+      else this.jeep.lend(this.jeep.kind.lantern ?? [1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
       this.borrowed = true;
     } else if (this.borrowed) { this.jeep.giveBack(); this.borrowed = false; }
+    // (once more at the end, when all is shut)
+    if (this.jeep.kind.home && (this.up > 0 || this.door > 0 || this.out)) {
+      this.out = this.up > 0 || this.door > 0;
+      this.jeep.house(this.side, this.up, this.door, k * waver, this.floor);
+    }
   }
 
   /** the camera: low behind the camp, toward the sunset, then the Milky Way, then the sunrise */
@@ -414,11 +443,11 @@ export class Camp {
     }
     this.turn += (clamp(wrap(this.goal - this.az) * 0.8, -0.34, 0.34) - this.turn) * Math.min(1, dt * 1.4);
     this.az = wrap(this.az + this.turn * dt);
-    const a = this.az + 0.09 * Math.sin(this.since * 0.07), { mid, pos, at } = this, tent = this.tent.position, j = this.jeep.pos;
-    pos.set(mid.x - Math.sin(a) * BACK, mid.y + EYE, mid.z - Math.cos(a) * BACK);
+    const a = this.az + 0.09 * Math.sin(this.since * 0.07), { mid, pos, at } = this, tent = this.tent.position, j = this.jeep.pos, home = this.jeep.kind.home, back = home ? HOME.back : BACK;
+    pos.set(mid.x - Math.sin(a) * back, mid.y + (home ? HOME.eye : EYE), mid.z - Math.cos(a) * back);
     pos.y = Math.max(pos.y, this.T.groundAt(pos.x, pos.z) + 2);
     // up at the stars as far as keeps the foot of the tent and the jeep's wheels in the picture
-    const down = Math.max(...[tent, j].map((p) => Math.atan2(pos.y - p.y + 0.1, Math.max(3, Math.hypot(p.x - pos.x, p.z - pos.z) - 1.9))));
+    const down = Math.max(...[tent, j].map((p) => Math.atan2(pos.y - p.y + 0.1, Math.max(3, Math.hypot(p.x - pos.x, p.z - pos.z) - (home ? 3.2 : 1.9)))));
     const pitch = Math.min(view === 'south' ? 0.3 : 0.12, Math.atan(HALF * 0.93) - down);
     this.pitch += (pitch - this.pitch) * Math.min(1, dt * 0.7);
     at.set(pos.x + Math.sin(a) * 60, pos.y + Math.tan(this.pitch) * 60, pos.z + Math.cos(a) * 60);
@@ -427,18 +456,19 @@ export class Camp {
 
   /** the best way to look near `want`: the tent in sight, nothing in front of it, and the sky not all mountain */
   aim(want: number) {
-    const { mid, T, jeep } = this, tent = this.tent.position;
+    const { mid, T, jeep } = this, tent = this.tent.position, home = jeep.kind.home, back = home ? HOME.back : BACK, eye = home ? HOME.eye : EYE;
     let best = want, least = 1e9;
     for (let k = -5; k <= 5; k++) {
-      const a = want + k * 0.2, sx = Math.sin(a), cz = Math.cos(a), x = mid.x - sx * BACK, z = mid.z - cz * BACK;
+      const a = want + k * 0.2, sx = Math.sin(a), cz = Math.cos(a), x = mid.x - sx * back, z = mid.z - cz * back;
       let cost = Math.abs(k) * 0.2;
-      const y = Math.max(mid.y + EYE, T.groundAt(x, z) + 2);
+      const y = Math.max(mid.y + eye, T.groundAt(x, z) + 2);
       if (y > mid.y + 5) cost += 1.5; // (up on a bank, looking down)
       if (!this.colliders.free(x, z, 1)) cost += 2;
       for (const f of [0.25, 0.5, 0.75]) if (T.groundAt(lerp(x, tent.x, f), lerp(z, tent.z, f)) > lerp(y, tent.y + 0.6, f)) cost += 1.5;
       // the jeep between the eye and the tent
       const dx = tent.x - x, dz = tent.z - z, l = Math.hypot(dx, dz), q = clamp(((jeep.pos.x - x) * dx + (jeep.pos.z - z) * dz) / (l * l), 0, 1);
-      if (q < 0.95) cost += 1.4 * (1 - smoothstep(Math.hypot(x + dx * q - jeep.pos.x, z + dz * q - jeep.pos.z), 1.2, 2.8));
+      if (home) cost += 1.2 * smoothstep((sx * (tent.x - jeep.pos.x) + cz * (tent.z - jeep.pos.z)) / home.awning[0], -0.3, 0.5); // (it hides its awning from behind)
+      else if (q < 0.95) cost += 1.4 * (1 - smoothstep(Math.hypot(x + dx * q - jeep.pos.x, z + dz * q - jeep.pos.z), 1.2, 2.8));
       let sky = 0;
       for (let r = 40; r < 5000; r *= 1.3) sky = Math.max(sky, (T.groundAt(x + sx * r, z + cz * r) - y) / r);
       cost += 2 * smoothstep(sky, 0.3, 0.6);

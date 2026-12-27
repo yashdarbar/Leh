@@ -67,9 +67,10 @@ From the reference set, region by region:
 
 ### Other vehicles
 
-The jeep is the default. Others can be picked on the start screen, or with `J` when you stand still. So far there is the motorcycle; a camper van and a pickup are planned in `VEHICLES.md`.
+The jeep is the default. Others can be picked on the start screen, or with `J` when you stand still. So far there are the motorcycle and the camper van; a pickup is planned in `VEHICLES.md`.
 
 - **Motorcycle:** light and quick. It leans into bends and balances itself, and its rider puts a foot down when it stops. A hard crash throws it over, and `R` picks it up. You camp beside it with the same tent.
+- **Camper van:** heavy and slow, best on the road, and it leans in bends. You sleep inside: the roof goes up, an awning comes out and the windows are lit, so it needs no tent.
 
 ### Breakdowns and repairs
 
@@ -262,7 +263,7 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
-Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). `K` opens the photo mode, and `J` changes the vehicle when you stand still. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), `?weather=grey` for a grey day (`fair`, or `clear` for always the same plain day), `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right), or `?vehicle=motorcycle` (or `jeep`) to pick a vehicle by name. Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). `K` opens the photo mode, and `J` changes the vehicle when you stand still. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), `?weather=grey` for a grey day (`fair`, or `clear` for always the same plain day), `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right), or `?vehicle=motorcycle` (or `van`, or `jeep`) to pick a vehicle by name. Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 

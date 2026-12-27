@@ -6,26 +6,28 @@
 // those same formulas, so it follows their curves. What the rest of the game knows of the jeep stays put: the wheels,
 // the lamps, the spare, the chassis rails (the jack goes under them) and the rack's rails (the lantern hangs there).
 //
+// (How sheets, lines and pipes are made is shared with the camper van, vanmodel.ts.)
+//
 // Body frame as in vehicle.ts: +x left, +y up, +z forward. Only the +x half is worked out; `two` adds its mirror image.
 import * as THREE from 'three';
 import { Parts, box, cyl, rb as rounded } from './parts';
 import { WHEELS } from './vehicle';
 
-type P3 = [number, number, number];
-type P2 = [number, number];
+export type P3 = [number, number, number];
+export type P2 = [number, number];
 /** a surface: a point for every u, v */
-type Face = (u: number, v: number) => P3;
+export type Face = (u: number, v: number) => P3;
 export type Mats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'glass' | 'vinyl' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'canvas' | 'seat' | 'red' | 'olive' | 'orange' | 'plate', THREE.Material>;
 
 const { clamp, lerp, smoothstep, smootherstep } = THREE.MathUtils;
 const PI = Math.PI;
 /** (thin strips get by with a simpler rounding) */
 const rb = (w: number, h: number, d: number, r: number, seg = Math.min(w, h, d) < 0.05 ? 1 : 2) => rounded(w, h, d, r, seg);
-const span = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
+export const span = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
 // --- how sheets, lines and pipes are made -------------------------------------------------------------------
 /** a smooth curve through points (x rising) that never overshoots them */
-function through(p: P2[]) {
+export function through(p: P2[]) {
   const d = p.slice(1).map(([x, y], i) => (y - p[i][1]) / (x - p[i][0]));
   const m = p.map((_, i) => (i === 0 ? d[0] : i === d.length ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
   return (x: number) => {
@@ -50,7 +52,7 @@ function facing(f: Face, u: number, v: number, [u0, u1, v0, v1]: number[]): THRE
 }
 
 /** a curved panel over us × vs (both rising), facing away from the point `from` */
-function sheet(f: Face, us: number[], vs: number[], from: P3 = [0, 1, 0]) {
+export function sheet(f: Face, us: number[], vs: number[], from: P3 = [0, 1, 0]) {
   const n = us.length, pos: number[] = [], nor: number[] = [], idx: number[] = [], over = [us[0], us[n - 1], vs[0], vs[vs.length - 1]];
   let out = 0;
   for (const v of vs) for (const u of us) {
@@ -70,7 +72,7 @@ function sheet(f: Face, us: number[], vs: number[], from: P3 = [0, 1, 0]) {
 }
 
 /** f, lifted off itself by `off` (away from `from`) */
-function raised(f: Face, off: number, from: P3): Face {
+export function raised(f: Face, off: number, from: P3): Face {
   return (u, v) => {
     const p = f(u, v), q = facing(f, u, v, [u - 1, u + 1, v - 1, v + 1]), s = q.x * (p[0] - from[0]) + q.y * (p[1] - from[1]) + q.z * (p[2] - from[2]) < 0 ? -off : off;
     return [p[0] + q.x * s, p[1] + q.y * s, p[2] + q.z * s];
@@ -78,7 +80,7 @@ function raised(f: Face, off: number, from: P3): Face {
 }
 
 /** a thin line laid on f along a path in its u, v: a shut line, a seam */
-function line(f: Face, path: P2[], w: number, off = 0.002, from: P3 = [0, 1, 0]) {
+export function line(f: Face, path: P2[], w: number, off = 0.002, from: P3 = [0, 1, 0]) {
   const on = raised(f, off, from), pos: number[] = [], nor: number[] = [], idx: number[] = [], q = new THREE.Vector3(), t = new THREE.Vector3();
   path.forEach(([u, v], i) => {
     const p = on(u, v), n = q.set(...p).sub(t.set(...f(u, v))).normalize().clone(), a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
@@ -95,21 +97,21 @@ function line(f: Face, path: P2[], w: number, off = 0.002, from: P3 = [0, 1, 0])
 }
 
 /** once round a rounded rectangle, k in 0..4 (a corner at every whole number), and the same on the square it is cut from */
-function around(k: number, n: number): [P2, P2] {
+export function around(k: number, n: number): [P2, P2] {
   const i = Math.floor(k) % 4, q = -1 + 2 * (k - Math.floor(k)), [x, y] = ([[1, q], [-q, 1], [-1, -q], [q, -1]] as P2[])[i];
   const s = Math.pow(Math.abs(x) ** n + Math.abs(y) ** n, -1 / n);
   return [[x * s, y * s], [x, y]];
 }
-const ROUND = [0, 1, 2, 3].flatMap((i) => span(0, 1, 6).slice(0, 6).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
+export const ROUND = [0, 1, 2, 3].flatMap((i) => span(0, 1, 6).slice(0, 6).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
 /** a rounded patch on f, middle c and half size h in its u, v */
-const pad = (f: Face, c: P2, h: P2, off: number, n = 5, from: P3 = [0, 1, 0]) => {
+export const pad = (f: Face, c: P2, h: P2, off: number, n = 5, from: P3 = [0, 1, 0]) => {
   const on = raised(f, off, from);
   return sheet((k, t) => { const [p] = around(k, n); return on(c[0] + h[0] * p[0] * t, c[1] + h[1] * p[1] * t); }, ROUND, [0, 0.5, 1], from);
 };
 
 const curve = (p: P3[], closed = false) => new THREE.CatmullRomCurve3(p.map((q) => new THREE.Vector3(...q)), closed, 'centripetal');
-const pipe = (p: P3[], r: number, seg = p.length * 4, closed = false, sides = 8) => new THREE.TubeGeometry(curve(p, closed), seg, r, sides, closed);
-const straight = (a: P3, b: P3, r: number, sides = 8) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, sides);
+export const pipe = (p: P3[], r: number, seg = p.length * 4, closed = false, sides = 8) => new THREE.TubeGeometry(curve(p, closed), seg, r, sides, closed);
+export const straight = (a: P3, b: P3, r: number, sides = 8) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, sides);
 /** the mirror image on the jeep's other side */
 function flipX(geo: THREE.BufferGeometry) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();

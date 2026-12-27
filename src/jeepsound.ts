@@ -10,11 +10,10 @@
 // rocks and squeal when they slide. Then the wind, the water, the springs, the body hitting things, and the horn.
 //
 // The motorcycle (SIG.motor 1) has an engine of its own, one cylinder (Single); the rest it shares with the jeep, lighter.
+// The camper van (SIG.motor 2) has a bigger, slower one of the jeep's kind: the same four cylinders, by other numbers (FOUR).
 //
 // This file knows nothing of the browser: sound.worklet.ts runs it on the browser's audio thread, so a slow frame
 // never makes it stutter, and it can be run and measured on its own.
-// the same as in vehicle.ts (not imported: that would bring the whole of three.js onto the audio thread)
-const IDLE = 850, REDLINE = 4200;
 
 /** what the game tells it, every frame */
 export const SIG = {
@@ -38,7 +37,7 @@ export const SIG = {
   flat: 23, leak: 24, tool: 25,
   /** the gust going by, as in the grass and the flags (wind.ts): 0 in a lull, about 1 in a gust */
   gust: 26,
-  /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle) */
+  /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle), 2 a big slow diesel (the van) */
   motor: 27,
 } as const;
 export const SIGNALS = 28;
@@ -46,9 +45,35 @@ export const SIGNALS = 28;
 export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5 } as const;
 
 const LEVEL = 0.8; // the whole mix
-// no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes
-// differ in length
-const STRONG = [1.2, 0.85, 1.08, 0.87], LATE = [0, 0.0009, 0.0014, 0.0004];
+/** a four-cylinder diesel, by its numbers */
+interface Four {
+  /** rpm: idling, and the most (the same as in jeep.ts and van.ts; not imported: that would bring the whole of three.js onto the audio thread) */
+  idle: number; top: number;
+  /** no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes differ in length */
+  strong: number[]; late: number[];
+  /** how uneven the bangs are; the pipe, there and back: from the engine to its tail, and to the silencer (seconds) */
+  rough: number; pipe: [number, number];
+  /** how much of it is deep, and how much a small speaker can play, against the jeep's */
+  deep: number; warm: number;
+  /** what the silencer lets by (Hz, idling and pulling hard), and how loud the knock is */
+  mute: [number, number]; knock: number;
+  /** the notes of the block's iron and of the hollow body over the pipe, against the jeep's */
+  iron: number; body: number;
+  /** the turbo: from what rpm it blows, and its note when hardly turning; the fan's note against the jeep's, and how loud */
+  blow: [number, number]; whistle: number; fan: [number, number];
+  /** the starter: how fast it turns the engine, how long until that catches, its note, and the jump when it has caught */
+  crank: number; catch: number; saw: number; flare: number;
+  /** the two notes of the horn */
+  horn: [number, number];
+}
+const FOUR: { [motor: number]: Four } = {
+  0: { idle: 850, top: 4200, strong: [1.2, 0.85, 1.08, 0.87], late: [0, 0.0009, 0.0014, 0.0004], rough: 0.1, pipe: [0.0102, 0.0027], deep: 1, warm: 1, mute: [380, 900], knock: 1, iron: 1, body: 1,
+    blow: [1150, 2500], whistle: 1500, fan: [1, 1], crank: 235, catch: 0.72, saw: 590, flare: 620, horn: [396, 498] },
+  2: { idle: 750, top: 3600, strong: [1.12, 0.9, 1.16, 0.82], late: [0, 0.0014, 0.0006, 0.002], rough: 0.13, pipe: [0.0149, 0.0036], deep: 0.72, warm: 1.5, mute: [330, 720], knock: 1.3, iron: 0.8, body: 0.76,
+    blow: [1050, 1900], whistle: 1250, fan: [0.8, 1.5], crank: 195, catch: 0.9, saw: 470, flare: 480, horn: [311, 392] },
+};
+/** the iron of the block, the knock (broad bands, or it would ring like bells); the hollow of the body and floor over the exhaust */
+const BLOCK = [[880, 1.5], [1480, 1.8], [1960, 5], [2700, 1.5], [4600, 1.2]], HOLLOW = [[140, 1.2], [290, 1.3], [520, 1.3]];
 // the body's panels, tapped: note, how long it rings, how loud
 const PLATE = [[205, 0.05, 0.8], [331, 0.042, 0.75], [517, 0.036, 0.7], [866, 0.028, 0.6], [1430, 0.02, 0.5], [2510, 0.012, 0.4]];
 // and the notes of a whole car's worth of them, for a crash or a scrape: many, and in no order an ear could follow
@@ -265,8 +290,8 @@ export class JeepSound {
   private hornA = 0; private h1 = 0; private h2 = 0;
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
-  /** the motorcycle's engine, once there is one to be heard */
-  private single: Single | null = null; private motor = 0;
+  /** the motorcycle's engine, once there is one to be heard; whose is running (SIG.motor); and the numbers of a four */
+  private single: Single | null = null; private motor = 0; private four = FOUR[0];
   // buses for one block
   private bay = new Float64Array(N); private ex = new Float64Array(N); private hit = new Float64Array(N); private far = new Float64Array(N);
   private rl = new Float64Array(N); private rr = new Float64Array(N); private wl = new Float64Array(N); private wr = new Float64Array(N);
@@ -287,10 +312,8 @@ export class JeepSound {
     for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
     this.crash = new Crash(sr);
     this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
-    // the iron of the block: the knock (broad bands, or it would ring like bells)
-    this.iron = [band(880, 1.5), band(1480, 1.8), band(1960, 5), band(2700, 1.5), band(4600, 1.2)];
-    // the hollow of the body and floor over the exhaust
-    this.body = [band(140, 1.2), band(290, 1.3), band(520, 1.3)];
+    this.iron = BLOCK.map(([f, q]) => band(f, q));
+    this.body = HOLLOW.map(([f, q]) => band(f, q));
     this.plate = PLATE.map(([f, d, g]) => ring(f, d, g));
     this.skin = PANEL.map((f) => ring(f, dead(f), 0.28));
     this.stones = Array.from({ length: 5 }, () => ring(1500, 0.006, 1));
@@ -307,20 +330,28 @@ export class JeepSound {
   /** 0..1 */
   private r01() { return this.rnd() * 0.5 + 0.5; }
 
+  /** this one's engine from now on */
+  private fit(motor: number) {
+    this.motor = motor;
+    if (motor === 1) { this.single ??= new Single(this.sr); return; }
+    const o = this.four = FOUR[motor] ?? FOUR[0];
+    BLOCK.forEach(([f, q], j) => this.iron[j].set(f * o.iron, q));
+    HOLLOW.forEach(([f, q], j) => this.body[j].set(f * o.body, q));
+  }
+
   /** the newest readings; the first ones start the engine */
   set(p: ArrayLike<number>) {
     this.want.set(p);
     this.since = 0;
     const w = this.want;
-    if (this.state === 'off') { this.state = 'cranking'; this.crankT = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.motor = w[SIG.motor]; this.lastGear = w[SIG.gear]; this.lastHand = w[SIG.handbrake]; this.wasDepth = w[SIG.depth]; }
+    if (this.state === 'off') { this.state = 'cranking'; this.crankT = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.fit(w[SIG.motor]); this.lastGear = w[SIG.gear]; this.lastHand = w[SIG.handbrake]; this.wasDepth = w[SIG.depth]; }
     // another vehicle: its engine is started
-    if (w[SIG.motor] !== this.motor) { this.motor = w[SIG.motor]; this.state = 'cranking'; this.crankT = this.fire = this.rpm = this.flare = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.lastGear = w[SIG.gear]; }
-    if (this.motor && !this.single) this.single = new Single(this.sr);
-    this.crash.light = this.motor;
+    if (w[SIG.motor] !== this.motor) { this.fit(w[SIG.motor]); this.state = 'cranking'; this.crankT = this.fire = this.rpm = this.flare = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.lastGear = w[SIG.gear]; }
+    this.crash.light = this.motor === 1 ? 1 : 0;
     // the springs: a thump, and what hangs on the jeep rattles
     if (w[SIG.bump] > 0.55 && this.bumpWait <= 0) {
       const k = Math.min(1, (w[SIG.bump] - 0.4) / 4.5);
-      if (this.motor) this.thump(0.27 * k ** 1.15, 112 - 24 * k); else this.thump(0.5 * k ** 1.15, 74 - 18 * k);
+      if (this.motor === 1) this.thump(0.27 * k ** 1.15, 112 - 24 * k); else if (this.motor === 2) this.thump(0.54 * k ** 1.15, 64 - 15 * k); else this.thump(0.5 * k ** 1.15, 74 - 18 * k);
       this.bumpWait = 0.1;
     }
     if (w[SIG.crash] > 0.6 && this.crashWait <= 0) {
@@ -365,7 +396,7 @@ export class JeepSound {
     this.wob += (this.wobTo - this.wob) * Math.min(1, dt * 7);
 
     this.crankshaft(dt);
-    if (this.motor && this.single) {
+    if (this.motor === 1 && this.single) {
       if (this.state === 'cranking') this.single.start(n, this.crankT, this.rpm, this.bay);
       this.single.run(n, this.rpm, s[SIG.load], this.fire, s[SIG.wheel] * (1 - s[SIG.afloat]), this.ex, this.bay);
     } else {
@@ -393,7 +424,7 @@ export class JeepSound {
       this.flare = 0;
       return;
     }
-    if (this.state === 'cranking' && this.motor) { // (a small engine: it catches sooner, and jumps up higher)
+    if (this.state === 'cranking' && this.motor === 1) { // (a small engine: it catches sooner, and jumps up higher)
       this.crankT += dt;
       this.rpm = 330 * Math.min(1, this.crankT / 0.06);
       if (this.crankT > 0.56) { this.state = 'running'; this.flare = 1300; this.rpm1 = this.rpm; }
@@ -401,8 +432,8 @@ export class JeepSound {
     }
     if (this.state === 'cranking') {
       this.crankT += dt;
-      this.rpm = 235 * Math.min(1, this.crankT / 0.08);
-      if (this.crankT > 0.72) { this.state = 'running'; this.flare = 620; this.rpm1 = this.rpm; }
+      this.rpm = this.four.crank * Math.min(1, this.crankT / 0.08);
+      if (this.crankT > this.four.catch) { this.state = 'running'; this.flare = this.four.flare; this.rpm1 = this.rpm; }
       return;
     }
     this.fire = Math.min(1, this.fire + dt / 0.09);
@@ -414,20 +445,20 @@ export class JeepSound {
   }
 
   private engine(n: number) {
-    const { s, sr, bay, ex, amp, luck, pipe, iron, body } = this;
-    const rpm = this.rpm, rn = clamp((rpm - IDLE) / (REDLINE - IDLE), 0, 1);
+    const { s, sr, bay, ex, amp, luck, pipe, iron, body, four } = this, { strong, late: lag } = four;
+    const rpm = this.rpm, rn = clamp((rpm - four.idle) / (four.top - four.idle), 0, 1);
     const load = s[SIG.load], pull = clamp(load, 0, 1.15), over = clamp(-load * 9, 0, 1) * smooth(rpm, 1100, 1900);
     const inc = rpm / 120 / sr;
     // the puff: sharper the harder it pulls
     const a = (0.15 + 0.07 * rn) * (1 - 0.22 * pull), puff = (this.state === 'cranking' ? 0.2 : this.fire * (0.64 + 0.36 * pull)) * (1 - 0.05 * over);
     const hiss = 0.12 + 0.3 * pull + 0.12 * rn;
     const bang = this.fire * (1 + 0.2 * pull) * (1 - 0.82 * over) * (1 - 0.34 * rn), bangK = Math.exp(-1 / ((0.0032 - 0.0014 * rn) * sr));
-    const rough = 0.1 + 0.05 * (1 - rn);
-    const D1 = Math.round(sr * 0.0102), D2 = Math.round(sr * 0.0027), P = pipe.length;
+    const rough = four.rough + 0.05 * (1 - rn), hard = 0.36 * four.knock, harder = 0.3 * four.knock;
+    const D1 = Math.round(sr * four.pipe[0]), D2 = Math.round(sr * four.pipe[1]), P = pipe.length;
     const wet = s[SIG.afloat];
-    this.muff.set(lerp(380, 900, pull * 0.7 + rn * 0.3) * (1 - 0.5 * wet), 0.62);
+    this.muff.set(lerp(four.mute[0], four.mute[1], pull * 0.7 + rn * 0.3) * (1 - 0.5 * wet), 0.62);
     const kP = 1 - Math.exp((-TAU * 950) / sr), kH = 1 - Math.exp((-TAU * 60) / sr), kH2 = 1 - Math.exp((-TAU * 30) / sr);
-    const warm = 0.58 - 0.28 * pull, growl = 1.1 + 1.1 * pull, late = rpm / 30;
+    const deep = 0.17 * four.deep, chest = 0.14 * four.deep, warm = (0.58 - 0.28 * pull) * four.warm, growl = 1.1 + 1.1 * pull, late = rpm / 30;
     let { ph, cyl, knock, pipeAt, pipeLp, hdrLp, exHp, exHp2 } = this;
     for (let i = 0; i < n; i++) {
       ph += inc;
@@ -436,9 +467,9 @@ export class JeepSound {
       if (c !== cyl) {
         // the next cylinder fires: each has its own strength, and each bang its own luck
         cyl = c;
-        amp[c] = STRONG[c] * (1 + rough * this.rnd());
-        this.luck[c] = Math.max(0, late * LATE[c] + 0.035 * this.r01());
-        knock += bang * STRONG[(c + 1) & 3] * (0.78 + 0.44 * this.r01());
+        amp[c] = strong[c] * (1 + rough * this.rnd());
+        this.luck[c] = Math.max(0, late * lag[c] + 0.035 * this.r01());
+        knock += bang * strong[(c + 1) & 3] * (0.78 + 0.44 * this.r01());
         this.piloted = false;
       } else if (x > 0.93 && !this.piloted) { this.piloted = true; knock += bang * 0.3 * this.r01(); } // the first small squirt of fuel
       const nz = this.rnd();
@@ -458,7 +489,7 @@ export class JeepSound {
       exHp2 += (y - exHp2) * kH2; y -= exHp2;
       const e = soft(y * growl);
       // (the warm part is the bass a small speaker can still play: the puffs' overtones between 150 and 500 Hz)
-      ex[i] += 0.17 * e + 0.14 * this.chest.tick(e) + warm * this.warm.tick(soft(y * 5));
+      ex[i] += deep * e + chest * this.chest.tick(e) + warm * this.warm.tick(soft(y * 5));
       // the knock in the iron
       knock *= bangK;
       const k = knock * (0.06 + 0.94 * nz);
@@ -466,21 +497,21 @@ export class JeepSound {
       for (let j = 0; j < 5; j++) b += iron[j].tick(k) * IRON[j];
       let h = 0;
       for (let j = 0; j < 3; j++) h += body[j].tick(e);
-      bay[i] += (0.36 + 0.3 * pull) * b + 0.16 * h;
+      bay[i] += (hard + harder * pull) * b + 0.16 * h;
     }
     this.ph = ph; this.cyl = cyl; this.knock = knock; this.pipeAt = pipeAt; this.pipeLp = pipeLp; this.hdrLp = hdrLp; this.exHp = exHp; this.exHp2 = exHp2;
   }
 
   /** what turns with the engine: valve gear, fan, turbo, gears; and the starter motor */
   private extras(n: number) {
-    const { s, sr, bay } = this;
-    const rpm = this.rpm, rn = clamp((rpm - IDLE) / (REDLINE - IDLE), 0, 1), pull = clamp(s[SIG.load], 0, 1.15);
+    const { s, sr, bay, four } = this;
+    const rpm = this.rpm, rn = clamp((rpm - four.idle) / (four.top - four.idle), 0, 1), pull = clamp(s[SIG.load], 0, 1.15);
     if (this.state === 'cranking') {
       // it labours against each compression
-      const up = Math.min(1, this.crankT / 0.03), out = clamp((0.76 - this.crankT) / 0.05, 0, 1), inc = rpm / 120 / sr;
+      const up = Math.min(1, this.crankT / 0.03), out = clamp((four.catch + 0.04 - this.crankT) / 0.05, 0, 1), inc = rpm / 120 / sr;
       for (let i = 0; i < n; i++) {
         const c = 0.5 + 0.5 * Math.cos(TAU * 4 * (this.ph + i * inc));
-        const f = 590 * (1 - 0.17 * c) * (0.55 + 0.45 * up);
+        const f = four.saw * (1 - 0.17 * c) * (0.55 + 0.45 * up);
         this.ph1 += f / sr; this.ph1 -= this.ph1 | 0;
         this.ph2 += (f * 2.94) / sr; this.ph2 -= this.ph2 | 0;
         const saw = this.ph1 * 2 - 1;
@@ -489,18 +520,18 @@ export class JeepSound {
       return;
     }
     // the turbo takes a moment to spin up, and sighs when you lift off
-    const boost = clamp(pull * 1.05, 0, 1) * smooth(rpm, 1150, 2500), dt = n / sr;
+    const boost = clamp(pull * 1.05, 0, 1) * smooth(rpm, four.blow[0], four.blow[1]), dt = n / sr;
     if (boost < this.spool - 0.25 && this.spool > 0.45) this.sigh = Math.max(this.sigh, this.spool * 0.8);
     this.spool += (boost - this.spool) * Math.min(1, dt / (boost > this.spool ? 0.55 : 0.32));
     this.sigh *= Math.exp(-dt / 0.11);
-    const sp = this.spool, tf = 1500 + 2100 * sp + 500 * rn, ta = this.fire * (0.0004 + 0.0022 * sp * sp); // (barely a whistle: a loud one sounds like a mosquito)
+    const sp = this.spool, tf = four.whistle + 2100 * sp + 500 * rn, ta = this.fire * (0.0004 + 0.0022 * sp * sp); // (barely a whistle: a loud one sounds like a mosquito)
     this.hiss.set(tf * 0.82, 1.1);
     this.intake.set(330 + 520 * rn, 0.9);
-    this.fan.set(260 + 420 * rn, 0.55);
+    this.fan.set((260 + 420 * rn) * four.fan[0], 0.55);
     // the gears: loud in low range and reverse, where they are cut straight; the final drive hums at speed
     const shaft = (s[SIG.wheel] / 0.42 / TAU) * 6.6, straight = this.want[SIG.gear] <= 0 ? 1 : 0;
     const gf = shaft * (straight ? 31 : 12), ga = (straight ? 0.016 : 0.004) * smooth(s[SIG.wheel], 0.6, straight ? 3.5 : 16) * (0.45 + 0.55 * Math.min(1, Math.abs(s[SIG.load]) * 1.3)) * (1 - 0.6 * s[SIG.afloat]);
-    const mechA = this.fire * (0.022 + 0.045 * rn * rn), fanA = this.fire * (0.012 + 0.11 * rn * rn), inA = this.fire * (0.012 + 0.2 * pull * (0.25 + 0.75 * rn));
+    const mechA = this.fire * (0.022 + 0.045 * rn * rn), fanA = this.fire * (0.012 + 0.11 * rn * rn) * four.fan[1], inA = this.fire * (0.012 + 0.2 * pull * (0.25 + 0.75 * rn));
     const hs = 0.012 * sp * sp + 0.035 * this.sigh;
     for (let i = 0; i < n; i++) {
       const suck = 0.5 + 0.5 * Math.cos(TAU * (this.ph * 4 + 0.35));
@@ -519,7 +550,7 @@ export class JeepSound {
   private tyres(n: number) {
     const { s, sr, rl, rr } = this, v = s[SIG.speed], tar = s[SIG.tar], gravel = s[SIG.gravel], land = s[SIG.land], dry = 1 - 0.7 * clamp(s[SIG.depth] * 3, 0, 1);
     // tar: a broad roar that rises with speed, and the hum of the tread blocks
-    const roar = tar * dry * (this.motor ? 0.36 : 0.62) * Math.pow(clamp(v / 28, 0, 1.3), 1.45);
+    const roar = tar * dry * (this.motor === 1 ? 0.36 : 0.62) * Math.pow(clamp(v / 28, 0, 1.3), 1.45);
     if (roar > 1e-5) {
       this.tarL.set(560 + 17 * v, 0.55); this.tarR.set(585 + 17 * v, 0.55);
       const hf = (s[SIG.wheel] / 0.42 / TAU) * 27, ha = tar * dry * 0.034 * smooth(v, 4, 24), dark = 1 - Math.exp((-TAU * 900) / sr);
@@ -700,7 +731,7 @@ export class JeepSound {
     const { s, sr, bay, far } = this;
     if (s[SIG.horn] < 0.002 && this.hornA < 0.002) return;
     this.hornA = s[SIG.horn];
-    if (this.motor) { // (the motorcycle has one, and a small one)
+    if (this.motor === 1) { // (the motorcycle has one, and a small one)
       for (let i = 0; i < n; i++) {
         this.h1 += 442 / sr; this.h1 -= this.h1 | 0;
         const x = soft(3.4 * Math.sin(TAU * this.h1) + 1.4 * Math.sin(2 * TAU * this.h1) + 0.9 * Math.sin(3 * TAU * this.h1)), y = this.hornA * (0.07 * x + 0.42 * this.hornB.tick(x));
@@ -708,8 +739,9 @@ export class JeepSound {
       }
       return;
     }
+    const [low, high] = this.four.horn;
     for (let i = 0; i < n; i++) {
-      this.h1 += 396 / sr; this.h1 -= this.h1 | 0; this.h2 += 498 / sr; this.h2 -= this.h2 | 0;
+      this.h1 += low / sr; this.h1 -= this.h1 | 0; this.h2 += high / sr; this.h2 -= this.h2 | 0;
       const x = soft(2.6 * Math.sin(TAU * this.h1) + 0.9 * Math.sin(2 * TAU * this.h1)) + soft(2.6 * Math.sin(TAU * this.h2) + 0.9 * Math.sin(2 * TAU * this.h2));
       const y = this.hornA * (0.1 * x + 0.34 * this.hornB.tick(x));
       bay[i] += y; far[i] += y * 0.45;
