@@ -32,8 +32,8 @@ export const SIG = {
   horn: 20, handbrake: 21,
   /** 1 while the engine is switched on */
   engine: 22,
-  /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it: the number changes with
-   *  every knock, and the last digit says which (TAP) */
+  /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it, or your feet: the number
+   *  changes with every knock, and the last digit says which (TAP) */
   flat: 23, leak: 24, tool: 25,
   /** the gust going by, as in the grass and the flags (wind.ts): 0 in a lull, about 1 in a gust */
   gust: 26,
@@ -41,8 +41,8 @@ export const SIG = {
   motor: 27,
 } as const;
 export const SIGNALS = 28;
-/** the sounds of changing a wheel */
-export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5 } as const;
+/** the sounds of changing a wheel; and a step on foot, on gravel, on stone or in water */
+export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8 } as const;
 
 const LEVEL = 0.8; // the whole mix
 /** a four-cylinder diesel, by its numbers */
@@ -290,6 +290,7 @@ export class JeepSound {
   private hornA = 0; private h1 = 0; private h2 = 0;
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
+  private footT = 9; private footA = 0; private stone = false; private sole: Band;
   /** the motorcycle's engine, once there is one to be heard; whose is running (SIG.motor); and the numbers of a four */
   private single: Single | null = null; private motor = 0; private four = FOUR[0];
   // buses for one block
@@ -311,6 +312,7 @@ export class JeepSound {
     const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
     for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
     this.crash = new Crash(sr);
+    this.sole = band(1900, 0.6);
     this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
     this.iron = BLOCK.map(([f, q]) => band(f, q));
     this.body = HOLLOW.map(([f, q]) => band(f, q));
@@ -371,6 +373,8 @@ export class JeepSound {
       else if (k === TAP.wheel) { this.thump(0.17, 88); this.clunkIn = Math.max(this.clunkIn, 0.25); }
       else if (k === TAP.iron) { this.clunkIn = Math.max(this.clunkIn, 0.7); this.crashEnv = Math.max(this.crashEnv, 0.16); }
       else if (k === TAP.down) { this.thump(0.15, 62); this.creak = 0.7; }
+      else if (k === TAP.wade) this.splash = Math.max(this.splash, 0.16);
+      else if (k === TAP.step || k === TAP.stone) { this.footT = 0; this.footA = 0.8 + 0.4 * this.r01(); this.stone = k === TAP.stone; }
     }
     // into the water at speed
     if (w[SIG.depth] > 0.12 && this.wasDepth <= 0.12) this.splash = Math.max(this.splash, Math.min(1, w[SIG.speed] / 11));
@@ -408,6 +412,7 @@ export class JeepSound {
     this.wind(n, dt);
     this.water(n, dt);
     this.knocks(n, dt);
+    this.feet(n);
     this.smash(n);
     this.horn(n);
     this.mix(L, R, o, n);
@@ -711,6 +716,21 @@ export class JeepSound {
       y += tick2[0].tick(i === 0 ? tk : 0) + tick2[1].tick(i === 0 ? tk : 0) + tick2[2].tick(i === 0 ? cl : 0) + tick2[3].tick(i === 0 ? cl : 0);
       hit[i] += y;
       this.far[i] += y * 0.25;
+    }
+  }
+
+  /** A step: the heel, then the sole rolling off. On gravel it crunches, on stone it is short and dull. It goes where the
+   *  wind goes, as it is with you and not over where the jeep stands. */
+  private feet(n: number) {
+    if (this.footT > 0.4) return;
+    const { sr, wl, wr, stone, sole } = this, a = this.footA * (stone ? 0.11 : 0.085), d = stone ? 0.014 : 0.042;
+    sole.set(stone ? 620 : 1900, stone ? 0.9 : 0.6);
+    for (let i = 0; i < n; i++) {
+      const t = (this.footT += 1 / sr), u = t - 0.12, grain = stone ? 1 : this.r01() < 0.3 ? 1.6 : 0.35;
+      const e = Math.min(1, t / 0.004) * Math.exp(-t / d) + (u > 0 ? 0.55 * Math.min(1, u / 0.012) * Math.exp(-u / (d * 1.5)) : 0);
+      const y = sole.tick(this.rnd() * grain * e * a);
+      const x = y + 0.6 * sole.low;
+      wl[i] += x; wr[i] += x;
     }
   }
 

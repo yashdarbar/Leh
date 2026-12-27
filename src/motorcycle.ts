@@ -174,6 +174,8 @@ export class Motorcycle extends Ride {
   }
   /** in the tent for the night, or out again */
   sleep(yes: boolean) { this.hidden = yes; }
+  /** off it and walking about: it stands on its side stand, with nobody on it */
+  leave(yes: boolean) { this.balance.leave = this.hidden = yes; }
   /** the camp is packed: into the saddle */
   ready() {
     if (!this.away) return;

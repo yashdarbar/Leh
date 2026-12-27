@@ -752,6 +752,29 @@ The plan, step by step, is number 22 in `NEXT.md`.
 
 **File:** `src/rider.ts`.
 
+**Step 3, get out and walk** (28 December 2026). Stop, press `X`, and you stand beside the vehicle and see through your own eyes, everywhere in the game.
+
+- [x] `W` `A` `S` `D` or the arrows walk, the mouse turns your head, `Shift` runs. You are slower uphill, backwards and in water.
+- [x] The vehicle stays where you left it, its engine and lamps off. On the motorcycle nobody sits on it, and it leans on its side stand.
+- [x] `X` beside it gets you in again, with the camera you had before. `R` brings you back beside it from anywhere, so you can't get lost or stuck.
+- [x] Buildings are solid as they really stand, not as circles: you walk along a wall, up the steps, and between pillars. At Hemis: up through the gate, round the court, into the galleries and up to the doors of the hall. (The doors open in step 4.)
+- [x] Mountainsides steeper than about 48° can't be climbed. All nine summits can be reached on foot, and count.
+- [x] Water: you wade in up to the waist and no further.
+- [x] At night the vehicle's lamps go out and you wear a head torch. The game still has only one real lamp.
+- [x] Footsteps: gravel, stone and water.
+- [x] The height, the little map, the big map, the logbook and photo mode go by where you stand. The speed, gear and rpm are put away.
+- [x] Camping, a flat tyre and another vehicle (`J`) wait until you are back in. `X` does nothing while you move, float, lie on your side, camp or change a wheel, and the game says why.
+
+**The same as before:** driving. The circles that stop a vehicle are the same, and all three vehicles drive the same test to the same millionth of a metre.
+
+**Not there:** you have no body and no shadow when you look down. The platform of the Shanti Stupa is too high to step up on.
+
+**Tested without a browser:** with all three vehicles: out and in at 84 places along all the roads, 220 runs into the walls and pillars of Hemis, runs round about 60 other buildings, and walks up all nine summits from six sides. Never inside a wall, under the ground or stuck. How it looks and feels is for you to judge.
+
+**Speed:** the walking takes about 0.03 ms a frame. The picture itself was not measured.
+
+**Files:** `src/walker.ts` (the walking) and `src/walls.ts` (walls, floors and steps) are new. The buildings' files say where their walls are.
+
 ---
 
 ## Part 4: bigger

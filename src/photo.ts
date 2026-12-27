@@ -16,7 +16,7 @@ const { clamp, degToRad, radToDeg, smoothstep } = THREE.MathUtils;
 /** the angle the zoom counts from: the chase camera's, standing still */
 const PLAIN = Math.tan(degToRad(26));
 const ZOOM: [number, number] = [0.6, 9];
-/** how far from the jeep (m), and how high over the ground, it may fly */
+/** how far from you (m), and how high over the ground, it may fly */
 const FAR = 600, HIGH = 260;
 /** the saved picture's longer side (pixels), how large it is drawn for that, and out of how many frames */
 const LONG = 3840, DRAWN = { low: 2304, high: 3072 }, SHOTS = 72;
@@ -25,6 +25,8 @@ interface Host {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   jeep: Ride;
+  /** where you are: in the jeep, or on foot */
+  at: () => THREE.Vector3;
   day: Clock;
   low: boolean;
   /** may it open now? */
@@ -141,7 +143,7 @@ export class Photo {
   }
 
   private open() {
-    const { camera, day, jeep } = this.h;
+    const { camera, day, jeep, at } = this.h;
     this.on = true;
     this.was = { time: day.time, fov: camera.fov, near: camera.near };
     camera.getWorldDirection(_f);
@@ -151,7 +153,7 @@ export class Photo {
     this.roll = 0; this.blur = 0; this.bright = 1;
     this.go.set(0, 0, 0);
     this.keys.clear();
-    this.sharp.copy(jeep.pos).y += 1;
+    this.sharp.copy(at()).y += 1;
     this.jeepSeen(true);
     $('photo-jeep-name').textContent = `Show the ${jeep.kind.word}`;
     this.box.classList.add('on');
@@ -236,7 +238,7 @@ export class Photo {
    * Once a frame, before anything is drawn: the camera, and the sheet it is drawn on. Returns whether the sun has moved.
    */
   update(dt: number) {
-    const { camera, renderer, jeep, floor, low } = this.h;
+    const { camera, renderer, floor, low } = this.h, me = this.h.at();
     if (this.noteTimer > 0 && (this.noteTimer -= dt) <= 0) this.note.classList.remove('on');
     // the sheet: large while a picture is being saved, and back again when it is done
     if (this.left) {
@@ -267,10 +269,10 @@ export class Photo {
       this.go.lerp(_w.multiplyScalar(pace), Math.min(1, dt * 7));
       if (this.go.lengthSq() < 1e-4) this.go.set(0, 0, 0); // (quite still, for the picture to settle)
       p.addScaledVector(this.go, dt);
-      const dx = p.x - jeep.pos.x, dz = p.z - jeep.pos.z, d = Math.hypot(dx, dz);
-      if (d > FAR) { p.x = jeep.pos.x + (dx / d) * FAR; p.z = jeep.pos.z + (dz / d) * FAR; }
+      const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz);
+      if (d > FAR) { p.x = me.x + (dx / d) * FAR; p.z = me.z + (dz / d) * FAR; }
       const y = floor(p.x, p.z);
-      p.y = clamp(p.y, y + 0.35, Math.max(y, jeep.pos.y) + HIGH);
+      p.y = clamp(p.y, y + 0.35, Math.max(y, me.y) + HIGH);
     }
     camera.fov = 2 * radToDeg(Math.atan(PLAIN / this.zoom));
     camera.near = 0.2;
@@ -284,14 +286,14 @@ export class Photo {
     return moved;
   }
 
-  /** what the jeep's shadow map should be round: the jeep, or whatever is looked at once it is left behind */
+  /** what the shadow map should be round: the jeep (or you, on foot), or whatever is looked at once that is left behind */
   middle(out: THREE.Vector3) {
-    const { camera, jeep, floor } = this.h, k = smoothstep(camera.position.distanceTo(jeep.pos), 38, 75);
-    if (k === 0) return out.copy(jeep.pos);
+    const { camera, floor } = this.h, me = this.h.at(), k = smoothstep(camera.position.distanceTo(me), 38, 75);
+    if (k === 0) return out.copy(me);
     camera.getWorldDirection(_f).setY(0).normalize();
     _w.copy(camera.position).addScaledVector(_f, 24);
     _w.y = floor(_w.x, _w.z);
-    return out.copy(jeep.pos).lerp(_w, k);
+    return out.copy(me).lerp(_w, k);
   }
 
   /** how large the scene is drawn, as a part of the picture's size */

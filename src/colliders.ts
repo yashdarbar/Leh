@@ -1,10 +1,15 @@
 // Static circle colliders on a grid: houses, trees, chortens, rocks, posts.
+import { Walls } from './walls';
 
 export interface Circle {
   x: number; z: number; r: number;
   /** it only stands in the way of what is higher up than this (a railing on a bridge), or of what is lower (the bridge's foot) */
   above?: number; below?: number;
+  /** only wheels are stopped by it: for those on foot its real walls are in `walls` */
+  wheels?: true;
 }
+export const WHEELS = { wheels: true } as const;
+type More = Pick<Circle, 'above' | 'below' | 'wheels'>;
 /** is something at this height stopped by it? */
 export const meets = (c: Circle, y: number) => y > (c.above ?? -1e9) && y < (c.below ?? 1e9);
 
@@ -12,11 +17,13 @@ export class Colliders {
   private cell = 16;
   private map = new Map<number, Circle[]>();
   private late: Circle[] = [];
+  /** the same buildings as they really stand, for those on foot (walls.ts) */
+  readonly walls = new Walls();
 
   private key(cx: number, cz: number) { return (cx + 4096) * 8192 + (cz + 4096); }
 
-  add(x: number, z: number, r: number, height?: Pick<Circle, 'above' | 'below'>) {
-    const c: Circle = { x, z, r, ...height };
+  add(x: number, z: number, r: number, more?: More) {
+    const c: Circle = { x, z, r, ...more };
     const s = this.cell;
     for (let cx = Math.floor((x - r) / s); cx <= Math.floor((x + r) / s); cx++) {
       for (let cz = Math.floor((z - r) / s); cz <= Math.floor((z + r) / s); cz++) {
@@ -29,7 +36,7 @@ export class Colliders {
   }
 
   /** One that is only there once everything that is dealt out by chance has found its place (`settle`), so that it shifts none of it. */
-  later(x: number, z: number, r: number, height?: Pick<Circle, 'above' | 'below'>) { this.late.push({ x, z, r, ...height }); }
+  later(x: number, z: number, r: number, more?: More) { this.late.push({ x, z, r, ...more }); }
   settle() { for (const c of this.late.splice(0)) this.add(c.x, c.z, c.r, c); }
 
   /** take these away again */

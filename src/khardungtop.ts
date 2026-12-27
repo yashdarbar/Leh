@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import type { Terrain } from './terrain';
-import type { Colliders } from './colliders';
+import { WHEELS, type Colliders } from './colliders';
 import { mulberry32 } from './noise';
 import { Merge, Flags, mat, COL, chorten, house, signboard } from './kit';
 import { K } from './buildmat';
@@ -85,7 +85,8 @@ export function buildKhardungTop(L: Layout, T: Terrain, colliders: Colliders, lo
   // --- the café, its board, and the motorbikes of whoever is in it ---------------------------------
   {
     const s = at(21, 10), ry = s.yaw + Math.PI / 2, hs = house(M, g, s.x, s.z, ry, rnd, { w: 8, d: 4.6, floors: 1, color: 0x9fb7a8 });
-    solid(s.x, s.z, hs.r);
+    colliders.later(s.x, s.z, hs.r, WHEELS);
+    colliders.walls.add(s.x, s.z, ry, hs.w + 0.18, hs.d + 0.18, hs.roof);
     const q = at(13.6, 7.6), board = signboard([{ text: 'CAFÉ AT THE TOP', size: 58, color: '#f4efe2' }, { text: 'HOT TEA · MAGGI · MOMOS', size: 36, color: '#f4efe2' }], '#7c2622', 2.4, 0.9);
     board.scale.setScalar(0.8);
     board.position.set(q.x, g(q.x, q.z), q.z);

@@ -166,15 +166,15 @@ export abstract class Ride {
   }
 
   /**
-   * The headlamps' light, lent to a lantern while they are out (from, to: in the vehicle's own frame). One more real light
+   * The headlamps' light, lent to a lantern or a head torch while they are out (from, to: in the vehicle's own frame). One more real light
    * would cost every surface in the game something, all day long. Call after setLamps, every frame, then giveBack once.
    */
-  lend(from: number[], to: number[], angle: number, intensity: number) {
+  lend(from: number[], to: number[], angle: number, intensity: number, color = 0xffb066, fade = 2) {
     const h = this.headlight;
     this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra, decay: h.decay };
     h.position.fromArray(from); h.target.position.fromArray(to);
-    h.color.set(0xffb066);
-    h.angle = angle; h.penumbra = 0.85; h.decay = 2; h.intensity = intensity;
+    h.color.set(color);
+    h.angle = angle; h.penumbra = 0.85; h.decay = fade; h.intensity = intensity;
   }
   giveBack() {
     const h = this.headlight, o = this.lent;
@@ -200,6 +200,8 @@ export abstract class Ride {
   rest(_seats: THREE.Vector3[], _fire: THREE.Vector3) {}
   sleep(_yes: boolean) {}
   ready() {}
+  /** you got out and walk about (walker.ts), or are back */
+  leave(_yes: boolean) {}
   /** for one with a home in it, every frame while the camp stands and until all is put away. side: 1 left, -1 right; how far the
    *  roof is up and the awning out, how far the door is open, how bright its lamps are, each 0..1; and how high the ground is */
   house(_side: number, _up: number, _door: number, _glow: number, _ground: (x: number, z: number) => number) {}

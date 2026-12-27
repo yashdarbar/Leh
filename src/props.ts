@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Layout, Hill } from './layout';
 import { H_SCALE, ROAD_HALF } from './layout';
 import type { Terrain } from './terrain';
-import type { Colliders } from './colliders';
+import { WHEELS, type Colliders } from './colliders';
 import type { Viewpoints } from './viewpoints';
 import { makeNearest, type Polyline } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
@@ -25,7 +25,7 @@ import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), { walls: onFoot } = colliders;
   const rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
   /** how steep it was before the mountains under Khardung La were raised (khardung.ts): what goes where is dealt out by that,
@@ -66,7 +66,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       const yaw = facingRoad(x, z) + (rnd() - 0.5) * 0.5;
       const out = inWay(x, z, 8), lit = Object.values(NIGHT_SPOTS).map((a) => a.length);
       const hs = house(out ? new Merge() : M, g, x, z, yaw, rnd);
-      colliders.add(x, z, hs.r);
+      colliders.add(x, z, hs.r, WHEELS);
+      if (!out) onFoot.add(x, z, yaw, hs.w + 0.18, hs.d + 0.18, hs.roof);
       homes.push({ x, z, v: v.name });
       roofs.push(V(x, hs.roof, z));
       if (out) { gone.push({ x, z }); Object.values(NIGHT_SPOTS).forEach((a, i) => { a.length = lit[i]; }); }
@@ -147,7 +148,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     M.add('box', COL.white2, onFace(hx, hz, face, 0, d / 2, 0, top - 1.2, 2.0, 5, 3.4, 4));
     M.add('trap', COL.black, onFace(hx, hz, face, 0, halfAt(0, top + 2.4), 0, top + 2.5, 0.015, 3.0, 3.6, 0.03), 0, K.paint);
     M.add('box', 0x7a2a22, onFace(hx, hz, face, 0, halfAt(0, top + 2.4), 0, top + 2.3, 0.04, 1.9, 2.8, 0.08), 0, K.wood);
-    colliders.add(hx, hz, Math.max(w, d) * 0.6);
+    colliders.add(hx, hz, Math.max(w, d) * 0.6, WHEELS);
+    onFoot.add(hx, hz, face, w, d);
+    { const out = d / 2 + 2; onFoot.add(hx + Math.sin(face) * out, hz + Math.cos(face) * out, face, 5, 4, top + 0.5); }
     const roof = V(hx, top + 14 * mainScale, hz);
     // white blocks stepping down the hill towards the road
     let n = 0;
@@ -156,8 +159,9 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       const r = hill.r * (0.22 + rnd() * 0.62);
       const x = hill.x + Math.sin(a) * r, z = hill.z + Math.cos(a) * r;
       if (roadDist(x, z) < ROAD_HALF + 8 || !colliders.free(x, z, 3.5)) continue;
-      const hs = house(M, g, x, z, face + (rnd() - 0.5) * 0.3, rnd, { w: 5 + rnd() * 5, d: 5 + rnd() * 3, floors: 1 + Math.floor(rnd() * 3), color: rnd() < 0.85 ? COL.white : COL.maroon });
-      colliders.add(x, z, hs.r * 0.9);
+      const yaw = face + (rnd() - 0.5) * 0.3, hs = house(M, g, x, z, yaw, rnd, { w: 5 + rnd() * 5, d: 5 + rnd() * 3, floors: 1 + Math.floor(rnd() * 3), color: rnd() < 0.85 ? COL.white : COL.maroon });
+      colliders.add(x, z, hs.r * 0.9, WHEELS);
+      onFoot.add(x, z, yaw, hs.w + 0.18, hs.d + 0.18, hs.roof);
       n++;
     }
     // flags radiating from the roof down the slope
@@ -183,7 +187,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const h = L.hills.shey;
     const face = facingRoad(h.x, h.z);
     const hs = house(M, g, h.x, h.z, face, rnd, { w: 22, d: 12, floors: 3, color: COL.white2 });
-    colliders.add(h.x, h.z, hs.r);
+    colliders.add(h.x, h.z, hs.r, WHEELS);
+    onFoot.add(h.x, h.z, face, hs.w + 0.18, hs.d + 0.18, hs.roof);
     M.add('rbox', COL.maroon, mat(h.x, hs.roof - 0.9, h.z, face, 8, 2.6, 6));
     M.add('cone', COL.gold, mat(h.x, hs.roof + 1.0, h.z, face + Math.PI / 4, 3, 1.3, 3));
     for (let k = 0; k < 9; k++) {
@@ -208,6 +213,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     tiers.forEach(([w, ht, d], t) => {
       const hh = t === 0 ? ht + 8 : ht;
       M.add('rbox', COL.ochre, mat(px, y + hh / 2, pz, face, w, hh, d), 0.04);
+      onFoot.add(px, pz, face, w, d, y + hh + 0.42);
       const rows = Math.round(ht / 3);
       const cols = Math.floor(w / 3.4);
       for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
@@ -224,11 +230,12 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       y += hh;
       M.add('box', COL.brush, mat(px, y + 0.2, pz, face, w + 0.3, 0.45, d + 0.3));
     });
-    colliders.add(px, pz, 18);
+    colliders.add(px, pz, 18, WHEELS);
     const tx = h.x - Math.sin(face) * h.r * 0.1, tz = h.z - Math.cos(face) * h.r * 0.1;
     const ty = g(tx, tz);
     M.add('rbox', COL.white, mat(tx, ty + 2, tz, face, 8, 8, 6));
     M.add('rbox', COL.maroon, mat(tx, ty + 6.8, tz, face, 8.2, 1.8, 6.2));
+    onFoot.add(tx, tz, face, 8, 6);
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * Math.PI * 2;
       flags.string(V(tx, ty + 8.5, tz), V(tx + Math.sin(a) * 34, g(tx + Math.sin(a) * 34, tz + Math.cos(a) * 34) + 1.5, tz + Math.cos(a) * 34), 0.05);
@@ -247,7 +254,10 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     M.add('cyl', COL.gold, mat(h.x, y0 + 6.2, h.z, 0, 7.65, 0.6, 7.65));
     M.add('box', COL.white2, mat(h.x, y0 + 13, h.z, 0, 2.2, 1.6, 2.2));
     M.add('spire', COL.gold, mat(h.x, y0 + 13.8, h.z, 0, 4, 7, 4));
-    colliders.add(h.x, h.z, 15);
+    colliders.add(h.x, h.z, 15, WHEELS);
+    onFoot.add(h.x, h.z, 0, 30, 30, y0 + 2);
+    onFoot.add(h.x, h.z, 0, 22, 22, y0 + 4.5);
+    for (const turn of [0, Math.PI / 4]) onFoot.add(h.x, h.z, turn, 14.2, 14.2);
     finish(M);
   }
 
@@ -264,11 +274,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const cx = x + ox * 17, cz = z + oz * 17;
     colliders.add(cx, cz, chorten(M, g, cx, cz, 1.3));
     maniWall(M, g, x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, Math.atan2(-tz, tx), 12);
-    colliders.add(x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, 5);
+    colliders.add(x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, 5, WHEELS);
+    onFoot.add(x + ox * 15 + tx * 12, z + oz * 15 + tz * 12, Math.atan2(-tz, tx), 12, 1.5);
     // a house on the other side (the tea stall beside it is in pass.ts)
     const sx = x - ox * 16 - tx * 6, sz = z - oz * 16 - tz * 6;
     const hs = house(M, g, sx, sz, Math.atan2(tx, tz) - Math.PI / 2, rnd, { w: 7, d: 5, floors: 1, color: 0xb8c4c9 });
-    colliders.add(sx, sz, hs.r);
+    colliders.add(sx, sz, hs.r, WHEELS);
+    onFoot.add(sx, sz, Math.atan2(tx, tz) - Math.PI / 2, hs.w + 0.18, hs.d + 0.18, hs.roof);
     finish(M);
     // a web of flags from a mast by the chorten
     const mastTop = V(cx, g(cx, cz) + 9, cz);
