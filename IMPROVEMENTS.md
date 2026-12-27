@@ -727,6 +727,24 @@ The plan, step by step, is number 22 in `NEXT.md`.
 
 **Files:** `src/motorcycle.ts` (where the beam goes) and `src/ride.ts` (each vehicle can have a beam of its own). Small changes in `src/post.ts`, `src/main.ts`, `src/kit.ts` and `src/snowfall.ts`.
 
+**Step 2, the rider's helmet** (28 December 2026). The old one was built inside out: you looked through its near side at the inside of its far side. The visor was a strip laid over it, and the chin piece hung in the air.
+
+- [x] A closed shell, the same size as before, so it fits every pose of the rider.
+- [x] A chin bar that stands out in front, with an air vent.
+- [x] A real opening for the eyes, with a rubber edge, and the visor set back into it.
+- [x] A curved peak, screwed on at both sides, dark underneath.
+- [x] Air scoops on the brow and an outlet at the back.
+- [x] A lining that closes round the neck.
+- [x] White, with a dark band and stripes in the colour of the jacket. No brand names.
+
+**The same as before:** the view over the handlebar (`C`), and how the rider moves.
+
+**Tested without a browser:** 7,000 looks at the helmet from all round. 5 of them met an inner side, all at thin edges; with the old one it was 4,400 of 6,300. In 12 poses (riding, bends, on the pegs, thrown, walking, on the stool) and 40 seconds in camp it never runs into the body or the bike. The whole game ran on the motorcycle at sunset and at night without an error. The shape was checked in simple drawings made on this laptop, not in the game's own picture.
+
+**Speed:** not measured. The bike and its rider have 4% more triangles, and nothing new for the graphics card to learn.
+
+**Files:** `src/helmet.ts` is new. `src/rider.ts` uses it.
+
 ---
 
 ## Part 4: bigger

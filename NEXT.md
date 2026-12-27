@@ -36,7 +36,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Doing: parts 1, 2 and 3 of 4 are built | 30 |
 | | **On foot** | | | |
-| 22 | Out of the vehicle, and into the temples | Large | Doing: step 1 of 6 is built | 31 |
+| 22 | Out of the vehicle, and into the temples | Large | Doing: steps 1 and 2 of 6 are built | 31 |
 
 **Status** is one of:
 
@@ -292,7 +292,7 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 - [x] Step 1: the motorcycle's headlight shines on the road, not straight ahead.
-- [ ] Step 2: a better helmet for the rider: chin bar, visor, peak and vents.
+- [x] Step 2: a better helmet for the rider: chin bar, visor, peak and vents.
 - [ ] Step 3: get out and walk, always seen through your own eyes. `X` to get out and back in.
 - [ ] Step 4: Hemis: go inside its two halls.
 - [ ] Step 5: Thiksey: walk up, and go inside.
@@ -327,6 +327,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
 - [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
+- [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 

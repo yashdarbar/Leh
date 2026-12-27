@@ -60,6 +60,7 @@ We copy the shapes only. No brand names and no logos.
 - [x] Its own engine sound: one cylinder.
 - [x] One track in the dust, not two.
 - [x] Its headlight shines on the road and turns a little into the bends (added on 28 December 2026).
+- [x] The rider has a real touring helmet: chin bar, visor, peak and air vents (28 December 2026).
 - [x] Camping beside it, with the same tent. The rider gets off, sits on a stool by the stove, and sleeps in the tent.
 - [x] Test: the jeep is exactly as before.
 - [x] Measure: loading takes as long as with the jeep. The bike is a file of its own (18 kB), fetched only when you pick it.
