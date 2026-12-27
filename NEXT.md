@@ -327,7 +327,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
 - [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
-- [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides
+- [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides. The holes in the jacket, at the shoulders and round the gloves, must be gone too, also with `C` over the handlebar when you look to the side
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 

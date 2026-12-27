@@ -75,15 +75,16 @@ export class Pose {
 }
 
 /** a ring of a sleeve, a trouser leg or the jacket: how far along (0..1 of the first bone, 1..2 of the second), its size
- *  across and front to back, how much its middle is pushed forward, its colour, and how deep the folds are there */
+ *  across and front to back, how much its middle is pushed forward, its colour, and how deep the folds are there.
+ *  (Nothing is drawn over an open end: where it can be seen, at the shoulder and at the glove, the last ring has no size) */
 type Ring = [t: number, w: number, d: number, off: number, color: number, fold: number];
 
 const ARM: Ring[] = [
-  [-0.24, 0.03, 0.03, 0, YOKE, 0], [-0.19, 0.056, 0.056, 0, YOKE, 0], [-0.08, 0.074, 0.074, 0, YOKE, 0], [0.08, 0.078, 0.076, 0, YOKE, 0.2], [0.24, 0.071, 0.071, 0, YOKE, 0.5], [0.38, 0.066, 0.067, 0, YOKE, 0.7],
+  [-0.26, 0, 0, 0, YOKE, 0], [-0.24, 0.03, 0.03, 0, YOKE, 0], [-0.19, 0.056, 0.056, 0, YOKE, 0], [-0.08, 0.074, 0.074, 0, YOKE, 0], [0.08, 0.078, 0.076, 0, YOKE, 0.2], [0.24, 0.071, 0.071, 0, YOKE, 0.5], [0.38, 0.066, 0.067, 0, YOKE, 0.7],
   [0.38, 0.0665, 0.0675, 0, STRIPE, 0.7], [0.45, 0.0645, 0.0655, 0, STRIPE, 0.7],
   [0.45, 0.064, 0.065, 0, JACKET, 0.8], [0.62, 0.06, 0.062, 0, JACKET, 1], [0.78, 0.058, 0.061, 0, JACKET, 1.2],
   [0.78, 0.061, 0.066, -0.004, PAD, 0.4], [0.92, 0.062, 0.069, -0.007, PAD, 0.4], [1.08, 0.061, 0.068, -0.006, PAD, 0.4], [1.22, 0.058, 0.063, -0.003, PAD, 0.4],
-  [1.22, 0.055, 0.058, 0, JACKET, 1.2], [1.4, 0.054, 0.055, 0, JACKET, 0.9], [1.6, 0.05, 0.05, 0, JACKET, 0.8], [1.76, 0.046, 0.045, 0, JACKET, 0.5], [1.76, 0.048, 0.047, 0, PAD, 0.2], [1.84, 0.047, 0.045, 0, PAD, 0.1], [1.86, 0.03, 0.03, 0, PAD, 0],
+  [1.22, 0.055, 0.058, 0, JACKET, 1.2], [1.4, 0.054, 0.055, 0, JACKET, 0.9], [1.6, 0.05, 0.05, 0, JACKET, 0.8], [1.76, 0.046, 0.045, 0, JACKET, 0.5], [1.76, 0.048, 0.047, 0, PAD, 0.2], [1.84, 0.047, 0.045, 0, PAD, 0.1], [1.86, 0.03, 0.03, 0, PAD, 0], [2, 0, 0, 0, PAD, 0],
 ];
 const LEG: Ring[] = [
   [-0.12, 0.05, 0.06, 0, TROUSERS, 0], [-0.04, 0.088, 0.1, 0, TROUSERS, 0.2], [0.12, 0.094, 0.103, 0, TROUSERS, 0.8], [0.3, 0.088, 0.096, 0, TROUSERS, 0.7], [0.48, 0.082, 0.088, 0, TROUSERS, 0.6], [0.66, 0.076, 0.08, 0, TROUSERS, 0.8], [0.8, 0.071, 0.075, 0, TROUSERS, 1],
@@ -149,7 +150,7 @@ export class Rider {
       for (const v of k) colors.push(v);
       n += p.length / 3;
     };
-    const armL = lay(ARM, 0), armR = lay(ARM, 1.7);
+    const armL = lay(ARM, -2.3), armR = lay(ARM, 1.7 - 2.3);
     solid(glove(1)); solid(glove(-1));
     this.armsOnly = idx.length;
     const torso = lay(TORSO, 0, 1.9, 2.5), legL = lay(LEG, 3), legR = lay(LEG, 3 + 1.3);

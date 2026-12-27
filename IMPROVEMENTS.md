@@ -745,6 +745,13 @@ The plan, step by step, is number 22 in `NEXT.md`.
 
 **Files:** `src/helmet.ts` is new. `src/rider.ts` uses it.
 
+**After step 2, holes in the rider's jacket** (28 December 2026). A sleeve is a tube, and its ends were never closed: you could see through it at the shoulder, and in a thin ring round the glove.
+
+- [x] Both sleeves are closed at the shoulder and at the glove. Nothing else of the rider moved, and the folds of the cloth are the same.
+- [x] The view over the handlebar is the same when you look ahead. When you look to the side or down, the holes in the shoulders are gone there too.
+
+**File:** `src/rider.ts`.
+
 ---
 
 ## Part 4: bigger
