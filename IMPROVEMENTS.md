@@ -38,6 +38,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 26 | A throttle that goes down bit by bit | Small | Built, waiting for your look |
 | 27 | Three roads from Karu | Large | Doing (two of four parts are built; the second waits for your look) |
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
+| 29 | A logbook whose pages turn | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -599,6 +600,19 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Speed:** the world is built as fast as before. How fast it draws was not measured.
 
 **Files:** `src/crown.ts` (the shape of a top) is new; `src/terrain.ts`, `src/peaks.ts` and `src/props.ts` have changes.
+
+### 29. A logbook whose pages turn
+
+**Before:** Next and Back swapped the pages in one blink.
+
+- [x] A leaf swings over the fold, on or back, in 0.6 seconds, with a soft shadow. The new page is on its back and under it.
+- [x] The same with the arrow keys, `Home`, and a click on a place at the front.
+- [x] A fast click finishes the turn that is running and starts the next, so you never wait. With a key held down, one leaf follows the other.
+- [x] No turn when the book opens or a photo is picked, on a narrow window (one column), or where the computer is set to show less movement.
+
+**Tested without a browser** (the game's own code, with a small stand-in for the page): 434 checks passed. They cover the right page on every side of the leaf, on and back through the whole book, fast clicks, a held key, and closing the book in the middle of a turn. How it looks on a screen has not been seen yet.
+
+**Files:** `src/logbook.ts`, `index.html` (how the leaf moves)
 
 ---
 

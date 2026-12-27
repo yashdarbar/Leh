@@ -107,6 +107,24 @@
       #book .page { position: relative; min-width: 0; padding: 34px 38px 52px; overflow: auto; display: flex; flex-direction: column; }
       #book-left { background: linear-gradient(90deg, transparent 88%, rgba(70, 45, 20, 0.22)); }
       #book-right { background: linear-gradient(270deg, transparent 88%, rgba(70, 45, 20, 0.22)); }
+      /* a leaf turned over: it swings round the fold, darker while it stands up, and its shadow goes over the pages under it */
+      #book .turning { position: absolute; inset: 9px; pointer-events: none; }
+      #book .turning > i { position: absolute; top: 0; bottom: 0; width: 50%; animation: book-shade 0.6s ease-in-out both; }
+      #book .turning > i:first-child { left: 0; background: linear-gradient(270deg, rgba(50, 30, 10, 0.38), transparent 90%); }
+      #book .turning > i + i { right: 0; background: linear-gradient(90deg, rgba(50, 30, 10, 0.38), transparent 90%); animation-direction: reverse; }
+      #book .leaf { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: 0 50%; transform-style: preserve-3d; will-change: transform; animation: book-leaf 0.6s both; }
+      #book .face { position: absolute; inset: 0; display: grid; backface-visibility: hidden; border-radius: 4px 0 0 4px; transform: rotateY(180deg); background: linear-gradient(90deg, transparent 88%, rgba(70, 45, 20, 0.22)) #f4ecd9; }
+      #book .face.front { border-radius: 0 4px 4px 0; transform: none; background: linear-gradient(270deg, transparent 88%, rgba(70, 45, 20, 0.22)) #f4ecd9; }
+      #book .face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(60, 40, 15, 0.3), rgba(60, 40, 15, 0.05) 45%, rgba(60, 40, 15, 0.22)); animation: book-bend 0.6s ease-in-out both; }
+      #book .turning.back > i:first-child, #book .turning.back .leaf { animation-direction: reverse; }
+      #book .turning.back > i + i { animation-direction: normal; }
+      @keyframes book-leaf {
+        0% { transform: perspective(3000px) rotateY(0deg) skewY(0deg); animation-timing-function: ease-in; }
+        50% { transform: perspective(3000px) rotateY(-90deg) skewY(-1.5deg); animation-timing-function: ease-out; }
+        100% { transform: perspective(3000px) rotateY(-180deg) skewY(0deg); }
+      }
+      @keyframes book-shade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes book-bend { 50% { opacity: 1; } 0%, 100% { opacity: 0; } }
       #book h2 { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.15; }
       #book h3 { margin: 24px 0 8px; font-size: 17px; font-weight: 700; padding-bottom: 5px; border-bottom: 1px solid var(--rule); }
       #book h3:first-child { margin-top: 0; }

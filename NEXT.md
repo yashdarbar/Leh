@@ -146,7 +146,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 
 ### 8. A logbook
 
-`L` opens it anywhere on the road, and so does "Look in your logbook" on the start page, once there is something in it. The arrow keys turn the pages.
+`L` opens it anywhere on the road, and so does "Look in your logbook" on the start page, once there is something in it. The arrow keys turn the pages, and you see the leaf go over (step 29).
 
 - [x] A page for each place, with the photos you took there.
 - [x] Pull-over spots at ten of the best views, with a small sign.
@@ -291,6 +291,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road
+- [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

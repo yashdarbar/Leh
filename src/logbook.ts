@@ -89,6 +89,8 @@ export class Logbook {
   private left = $('book-left');
   private right = $('book-right');
   private near = makeNearest();
+  /** while a leaf is being turned: have it down at once */
+  private settle: (() => void) | null = null;
 
   constructor(private h: Host) {
     this.book = this.read();
@@ -189,10 +191,11 @@ export class Logbook {
       return;
     }
     e.stopImmediatePropagation();
+    if (e.repeat && this.settle) return; // (a key held down: one leaf after the other)
     if (e.code === 'KeyL' || e.code === 'Escape') { if (!e.repeat) this.close(); }
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'PageUp') this.turn(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'PageDown') this.turn(1);
-    else if (e.code === 'Home') this.show(0);
+    else if (e.code === 'Home') this.show(0, true);
   }
 
   /** it opens at the place where you are, or at the front */
@@ -217,25 +220,57 @@ export class Logbook {
     if (!this.on) return;
     this.on = false;
     this.box.classList.remove('on');
+    this.settle?.();
     this.tidy();
     this.h.onClose();
   }
 
-  private turn(by: number) { this.show(this.page + by); }
+  private turn(by: number) { this.show(this.page + by, true); }
 
-  private tidy() {
-    for (const u of this.urls) URL.revokeObjectURL(u);
-    this.urls = [];
-  }
+  private tidy(urls = this.urls.splice(0)) { for (const u of urls) URL.revokeObjectURL(u); }
 
-  private show(page: number) {
-    const { places } = this.h.L;
-    this.page = Math.min(places.length, Math.max(0, page));
-    this.tidy();
+  /** Open it at a page; leaf: by turning a leaf over, if it isn't open there already. */
+  private show(page: number, leaf = false) {
+    const { places } = this.h.L, { left, right } = this, from = this.page, to = Math.min(places.length, Math.max(0, page));
+    if (leaf && to === from) return;
+    this.settle?.();
+    // (where there is only one column, or by someone's own settings nothing should move about, it is simply there)
+    const turns = leaf && !matchMedia('(max-width: 860px), (prefers-reduced-motion: reduce)').matches;
+    const was = [left, right].map((p) => ({ kids: [...p.childNodes], down: p.scrollTop })), urls = this.urls.splice(0);
+    if (!turns) this.tidy(urls);
+    this.page = to;
     if (this.page) this.placePage(places[this.page - 1]); else this.front();
     $('book-no').textContent = this.page ? `${this.page} of ${places.length}` : 'The front';
     $('book-prev').classList.toggle('off', this.page === 0);
     $('book-next').classList.toggle('off', this.page === places.length);
+    if (to !== from) left.scrollTop = right.scrollTop = 0;
+    if (turns) this.over(to > from, was, urls);
+  }
+
+  /** Turn a leaf over, on or back (index.html has how it moves). On its front is the right page of where the book was open or will
+   *  be, whichever comes first in it, and on its back the left page of the other. */
+  private over(on: boolean, was: { kids: Node[]; down: number }[], urls: string[]) {
+    const page = [this.left, this.right], now = page.map((p) => [...p.childNodes]), face = [el('div', 'page'), el('div', 'page')];
+    const leaf = el('div', 'leaf', el('div', 'face front', face[1]), el('div', 'face', face[0])), all = el('div', on ? 'turning' : 'turning back', el('i'), el('i'), leaf);
+    all.inert = true;
+    // the side it comes down on has its old page until then, and the new one is on the leaf; the other side's old page goes with it
+    const to = on ? 0 : 1, off = 1 - to;
+    face[to].append(...now[to]);
+    page[to].append(...was[to].kids);
+    face[off].append(...was[off].kids);
+    page[0].parentElement!.after(all);
+    page[to].scrollTop = was[to].down;
+    face[off].scrollTop = was[off].down;
+    const late = setTimeout(() => this.settle?.(), 1500);
+    this.settle = () => {
+      this.settle = null;
+      clearTimeout(late);
+      page[to].replaceChildren(...now[to]);
+      page[to].scrollTop = 0;
+      all.remove();
+      this.tidy(urls);
+    };
+    leaf.addEventListener('animationend', (e) => { if (e.target === leaf && !e.pseudoElement) this.settle?.(); });
   }
 
   private picture(shot: Shot, cls: string) {
@@ -252,7 +287,7 @@ export class Logbook {
       el('p', 'under', 'Leh to Pangong Tso, over Chang La'),
       el('div', 'places', ...L.places.map((p, i) => {
         const n = this.photosOf(p.name).length, been = !!reached[p.name];
-        return button(been ? 'been' : '', () => this.show(i + 1), el('i', '', been ? '✓' : ''), el('b', '', p.name), el('span', '', n ? many(n, 'photo') : been ? '' : `km ${num(toRealKm(L.roads.fromLeh(p.s)))}`));
+        return button(been ? 'been' : '', () => this.show(i + 1, true), el('i', '', been ? '✓' : ''), el('b', '', p.name), el('span', '', n ? many(n, 'photo') : been ? '' : `km ${num(toRealKm(L.roads.fromLeh(p.s)))}`));
       })),
     );
     const been = L.places.filter((p) => reached[p.name]).length, tops = peaks.filter((p) => p.reached).length, seen = views.filter((v) => this.book.views[v.name]).length;
