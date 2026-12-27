@@ -31,6 +31,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 16 | More mountains with a shape of their own | Large | To do | |
 | 17 | Side roads: Khardung La | Large | Built, waiting for your look | 25 |
 | 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: parts 1 and 2 of 4 are built | 27 |
+| 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 
@@ -251,6 +252,13 @@ A real crossroads: left to Chang La and Pangong, straight on along the Indus to 
 
 **Done when:** at Karu you stop and think about which way to go.
 
+### 20. Summits with room to stand on
+
+- [x] The nine tops are a little flatter, so the pole and the stones stand on the ground.
+- [x] Room for the jeep beside the cairn.
+
+**Done when:** a summit looks right from close by, and the mountain still looks sharp from the road.
+
 ## Driving
 
 ### 18. A throttle that goes down bit by bit
@@ -282,6 +290,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
 - [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
+- [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

@@ -179,15 +179,15 @@ Each has a heap of stones, a wooden mast and prayer flags on top. Reaching one g
 
 | # | Summit | Km | Side | Height |
 |---|---|---|---|---|
-| 1 | Shey Ri | 8.9 | right | 4,470 m |
-| 2 | Thiksey Ri | 16.1 | left | 4,800 m |
-| 3 | Karu Kangri | 38.8 | right | 5,910 m |
+| 1 | Shey Ri | 8.9 | right | 4,460 m |
+| 2 | Thiksey Ri | 16.1 | left | 4,780 m |
+| 3 | Karu Kangri | 38.8 | right | 5,870 m |
 | 4 | Sakti Ri | 60.2 | right | 5,810 m |
-| 5 | Chang Kangri | 77.7 | left | 6,340 m |
-| 6 | Durbuk Kangri | 85.7 | left | 5,970 m |
-| 7 | Tangtse Kangri | 111.7 | left | 6,180 m |
-| 8 | Pangong Kangri | 125.7 | right | 6,090 m |
-| 9 | Spangmik Kangri | 137.7 | right | 6,940 m |
+| 5 | Chang Kangri | 77.7 | left | 6,320 m |
+| 6 | Durbuk Kangri | 85.7 | left | 5,960 m |
+| 7 | Tangtse Kangri | 111.7 | left | 6,170 m |
+| 8 | Pangong Kangri | 125.7 | right | 6,080 m |
+| 9 | Spangmik Kangri | 137.7 | right | 6,930 m |
 
 ## All road boards
 

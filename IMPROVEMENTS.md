@@ -37,6 +37,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
 | 26 | A throttle that goes down bit by bit | Small | Built, waiting for your look |
 | 27 | Three roads from Karu | Large | Doing (two of four parts are built; the second waits for your look) |
+| 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -581,6 +582,23 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Not like the real place:** Upshi shows 3,730 m on the altimeter. The real one is about 300 m lower. The valley of the game climbs faster here than the real one.
 
 **Files:** `src/upshi.ts` is new. `src/layout.ts` (the line), `src/road.ts` (the tar where two roads meet), `src/roads.ts`, `src/cutting.ts`, `src/terrain.ts`, `src/viewpoints.ts`, `src/props.ts`, `src/hud.ts`, `src/kit.ts` and `src/nightlights.ts` have changes.
+
+### 28. Summits with room to stand on
+
+**Before:** a summit was one sharp point. The pole stood on it, and the stones of the cairn hung in the air around it, because the ground fell away under them.
+
+- [x] Each of the nine tops is worn down to a small, nearly level place, about 8 to 13 m across, with a rounded edge. From the road the mountains keep their shape.
+- [x] Every stone lies on the ground under it. There are a few more in the cairn, and some half-buried rocks along the edge.
+- [x] The strings of flags end above the ground, each tied to a stone.
+- [x] The cairn is solid now: the jeep stops at it. Before, only the pole was.
+
+**What changed besides:** the summits are 10 to 40 m lower on the altimeter. Karu Kangri was the sharpest and lost the most (5,910 to 5,870 m); Sakti Ri still shows the same. Nothing moved further than 26 m from a summit.
+
+**Tested without a browser** (the game's own code): no stone hangs on any summit (before, 1 to 7 of 26 did). The jeep drives up to the cairn from 24 sides on each and never turns over, and it stands still in all 12 spots tried beside it (before, in 0 to 2 of 12 on eight of the nine). There is no gap where the new ground meets the old, at both picture settings.
+
+**Speed:** the world is built as fast as before. How fast it draws was not measured.
+
+**Files:** `src/crown.ts` (the shape of a top) is new; `src/terrain.ts`, `src/peaks.ts` and `src/props.ts` have changes.
 
 ---
 

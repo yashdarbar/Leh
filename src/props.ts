@@ -308,19 +308,32 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
 
   // --- the summits: a cairn, a mast, and prayer flags down to the rocks round it -------------
   const wood = new THREE.MeshLambertMaterial({ color: 0x5a4a3a });
-  const mastWithFlags = (x: number, z: number, high: number, n: number, near: number, far: number, sag: number) => {
+  /** where the summits' strings are tied down: a stone goes on each */
+  const tied: { x: number; z: number }[] = [];
+  const mastWithFlags = (x: number, z: number, high: number, n: number, near: number, far: number, sag: number, wide = 0.5, ends?: typeof tied) => {
     const y = g(x, z), m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, high + 1, 7), wood);
     m.position.set(x, y + (high - 1) / 2, z);
     m.castShadow = true;
     group.add(m);
     for (let k = 0; k < n; k++) {
-      const a = ((k + rnd() * 0.5) / n) * Math.PI * 2, r = near + rnd() * (far - near), ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r;
+      const a = ((k + rnd() * 0.5) / n) * Math.PI * 2;
+      let r = near + rnd() * (far - near);
+      // (on a summit: no further than it hangs clear of the ground, which goes down over an edge)
+      const at = (d: number) => g(x + Math.cos(a) * d, z + Math.sin(a) * d);
+      const drags = () => {
+        const top = y + high - 0.1, end = at(r) + 0.3, len = Math.hypot(r, top - end);
+        for (let t = 0.3; t < 0.88; t += 0.08) if (top + (end - top) * t - Math.sin(t * Math.PI) * len * sag - at(r * t) < 0.5) return true;
+        return false;
+      };
+      while (ends && r > 4.5 && drags()) r -= 0.4;
+      const ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r;
       if (roadDist(ex, ez) < ROAD_HALF + 2 || lakeDist(ex, ez) < 2) continue;
       flags.string(V(x, y + high - 0.1, z), V(ex, g(ex, ez) + 0.3, ez), sag);
+      ends?.push({ x: ex, z: ez });
     }
-    colliders.add(x, z, 0.5);
+    colliders.add(x, z, wide);
   };
-  for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05);
+  for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05, 1.25, tied);
   // and where the road ends, by the lake
   {
     L.road.at(L.road.length, pt);
@@ -590,10 +603,30 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12) continue;
     if (boulder(x, z, 0.4 + Math.pow(rnd(), 3) * 2.6, 2)) placed++;
   }
-  // the cairns under the summits' masts
+  // the cairns under the summits' masts: a ring on the ground, each stone on its own, and the rest leaning in on top of it
   for (const p of peaks) for (let k = 0; k < 26; k++) {
     const up = Math.floor(k / 9), a = k * 2.4, r = (1.15 - up * 0.42) * (0.75 + rnd() * 0.4), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, sc = 0.42 + rnd() * 0.2;
-    scatter.add(pick(stoneGeos), mat(x, g(p.x, p.z) + up * 0.42, z, rnd() * 6.28, sc, sc * 0.9, sc, 0, 0), pick(rockCols), 500);
+    scatter.add(pick(stoneGeos), mat(x, g(x, z) + up * 0.36, z, rnd() * 6.28, sc, sc * 0.9, sc, 0, 0), pick(rockCols), 500);
+  }
+  const own = mulberry32(5150);
+  /** how high a stone lies that has no gap under it, also where the ground slopes */
+  const bedded = (x: number, z: number, r: number) => { let y = g(x, z); for (let a = 0; a < 6; a++) y = Math.min(y, g(x + Math.cos(a * 1.047) * r, z + Math.sin(a * 1.047) * r)); return y; };
+  for (const p of peaks) for (let k = 0; k < 5; k++) { // (what the ring is filled with)
+    const a = k * 1.257, x = p.x + Math.cos(a) * 0.45, z = p.z + Math.sin(a) * 0.45, sc = 0.5 + own() * 0.12;
+    scatter.add(stoneGeos[k % 2], mat(x, g(x, z) + 0.12, z, own() * 6.28, sc, sc, sc, 0, 0), rockCols[Math.floor(own() * rockCols.length)], 500);
+  }
+  // the rock that shows through round the edge of the level place, half in the ground
+  for (const c of T.crowns) for (let k = 0; k < 11; k++) {
+    const a = own() * 6.28, sc = 0.35 + own() ** 2 * 0.75, wide = 0.8 + own() * 0.7;
+    let r = 3;
+    while (r < 12 && c.off(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r) < 0.3) r += 0.25;
+    r += own() * 3.4;
+    const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+    scatter.add(rockGeos[k % 3], mat(x, bedded(x, z, sc * wide * 0.7) + sc * 0.06, z, own() * 6.28, sc * wide, sc * 0.8, sc, 0, 0), rockCols[Math.floor(own() * rockCols.length)], 500);
+  }
+  for (const e of tied) {
+    const sc = 0.4 + own() * 0.16;
+    scatter.add(stoneGeos[Math.floor(own() * 2)], mat(e.x, bedded(e.x, e.z, sc * 0.7) + sc * 0.28, e.z, own() * 6.28, sc * 1.15, sc, sc, 0, 0), rockCols[Math.floor(own() * rockCols.length)], 500);
   }
   // stones, a fist to a football: strewn thickly in the stream beds and in patches, thinly everywhere else
   for (let k = 0, placed = 0; k < 90000 && placed < (low ? 14000 : 26000); k++) {

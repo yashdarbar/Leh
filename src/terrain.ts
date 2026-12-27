@@ -13,6 +13,8 @@ import { Country } from './country';
 import { plotAt } from './fields';
 import { Khardung } from './khardung';
 import { Cutting } from './cutting';
+import { Crown } from './crown';
+import { findTops, type Top } from './peaks';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -125,6 +127,9 @@ export class Terrain implements Surface {
   /** the roads cut into the finished land: that one, then every branch (roads.ts) */
   readonly cuttings: Cutting[];
   before!: Surface & { readonly beds: Float32Array };
+  /** the summits worth a climb (peaks.ts), and the level places on them */
+  tops: Top[] = [];
+  crowns: Crown[] = [];
   /** the ranges beyond the map */
   far!: Far;
   readonly material: THREE.MeshLambertMaterial;
@@ -366,6 +371,7 @@ export class Terrain implements Surface {
     this.streams(dRoad, dRiver, dLake, ramp);
     this.refine();
     this.lift(ukAt, talusAt);
+    this.wear();
     const normals = this.computeNormals();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     this.buildChunks(normals, colors);
@@ -527,6 +533,37 @@ export class Terrain implements Surface {
         }
         P[o] = w > 0 ? lerp(h, cut(x, z, h), w) : h;
         if (C.road.nearest(x, z, 40, ns)) R[o] = Math.min(R[o], ns.d);
+      }
+    }
+    this.patchH = P;
+    this.patchR = R;
+  }
+
+  /** Wear the tips of the summits down, so that there is room to stand on them (crown.ts), in 2 m ground. */
+  private wear() {
+    const { nx, heights: H, patchOf } = this, S = SV * SV, was: Surface = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH };
+    this.tops = findTops(this.L, this);
+    this.crowns = this.tops.map((t) => new Crown(t.x, t.z, (x, z) => this.heightAt(x, z, was)));
+    const cells: [number, Crown][] = [], n = Math.ceil(Crown.OUT / CELL);
+    let count = this.patchH.length / S;
+    for (const c of this.crowns) {
+      const ci = Math.round((c.x - this.x0) / CELL), cj = Math.round((c.z - this.z0) / CELL);
+      for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+        const k = j * nx + i, x = this.x0 + i * CELL, z = this.z0 + j * CELL;
+        H[k] = c.worn(x, z, H[k]);
+        if (Math.hypot(clamp(c.x, x, x + CELL) - c.x, clamp(c.z, z, z + CELL) - c.z) >= Crown.OUT) continue;
+        if (patchOf[k] < 0) patchOf[k] = count++;
+        cells.push([k, c]);
+      }
+    }
+    const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
+    P.set(this.patchH); R.set(this.patchR);
+    for (const [k, c] of cells) {
+      const i = k % nx, j = (k / nx) | 0;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, w = c.own(x, z);
+        // (further out the 8 m grid's own planes, as its neighbours have them)
+        P[(patchOf[k] * SV + v) * SV + u] = lerp(this.triMix(H, 1, 0, i, j, u / SUB, v / SUB), c.worn(x, z, this.heightAt(x, z, was)), w);
       }
     }
     this.patchH = P;
@@ -916,7 +953,8 @@ export class Terrain implements Surface {
             const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
             pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
             // its own slope near the road, turning into the coarse grid's where they join
-            const near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), ...this.cuttings.map((c) => c.fine(x, z)));
+            let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), ...this.cuttings.map((c) => c.fine(x, z)));
+            for (const c of this.crowns) near = Math.max(near, c.own(x, z));
             const e = CELL / SUB;
             let ax = 0, ay = 1, az = 0;
             if (near > 0) {

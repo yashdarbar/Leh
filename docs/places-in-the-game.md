@@ -59,15 +59,15 @@ Most of the mountains you see are on these stretches, so they need photos as muc
 
 | Summit | Km | Height | Stretch to search |
 |---|---|---|---|
-| Shey Ri | 9 | 4,470 m | A |
-| Thiksey Ri | 16 | 4,800 m | A |
-| Karu Kangri | 39 | 5,910 m | B |
+| Shey Ri | 9 | 4,460 m | A |
+| Thiksey Ri | 16 | 4,780 m | A |
+| Karu Kangri | 39 | 5,870 m | B |
 | Sakti Ri | 60 | 5,810 m | C |
-| Chang Kangri | 78 | 6,340 m | D |
-| Durbuk Kangri | 86 | 5,970 m | D |
-| Tangtse Kangri | 112 | 6,180 m | F |
-| Pangong Kangri | 126 | 6,090 m | G |
-| Spangmik Kangri | 138 | 6,940 m | G |
+| Chang Kangri | 78 | 6,320 m | D |
+| Durbuk Kangri | 86 | 5,960 m | D |
+| Tangtse Kangri | 112 | 6,170 m | F |
+| Pangong Kangri | 126 | 6,080 m | G |
+| Spangmik Kangri | 138 | 6,930 m | G |
 
 **Real ranges.** The game has its own version of these, with the colours and the kind of shape seen in the photos, but not the exact outline of the real peaks:
 

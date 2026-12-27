@@ -13,9 +13,12 @@ export interface Peak { name: string; x: number; z: number; y: number; alt: numb
 const FROM = 110, TO = 620; // how far from the road (m)
 const APART = 420;
 
-export function findPeaks(L: Layout, T: Terrain): Peak[] {
+/** a summit's place: y is how high its tip was, s where along the road it stands */
+export interface Top { x: number; z: number; y: number; s: number }
+
+export function findTops(L: Layout, T: Pick<Terrain, 'nx' | 'nz' | 'x0' | 'z0' | 'before'>): Top[] {
   const { nx, nz } = T, H = T.before.heights, nr = makeNearest(), W = 9;
-  const tops: { x: number; z: number; y: number; s: number; score: number }[] = [];
+  const tops: (Top & { score: number })[] = [];
   for (let j = W + 6; j < nz - W - 6; j += 1) for (let i = W + 6; i < nx - W - 6; i += 1) {
     const k = j * nx + i, y = H[k];
     if (y <= H[k - 1] || y <= H[k + 1] || y <= H[k - nx] || y <= H[k + nx]) continue;
@@ -32,7 +35,11 @@ export function findPeaks(L: Layout, T: Terrain): Peak[] {
   tops.sort((a, b) => b.score - a.score);
   const picked: typeof tops = [];
   for (const t of tops) if (picked.length < 9 && picked.every((p) => Math.hypot(p.x - t.x, p.z - t.z) > APART && Math.abs(p.s - t.s) > 280)) picked.push(t);
-  picked.sort((a, b) => a.s - b.s);
+  return picked.sort((a, b) => a.s - b.s);
+}
+
+export function findPeaks(L: Layout, T: Terrain): Peak[] {
+  const picked = T.tops;
   const done = new Set<string>(JSON.parse(localStorage.getItem('jullay.peaks') ?? '[]') as string[]);
   // each place gives its name once, in the order they come along the road, to the summits they fit best:
   // cost[i][j] is the least the first i summits can be off, with the first j places to choose from
@@ -46,7 +53,8 @@ export function findPeaks(L: Layout, T: Terrain): Peak[] {
   return picked.map((t) => {
     const place = named.get(t)!;
     const name = `${place.name.replace(/ (La|Tso)$/, '')} ${t.y > 215 ? 'Kangri' : 'Ri'}`;
-    return { name, x: t.x, z: t.z, y: T.heightAt(t.x, t.z), alt: Math.round(toRealAlt(t.y) / 10) * 10, reached: done.has(name) };
+    const y = T.heightAt(t.x, t.z); // (its tip is worn off: crown.ts)
+    return { name, x: t.x, z: t.z, y, alt: Math.round(toRealAlt(y) / 10) * 10, reached: done.has(name) };
   });
 }
 
