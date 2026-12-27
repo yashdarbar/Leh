@@ -114,7 +114,7 @@ const FINISH = /* glsl */ `
   uniform sampler2D tScene, tDepth, tBloomA, tBloomB, tAir, tStreak, tRays;
   uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn, uNight, uLampOn;
   uniform vec2 uSun, uTexel, uProj, uNearFar;
-  uniform vec3 uRaysCol, uGlareCol, uLampA, uLampB, uLampD, uLampCol;
+  uniform vec3 uRaysCol, uGlareCol, uLampA, uLampB, uLampD, uLampCol, uLampAir;
   in vec2 vUv;
   out vec4 outColor;
 
@@ -151,12 +151,12 @@ const FINISH = /* glsl */ `
       float dt = t - tPrev; tPrev = t;
       vec3 v = rd * t - M;
       float d2 = dot(v, v);
-      acc += smoothstep(0.86, 0.97, dot(v, uLampD) * inversesqrt(d2)) / (d2 + 0.8) * dt;
+      acc += smoothstep(uLampAir.x, uLampAir.y, dot(v, uLampD) * inversesqrt(d2)) / (d2 + 0.8) * dt;
     }
-    acc *= 2.0;
+    acc *= uLampAir.z;
     // and the glow round the lamps themselves, when they face the eye
     float face = max(dot(normalize(-(uLampA + uLampB)), uLampD), 0.0);
-    float glow = (lampFog(rd, uLampA, tmax) + lampFog(rd, uLampB, tmax)) * pow(face, 3.0);
+    float glow = (lampFog(rd, uLampA, tmax) + lampFog(rd, uLampB, tmax)) * 0.5 * uLampAir.z * pow(face, 3.0);
     return uLampCol * (acc * 0.06 + glow * 0.02);
   }
 
@@ -333,6 +333,8 @@ export class Post {
   readonly lampA = new THREE.Vector3();
   readonly lampB = new THREE.Vector3();
   readonly lampDir = new THREE.Vector3(0, 0, 1);
+  /** the cosines at the edge of their light in the air and where it is full, and how many lamps there are (Kind.beam.air) */
+  readonly lampAir = new THREE.Vector3();
   lampOn = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, tier: Tier) {
@@ -382,7 +384,7 @@ export class Post {
       uLampOn: { value: 0 },
       uLampA: { value: new THREE.Vector3() },
       uLampB: { value: new THREE.Vector3() },
-      uLampD: { value: new THREE.Vector3(0, 0, -1) },
+      uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampAir: { value: this.lampAir },
       uLampCol: { value: new THREE.Color(1.0, 0.9, 0.74) },
       uTime: { value: 0 },
       uAspect: { value: 1 },

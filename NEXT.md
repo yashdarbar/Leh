@@ -35,6 +35,8 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Doing: parts 1, 2 and 3 of 4 are built | 30 |
+| | **On foot** | | | |
+| 22 | Out of the vehicle, and into the temples | Large | Doing: step 1 of 6 is built | 31 |
 
 **Status** is one of:
 
@@ -283,6 +285,22 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 
 **Done when:** each one feels different to drive, and the jeep is as it was.
 
+## On foot
+
+### 22. Out of the vehicle, and into the temples
+
+The plan agreed on 28 December 2026. One step at a time, one commit for each.
+
+- [x] Step 1: the motorcycle's headlight shines on the road, not straight ahead.
+- [ ] Step 2: a better helmet for the rider: chin bar, visor, peak and vents.
+- [ ] Step 3: get out and walk, always seen through your own eyes. `X` to get out and back in.
+- [ ] Step 4: Hemis: go inside its two halls.
+- [ ] Step 5: Thiksey: walk up, and go inside.
+- [ ] Step 6: a 4x4, the double-cab pickup (part 4 of `VEHICLES.md`).
+- Later, one at a time: Shey and Chemrey.
+
+**Done when:** you can stop at Hemis, walk into the great hall, and look back out of the door at the mountains.
+
 ## Built, waiting for your look
 
 These are not new work. Please drive once and tick what is good.
@@ -308,6 +326,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
+- [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 

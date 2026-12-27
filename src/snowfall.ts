@@ -62,7 +62,7 @@ export function buildSnowfall(low: boolean, lamp: Flags['uniforms']) {
         // the jeep's lamps light them up at night
         vec3 to = w - uHead.xyz;
         float d2 = dot(to, to);
-        vLamp = uHead.w * 0.2 / max(d2, 6.0) * smoothstep(uHeadTo.w, uHeadTo.w + 0.07, dot(to, uHeadTo.xyz) / sqrt(d2));
+        vLamp = uHead.w * 0.2 / max(d2, 6.0) * smoothstep(uHeadTo.w, min(uHeadTo.w + 0.07, 1.0), dot(to, uHeadTo.xyz) / sqrt(d2));
         gl_PointSize = clamp(px, 1.7, 11.0);
         #include <fog_vertex>
       }`,

@@ -454,7 +454,8 @@ async function init() {
     return k;
   };
 
-  const lamps = (k: number) => { jeep.setLamps(k); post.lampOn = k; if (k > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir); };
+  const TWO_LAMPS = [0.86, 0.97, 2]; // (how the beam shows in the air: post.ts)
+  const lamps = (k: number) => { jeep.setLamps(k); post.lampOn = k; if (k > 0) { jeep.lampPose(post.lampA, post.lampB, post.lampDir); post.lampAir.fromArray(jeep.kind.beam.air ?? TWO_LAMPS); } };
 
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
   const mid = new THREE.Vector3();

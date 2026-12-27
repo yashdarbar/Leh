@@ -384,7 +384,7 @@ export class Flags {
   /** the jeep's lamps, once a frame */
   lamps(l: THREE.SpotLight) {
     const h = this.uniforms.uHead.value, d = this.uniforms.uHeadTo.value, a = l.matrixWorld.elements, b = l.target.matrixWorld.elements;
-    h.set(a[12], a[13], a[14], l.intensity);
+    h.set(a[12], a[13], a[14], l.intensity * 12 ** (2 - l.decay)); // (these take it to thin out with the square: right at 12 m)
     const x = b[12] - a[12], y = b[13] - a[13], z = b[14] - a[14], n = Math.hypot(x, y, z) || 1;
     d.set(x / n, y / n, z / n, Math.cos(l.angle));
   }
@@ -474,7 +474,7 @@ transformed.y += min(fl, 1.0) * out1 * out1 * 1.6 + fl * wv * 0.05;
 vPage = aPage;
 vec3 toMe = transformed - uHead.xyz;
 float far2 = dot(toMe, toMe);
-vLamp = uHead.w * 0.2 / max(far2, 4.0) * smoothstep(uHeadTo.w, uHeadTo.w + 0.07, dot(toMe, uHeadTo.xyz) / sqrt(far2));
+vLamp = uHead.w * 0.2 / max(far2, 4.0) * smoothstep(uHeadTo.w, min(uHeadTo.w + 0.07, 1.0), dot(toMe, uHeadTo.xyz) / sqrt(far2));
 vFold = 1.0 + 0.2 * min(fl, 1.0) * wv;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vPage;\nvarying float vFold;\nvarying float vLamp;\nuniform vec3 uLit;\nuniform vec3 uShade;')

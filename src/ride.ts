@@ -17,7 +17,14 @@ export interface Kind {
   spec: Spec;
   /** one of its two headlamps (the other is across from it); the light they throw: where from, and where to */
   lamp: XYZ;
-  beam: { from: XYZ; to: XYZ };
+  beam: {
+    from: XYZ; to: XYZ;
+    /** if not the jeep's: half its width (rad) and how soft its edge is, 0..1; how strong it is; and how it thins out with the
+     *  distance: 2 as from a bare bulb, less from a mirror that throws more of it far ahead */
+    cone?: [number, number]; power?: number; fade?: number;
+    /** as it shows in the air (post.ts): the cosines at its edge and where it is full, and how many lamps it comes from */
+    air?: XYZ;
+  };
   /** the soft shade under it: how wide and how long (m) */
   shade: [number, number];
   /** the two cameras behind it: how far, how high, how high they look, and how far down the picture its wheels stand (camera.ts) */
@@ -111,13 +118,15 @@ export abstract class Ride {
   /** all that reflects the sky */
   protected envMats: THREE.MeshStandardMaterial[] = [];
   private lampK = 0;
-  private lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number } | null = null;
+  protected lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number; decay: number } | null = null;
 
   constructor(readonly kind: Kind) {
     this.phys = new Vehicle(kind.spec);
     this.vel = this.phys.v;
     this.headlight.position.set(...kind.beam.from);
     this.headlight.target.position.set(...kind.beam.to);
+    if (kind.beam.cone) [this.headlight.angle, this.headlight.penumbra] = kind.beam.cone;
+    this.headlight.decay = kind.beam.fade ?? 2;
     this.group.add(this.headlight, this.headlight.target);
     const cv = document.createElement('canvas');
     cv.width = cv.height = 64;
@@ -152,7 +161,7 @@ export abstract class Ride {
   /** k: 0 off, 1 on (night). Lit lamps run hot so they bloom; the tail lights a deep red. */
   setLamps(k: number) {
     this.lampK = k;
-    this.headlight.intensity = 1300 * k;
+    this.headlight.intensity = (this.kind.beam.power ?? 1300) * k;
     this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(0.6 + 24 * k);
   }
 
@@ -162,16 +171,16 @@ export abstract class Ride {
    */
   lend(from: number[], to: number[], angle: number, intensity: number) {
     const h = this.headlight;
-    this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra };
+    this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra, decay: h.decay };
     h.position.fromArray(from); h.target.position.fromArray(to);
     h.color.set(0xffb066);
-    h.angle = angle; h.penumbra = 0.85; h.intensity = intensity;
+    h.angle = angle; h.penumbra = 0.85; h.decay = 2; h.intensity = intensity;
   }
   giveBack() {
     const h = this.headlight, o = this.lent;
     if (!o) return;
     h.position.copy(o.pos); h.target.position.copy(o.to); h.color.copy(o.color);
-    h.angle = o.angle; h.penumbra = o.penumbra;
+    h.angle = o.angle; h.penumbra = o.penumbra; h.decay = o.decay;
     this.lent = null;
   }
 

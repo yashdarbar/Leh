@@ -707,6 +707,26 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 
 **Files:** `src/van.ts` (the van in the game) and `src/vanmodel.ts` (what you see) are new. `src/camp.ts` has its night and `src/jeepsound.ts` its engine. Small changes in `src/ride.ts`, `src/garage.ts`, `src/main.ts`, `src/shapes.ts` and `src/jeepbody.ts`.
 
+### 31. Out of the vehicle, and into the temples
+
+The plan, step by step, is number 22 in `NEXT.md`.
+
+**Step 1, the motorcycle's headlight** (28 December 2026). The lamp pointed only 4° down with a very wide beam. About 40% of its light went above the horizon, so rock faces ahead were bright and the road was dark.
+
+- [x] It points 20° down with a beam a little narrower, and its upper edge lies 5° over the horizon. Less than 2% of its light goes above the horizon now.
+- [x] It thins out more slowly with the distance, as from a real lamp with a mirror. The road 25 m ahead is three times as bright as before, 45 m ahead five times, and the ground right in front of the wheel less than half as bright.
+- [x] It stays level when the bike leans, and turns into the bend, up to 22°. In a bend at 47 km/h your way is lit for about 20 m.
+- [x] The beam you see in the air goes the same way, and its glow comes from one lamp, not two.
+- [x] When the bike lies on its side, the lamp goes with it.
+
+**The same as before:** the jeep's and the camper van's lamps, and the lantern in camp, which borrows this lamp.
+
+**Good to know:** in a very tight hairpin the way further on is still dark, as on a real motorcycle.
+
+**Tested without a browser:** the jeep and the van, driven for 14 seconds with the old code and the new, had the same lamps and the same pose to the last digit, and so had the motorcycle's own pose. A night in camp ran through, with the lantern as it was. All 92 programs for the graphics card were accepted by this laptop's own. How it looks has not been seen by anyone yet. The speed was not measured; there is no new light and nothing more to draw.
+
+**Files:** `src/motorcycle.ts` (where the beam goes) and `src/ride.ts` (each vehicle can have a beam of its own). Small changes in `src/post.ts`, `src/main.ts`, `src/kit.ts` and `src/snowfall.ts`.
+
 ---
 
 ## Part 4: bigger

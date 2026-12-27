@@ -1,6 +1,7 @@
 // The motorcycle: a light trail bike for the mountains, and the one who rides it. How it moves and keeps its balance is in
 // balance.ts, what it looks like in bikemodel.ts, the rider in rider.ts; here they come together. The physics keeps the
-// body upright, and the lean is put into the picture (the lamps, the shadow and the view over the handlebar lean with it).
+// body upright, and the lean is put into the picture (the lamp, the shadow and the view over the handlebar lean with it; the
+// lamp's beam does not: it stays level on the road, and looks a little into the bend).
 //
 // The rider sits, stands up on the pegs where it is rough, puts a foot down at a halt, walks it backwards; is thrown off in
 // a hard crash; and gets off at the camp, walks over to the stool by the stove and sits there until morning.
@@ -19,7 +20,9 @@ const smooth = (x: number, a = 0, b = 1) => { const t = clamp((x - a) / (b - a),
 
 const KIND: Kind = {
   id: 'motorcycle', word: 'motorcycle', spec: BIKE,
-  lamp: [0.02, 0.93, 0.64], beam: { from: [0, 0.96, 0.7], to: [0, -0.6, 24] },
+  // (one lamp, down on the road: from the front wheel to some 50 m ahead, with its upper edge just over the horizon)
+  lamp: [0.02, 0.93, 0.64],
+  beam: { from: [0, 0.96, 0.7], to: [0, -7.25, 23.25], cone: [0.436, 0.35], power: 170, fade: 1, air: [0.906, 0.96, 1] },
   shade: [1.15, 2.7],
   views: [{ dist: 5.7, height: 1.6, look: 1.05, wheels: 0.88 }, { dist: 11, height: 3.6, look: 0.95, wheels: 0.66 }],
   eye: { at: [0, 0, 0], to: [0, -1.6, 12] }, // (from the rider's own head, which moves: see `head`)
@@ -34,6 +37,8 @@ const KIND: Kind = {
 const EYE = V(0, 1.53, -0.2), SHOULDERS = V(0.2, 1.3, -0.24);
 /** the ankles on the pegs, and the sole under the ankle */
 const PEG = V(0.225, 0.462, -0.145), SOLE = 0.085;
+/** how far down the lamp points (rad), and how much of the rider's look into the bend it takes */
+const DIP = Math.atan2(KIND.beam.from[1] - KIND.beam.to[1], KIND.beam.to[2] - KIND.beam.from[2]), INTO = 0.6;
 /** how far in front of a stool one stands to sit down on it */
 const FRONT = 0.27;
 
@@ -58,6 +63,8 @@ export class Motorcycle extends Ride {
   private back = 0;
   private surge = 0;
   private gaze = 0;
+  /** which way the lamp points, in the world */
+  private aim = V(0, 0, 1);
   private tumble = 0;
   private away: Away | null = null;
   /** seconds since getting off for the night, and how far back in the saddle since (1: sitting) */
@@ -217,6 +224,8 @@ export class Motorcycle extends Ride {
       _l.crossVectors(_u, f);
       r = (r - b.bank) * b.down;
     }
+    // (the lamp: down the road and into the bend, from before the bike leans over)
+    this.aim.copy(f).addScaledVector(_l, Math.tan(this.gaze * INTO)).normalize().multiplyScalar(Math.cos(DIP)).addScaledVector(_u, -Math.sin(DIP));
     _up.copy(_u).multiplyScalar(Math.cos(r)).addScaledVector(_l, Math.sin(r));
     _l.crossVectors(_up, f);
     g.quaternion.setFromRotationMatrix(_m.makeBasis(_l, _up, f));
@@ -225,6 +234,10 @@ export class Motorcycle extends Ride {
     g.position.addScaledVector(_up, -yc);
     // (and while it goes over and over, as the physics has it)
     if (this.tumble > 0.01) { g.position.lerp(this.pos, this.tumble); g.quaternion.slerp(p.q, this.tumble); }
+
+    // --- the lamp's beam; lying on its side, or going over, the bike takes it along
+    this.aim.lerp(_a.set(0, -Math.sin(DIP), Math.cos(DIP)).applyQuaternion(g.quaternion), Math.max(smooth(b.down), this.tumble)).normalize();
+    if (!this.lent) this.headlight.target.position.copy(this.aim).applyQuaternion(_q.copy(g.quaternion).invert()).multiplyScalar(24).add(this.headlight.position);
 
     // --- the bar, the wheels, the dial
     const bar = lerp(lerp(p.steer, 0.42 * b.side, smooth(b.down)), 0.5, b.parked * (1 - b.down));
@@ -239,6 +252,12 @@ export class Motorcycle extends Ride {
     g.localToWorld(h.position);
     h.quaternion.copy(g.quaternion).multiply(_q.setFromEuler(_e.set(0.02 * this.surge, this.gaze * 0.35, 0.55 * b.lies * (1 - b.down * 0.4), 'YXZ')));
     h.updateMatrixWorld();
+  }
+
+  /** the light in the air goes where the beam goes */
+  lampPose(a: THREE.Vector3, b: THREE.Vector3, dir: THREE.Vector3) {
+    super.lampPose(a, b, dir);
+    dir.copy(this.aim);
   }
 
   /** the rider in the pose of the moment */
