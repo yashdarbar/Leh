@@ -4,7 +4,7 @@ import gpx from '../docs/reference/routes/pangong-tso-road-leh-spangmik.gpx?raw'
 import gpxKhardung from '../docs/reference/routes/khardung-la-road-leh-to-nubra.gpx?raw';
 import { Polyline, resampleSmooth, smoothSeries } from './polyline';
 import { Simplex2, smoothstep, lerp } from './noise';
-import { Roads, type Branch } from './roads';
+import { Roads, type Branch, type Yard } from './roads';
 
 export const H_SCALE = 25;
 export const V_SCALE = 12;
@@ -85,6 +85,9 @@ export interface Layout {
   sChangLa: number;
   /** the highway on up the Indus from Karu, and how far along it Upshi is, and the viewpoint on the way there (m) */
   upshi: { branch: Branch; at: number; view: number };
+  /** the road over the Indus to Hemis: where the monastery comes in sight and the viewpoint above the river (m along it), and the
+   *  two yards at its end, where you park and the court of the monastery itself */
+  hemis: { branch: Branch; at: number; view: number; park: Yard; court: Yard };
   valleyWidth: (s: number) => number;
   /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along any road) */
   dirt: (s: number) => number;
@@ -304,7 +307,9 @@ export function buildLayout(): Layout {
   const roads = new Roads(line);
   const upshi = toUpshi(roads, river, sKaru - 28);
   const sUpshi = upshi.branch.road.start + upshi.at;
-  places.splice(places.findIndex((p) => p.name === 'Karu') + 1, 0, P('Upshi', `Where the road to Manali leaves the Indus`, sUpshi - 45));
+  const hemis = toHemis(roads, sKaru - 50);
+  places.splice(places.findIndex((p) => p.name === 'Karu') + 1, 0,
+    P('Hemis', 'The great monastery, hidden in its gorge', hemis.branch.road.start + hemis.at), P('Upshi', `Where the road to Manali leaves the Indus`, sUpshi - 45));
 
   // --- map bounds -----------------------------------------------------------
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -316,7 +321,7 @@ export function buildLayout(): Layout {
 
   return {
     road, side, line, roads, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, upshi, valleyWidth, bounds,
+    sKm, sChangLa, upshi, hemis, valleyWidth, bounds,
     dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
     surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },
   };
@@ -403,6 +408,29 @@ function toUpshi(roads: Roads, river: Polyline, from: number): Layout['upshi'] {
     (m, side) => lerp(6, side > 0 ? 12 : 13, smoothstep(at - 54, at - 34, m) * (1 - 0.4 * smoothstep(end - 8, end, m)))
       + (side > 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 12 * smoothstep(at - 26, at + 4, m) * (1 - smoothstep(at + 12, at + 40, m))));
   return { branch, at, view: VIEW };
+}
+
+/** At the same crossroads the road to Hemis turns off to the right: over the Indus by a steel bridge, up the slope on its other
+ *  side, and round the foot of a spur into the gorge where the monastery lies, out of sight from the highway. */
+function toHemis(roads: Roads, from: number): Layout['hemis'] {
+  //           (on the map: x, z and height)                                              the bridge
+  const way = [[-998.5, 428, 10.9], [-1003, 436, 11], [-1012, 441, 11.2], [-1024, 442.5, 11.5], [-1044, 443.5, 12.2], [-1064, 444.5, 12.9], [-1086, 445.6, 13.4], [-1106, 446.6, 13.8],
+    [-1117, 450, 14.8], [-1124, 459, 16.6], [-1126, 472, 18.7], [-1124, 492, 21.8], [-1121, 512, 24.9], [-1118, 532, 28], [-1115, 552, 31.1], [-1112, 570, 33.8], [-1111, 584, 35.8], [-1116, 596, 37.4], [-1126, 602, 38.6], [-1136, 604, 39], [-1140, 604.4, 39]];
+  const x: number[] = [], z: number[] = [], y: number[] = [], p = [0, 0, 0, 0, 0];
+  for (const m of [-12, -6, 0, 5]) { roads.main.at(from + m, p); x.push(p[0]); y.push(p[1]); z.push(p[2]); }
+  for (const q of way) { x.push(q[0]); z.push(q[1]); y.push(q[2]); }
+  const fine = resampleSmooth(x, z, y, 2), rx = smoothSeries(fine.x, 3).slice(6), rz = smoothSeries(fine.z, 3).slice(6), ry = smoothSeries(fine.y, 5).slice(6);
+  roads.main.at(from, p);
+  rx[0] = p[0]; ry[0] = p[1]; rz[0] = p[2];
+  const line = new Polyline(rx, rz, ry), nr = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 }, along = (px: number, pz: number) => { line.nearest(px, pz, 60, nr); return nr.s; };
+  const end = line.length, span: [number, number] = [along(-1064.5, 444.5), along(-1107, 446.6)], VIEW = along(-1121, 512), top = line.at(end)[1] - 0.14;
+  const park: Yard = { x: -1138, z: 605, y: top, ry: Math.PI / 2, w: 28, d: 27 }, court: Yard = { x: -1171, z: 605, y: top + 1.2, ry: Math.PI / 2, w: 36, d: 40 };
+  const branch = roads.add('Hemis', from, rx, rz, ry,
+    (m) => smoothstep(end - 24, end - 5, m),
+    (m) => { const v = smoothstep(span[1], span[1] + 40, m); return { age: 0.45 + 0.15 * v, broken: 0.2 + 0.2 * v, mended: 0.4 + 0.2 * v, centre: 0.7 - 0.5 * v, edge: 0.5 - 0.4 * v, yellow: 0 }; },
+    // (a place to pull over above the river)
+    (m, side) => 6 + (side < 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 0), { span, yards: [park, court] });
+  return { branch, at: along(-1113, 591), view: VIEW, park, court };
 }
 
 /**

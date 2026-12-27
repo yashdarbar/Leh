@@ -36,7 +36,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 24 | A sharp peak to climb at Chang La | Medium | Taken out: it did not fit Ladakh |
 | 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
 | 26 | A throttle that goes down bit by bit | Small | Built, waiting for your look |
-| 27 | Three roads from Karu | Large | Doing (two of four parts are built; the second waits for your look) |
+| 27 | Three roads from Karu | Large | Doing (three of four parts are built; the second and third wait for your look) |
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
@@ -544,7 +544,7 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 
 - [x] **Part 1: the game can hold many roads.** You see no change.
 - [x] **Part 2: the crossroads and the road to Upshi**, with a village and a viewpoint.
-- [ ] **Part 3:** the bridge, the road to Hemis and the monastery.
+- [x] **Part 3: the bridge over the Indus, the road to Hemis and the monastery.**
 - [ ] **Part 4:** a big direction board before Karu, and the new roads on both maps and in the logbook.
 
 **What part 1 did:** the ground, the tar, the walls beside the road, both maps, the arrow to your marker, the banners, the logbook, the trip and `R` all ask the net of roads now, not the one line.
@@ -585,6 +585,36 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Not like the real place:** Upshi shows 3,730 m on the altimeter. The real one is about 300 m lower. The valley of the game climbs faster here than the real one.
 
 **Files:** `src/upshi.ts` is new. `src/layout.ts` (the line), `src/road.ts` (the tar where two roads meet), `src/roads.ts`, `src/cutting.ts`, `src/terrain.ts`, `src/viewpoints.ts`, `src/props.ts`, `src/hud.ts`, `src/kit.ts` and `src/nightlights.ts` have changes.
+
+**What part 3 added:**
+
+- **The turn,** at km 30.7, just before the road to Upshi. A yellow board on the right says "HEMIS MONASTERY → 7 KM".
+- **The bridge:** a steel lattice bridge, about 43 m long, 5 m above the water, with railings, stone ends and strings of prayer flags. You can float under it, and `R` puts you back on top.
+- **The road up the gorge:** 7.7 km on the counter, about 40 seconds to drive. You don't see the monastery until the last bend, as in the real place.
+- **A viewpoint,** Above the Indus Bridge (km 35.7), on the river side.
+- **Hemis Monastery** (km 37.7): the great hall with a gold wheel on its roof, a paved court with three tall flag poles, two galleries with prayer wheels, a gate with a gold roof, and a white wing with the museum. Round it are three chortens, a mani wall, twelve monks' houses on the slopes, and a small shrine high above with flags down over the gorge. At night the lamps and some windows are lit.
+- **A yard to park and turn round in.** You can't drive into the court.
+- Hemis has its own page in the logbook, a banner, and its name on both maps.
+
+**Tested without a browser** (the game's own code):
+
+- The game's own car drove from before Karu to Hemis and back at three speeds, on both picture settings: never more than 0.9 m from the middle of the road, and no bump.
+- It was driven at the bridge's railings 112 times, at up to 72 km/h. It never got through.
+- It floated under the bridge both ways without touching anything. Put back on the road there, it stands on the deck.
+- It turned round in the yard without a bump from five of six spots when it turned left, and from the sixth when it turned right. A tight right turn meets the chortens from most spots, so turn left. Close to the entrance a tight left turn climbs the bank and the jeep leans a lot.
+- There is no gap in the new ground, and nothing stands on the road.
+- Compared with the version before, piece by piece: the land differs only within 40 m of the new road, and the trees, stones and houses only within 95 m. The summits and wheel tracks are the same.
+- 1,651 checks of the maps, the marker and the logbook passed.
+
+**Speed:** loading takes about half a second longer (the world is built in 9.2 seconds, before 8.9; when the laptop was busy 14.2, before 13.4). The roads, houses and signs have 13% more triangles together, nearly all at Hemis, plus 780 more stones and bushes (2%). How fast it draws was not measured.
+
+**Not like the real place:** what kind of bridge stands there was not confirmed, so this one is the steel kind often seen in Ladakh. The gorge is shorter and wider than the real one, and the monastery has fewer buildings.
+
+**Still to look at in the game:** the bridge at dusk, the moment the monastery comes in sight, and the speed there.
+
+**To try it:** `?km=29`, then turn right at the yellow board.
+
+**Files:** `src/hemis.ts` is new. `src/layout.ts` (the line), `src/roads.ts` and `src/cutting.ts` (a bridge, and yards at the end of a road), `src/road.ts`, `src/colliders.ts` (things that only stop you above or below a height), `src/main.ts`, `src/terrain.ts`, `src/props.ts`, `src/viewpoints.ts` and `src/hud.ts` have changes.
 
 ### 28. Summits with room to stand on
 

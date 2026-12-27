@@ -17,6 +17,9 @@ const LEVEL = 9, FREE = 34;
 /** where two roads are one tar, the height goes over from one's to the other's within so much nearer to it (m) */
 const JOIN = 3;
 
+/** A level place made beside a road: a rectangle, w across and d deep, facing `ry`. */
+export interface Yard { x: number; y: number; z: number; ry: number; w: number; d: number }
+
 /** A road that leaves another somewhere along it. */
 export interface Branch {
   /** where it goes */
@@ -30,6 +33,10 @@ export interface Branch {
   surface: (m: number) => Surface;
   /** how wide its bed is on this side of the middle (Nearest.side), where it is wider than others are (cutting.ts) */
   bench?: (m: number, side: number) => number;
+  /** where it is carried over a bridge (from, to: metres along it), and the ground is let alone */
+  span?: [number, number];
+  /** the level places at its end */
+  yards?: Yard[];
 }
 
 export class Roads {
@@ -40,10 +47,10 @@ export class Roads {
 
   /** A new road through these points, a metre or two apart; the first is where it leaves, at `from`, a road there is already.
    *  (Their heights hold away from the older roads: beside one it is level with that, or there would be a step between them.) */
-  add(name: string, from: number, x: ArrayLike<number>, z: ArrayLike<number>, y: ArrayLike<number>, dirt: Branch['dirt'], surface: Branch['surface'], bench?: Branch['bench']) {
+  add(name: string, from: number, x: ArrayLike<number>, z: ArrayLike<number>, y: ArrayLike<number>, dirt: Branch['dirt'], surface: Branch['surface'], bench?: Branch['bench'], more: Pick<Branch, 'span' | 'yards'> = {}) {
     const nr = makeNearest();
     y = Array.from(y, (h, i) => (this.nearest(x[i], z[i], FREE, nr) ? lerp(nr.y, h, smoothstep(LEVEL, FREE, nr.d)) : h));
-    const branch: Branch = { name, from, dirt, surface, bench, road: new Polyline(x, z, y, 24, ROOM * (this.branches.length + 1)) };
+    const branch: Branch = { name, from, dirt, surface, bench, ...more, road: new Polyline(x, z, y, 24, ROOM * (this.branches.length + 1)) };
     this.branches.push(branch);
     return branch;
   }
@@ -54,6 +61,11 @@ export class Roads {
   /** the branch a place is on; null: it is on the main line */
   on(s: number): Branch | null { return s < ROOM ? null : this.branches[Math.floor(s / ROOM) - 1] ?? null; }
   line(s: number) { return this.on(s)?.road ?? this.main; }
+  /** is there a bridge under the road here? (`by`: or so many metres off one) */
+  bridged(s: number, by = 0) {
+    const b = this.on(s), m = s - (b?.road.start ?? 0);
+    return !!b?.span && m > b.span[0] - by && m < b.span[1] + by;
+  }
 
   /** Point at s: [x, y, z, tx, tz] */
   at(s: number, out?: number[]) { return this.line(s).at(s, out); }

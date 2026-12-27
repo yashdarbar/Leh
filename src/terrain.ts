@@ -168,7 +168,7 @@ export class Terrain implements Surface {
     this.heights = new Float32Array(this.nx * this.nz);
     setPass(L.road.at(L.sChangLa), L.side.road.at(L.side.sTop));
     this.khardung = new Khardung(L);
-    this.cuttings = [this.khardung.cutting, ...L.roads.branches.map((b) => new Cutting(b.road, b.bench && ((s, side) => b.bench!(s - b.road.start, side))))];
+    this.cuttings = [this.khardung.cutting, ...L.roads.branches.map((b) => new Cutting(b.road, b.bench && ((s, side) => b.bench!(s - b.road.start, side)), b.span && [b.road.start + b.span[0], b.road.start + b.span[1]], b.yards))];
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     // (out to the horizon: the far ranges end 7.2 km past the map)
     this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);

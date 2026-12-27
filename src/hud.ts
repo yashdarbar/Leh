@@ -67,13 +67,13 @@ export class Hud {
     for (const r of [L.side.road, ...L.roads.branches.map((b) => b.road)]) line(r.x, r.z, r.n, 6);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     for (const p of L.places) {
-      if (!['Leh', 'Khardung La', 'Karu', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
+      if (!['Leh', 'Khardung La', 'Karu', 'Hemis', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
       const q = L.roads.at(placeSpot(p));
       const [px, pz] = this.proj(q[0], q[2]);
       ctx.fillStyle = '#ffd36b';
       ctx.beginPath(); ctx.arc(px, pz, 2.6 * dpr, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      const w = ctx.measureText(p.name).width, room = px + 5 * dpr + w < (W - 4) * dpr;
+      const w = ctx.measureText(p.name).width, room = p.name !== 'Hemis' && px + 5 * dpr + w < (W - 4) * dpr; // (Karu's name is on the right of Hemis)
       ctx.fillText(p.name, room ? px + 5 * dpr : Math.min(px - 5 * dpr, (W - 4) * dpr) - w, pz - 4 * dpr);
     }
   }

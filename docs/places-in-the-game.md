@@ -1,6 +1,6 @@
 # Places in the game
 
-All the places in the game today, Leh to Pangong Tso and up to Khardung La, in driving order. Taken from the game's own code, with no web research.
+All the places in the game today, Leh to Pangong Tso, up to Khardung La, and from Karu to Upshi and Hemis, in driving order. Taken from the game's own code, with no web research.
 
 - **Km** is the distance from Leh on the game's counter, 138 km in all. The side road to Khardung La counts down from Leh, so there it is below 0. To see a place, open the game with its number, for example `http://localhost:5173/?km=67`.
 - **Height** is what the game shows.
@@ -26,6 +26,13 @@ On the side road from Leh:
 | Place | Km | Height | What the game has there now |
 |---|---|---|---|
 | **Khardung La** | -27 | 5,359 m | The pass: snow banks, yellow board, chorten, prayer flags, café, a place to pull over with the view down to Leh, and a closed barrier where the road would go on to Nubra |
+
+On the side roads from Karu:
+
+| Place | Km | Height | What the game has there now |
+|---|---|---|---|
+| **Upshi** | 45.7 | 3,730 m | Shops, a tea and fruit stall, houses, chortens, and a closed barrier where the road would go on to Manali |
+| **Hemis** | 37.7 | 3,640 m | The monastery in its gorge: great hall, court, gate, museum, monks' houses and a shrine above. A steel bridge over the Indus on the way |
 
 ## 2. Landmarks and water (no name on the screen)
 

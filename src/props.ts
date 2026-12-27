@@ -21,6 +21,7 @@ import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
 import { buildUpshi } from './upshi';
+import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
@@ -666,32 +667,33 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
     }
   }
-  // the same beside the road up the Indus (not in Upshi, nor on its ledge)
-  {
-    const { branch: { road }, at } = L.upshi;
+  // the same beside the road up the Indus (not in Upshi, nor on its ledge), and beside the one to Hemis (not in the river, nor in the monastery's gorge)
+  const along = (road: Polyline, share: number, kept: (x: number, z: number, r: number) => boolean) => {
     const beside = (near: number, power: number, far: number) => {
       road.at(road.start + rnd() * (road.length - road.start), pt);
       const side = rnd() < 0.5 ? -1 : 1, off = ROAD_HALF + near + Math.pow(rnd(), power) * far;
       return [pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off];
     };
-    const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !(road.nearest(x, z, 30, nr) && nr.s > road.start + at - 50);
-    for (let k = 0, placed = 0; k < 1500 && placed < (low ? 60 : 110); k++) {
+    const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !kept(x, z, r);
+    for (let k = 0, placed = 0; k < 1500 * share && placed < (low ? 60 : 110) * share; k++) {
       const [x, z] = beside(4, 1.5, 90), sc = 0.4 + Math.pow(rnd(), 3) * 2.2, lean = T.slopeAt(x, z);
       if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 1.5 + sc)) continue;
       if (boulder(x, z, sc, 2)) placed++;
     }
-    for (let k = 0, placed = 0; k < 9000 && placed < (low ? 1000 : 2000); k++) {
+    for (let k = 0, placed = 0; k < 9000 * share && placed < (low ? 1000 : 2000) * share; k++) {
       const [x, z] = beside(1.2, 1.4, 60), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
       const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.1;
       if (rnd() > much || !free(x, z, 0.5 + sc)) continue;
       if (boulder(x, z, sc, 0.7)) placed++;
     }
-    for (let k = 0, placed = 0; k < 4000 && placed < (low ? 120 : 220); k++) {
+    for (let k = 0, placed = 0; k < 4000 * share && placed < (low ? 120 : 220) * share; k++) {
       const [x, z] = beside(3.5, 1.4, 60);
       if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.1 || T.slopeAt(x, z) > 0.6 || !free(x, z, 1.5)) continue;
       if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
     }
-  }
+  };
+  along(L.upshi.branch.road, 1, (x, z) => { const { branch: { road }, at } = L.upshi; return road.nearest(x, z, 30, nr) && nr.s > road.start + at - 50; });
+  along(L.hemis.branch.road, 0.55, (x, z, r) => L.river.nearest(x, z, 24 + r, nr) || (x < L.hemis.park.x + 40 && z > L.hemis.park.z - 58));
   const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
     if (snow) scatter.add(stoneGeos[0], m, tint.setRGB(0.8, 0.84, 0.9), 90);
     else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
@@ -702,11 +704,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const keepOff = scatter.keepOff;
     scatter.keepOff = null; // (what lies on top of Khardung La is meant to lie there)
     group.add(buildKhardungTop(L, T, colliders, low, material, flags, lying));
-    group.add(buildUpshi(L, T, colliders, low, material, flags, lying, (x, z, kind, chance) => {
+    const plant = (x: number, z: number, kind: 'poplar' | 'willow', chance: () => number) => {
       const { geos, cols } = trees[kind], s = 0.75 + chance() * 0.4;
       scatter.add(geos[Math.floor(chance() * geos.length)], mat(x, g(x, z) - 0.1, z, chance() * 6.28, s, s * (0.9 + chance() * 0.25), s), cols[Math.floor(chance() * cols.length)]);
       colliders.later(x, z, 0.45);
-    }));
+    };
+    group.add(buildUpshi(L, T, colliders, low, material, flags, lying, plant));
+    group.add(buildHemis(L, T, colliders, low, material, flags, plant));
     scatter.keepOff = keepOff;
   }
   // which way to go, in Leh; then up the road to the pass. Each where no tree or house hides it
@@ -742,6 +746,24 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     }
     board(up, up.start + 66, up.start + 150, [-1, 1], signboard([{ text: `UPSHI · ${km(upshi)} KM`, size: 54 }, { text: 'UP THE INDUS', size: 34, color: '#3a3a3a' }], '#f3c623', 3.2, 1.4));
     board(up, up.start + 210, up.start + 310, [-1], signboard([{ text: 'THE RIVER IS IN NO HURRY', size: 36 }, { text: 'WHY ARE YOU?', size: 40 }], '#f3c623', 3.8, 1.5));
+    // a little before that, the turn to Hemis: a board on the right of the road you come by, with the way in open behind it, one on
+    // the way there, and one at its end for those who come back
+    {
+      const way = L.hemis.branch.road, leaves = L.roads.trunk(way.start), [x, , z, tx, tz] = L.road.at(leaves - 17, pt);
+      let sx = 0, sz = 0;
+      for (let off = 6.5; off < 10; off += 0.5) { sx = x - tz * off; sz = z + tx * off; if (roadDist(sx, sz) > ROAD_HALF + 2.4) break; }
+      const turn = signboard([{ text: 'HEMIS MONASTERY \u2192', size: 42 }, { text: `${km(L.hemis.at)} KM · OVER THE INDUS`, size: 34, color: '#3a3a3a' }], '#f3c623', 3.4, 1.4);
+      turn.position.set(sx, g(sx, sz) - 0.3, sz);
+      turn.rotation.y = Math.atan2(-tx, -tz) - 0.2;
+      group.add(turn);
+      colliders.later(sx, sz, 1.3);
+      board(way, way.start + 132, way.start + 176, [1, -1], signboard([{ text: 'YOU CAN\'T SEE IT YET', size: 40 }, { text: 'THAT WAS THE IDEA', size: 40 }], '#f3c623', 3.6, 1.5));
+      const b = way.at(way.start + 26, pt), bx = b[0] - b[4] * 7, bz = b[2] + b[3] * 7, back = signboard([{ text: '\u2190 LEH', size: 48 }, { text: 'PANGONG · UPSHI \u2192', size: 42 }], '#f3c623', 3.2, 1.4);
+      back.position.set(bx, g(bx, bz) - 0.3, bz);
+      back.rotation.y = Math.atan2(b[3], b[4]) - 0.3;
+      group.add(back);
+      colliders.later(bx, bz, 1.4);
+    }
     // (for those who come back down)
     {
       const [x, , z, tx, tz] = up.at(up.start + 92, pt), sx = x - tz * 7, sz = z + tx * 7, sign = signboard([{ text: '\u2191 LEH', size: 52 }, { text: 'PANGONG TSO \u2192', size: 46 }], '#f3c623', 3.2, 1.4);

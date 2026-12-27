@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { buildLayout, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
 import { Terrain } from './terrain';
-import { buildRoad, ROAD_LIFT } from './road';
+import { buildRoad, ROAD_LIFT, BENEATH } from './road';
 import { buildWater, addRipple } from './water';
 import { buildSky } from './sky';
 import { buildProps } from './props';
-import { Colliders } from './colliders';
+import { Colliders, meets } from './colliders';
 import { Dust, LandDust } from './dust';
 import { Jeep, type Ground, type World, type Controls } from './jeep';
 import { ChaseCam } from './camera';
@@ -132,8 +132,13 @@ async function init() {
   const nr = makeNearest(), nl = makeNearest(), nv = makeNearest();
   const world: World = {
     ground(x, z, out: Ground) {
-      const th = T.groundAt(x, z);
-      if (L.roads.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4) {
+      const th = T.groundAt(x, z), road = L.roads.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4, bridge = road && L.roads.bridged(nr.s);
+      if (bridge && jeep.pos.y > nr.y - BENEATH) {
+        // on a bridge: its deck, whatever flows under it
+        out.h = nr.y + ROAD_LIFT; out.road = nr.d < ROAD_HALF + 0.35; out.dirt = L.dirt(nr.s); out.water = 0;
+        return out;
+      }
+      if (road && !bridge) {
         // the shoulder is a ramp from the tarmac down to the ground, not a step that would trip a wheel
         out.h = THREE.MathUtils.lerp(nr.y + ROAD_LIFT, th, THREE.MathUtils.smoothstep(nr.d, ROAD_HALF + 0.3, ROAD_HALF + 1.4));
         out.road = nr.d < ROAD_HALF + 0.35; out.dirt = out.road ? L.dirt(nr.s) : 1;
@@ -148,7 +153,7 @@ async function init() {
       return out;
     },
     altitude: toRealAlt,
-    collide(x, z, r, fn) { colliders.query(x, z, r, (_c, nx, nz, pen) => fn(nx, nz, pen)); },
+    collide(x, z, r, fn) { colliders.query(x, z, r, (c, nx, nz, pen) => { if (meets(c, jeep.pos.y)) fn(nx, nz, pen); }); },
     clampToMap(x, z) {
       const cx = THREE.MathUtils.clamp(x, T.x0 - ROAM, T.x0 + T.width + ROAM), cz = THREE.MathUtils.clamp(z, T.z0 - ROAM, T.z0 + T.depth + ROAM);
       if (cx === x && cz === z) return null;
@@ -194,6 +199,7 @@ async function init() {
     const p = L.roads.at(s);
     let yaw = Math.atan2(p[3], p[4]);
     if (dirHint !== undefined && Math.cos(yaw - dirHint) < 0) yaw += Math.PI;
+    jeep.pos.y = p[1]; // (on the bridge, not under it)
     jeep.place(p[0], p[2], yaw, world);
   };
   { const p = L.roads.at(startS); placeOnRoad(startS, startS < 0 ? Math.atan2(-p[3], -p[4]) : undefined); }

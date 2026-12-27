@@ -11,6 +11,8 @@ import { uPass, uPass2, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } f
 import { uGust } from './wind';
 
 export const ROAD_LIFT = 0.04;
+/** a bridge: how far its deck reaches either side of the road's middle, and how far below it you have to be to be under it (m) */
+export const DECK = ROAD_HALF + 1.4, BENEATH = 1.5;
 
 export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
   const group = new THREE.Group();
@@ -84,6 +86,12 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
     const sGeo = attrs(new THREE.BufferGeometry(), [['position', sPos, 3], ['normal', sNor, 3], ['color', sCol, 3], ['cover', sCov, 4]]);
     return [geo, sGeo];
   };
+  /** the ground beside the road, but for where a bridge carries it */
+  const banks = (R: Polyline, r0: number, r1: number, ks: number[]) => {
+    const idx: number[] = [];
+    for (let r = r0; r < r1; r++) if (!L.roads.bridged(R.s[r]) && !L.roads.bridged(R.s[r + 1])) idx.push(...strip(r, r + 1, V, ks));
+    return idx;
+  };
   /** the triangles between row r0 and r1, for these strips across a row of w points (but none that lie well `under` another road) */
   const strip = (r0: number, r1: number, w: number, ks: number[], under?: ArrayLike<number>) => {
     const idx: number[] = [];
@@ -156,7 +164,7 @@ if (wetK + gloss > 0.01) {
       // (the first and last few metres are worn away all across)
       const a0 = n ? r0 : Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
       piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2], under), mid, 0);
-      piece(sGeo, strip(r0, r1, V, [0, 1, 3, 4]).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
+      piece(sGeo, (L.roads.on(R.s[r0])?.span ? banks(R, r0, r1, [0, 1, 3, 4]) : strip(r0, r1, V, [0, 1, 3, 4])).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
       piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3], under).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1 - n * 0.01); // (after everything solid, before the skid marks)
     }
   }
@@ -183,7 +191,7 @@ if (wetK + gloss > 0.01) {
   for (const [w, { R, from, on, long }] of ways.entries()) for (let k = 0; 20 + k * 2.6 < long - 20; k++) {
     const s = from + on * (20 + k * 2.6);
     R.at(s, pt);
-    for (const side of [-1, 1]) {
+    for (const side of L.roads.bridged(s, 0.8) ? [] : [-1, 1]) { // (a bridge has its own)
       const ox = -pt[4] * side, oz = pt[3] * side;
       const bx = pt[0] + ox * (ROAD_HALF + 0.9), bz = pt[2] + oz * (ROAD_HALF + 0.9);
       const drop = pt[1] - T.heightAt(pt[0] + ox * 12, pt[2] + oz * 12);

@@ -45,7 +45,7 @@ export class Viewpoints {
       return { name, s, side, x: x - tz * side * off, z: z + tx * side * off };
     };
     // (and those on the branches)
-    this.views = [...SPOTS.map(([name, km, side]) => view(name, L.sKm(km), side)), view('The Indus Narrows', L.upshi.branch.road.start + L.upshi.view, 1)];
+    this.views = [...SPOTS.map(([name, km, side]) => view(name, L.sKm(km), side)), view('The Indus Narrows', L.upshi.branch.road.start + L.upshi.view, 1), view('Above the Indus Bridge', L.hemis.branch.road.start + L.hemis.view, -1)];
   }
 
   /** the lay-by that something of this size (r) stands in, or its edge */

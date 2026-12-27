@@ -30,7 +30,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 15 | One new mountain to climb, at Chang La, as a trial | Medium | Taken out: it did not fit Ladakh | 24 |
 | 16 | More mountains with a shape of their own | Large | To do | |
 | 17 | Side roads: Khardung La | Large | Built, waiting for your look | 25 |
-| 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: parts 1 and 2 of 4 are built | 27 |
+| 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: parts 1 to 3 of 4 are built | 27 |
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
@@ -247,7 +247,7 @@ A real crossroads: left to Chang La and Pangong, straight on along the Indus to 
 
 - [x] Part 1: the game can hold many roads. It went by one long line before. You see no change.
 - [x] Part 2: the crossroads and the road to Upshi, with a village and a viewpoint. (The maps show the road already.)
-- [ ] Part 3: the bridge, the road to Hemis and the monastery.
+- [x] Part 3: the bridge, the road to Hemis and the monastery, with a viewpoint.
 - [ ] Part 4: a big direction board before Karu, and the last touches on the maps and in the logbook.
 
 **Done when:** at Karu you stop and think about which way to go.
@@ -289,6 +289,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
 - [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
+- [ ] The bridge and Hemis (step 27): `?km=29`, then right at the yellow board
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road
 - [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
