@@ -175,6 +175,8 @@ function groundSpan(g: Ground, x: number, z: number, ry: number, w: number, d: n
 /** Where the night's lights go (nightlights.ts): window panes (x, y, z, normal x, normal z) and bulbs over doors
  *  (x, y, z). Filled as the props are built. */
 export const NIGHT_SPOTS = { panes: [] as number[], porch: [] as number[] };
+/** from where on these were added later, so that which of the others are lit stays as it was */
+export const NIGHT_LATE = { panes: Infinity, porch: Infinity };
 
 /** A matrix for a part on one face of a block (face 0 front +z, 1 +x, 2 back, 3 -x): u along the face, at
  *  height y, n out from a face that stands `half` from the centre; the part's +z points out of the face. */

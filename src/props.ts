@@ -20,6 +20,7 @@ import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
+import { buildUpshi } from './upshi';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
@@ -632,6 +633,32 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
     }
   }
+  // the same beside the road up the Indus (not in Upshi, nor on its ledge)
+  {
+    const { branch: { road }, at } = L.upshi;
+    const beside = (near: number, power: number, far: number) => {
+      road.at(road.start + rnd() * (road.length - road.start), pt);
+      const side = rnd() < 0.5 ? -1 : 1, off = ROAD_HALF + near + Math.pow(rnd(), power) * far;
+      return [pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off];
+    };
+    const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !(road.nearest(x, z, 30, nr) && nr.s > road.start + at - 50);
+    for (let k = 0, placed = 0; k < 1500 && placed < (low ? 60 : 110); k++) {
+      const [x, z] = beside(4, 1.5, 90), sc = 0.4 + Math.pow(rnd(), 3) * 2.2, lean = T.slopeAt(x, z);
+      if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 1.5 + sc)) continue;
+      if (boulder(x, z, sc, 2)) placed++;
+    }
+    for (let k = 0, placed = 0; k < 9000 && placed < (low ? 1000 : 2000); k++) {
+      const [x, z] = beside(1.2, 1.4, 60), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
+      const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.1;
+      if (rnd() > much || !free(x, z, 0.5 + sc)) continue;
+      if (boulder(x, z, sc, 0.7)) placed++;
+    }
+    for (let k = 0, placed = 0; k < 4000 && placed < (low ? 120 : 220); k++) {
+      const [x, z] = beside(3.5, 1.4, 60);
+      if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.1 || T.slopeAt(x, z) > 0.6 || !free(x, z, 1.5)) continue;
+      if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
+    }
+  }
   const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
     if (snow) scatter.add(stoneGeos[0], m, tint.setRGB(0.8, 0.84, 0.9), 90);
     else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
@@ -642,6 +669,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const keepOff = scatter.keepOff;
     scatter.keepOff = null; // (what lies on top of Khardung La is meant to lie there)
     group.add(buildKhardungTop(L, T, colliders, low, material, flags, lying));
+    group.add(buildUpshi(L, T, colliders, low, material, flags, lying, (x, z, kind, chance) => {
+      const { geos, cols } = trees[kind], s = 0.75 + chance() * 0.4;
+      scatter.add(geos[Math.floor(chance() * geos.length)], mat(x, g(x, z) - 0.1, z, chance() * 6.28, s, s * (0.9 + chance() * 0.25), s), cols[Math.floor(chance() * cols.length)]);
+      colliders.later(x, z, 0.45);
+    }));
     scatter.keepOff = keepOff;
   }
   // which way to go, in Leh; then up the road to the pass. Each where no tree or house hides it
@@ -663,6 +695,28 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     board(L.side.road, 26, 100, [-1, 1], signboard([{ text: `KHARDUNG LA · ${km(L.side.sTop)} KM`, size: 48 }, { text: 'THE HIGH PASS ABOVE LEH', size: 34 }], '#f3c623', 4, 1.6));
     [['THE HIGHER YOU GO', 'THE SLOWER YOU SHOULD'], ['ALMOST IN THE SKY', 'MIND THE EDGE']].forEach(([a, b], k) =>
       board(L.side.road, 300 + k * 430, 400 + k * 430, k ? [1, -1] : [-1, 1], signboard([{ text: a, size: 46 }, { text: b, size: 36 }], '#f3c623', 4, 1.8)));
+    // and at Karu, where the road up the Indus goes straight on: a board between the two roads, and one on each way out of there
+    const { branch: { road: up }, at: upshi } = L.upshi;
+    for (let m = 20; m < 160; m += 2) {
+      const [x, , z, tx, tz] = up.at(up.start + m, pt);
+      if (roadDist(x, z) < 14) continue;
+      const q = L.road.at(nr.s), sx = (x + q[0]) / 2, sz = (z + q[2]) / 2, sign = signboard([{ text: '\u2190 CHANG LA · PANGONG TSO', size: 33 }, { text: '\u2191 UPSHI · MANALI ROAD', size: 33 }], '#f3c623', 3.8, 1.4);
+      sign.position.set(sx, g(sx, sz) - 0.3, sz);
+      sign.rotation.y = Math.atan2(-(tx + q[3]), -(tz + q[4]));
+      group.add(sign);
+      colliders.later(sx, sz, 1.5);
+      break;
+    }
+    board(up, up.start + 66, up.start + 150, [-1, 1], signboard([{ text: `UPSHI · ${km(upshi)} KM`, size: 54 }, { text: 'UP THE INDUS', size: 34, color: '#3a3a3a' }], '#f3c623', 3.2, 1.4));
+    board(up, up.start + 210, up.start + 310, [-1], signboard([{ text: 'THE RIVER IS IN NO HURRY', size: 36 }, { text: 'WHY ARE YOU?', size: 40 }], '#f3c623', 3.8, 1.5));
+    // (for those who come back down)
+    {
+      const [x, , z, tx, tz] = up.at(up.start + 92, pt), sx = x - tz * 7, sz = z + tx * 7, sign = signboard([{ text: '\u2191 LEH', size: 52 }, { text: 'PANGONG TSO \u2192', size: 46 }], '#f3c623', 3.2, 1.4);
+      sign.position.set(sx, g(sx, sz) - 0.3, sz);
+      sign.rotation.y = Math.atan2(tx, tz) - 0.3;
+      group.add(sign);
+      colliders.later(sx, sz, 1.4);
+    }
   }
   group.add(scatter.build());
 

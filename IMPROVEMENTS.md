@@ -36,7 +36,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 24 | A sharp peak to climb at Chang La | Medium | Taken out: it did not fit Ladakh |
 | 25 | A side road, from Leh up to Khardung La | Large | Built, waiting for your look |
 | 26 | A throttle that goes down bit by bit | Small | Built, waiting for your look |
-| 27 | Three roads from Karu | Large | Doing (the first of four parts is built) |
+| 27 | Three roads from Karu | Large | Doing (two of four parts are built; the second waits for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -539,7 +539,7 @@ The engine is as strong as it was, and so are the brakes.
 At Karu you will choose: left to Chang La and Pangong, straight on along the Indus to Upshi, or right over a bridge to Hemis Monastery.
 
 - [x] **Part 1: the game can hold many roads.** You see no change.
-- [ ] **Part 2:** the crossroads and the road to Upshi, with a village and a viewpoint.
+- [x] **Part 2: the crossroads and the road to Upshi**, with a village and a viewpoint.
 - [ ] **Part 3:** the bridge, the road to Hemis and the monastery.
 - [ ] **Part 4:** a big direction board before Karu, and the new roads on both maps and in the logbook.
 
@@ -556,6 +556,31 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **For part 2:** the made-up crossroads was a sharp corner, and the test driver cut it by up to 7 m. The real one needs a curve.
 
 **Files:** `src/roads.ts` (the net) and `src/cutting.ts` (cutting a road into the land, taken out of `src/khardung.ts`) are new. `src/layout.ts`, `src/terrain.ts`, `src/road.ts`, `src/goal.ts`, `src/bigmap.ts`, `src/hud.ts`, `src/main.ts` and nine more have small changes.
+
+**What part 2 added:**
+
+- **The crossroads,** just after Karu (km 31.3). The road to Chang La bends left, the new one goes straight on. A yellow board between them shows both ways.
+- **The road up the Indus:** 16 km on the counter, about a minute to drive. It lies on the side of the valley, with the river below on the right.
+- **A viewpoint,** The Indus Narrows (km 40.4), on the river side.
+- **Upshi** (km 45.7): six small shops in two rows, a tea and fruit stall, tables and chairs, four houses, one big chorten and three small ones, a mani wall, prayer flags over the road, poplars and willows, three motorbikes and a police check post. At night the lamps and some windows are lit.
+- **The end of the road:** a barrier and a rock slide. "MANALI · TSO MORIRI / ROAD CLOSED". There is a clear yard in the village to turn round in.
+- **The little map** is 26 pixels taller, so the old roads stay as big on it as they were.
+
+**Tested without a browser:**
+
+- The game's own car drove from Leh to Upshi and to Chang La, and back, at 40 and at 72 km/h: never off the tar, and no bump. It also pulled in at the viewpoint.
+- The sharp turn from the Chang La side to Upshi works when taken wide. Cut very tightly, the car slid off the tar against the crash barrier, and the test driver, who never reverses, stayed there.
+- It turned round at Upshi in five spots in the yard without a bump. Turning wide before the yard, it touched a poplar.
+- With full gas it can't get through the barrier at the end.
+- At the crossroads the biggest step a wheel meets is under 1 cm.
+- Compared with the version before, piece by piece: outside a strip of about 50 m beside the new road, the land, the houses, the trees, the stones, the summits, the wheel tracks and the lit windows are the same.
+- 1,614 checks of the maps, the marker and the logbook passed, and all 44 road and village shaders compile on this laptop's graphics chip.
+
+**Speed:** loading takes about 0.3 seconds longer (the world is built in 9.1 seconds, before 8.8). The roads, houses and signs have 8% more triangles together, nearly all at Upshi, plus 2,300 more stones, bushes and trees (6%). How fast it draws was not measured.
+
+**Not like the real place:** Upshi shows 3,730 m on the altimeter. The real one is about 300 m lower. The valley of the game climbs faster here than the real one.
+
+**Files:** `src/upshi.ts` is new. `src/layout.ts` (the line), `src/road.ts` (the tar where two roads meet), `src/roads.ts`, `src/cutting.ts`, `src/terrain.ts`, `src/viewpoints.ts`, `src/props.ts`, `src/hud.ts`, `src/kit.ts` and `src/nightlights.ts` have changes.
 
 ---
 

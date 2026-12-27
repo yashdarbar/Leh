@@ -14,6 +14,8 @@ import { Polyline, makeNearest, type Nearest } from './polyline';
 export const ROOM = 10000;
 /** beside an older road a branch lies as high as that does: so near to it (m), and by here it has its own height */
 const LEVEL = 9, FREE = 34;
+/** where two roads are one tar, the height goes over from one's to the other's within so much nearer to it (m) */
+const JOIN = 3;
 
 /** A road that leaves another somewhere along it. */
 export interface Branch {
@@ -26,6 +28,8 @@ export interface Branch {
   /** as in Layout, but by the metres along this road */
   dirt: (m: number) => number;
   surface: (m: number) => Surface;
+  /** how wide its bed is on this side of the middle (Nearest.side), where it is wider than others are (cutting.ts) */
+  bench?: (m: number, side: number) => number;
 }
 
 export class Roads {
@@ -36,10 +40,10 @@ export class Roads {
 
   /** A new road through these points, a metre or two apart; the first is where it leaves, at `from`, a road there is already.
    *  (Their heights hold away from the older roads: beside one it is level with that, or there would be a step between them.) */
-  add(name: string, from: number, x: ArrayLike<number>, z: ArrayLike<number>, y: ArrayLike<number>, dirt: Branch['dirt'], surface: Branch['surface']) {
+  add(name: string, from: number, x: ArrayLike<number>, z: ArrayLike<number>, y: ArrayLike<number>, dirt: Branch['dirt'], surface: Branch['surface'], bench?: Branch['bench']) {
     const nr = makeNearest();
     y = Array.from(y, (h, i) => (this.nearest(x[i], z[i], FREE, nr) ? lerp(nr.y, h, smoothstep(LEVEL, FREE, nr.d)) : h));
-    const branch: Branch = { name, from, dirt, surface, road: new Polyline(x, z, y, 24, ROOM * (this.branches.length + 1)) };
+    const branch: Branch = { name, from, dirt, surface, bench, road: new Polyline(x, z, y, 24, ROOM * (this.branches.length + 1)) };
     this.branches.push(branch);
     return branch;
   }
@@ -56,14 +60,36 @@ export class Roads {
   /** the place so many metres further along the same road, or its end */
   along(s: number, by: number) { const { start, length } = this.line(s); return Math.max(start, Math.min(length, s + by)); }
 
-  /** The nearest point on any road within r, as Polyline.nearest */
+  /** The nearest point on any road within r, as Polyline.nearest. (Between two roads its height is something of both.) */
   nearest(x: number, z: number, r: number, out: Nearest) {
+    const nr = this.nr;
     this.main.nearest(x, z, r, out);
     for (const { road } of this.branches) {
+      if (!road.nearest(x, z, Math.min(r, out.d + JOIN), nr)) continue;
+      const y = out.d < Infinity ? lerp(out.y, nr.y, smoothstep(-JOIN, JOIN, out.d - nr.d)) : nr.y;
       // (a hair nearer isn't enough: where a branch leaves, the two lie on each other, and there it is the older road)
-      if (road.nearest(x, z, Math.min(r, out.d + 1), this.nr) && this.nr.d < out.d - 0.01) Object.assign(out, this.nr);
+      if (nr.d < out.d - 0.01) Object.assign(out, nr);
+      out.y = y;
     }
     return out.d < Infinity;
+  }
+
+  /** How far a place that is near this road (one of `lines`) is from the middle of the next one: less than 0 on one side of
+   *  that, more on the other, and 99 if there is none within r. (Behind the place where a branch leaves the two are the
+   *  same, and part from each other in this alone.) */
+  other(of: Polyline, x: number, z: number, r: number) {
+    let best = 99;
+    const nr = this.nr;
+    for (const road of this.lines) {
+      if (road === of || !road.nearest(x, z, r, nr)) continue;
+      let d = nr.d * nr.side;
+      if (road !== this.main && nr.i === 0) {
+        const back = (road.x[0] - x) * nr.tx + (road.z[0] - z) * nr.tz;
+        if (back > 0) { of.nearest(x, z, r, nr); d = nr.d * nr.side; d += Math.sign(d) * back * 0.3; }
+      }
+      if (Math.abs(d) < Math.abs(best)) best = d;
+    }
+    return best;
   }
 
   /** The way by road between two places, in stretches: `leg` is told of each, its road and from where to where on it. */

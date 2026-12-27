@@ -4,7 +4,7 @@ import gpx from '../docs/reference/routes/pangong-tso-road-leh-spangmik.gpx?raw'
 import gpxKhardung from '../docs/reference/routes/khardung-la-road-leh-to-nubra.gpx?raw';
 import { Polyline, resampleSmooth, smoothSeries } from './polyline';
 import { Simplex2, smoothstep, lerp } from './noise';
-import { Roads } from './roads';
+import { Roads, type Branch } from './roads';
 
 export const H_SCALE = 25;
 export const V_SCALE = 12;
@@ -83,6 +83,8 @@ export interface Layout {
   greens: Green[];
   sKm: (km: number) => number;
   sChangLa: number;
+  /** the highway on up the Indus from Karu, and how far along it Upshi is, and the viewpoint on the way there (m) */
+  upshi: { branch: Branch; at: number; view: number };
   valleyWidth: (s: number) => number;
   /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along any road) */
   dirt: (s: number) => number;
@@ -300,6 +302,9 @@ export function buildLayout(): Layout {
   const S = side.road, back = (v: Float32Array, w: Float32Array) => [...v.slice(1).reverse(), ...w];
   const line = new Polyline(back(S.x, road.x), back(S.z, road.z), back(S.y, road.y), 24, -S.length);
   const roads = new Roads(line);
+  const upshi = toUpshi(roads, river, sKaru - 28);
+  const sUpshi = upshi.branch.road.start + upshi.at;
+  places.splice(places.findIndex((p) => p.name === 'Karu') + 1, 0, P('Upshi', `Where the road to Manali leaves the Indus`, sUpshi - 45));
 
   // --- map bounds -----------------------------------------------------------
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -311,7 +316,7 @@ export function buildLayout(): Layout {
 
   return {
     road, side, line, roads, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, valleyWidth, bounds,
+    sKm, sChangLa, upshi, valleyWidth, bounds,
     dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
     surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },
   };
@@ -366,6 +371,38 @@ function khardungLa(main: Polyline, noise: Simplex2): Side {
     dirt: (s) => Math.min(1, 0.9 * smoothstep(sTop - 190, sTop - 60, s) + smoothstep(0.3, 0.55, noise.noise(s * 0.014, 31.7)) * 0.75 * column(s, 3, 14)),
     surface: (s) => ({ age: column(s, 1, 1), broken: column(s, 2, 14), mended: column(s, 4, 6), centre: column(s, 5, 4), edge: column(s, 6, 4), yellow: 1 }),
   };
+}
+
+/** The highway goes straight on at Karu, where the road to Pangong turns off for the pass: up the right bank of the Indus, round
+ *  the spurs that come down to the water and into the mouths of the valleys between them, as far as Upshi. */
+function toUpshi(roads: Roads, river: Polyline, from: number): Layout['upshi'] {
+  //                    along the river, how far from its middle, how high above it (m)
+  const way: [number, number, number][] = [[2740, 64, 3.2], [2780, 52, 5.1], [2840, 38, 7.2], [2885, 36, 8], [2950, 49, 9.8], [3025, 37, 8.8], [3080, 47, 10.2], [3148, 37, 9.6], [3210, 50, 12], [3262, 43, 11.2]];
+  const HOME = 3208, VIEW = 365, x: number[] = [], z: number[] = [], y: number[] = [], p = [0, 0, 0, 0, 0];
+  for (const m of [-12, -6, 0, 6, 12, 18]) { roads.main.at(from + Math.min(0, m), p); x.push(p[0] + p[3] * Math.max(0, m)); z.push(p[2] + p[4] * Math.max(0, m)); y.push(p[1]); }
+  for (let s = way[0][0], k = 0; s <= way[way.length - 1][0]; s += 6) {
+    while (s > way[k + 1][0]) k++;
+    const [a, d0, h0] = way[k], [b, d1, h1] = way[k + 1], t = smoothstep(0, 1, (s - a) / (b - a));
+    river.at(s, p);
+    x.push(p[0] + p[4] * lerp(d0, d1, t)); z.push(p[2] - p[3] * lerp(d0, d1, t)); y.push(p[1] + lerp(h0, h1, t));
+  }
+  const fine = resampleSmooth(x, z, y, 2), sx = smoothSeries(fine.x, 5), sz = smoothSeries(fine.z, 5), sy = smoothSeries(fine.y, 9);
+  // (from the very place on the main road where it leaves, in line with it)
+  roads.main.at(from, p);
+  let i0 = 0;
+  for (let i = 1; i < 30; i++) if (Math.hypot(sx[i] - p[0], sz[i] - p[2]) < Math.hypot(sx[i0] - p[0], sz[i0] - p[2])) i0 = i;
+  const rx = [p[0], ...sx.slice(i0 + 1)], rz = [p[2], ...sz.slice(i0 + 1)], ry = [p[1], ...sy.slice(i0 + 1)];
+  river.at(HOME, p);
+  const home = new Polyline(rx, rz, ry), nr = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 };
+  home.nearest(p[0], p[2], 90, nr);
+  const at = nr.s, end = home.length;
+  const branch = roads.add('Upshi', from, rx, rz, ry,
+    () => 0,
+    (m) => { const v = smoothstep(at - 60, at - 20, m); return { age: 0.24 + 0.3 * v, broken: 0.07 + 0.25 * v, mended: 0.18 + 0.4 * v, centre: 0.95 - 0.5 * v, edge: 0.85 - 0.6 * v, yellow: 1 }; },
+    // (level ground for the bazaar either side, and more of it in the mouth of the valley behind; and a place to pull over on the way)
+    (m, side) => lerp(6, side > 0 ? 12 : 13, smoothstep(at - 54, at - 34, m) * (1 - 0.4 * smoothstep(end - 8, end, m)))
+      + (side > 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 12 * smoothstep(at - 26, at + 4, m) * (1 - smoothstep(at + 12, at + 40, m))));
+  return { branch, at, view: VIEW };
 }
 
 /**

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { NIGHT_SPOTS } from './kit';
+import { NIGHT_SPOTS, NIGHT_LATE } from './kit';
 import { mulberry32 } from './noise';
 
 // The lights people put on at night: about half the windows lit (warm bulbs, a few cooler tubes, some dim) and a
@@ -10,7 +10,7 @@ import { mulberry32 } from './noise';
 export function buildNightLights() {
   const group = new THREE.Group();
   const on = { value: 0 };
-  const rnd = mulberry32(4242);
+  const first = mulberry32(4242), later = mulberry32(4243);
 
   // --- window panes -----------------------------------------------------------------------------
   const P = NIGHT_SPOTS.panes;
@@ -19,6 +19,7 @@ export function buildNightLights() {
   const cool = new THREE.Color(0.85, 0.92, 1.0);
   const c = new THREE.Color();
   for (let i = 0; i < P.length; i += 5) {
+    const rnd = i < NIGHT_LATE.panes ? first : later;
     if (rnd() > 0.55) continue;
     const [x, y, z, nx, nz] = P.slice(i, i + 5);
     const r = rnd();
@@ -53,6 +54,7 @@ export function buildNightLights() {
   const gp: number[] = [], gc: number[] = [], gs: number[] = [];
   const B = NIGHT_SPOTS.porch;
   for (let i = 0; i < B.length; i += 3) {
+    const rnd = i < NIGHT_LATE.porch ? first : later;
     gp.push(B[i], B[i + 1], B[i + 2]);
     const k = 6 + rnd() * 5;
     if (rnd() < 0.3) gc.push(0.8 * k, 0.9 * k, 1.0 * k); else gc.push(1.0 * k, 0.66 * k, 0.34 * k);

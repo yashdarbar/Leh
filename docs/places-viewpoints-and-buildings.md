@@ -2,23 +2,23 @@
 
 Everything that stands in the game today, place by place. The numbers were counted by building the game's world from its own code (27 December 2026, branch `better-scenery`), not taken from the plan.
 
-- **Km** is what the game's counter shows, from Leh. The road to Khardung La goes the other way, so its km have a minus.
+- **Km** is what the game's counter shows, from Leh. The road to Khardung La goes the other way, so its km have a minus. On the road to Upshi they count on from the crossroads at Karu (km 31.3).
 - **Left and right** are as you drive from Leh to Pangong.
-- **To start at a place**, add `?km=` and the number to the game's address. For example, `?km=100` starts at Tangtse and `?km=-26` just under Khardung La.
+- **To start at a place**, add `?km=` and the number to the game's address. For example, `?km=100` starts at Tangtse and `?km=-26` just under Khardung La. For Upshi use `?km=29` and go straight on at the crossroads.
 
 ## In short
 
 | What | How many |
 |---|---|
-| Places with a name on the screen | 11 |
-| Viewpoints to pull over at | 11 |
+| Places with a name on the screen | 12 |
+| Viewpoints to pull over at | 12 |
 | Summits to climb | 9 |
 | Big landmarks (palaces, monasteries, stupa, temple) | 6 |
-| Village houses | 89, in 8 villages |
+| Village houses | 93, in 9 villages |
 | Monastery buildings on the hillsides | 40 (28 on Low graphics) |
-| Chortens (small white shrines) | 20 |
+| Chortens (small white shrines) | 24 |
 | Tents at the Spangmik camp | 21 (19 on Low graphics) |
-| Road boards | 14 |
+| Road boards | 20 |
 
 ## The main road, Leh to Pangong
 
@@ -136,7 +136,25 @@ This one has no name on the screen. It stands on its hill between Karu and Sakti
 - **A red and white barrier** where the road ends: "NUBRA VALLEY · ROAD CLOSED".
 - **Viewpoint:** Leh from Khardung La, km −26.
 
-## All 11 viewpoints
+## The side road, Karu to Upshi
+
+It leaves the main road at km 31.3, just after Karu, where the road to Chang La bends left. It is 16 km long.
+
+### 12. Upshi · km 45.7 · 3,730 m
+
+*On the screen: "Where the road to Manali leaves the Indus"*
+
+- **Two rows of shops**, three in each, on the left: open fronts with goods on shelves, a tin roof before them, and painted boards.
+- **A tea and fruit stall** on the river side, with tables, chairs and three parked motorbikes beside it.
+- **4 houses** round a yard. The yard is clear, so you can turn round.
+- **A big chorten** behind the yard with a mast and flags, and **3 small ones** by the river.
+- **A mani wall** (a low wall of carved prayer stones).
+- Prayer flags over the road in two places, tall banners, poplars and willows.
+- **Police check post**: a small white and blue hut.
+- **A red and white barrier** where the road ends, and a rock slide behind it.
+- **Viewpoint:** The Indus Narrows, km 40.4.
+
+## All 12 viewpoints
 
 Each one is a strip of gravel beside the road, with a row of white stones and a small brown sign. Stop there and it goes into your logbook (`L`).
 
@@ -153,6 +171,7 @@ Each one is a strip of gravel beside the road, with a row of white stones and a 
 | 9 | First Sight of the Lake | 126.5 | left | 4,290 m |
 | 10 | The Lake Shore | 135.9 | left | 4,310 m |
 | 11 | Leh from Khardung La | −26.1 | right (on your left going up) | 5,350 m |
+| 12 | The Indus Narrows | 40.4 (road to Upshi) | right | 3,600 m |
 
 ## All 9 summits
 
@@ -188,10 +207,18 @@ Each has a heap of stones, a wooden mast and prayer flags on top. Reaching one g
 | −26.4 | KHARDUNG LA / ALTITUDE 5,359 M · 17,582 FT |
 | −27.0 | CAFÉ AT THE TOP / HOT TEA · MAGGI · MOMOS |
 | −27.5 | NUBRA VALLEY / ROAD CLOSED · SNOW AHEAD |
+| 32.4 | between the two roads at Karu: ← CHANG LA · PANGONG TSO / ↑ UPSHI · MANALI ROAD |
+| 33.0, to Upshi | UPSHI · 14 KM / UP THE INDUS |
+| 33.6, to Upshi | (for those coming back) ↑ LEH / PANGONG TSO → |
+| 36.6, to Upshi | THE RIVER IS IN NO HURRY / WHY ARE YOU? |
+| 44.7, to Upshi | UPSHI / LEH 46 KM BEHIND YOU |
+| 47.0, to Upshi | MANALI · TSO MORIRI / ROAD CLOSED · ROCKS AHEAD |
 
 The brown viewpoint signs and the tea stall's board are extra.
 
 ## What the village houses look like
+
+(Counted without Upshi's four.)
 
 - 57 have two floors and 32 have one. 75 are white and 14 are mud-coloured.
 - They have flat roofs with a dark band of brushwood round the edge, and wooden windows. 20 have a glass sun room.
@@ -209,4 +236,4 @@ The brown viewpoint signs and the tea stall's board are extra.
 - **Spangmik has no houses.** The code asks for 8, but almost all of the ground it may use there is lake, road or steep slope, so none finds a place.
 - **Leh is small for a town.** On the right side the code asks for 34 houses and only 7 stand, for the same kind of reason: the river, the slope and the road.
 - **Shey Palace has 1 chorten at its foot, not 9.** Village houses stand where the other 8 should be.
-- **Not in the game yet:** Nubra (Diskit, Hunder, Turtuk), the Karu to Upshi road, Tso Moriri, Hanle and Zanskar.
+- **Not in the game yet:** Nubra (Diskit, Hunder, Turtuk), Hemis, Tso Moriri, Hanle and Zanskar.

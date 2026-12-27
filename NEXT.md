@@ -30,7 +30,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 15 | One new mountain to climb, at Chang La, as a trial | Medium | Taken out: it did not fit Ladakh | 24 |
 | 16 | More mountains with a shape of their own | Large | To do | |
 | 17 | Side roads: Khardung La | Large | Built, waiting for your look | 25 |
-| 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: part 1 of 4 is built | 27 |
+| 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: parts 1 and 2 of 4 are built | 27 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 
@@ -245,9 +245,9 @@ Nubra, beyond the pass, stays number 12.
 A real crossroads: left to Chang La and Pangong, straight on along the Indus to Upshi (about 13 km on the counter), right over a bridge to Hemis Monastery (about 7 km). At Upshi and Hemis the road ends, and you come back the same way.
 
 - [x] Part 1: the game can hold many roads. It went by one long line before. You see no change.
-- [ ] Part 2: the crossroads and the road to Upshi, with a village and a viewpoint.
+- [x] Part 2: the crossroads and the road to Upshi, with a village and a viewpoint. (The maps show the road already.)
 - [ ] Part 3: the bridge, the road to Hemis and the monastery.
-- [ ] Part 4: a big direction board before Karu, and the new roads on both maps and in the logbook.
+- [ ] Part 4: a big direction board before Karu, and the last touches on the maps and in the logbook.
 
 **Done when:** at Karu you stop and think about which way to go.
 
@@ -280,6 +280,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
+- [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 

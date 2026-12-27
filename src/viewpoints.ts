@@ -40,10 +40,12 @@ export class Viewpoints {
   private here: View | null = null;
 
   constructor(private L: Layout) {
-    this.views = SPOTS.map(([name, km, side]) => {
-      const s = L.sKm(km), [x, , z, tx, tz] = L.roads.at(s), off = INNER + WIDE / 2;
+    const view = (name: string, s: number, side: number): View => {
+      const [x, , z, tx, tz] = L.roads.at(s), off = INNER + WIDE / 2;
       return { name, s, side, x: x - tz * side * off, z: z + tx * side * off };
-    });
+    };
+    // (and those on the branches)
+    this.views = [...SPOTS.map(([name, km, side]) => view(name, L.sKm(km), side)), view('The Indus Narrows', L.upshi.branch.road.start + L.upshi.view, 1)];
   }
 
   /** the lay-by that something of this size (r) stands in, or its edge */

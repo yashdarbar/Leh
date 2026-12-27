@@ -30,7 +30,7 @@ export class Hud {
   private land = document.createElement('canvas');
 
   constructor(private L: Layout) {
-    const W = 260, H = 130, dpr = Math.min(2, devicePixelRatio);
+    const W = 260, H = 156, dpr = Math.min(2, devicePixelRatio);
     for (const c of [this.map, this.base]) { c.width = W * dpr; c.height = H * dpr; }
     this.map.style.width = `${W}px`;
     this.map.style.height = `${H}px`;
@@ -67,7 +67,7 @@ export class Hud {
     for (const r of [L.side.road, ...L.roads.branches.map((b) => b.road)]) line(r.x, r.z, r.n, 6);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     for (const p of L.places) {
-      if (!['Leh', 'Khardung La', 'Karu', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
+      if (!['Leh', 'Khardung La', 'Karu', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik'].includes(p.name)) continue;
       const q = L.roads.at(placeSpot(p));
       const [px, pz] = this.proj(q[0], q[2]);
       ctx.fillStyle = '#ffd36b';
