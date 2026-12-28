@@ -17,6 +17,8 @@ const airBlue = share(new THREE.Color(0x6f92c9).multiplyScalar(0.95)); // the bl
 const airSun = share(new THREE.Color(0xffe2bc).multiplyScalar(1.25)); // the haze looking toward the sun
 const sunSky = share(new THREE.Vector4(0, 1, 0, 0.55)); // toward the sun, and how strongly the haze glows there
 const lightDir = share(new THREE.Vector3(0, 1, 0));
+/** the burst of a firework, or several at once (fireworks.ts): where it is (w: 0 when there is none), and its light */
+export const flashAt = share(new THREE.Vector4()), flash = share(new THREE.Color(0, 0, 0));
 const cloudMove = share(new THREE.Vector4()); // how far the clouds' shadows have drifted (x, z), how grey the day is, more cloud or less
 /** the shade maps' places in the world: x0, z0, 1/width, 1/depth */
 export const boxNear = share(new THREE.Vector4(0, 0, 1, 1)), boxFar = share(new THREE.Vector4(0, 0, 1, 1));
@@ -39,6 +41,8 @@ const uniforms = {
   uShadeB: { value: boxFar },
   tShade: { value: shadeTex },
   uCloudMove: { value: cloudMove },
+  uFlashAt: { value: flashAt },
+  uFlash: { value: flash },
   tCloud: { value: share(noiseTexture()) },
 };
 Object.assign(THREE.UniformsLib.fog, uniforms);
@@ -87,8 +91,8 @@ THREE.ShaderChunk.fog_vertex = /* glsl */ `
 #endif`;
 THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
 #ifdef USE_FOG
-  uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir;
-  uniform vec4 uSunSky, uShadeA, uShadeB;
+  uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir, uFlash;
+  uniform vec4 uSunSky, uShadeA, uShadeB, uFlashAt;
   uniform highp sampler2D tShade[2];
   uniform sampler2D tCloud;
   uniform vec4 uCloudMove;
@@ -133,3 +137,16 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 		#ifdef USE_FOG
 		directLight.color *= ridgeSun( fogWorld() ) * cloudSun( fogWorld() );
 		#endif`);
+// and a firework lights up all there is round it: a lamp of our own, as each of three.js's makes every picture slower to draw,
+// whether it is lit or not
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', `IncidentLight directLight;
+#if defined( USE_FOG ) && defined( RE_Direct )
+if ( uFlashAt.w > 0.0 ) {
+	vec3 toFlash = uFlashAt.xyz - fogWorld();
+	float flashFar = dot( toFlash, toFlash );
+	directLight.direction = normalize( ( viewMatrix * vec4( toFlash, 0.0 ) ).xyz );
+	directLight.color = uFlash * ( 9000.0 / ( flashFar + 900.0 ) );
+	directLight.visible = true;
+	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+}
+#endif`);

@@ -10,6 +10,7 @@ import type { Ground, World } from './vehicle';
 import type { ChaseCam } from './camera';
 import type { Clock } from './clock';
 import type { Hud } from './hud';
+import type { Midnight } from './midnight';
 import { eveningOf } from './daytime';
 import { makeNearest } from './polyline';
 
@@ -32,8 +33,9 @@ export const FROM = 0.95, UNTIL = 4.7;
 const NIGHT = 4, SUNRISE = 6;
 /** how steep the ground under the tent may be, and how far (m) it may stand off a flat sheet */
 const LEVEL = 0.15, BUMPY = 0.12;
-/** which way the camera looks: at night the Milky Way's core, low in the south (night.ts); in the morning the sunrise */
-const SOUTH = Math.atan2(0.15, 1), EAST = Math.atan2(0.87, -0.5);
+/** which way the camera looks: at night the Milky Way's core, low in the south (night.ts); in the morning the sunrise; and at
+ *  midnight at the New Year party the lake */
+const SOUTH = Math.atan2(0.15, 1), EAST = Math.atan2(0.87, -0.5), LAKE = Math.atan2(0.79, -0.61);
 /** the tent: half its width, its height, how far back from its middle it goes */
 const TW = 1.05, TH = 1.38, TL = 1.32;
 /** how far off the camera stands and how high, and half the height of what it sees (the camera's own stage view: 46 degrees) */
@@ -225,11 +227,17 @@ export class Camp {
   private turn = 0;
   private view = '';
   private pitch = 0;
+  /** how near it comes (1: as far off as ever), and is to come */
+  private near = 1;
+  private nearer = 1;
   private mid = V(0, 0, 0);
   private pos = V(0, 0, 0);
   private at = V(0, 0, 0);
   private borrowed = false;
   private warm = 4;
+  /** the fireworks at the New Year party, for whoever camps up there (main.ts) */
+  midnight: Pick<Midnight, 'here' | 'awaited' | 'watched' | 'soon'> | null = null;
+  private show = false;
   private nr = makeNearest();
   private g: Ground = { h: 0, road: false, water: 0, dirt: 0 };
 
@@ -273,10 +281,13 @@ export class Camp {
       if (t < FROM || t >= 7) return this.hud.message('Too early to camp. Wait for the golden hour, or press N to move the time on', 4);
       if (t >= UNTIL) return this.hud.message('The night is nearly over. Camp again this evening', 4);
       if (this.jeep.speed > 0.5) return this.hud.message('Stop first, then camp');
+      if (this.show) return this.hud.message('Camp when the fireworks are over');
       const s = this.find();
       if (typeof s === 'string') return this.hud.message(s);
       this.pitchAt(s);
     } else if (this.state === 'stars') {
+      // (up there nobody sleeps through midnight)
+      if (this.midnight?.soon() || this.show) return;
       this.go('sleep');
       this.jeep.sleep(true);
       this.day.runTo(SUNRISE, 0.2);
@@ -370,15 +381,19 @@ export class Camp {
     return { steep: 'The ground is too steep or rough to camp here', wet: 'Too wet to camp here', near: 'A little further from the road, then camp', full: jeep.kind.home ? 'No room for the awning here' : 'No room for the tent here' }[why];
   }
 
-  /** once a frame, before the camera (open: the game is on, and nothing else has hold of the jeep) */
-  update(dt: number, open: boolean) {
+  /** once a frame, before the camera (open: the game is on, and nothing else has hold of the jeep). t: the game's own time (s) */
+  update(dt: number, open: boolean, t = 0) {
     const { jeep, day, hud } = this, e = eveningOf(day.time);
     if (this.warm > 0 && --this.warm === 0) this.group.traverse((o) => { o.frustumCulled = true; });
     this.since += dt;
 
+    // at the New Year party the evening goes on until midnight has been; everywhere else the stars stand still
+    this.show = !!this.midnight?.watched(t);
+    if (this.state === 'evening' || this.state === 'stars') day.held = !this.midnight?.awaited;
+
     if (this.state === 'off') {
       // standing on a good spot at the right hour: say so
-      this.still = open && jeep.speed < 0.3 && jeep.phys.contacts >= 3 && day.time >= FROM && day.time < UNTIL ? this.still + dt : 0;
+      this.still = open && jeep.speed < 0.3 && jeep.phys.contacts >= 3 && day.time >= FROM && day.time < UNTIL && !this.show ? this.still + dt : 0;
       if (this.still === 0) this.asked = false;
       else if (this.still > 0.8 && !this.asked) { this.asked = true; this.spot = null; const s = this.find(); if (typeof s !== 'string') this.spot = s; }
       // (only when it changes: the flat tyre has the same line to write on)
@@ -387,7 +402,7 @@ export class Camp {
     } else if (this.state === 'evening') {
       if (!day.sliding && this.since > 4) this.go('stars');
       else hud.prompt(day.sliding ? 'Night is falling…' : jeep.kind.home ? 'Raising the roof…' : 'Pitching the tent…');
-    } else if (this.state === 'stars') hud.prompt('Sleep until sunrise', 'E');
+    } else if (this.state === 'stars') hud.prompt(this.show ? null : this.midnight?.awaited ? 'Stay up until midnight' : 'Sleep until sunrise', 'E');
     else if (this.state === 'sleep') {
       if (!day.sliding) { day.held = false; this.go('morning'); jeep.sleep(false); } else hud.prompt('Sleeping…');
     } else hud.prompt('Pack up and drive on', 'E');
@@ -434,32 +449,52 @@ export class Camp {
 
   /** the camera: low behind the camp, toward the sunset, then the Milky Way, then the sunrise */
   private look(dt: number) {
-    const t = this.day.time, view = this.state === 'morning' || (this.state === 'sleep' && t > 4.7) ? 'east' : this.state === 'evening' && t < 3.2 ? 'west' : 'south';
+    const t = this.day.time, view = this.show ? 'lake' : this.state === 'morning' || (this.state === 'sleep' && t > 4.7) ? 'east' : this.state === 'evening' && t < 3.2 ? 'west' : 'south';
     if (view !== this.view) {
-      this.goal = this.aim(view === 'west' ? Math.atan2(-0.84, -0.54) : view === 'east' ? EAST : SOUTH);
-      if (!this.view) { this.az = this.goal; this.pitch = 0.1; }
+      this.goal = this.aim(view === 'west' ? Math.atan2(-0.84, -0.54) : view === 'east' ? EAST : view === 'lake' ? LAKE : SOUTH, view === 'lake' ? 4 : 1);
+      if (!this.view) { this.az = this.goal; this.near = this.nearer; this.pitch = 0.1; }
+      // (between the things of the New Year party there isn't always a way round: then straight there)
+      else if (this.midnight?.here && !this.around()) { this.az = this.goal; this.near = this.nearer; this.turn = 0; }
       this.view = view;
     }
     this.turn += (clamp(wrap(this.goal - this.az) * 0.8, -0.34, 0.34) - this.turn) * Math.min(1, dt * 1.4);
     this.az = wrap(this.az + this.turn * dt);
-    const a = this.az + 0.09 * Math.sin(this.since * 0.07), { mid, pos, at } = this, tent = this.tent.position, j = this.jeep.pos, home = this.jeep.kind.home, back = home ? HOME.back : BACK;
+    this.near += (this.nearer - this.near) * Math.min(1, dt * 0.6);
+    const a = this.az + 0.09 * Math.sin(this.since * 0.07), { mid, pos, at } = this, tent = this.tent.position, j = this.jeep.pos, home = this.jeep.kind.home, back = (home ? HOME.back : BACK) * this.near;
     pos.set(mid.x - Math.sin(a) * back, mid.y + (home ? HOME.eye : EYE), mid.z - Math.cos(a) * back);
     pos.y = Math.max(pos.y, this.T.groundAt(pos.x, pos.z) + 2);
     // up at the stars as far as keeps the foot of the tent and the jeep's wheels in the picture
     const down = Math.max(...[tent, j].map((p) => Math.atan2(pos.y - p.y + 0.1, Math.max(3, Math.hypot(p.x - pos.x, p.z - pos.z) - (home ? 3.2 : 1.9)))));
-    const pitch = Math.min(view === 'south' ? 0.3 : 0.12, Math.atan(HALF * 0.93) - down);
+    const pitch = Math.min(view === 'south' ? 0.3 : view === 'lake' ? 0.16 : 0.12, Math.atan(HALF * 0.93) - down);
     this.pitch += (pitch - this.pitch) * Math.min(1, dt * 0.7);
     at.set(pos.x + Math.sin(a) * 60, pos.y + Math.tan(this.pitch) * 60, pos.z + Math.cos(a) * 60);
     this.chase.stage(pos, at);
   }
 
-  /** the best way to look near `want`: the tent in sight, nothing in front of it, and the sky not all mountain */
-  aim(want: number) {
-    const { mid, T, jeep } = this, tent = this.tent.position, home = jeep.kind.home, back = home ? HOME.back : BACK, eye = home ? HOME.eye : EYE;
+  /** can the camera get to where it is going, or does something stand on its way round? */
+  private around() {
+    const { mid, goal, az } = this, d = wrap(goal - az), n = Math.ceil(Math.abs(d) / 0.07);
+    for (let i = 1; i <= n; i++) {
+      const a = az + (d * i) / n, back = (this.jeep.kind.home ? HOME.back : BACK) * lerp(this.near, this.nearer, i / n);
+      if (!this.colliders.free(mid.x - Math.sin(a) * back, mid.z - Math.cos(a) * back, 1.3)) return false;
+    }
+    return true;
+  }
+
+  /** the best way to look near `want`: the tent in sight, nothing in front of it, and the sky not all mountain (strict: how much
+   *  it is worth to look just that way). At the New Year party it may come nearer, so as not to look at the back of the tea tent */
+  aim(want: number, strict = 1) {
+    const { mid, T, jeep } = this, tent = this.tent.position, home = jeep.kind.home, eye = home ? HOME.eye : EYE, party = !!this.midnight?.here;
     let best = want, least = 1e9;
-    for (let k = -5; k <= 5; k++) {
-      const a = want + k * 0.2, sx = Math.sin(a), cz = Math.cos(a), x = mid.x - sx * back, z = mid.z - cz * back;
-      let cost = Math.abs(k) * 0.2;
+    this.nearer = 1;
+    for (const near of party ? [1, 0.8, 0.62] : [1]) for (let k = -5; k <= 5; k++) {
+      const back = (home ? HOME.back : BACK) * near, a = want + k * 0.2, sx = Math.sin(a), cz = Math.cos(a), x = mid.x - sx * back, z = mid.z - cz * back;
+      let cost = Math.abs(k) * 0.2 * strict + (1 - near) * 2;
+      if (party) for (const side of [-0.32, 0, 0.32]) {
+        let cloth = false;
+        for (let d = 0; d < back; d += 0.8) this.colliders.query(x + Math.sin(a + side) * d, z + Math.cos(a + side) * d, 0.3, (c) => { cloth ||= !!c.wheels; });
+        if (cloth) cost += side ? 1.2 : 2.5;
+      }
       const y = Math.max(mid.y + eye, T.groundAt(x, z) + 2);
       if (y > mid.y + 5) cost += 1.5; // (up on a bank, looking down)
       if (!this.colliders.free(x, z, 1)) cost += 2;
@@ -471,7 +506,7 @@ export class Camp {
       let sky = 0;
       for (let r = 40; r < 5000; r *= 1.3) sky = Math.max(sky, (T.groundAt(x + sx * r, z + cz * r) - y) / r);
       cost += 2 * smoothstep(sky, 0.3, 0.6);
-      if (cost < least) { least = cost; best = a; }
+      if (cost < least) { least = cost; best = a; this.nearer = near; }
     }
     return best;
   }

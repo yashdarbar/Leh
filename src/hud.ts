@@ -11,6 +11,9 @@ export class Hud {
   private banner = $('banner');
   private bannerName = $('banner-name');
   private bannerSub = $('banner-sub');
+  private countBox = $('count');
+  private countLines = ['count-over', 'count-main', 'count-sub'].map($);
+  private countWas = '';
   private msg = $('msg');
   private gear = $('gear');
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
@@ -101,6 +104,17 @@ export class Hud {
     this.bannerSub.textContent = sub;
     this.banner.classList.add('on');
     this.bannerTimer = 4.5;
+  }
+
+  /** midnight at the top (midnight.ts): a small line, a big one and another small one, until it is told otherwise (null: nothing) */
+  count(lines: [string, string, string] | null) {
+    const now = lines ? lines.join('\n') : '';
+    if (now === this.countWas) return;
+    this.countWas = now;
+    this.countBox.classList.toggle('on', !!lines);
+    if (!lines) return; // (it fades out with its words still on it)
+    lines.forEach((l, i) => { this.countLines[i].textContent = l; });
+    this.countBox.classList.toggle('number', lines[1].length < 3);
   }
 
   /** nothing is being said just now */

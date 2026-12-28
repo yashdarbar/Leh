@@ -36,6 +36,14 @@
       #banner.on { opacity: 1; transform: translate(-50%, 0); }
       #banner-name { font-size: 34px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
       #banner-sub { font-size: 14px; opacity: 0.9; margin-top: 2px; }
+      #count { top: max(11%, 76px); left: 50%; transform: translate(-50%, -12px); text-align: center; opacity: 0; transition: opacity 0.6s, transform 0.6s; padding: 12px 30px 14px; white-space: nowrap; }
+      #count.on { opacity: 1; transform: translate(-50%, 0); }
+      #count-over, #count-sub { font-size: 15px; opacity: 0.9; }
+      #count-main { font-size: 40px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; }
+      #count.number { min-width: 210px; }
+      #count.number #count-main { font-size: 84px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+      #count-over:empty, #count-sub:empty { display: none; }
+      #count.on ~ #banner { opacity: 0; }
       #msg { top: 55%; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 0.4s; font-size: 15px; }
       #msg.on { opacity: 1; }
       #prompt { bottom: 34px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 0.5s; font-size: 15px; white-space: nowrap; }
@@ -65,7 +73,7 @@
       #trip-rows .unit { font-size: 13px; }
       #trip .more { font-size: 13px; opacity: 0.8; margin-top: 16px; }
       #gauges, #mapbox, #title, #credit { transition: opacity 0.8s; }
-      .arrived #gauges, .arrived #mapbox, .arrived #title, .arrived #credit, .arrived #banner, .arrived #goal { opacity: 0; }
+      .arrived #gauges, .arrived #mapbox, .arrived #title, .arrived #credit, .arrived #banner, .arrived #count, .arrived #goal { opacity: 0; }
       #photo { position: fixed; inset: 0; display: none; }
       #photo.on { display: block; }
       #photo-frame { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -89,7 +97,7 @@
       #photo-focus { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid var(--gold); border-radius: 50%; opacity: 0; pointer-events: none; }
       #photo-focus.on { animation: focus 1.1s ease-out; }
       @keyframes focus { 0% { opacity: 0; transform: scale(1.7); } 25% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
-      .photo #title, .photo #gauges, .photo #mapbox, .photo #goal, .photo #pin, .photo #banner, .photo #msg, .photo #prompt, .photo #trip, .photo #help, .photo #credit { opacity: 0; visibility: hidden; transition: none; }
+      .photo #title, .photo #gauges, .photo #mapbox, .photo #goal, .photo #pin, .photo #banner, .photo #count, .photo #msg, .photo #prompt, .photo #trip, .photo #help, .photo #credit { opacity: 0; visibility: hidden; transition: none; }
       #credit { position: fixed; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.75; text-shadow: 0 1px 2px rgba(0,0,0,0.5); pointer-events: none; white-space: nowrap; }
       /* the start screen (title.ts): the lake while it loads, then what you drive, standing in Leh; along the foot the road from the side */
       #start { --way: clamp(84px, 17vh, 150px); --edge: clamp(20px, 5vw, 96px); --foot: calc(var(--way) * 0.62 + 22px); position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 5vh, 52px) var(--edge) var(--foot); transition: opacity 0.7s, visibility 0s 0.7s; }
@@ -141,7 +149,7 @@
       #start-stops .close span { display: none; }
       #start-stops .been i { left: -5px; top: -5px; width: 10px; height: 10px; background: var(--gold); }
       #start-stops .been b { color: var(--gold); }
-      .menu #title, .menu #gauges, .menu #mapbox, .menu #goal, .menu #pin, .menu #screen, .menu #banner, .menu #prompt, .menu #help { opacity: 0; visibility: hidden; }
+      .menu #title, .menu #gauges, .menu #mapbox, .menu #goal, .menu #pin, .menu #screen, .menu #banner, .menu #count, .menu #prompt, .menu #help { opacity: 0; visibility: hidden; }
       .menu #msg { top: 22px; }
       .menu #credit { z-index: 1; }
       #keys { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); }
@@ -277,6 +285,8 @@
         #mapbox { display: none; }
         #goal { top: 84px; }
         #banner-name { font-size: 24px; }
+        #count-main { font-size: 26px; }
+        #count.number #count-main { font-size: 60px; }
         #screen button { padding: 10px; }
         #screen span { display: none; }
       }
@@ -322,6 +332,7 @@
     <div class="panel" id="mapbox"><canvas id="minimap"></canvas><kbd>G</kbd></div>
     <div id="pin"><svg viewBox="0 0 26 36" aria-hidden="true"><path d="M13 34 3.6 18.2a11 11 0 1 1 18.8 0Z" /><circle cx="13" cy="12.5" r="3.4" fill="#2a1d06" stroke="none" /></svg></div>
     <div class="panel" id="goal"><svg id="goal-way" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3 24.5 26 15 20.5 5.5 26Z" /></svg><div><div id="goal-name"></div><div id="goal-far"></div></div></div>
+    <div class="panel" id="count"><div id="count-over"></div><div id="count-main"></div><div id="count-sub"></div></div>
     <div class="panel" id="banner"><div id="banner-name"></div><div id="banner-sub"></div></div>
     <div class="panel" id="msg"></div>
     <div class="panel" id="prompt"></div>

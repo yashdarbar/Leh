@@ -31,6 +31,7 @@ import { Walker } from './walker';
 import { Halls } from './halls';
 import { TAP } from './jeepsound';
 import { Camp } from './camp';
+import { Midnight } from './midnight';
 import { Flat } from './flat';
 import { Photo } from './photo';
 import { BigMap } from './bigmap';
@@ -328,7 +329,7 @@ async function init() {
     if (e.code === 'KeyC' && !walker.on) chase.cycle();
     if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH') hud.toggleHelp();
-    if (e.code === 'KeyN') hud.message(day.next());
+    if (e.code === 'KeyN') hud.message(midnight.soon() ?? day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
     if (e.code === 'KeyP') repaint();
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
@@ -380,6 +381,10 @@ async function init() {
   hud.drawMap(peaks);
   const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud);
   scene.add(camp.group);
+  // New Year at the party on top of the mountain above Spangmik
+  const midnight = new Midnight(L, T, low, day, hud);
+  scene.add(midnight.fireworks.group);
+  camp.midnight = midnight;
   // flat tyres (flat.ts); ?flat=1..4 cuts that one as soon as you are on your way, to try it
   const flat = new Flat(world, colliders, props.scatter, jeep, day, chase, hud, sound);
   scene.add(flat.work);
@@ -506,7 +511,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -631,7 +636,8 @@ async function init() {
     halls.update(dt, me(), walker.on);
     shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived && !walker.on;
-    camp.update(dt, open && !flat.busy);
+    midnight.update(dt, t, me(), camp.on);
+    camp.update(dt, open && !flat.busy, t);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyE'));
 
@@ -652,6 +658,8 @@ async function init() {
     }
     sound.horn = started && !walker.on && keys.has('KeyB');
     sound.engine = !camp.quiet && !flat.on && !walker.on;
+    const bang = midnight.fireworks.heard(t, camera);
+    if (bang) sound.bang(bang);
     sound.update(jeep, ctl, toRealAlt(at.y), camera, walker.on ? !!halls.inside : chase.mode === 2 && !jeep.kind.open);
 
     // where are we on the road: place banners and the HUD
@@ -688,6 +696,7 @@ async function init() {
     hidden.update(camera.position);
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
+    midnight.fireworks.update(t, camera, post.height);
     cover.update(t, camera);
     stops.update(camera.position);
 
