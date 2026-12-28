@@ -213,6 +213,7 @@ The first playable map, in this repo:
   - **The bed:** you see it through the water, bent by the ripples: pale rippled sand, with dark meadows of weed further out (pebbles in the Indus). Red is absorbed first with depth, so the turquoise shallows and the deep blue further out come from the depth itself. A moving net of sunlight (caustics) plays over the sand, and the jeep's shadow falls on it.
   - **Reflection:** a clean sky, and near the lake the real mountains.
   - **Foam:** wavelets break along the beach, white water streams down the river, and the jeep's wheels throw up rings and froth.
+  - **The stream over the road** (`src/ford.ts`, `src/fordwater.ts`, `src/splash.ts`): shortly before Pangong a shallow stream crosses the road in a dip where the tar is washed out. It is a thin, clear film over the real ground, so gravel, stones and broken tar show through it. The wheels move it: a 20 m grid of waves lies round them and is worked out as you drive, with froth that drifts off with the current and drops that fly up. So do your feet.
   - **The same colours on screen:** the bridge game shows its water through a softer curve than our finish pass, so the shader works out the colour as it looks there and undoes our curve (`UNFINISH_GLSL` in `src/post.ts`). If the grade in the finish pass changes, change that with it.
   - **Left out:** the bridge game's coral, which has no place in a Himalayan lake, and its view from under the water.
   - **Source:** the bridge game's water is a port of water-world (see Licensing).

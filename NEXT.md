@@ -36,6 +36,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
 | 23 | A better motorcycle | Medium | Doing: step 1 of 4 is built | 32 |
+| 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -297,6 +298,12 @@ The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 **Done when:** it turns as much as it leans, looks good from behind, and a fall never ends the ride.
 
+### 24. The stream over the road before Pangong
+
+- [x] The flat sheet of lake over the road becomes a real, shallow stream in a dip, and the wheels move its water.
+
+**Done when:** driving through it looks and feels like driving through water.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -344,6 +351,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Getting out and walking (step 31): stop anywhere and press `X`. Best at Hemis (`?km=29`, then right at the yellow board): walk up through the gate into the court. Then once at night, for the head torch, and once with the motorcycle
 - [ ] Inside Hemis (step 31): walk up to either of the two doors on the court and in. Look at the Buddha's face, the paintings and the gold, turn round and look out at the mountains, and see whether the game stutters when you come near. Then once in the evening
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
+- [ ] The stream over the road (step 33): `?km=121`, and drive on for about 90 m. Go through it slowly and fast, look back at it, and once at sunset (`&time=sunset`) and with the motorcycle
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

@@ -40,6 +40,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
 | 30 | Vehicles to choose from | Large | Doing (parts 1, 2 and 3 of 4 are built, waiting for your look) |
+| 33 | The stream over the road before Pangong | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -832,6 +833,25 @@ Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the
 **Speed:** not measured. Nothing new is drawn, and the free spot is only looked for when you press `R` (less than a thousandth of a second).
 
 **Files:** new is `src/spot.ts` (the free spot). Changes in `src/vehicle.ts`, `src/balance.ts`, `src/motorcycle.ts`, `src/ride.ts`, `src/main.ts` and `index.html`.
+
+### 33. The stream over the road before Pangong
+
+**Before** (28 December 2026)**:** shortly before the lake a flat turquoise sheet lay over the road. It was not meant to be there: the lake leaked over a low place in the land. Driving through it changed nothing but a few rings.
+
+- [x] The lake no longer leaks over the road.
+- [x] In its place a shallow stream crosses the road, about 10 m wide and 15 cm deep at most. Ladakh has many places like this, with no bridge but a dip in the road. It comes out of the gravel of a dry stream bed that was already there, runs beside the road, crosses it, and sinks into the hollow below.
+- [x] The road dips there. The water has washed out most of the tar and the painted lines, and left gravel.
+- [x] You see the real ground through the water: gravel, stones and broken tar. The water flows, wrinkles, mirrors the sky and glitters in the sun. Its edges are thin and the ground beside it is wet. Round stones stand in it, with white water behind them.
+- [x] The wheels push it aside. Waves run out from them, a trail of froth stays behind and drifts away with the current, and drops fly up. Faster means more, and the motorcycle throws up less than the others.
+- [x] On foot, your steps make waves too.
+
+**The same as before:** the lake, the Indus and all other land. Of the 1.6 million places compared, the ground differs only around the stream. Three boulders are gone, because they would have stood in it. In 40 minutes of hard driving with each vehicle only the one start in the stream itself went differently.
+
+**Tested without a browser:** each of the four vehicles 126 times through it, both ways, straight and turning, at 11 to 90 km/h: no falls, and none tipped over. Walking through it. Pictures from the game's own drawing code by day, at sunset, at dusk and at night, on high and low, from outside and from the driver's seat.
+
+**Speed:** frames per second not measured. The waves take about half a thousandth of a second per frame on the processor, and only while something moves in the water and for 9 seconds after that.
+
+**Files:** new are `src/ford.ts` (where it runs, and the dip), `src/fordwater.ts` (the water you see) and `src/splash.ts` (the drops). Changes in `src/terrain.ts`, `src/layout.ts`, `src/water.ts`, `src/props.ts` and `src/main.ts`.
 
 ---
 

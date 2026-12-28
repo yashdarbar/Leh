@@ -423,6 +423,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
   scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null
+    // (nor in the stream that runs over the road)
+    || L.ford.offEdge(x, z) < r * 0.8 + 0.2
     // (nor on the road to Khardung La, nor on its steep sides, where nothing would stay; nor on a branch)
     || T.offCut(x, z) < r + 0.3 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r));
   scatter.left.push(...gone);
@@ -790,7 +792,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, scatter, pass, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
+  return { group, scatter, pass, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: rockMat as THREE.Material }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Lengths of dry stone wall, 2.1 m by about 0.75: five courses of flat stones. */
