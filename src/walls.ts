@@ -17,7 +17,8 @@ export class Walls {
 
   private key(cx: number, cz: number) { return (cx + 8192) * 16384 + (cz + 8192); }
 
-  /** w wide and d deep, its front turned to ry; from `bottom` up to `top` (none given: no way over or under it) */
+  /** w wide and d deep, its front turned to ry; from `bottom` up to `top` (none given: no way over or under it). The box it
+   *  gives back is for a door: with its top far down it is in nobody's way */
   add(x: number, z: number, ry: number, w: number, d: number, top = 1e9, bottom = -1e9) {
     const cos = Math.cos(ry), sin = Math.sin(ry), hw = w / 2, hd = d / 2, b: Box = { x, z, cos, sin, hw, hd, bottom, top }, s = this.cell;
     const ex = Math.abs(cos) * hw + Math.abs(sin) * hd, ez = Math.abs(sin) * hw + Math.abs(cos) * hd;
@@ -26,6 +27,7 @@ export class Walls {
       if (list) list.push(b); else this.map.set(k, [b]);
     }
     this.count++;
+    return b;
   }
 
   /** the highest floor here that feet at this height can stand on; -1e9 if there is none */

@@ -112,7 +112,7 @@ const RAYS = /* glsl */ `
 
 const FINISH = /* glsl */ `
   uniform sampler2D tScene, tDepth, tBloomA, tBloomB, tAir, tStreak, tRays;
-  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn, uNight, uLampOn;
+  uniform float uTime, uAspect, uExposure, uBloom, uSunSeen, uRays, uZone, uAirOn, uNight, uIn, uLampOn;
   uniform vec2 uSun, uTexel, uProj, uNearFar;
   uniform vec3 uRaysCol, uGlareCol, uLampA, uLampB, uLampD, uLampCol, uLampAir;
   in vec2 vUv;
@@ -269,8 +269,8 @@ const FINISH = /* glsl */ `
     // blues), a faint cool lift in the shade, warm highlights, a gentle S
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     // by night the eye sees less colour (rods take over), and what's dark goes blue
-    c = mix(vec3(l), c, mix(mix(1.1, 1.14, uZone), 0.7, uNight));
-    c += uNight * vec3(-0.012, 0.0, 0.03) * (1.0 - smoothstep(0.0, 0.5, l));
+    c = mix(vec3(l), c, mix(mix(1.1, 1.14, uZone), 0.7, uNight * (1.0 - uIn))); // (uIn: in a hall, by the light of lamps)
+    c += uNight * (1.0 - uIn) * vec3(-0.012, 0.0, 0.03) * (1.0 - smoothstep(0.0, 0.5, l));
     c = (c - 0.5) * 1.04 + 0.5;
     c = clamp(c, 0.0, 1.0);
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.1);
@@ -329,6 +329,8 @@ export class Post {
   readonly upscale: Upscale;
   /** whether the sun's disc itself is in view past the ridges (0..1; set by main each frame) */
   sunOpen = 1;
+  /** in a room, 0..1: the night's cold look stays outside */
+  indoors = 0;
   /** the jeep's headlamps (world space; set by main each frame) and how strongly they're on (0..1) */
   readonly lampA = new THREE.Vector3();
   readonly lampB = new THREE.Vector3();
@@ -381,6 +383,7 @@ export class Post {
       uZone: { value: 0 },
       uAirOn: { value: 0 },
       uNight: nightU.uNight,
+      uIn: { value: 0 },
       uLampOn: { value: 0 },
       uLampA: { value: new THREE.Vector3() },
       uLampB: { value: new THREE.Vector3() },
@@ -512,6 +515,7 @@ export class Post {
     f.uTime.value = t % 100;
     f.uAspect.value = v.x / v.y;
     f.uExposure.value = this.exposure;
+    f.uIn.value = this.indoors;
     f.uZone.value = z;
     f.uAirOn.value = airOn ? 1 : 0;
     f.tAir.value = airOn ? this.air!.target.texture : null;

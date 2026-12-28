@@ -775,6 +775,26 @@ The plan, step by step, is number 22 in `NEXT.md`.
 
 **Files:** `src/walker.ts` (the walking) and `src/walls.ts` (walls, floors and steps) are new. The buildings' files say where their walls are.
 
+**Step 4, go inside at Hemis** (28 December 2026). Walk up to either of the two doors on the court. They open, a curtain is drawn aside, and you walk in.
+
+- [x] Real doorways, cut through the front. From inside you look back out at the court and the mountains, and in the morning the sun falls in through the door.
+- [x] The left door, the middle temple (Dukhang Barpa): the golden Buddha with blue hair, a throne before him, two stupas, two masters, books along the right wall, and a middle that rises to a gallery with windows.
+- [x] The right door, the great assembly hall (Dukhang Chenmo): the thrones, a glazed cupboard with fifteen small figures, a big drum, and a great cloth painting hanging from the rafters.
+- [x] In both: painted wooden pillars, rows of low seats with tables, cups, bells and books, hanging cloths, painted walls, and butter lamps with small flames.
+- [x] By each door a sign, "Please take off your shoes, no photos inside", and pairs of shoes. In there your steps are soft, the wind is far away, and `K` is refused.
+- [x] The light is worked out for each hall once: daylight from the door and the windows, lamplight, and what the walls throw back. It follows the time of day. No new real lamp.
+- [x] The head torch goes off inside. `R` still brings you back to your vehicle from in there.
+
+**After the real halls:** which hall is where, what stands in it, and the rule about shoes and photos come from descriptions and old travellers' pictures. **Not as there:** both are smaller, as the building is only 12 m deep, with fewer pillars and seats, and the great hall is laid out to fit. The paintings are simple ones of our own, not copies.
+
+**The same as before:** the front with its doors shut, except for the signs and the shoes. Driving: the jeep and the motorcycle drive the same test as with the old code.
+
+**Tested without a browser:** in through both doors, round both halls and out again, and 260 runs into the walls, pillars and seats of each: never in a wall, never through one. The walking test of step 3 again on all three vehicles (along the roads only with the jeep). All programs were accepted by this laptop's graphics card, on low and high. The halls were looked at in the game's own picture, drawn on this laptop by day, in the morning, at dusk and at night. Nobody has walked through them on screen yet.
+
+**Speed:** a hall is made in small bits while you come near, from 700 m: about 3.5 seconds of work for the left one and 1.2 for the right, on this laptop. Most bits take under 6 ms, the longest about 20 ms (34 ms on low), so a small stutter is possible on the last stretch of the road. After that they cost next to nothing outside. The picture inside was not measured. Starting the game takes as long as before.
+
+**Files:** new are `src/halls.ts` (doors, when they are made), `src/hall.ts` (what stands in them), `src/hallbake.ts` (the light), `src/hallmat.ts` (how it looks), `src/sculpt.ts` (the figures) and `src/paintings.ts`. The front is in `src/hemis.ts`.
+
 ---
 
 ## Part 4: bigger

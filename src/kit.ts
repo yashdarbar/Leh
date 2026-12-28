@@ -95,6 +95,9 @@ export function mat(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz 
   return tmpM.clone().compose(new THREE.Vector3(x, y, z), tmpQ, new THREE.Vector3(sx, sy, sz));
 }
 
+/** one of the shapes above, to be worked on before it is added (Merge.addGeometry) */
+export const shapeOf = (kind: keyof typeof cache) => cache[kind].clone();
+
 export type Ground = (x: number, z: number) => number;
 
 /** the meshes of small parts, shown only from near by */
@@ -137,6 +140,12 @@ export class Merge {
     lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, jitter = 0, matKind?: number) {
     const c = Math.cos(ry), s = Math.sin(ry);
     this.add(kind, color, mat(ox + lx * c + lz * s, oy + ly, oz - lx * s + lz * c, ry, sx, sy, sz), jitter, matKind);
+  }
+
+  /** all of it as one mesh, for something that moves (small parts are looked for where they were built) */
+  whole(material: THREE.Material): THREE.Mesh {
+    this.geos.push(...this.small.splice(0));
+    return this.build(material)!;
   }
 
   build(material: THREE.Material, castShadow = true): THREE.Mesh | null {

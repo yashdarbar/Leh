@@ -42,7 +42,7 @@ export const SIG = {
 } as const;
 export const SIGNALS = 28;
 /** the sounds of changing a wheel; and a step on foot, on gravel, on stone or in water */
-export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8 } as const;
+export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8, soft: 9 } as const;
 
 const LEVEL = 0.8; // the whole mix
 /** a four-cylinder diesel, by its numbers */
@@ -374,7 +374,8 @@ export class JeepSound {
       else if (k === TAP.iron) { this.clunkIn = Math.max(this.clunkIn, 0.7); this.crashEnv = Math.max(this.crashEnv, 0.16); }
       else if (k === TAP.down) { this.thump(0.15, 62); this.creak = 0.7; }
       else if (k === TAP.wade) this.splash = Math.max(this.splash, 0.16);
-      else if (k === TAP.step || k === TAP.stone) { this.footT = 0; this.footA = 0.8 + 0.4 * this.r01(); this.stone = k === TAP.stone; }
+      else if (k === TAP.step || k === TAP.stone || k === TAP.soft) { this.footT = 0; this.footA = (0.8 + 0.4 * this.r01()) * (k === TAP.soft ? 0.32 : 1); // (soft: in socks, on boards)
+        this.stone = k === TAP.stone; }
     }
     // into the water at speed
     if (w[SIG.depth] > 0.12 && this.wasDepth <= 0.12) this.splash = Math.max(this.splash, Math.min(1, w[SIG.speed] / 11));

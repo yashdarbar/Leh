@@ -24,6 +24,8 @@ import { Clock } from './clock';
 import { findPeaks } from './peaks';
 import { Trip } from './trip';
 import { Walker } from './walker';
+import { Halls } from './halls';
+import { TAP } from './jeepsound';
 import { Camp } from './camp';
 import { Flat } from './flat';
 import { Photo } from './photo';
@@ -101,6 +103,9 @@ async function init() {
   const peaks = findPeaks(L, T);
   const props = buildProps(L, T, colliders, stops, low, peaks);
   scene.add(props.group);
+  // the halls at Hemis that you can go into on foot (a group of its own: they are shown and hidden by themselves)
+  const halls = new Halls(colliders, renderer, low, (name, sub) => hud.showPlace(name, sub), (p) => sunFrom(p));
+  scene.add(halls.group);
   const tracks = buildTracks(L, T, colliders);
   scene.add(tracks.group);
   stops.build(T, colliders, props.scatter, road.grit, low);
@@ -240,7 +245,7 @@ async function init() {
   const STILL = new Set(['KeyR', 'KeyC', 'KeyN', 'KeyT']);
   const sound = new Sound();
   /** on foot (walker.ts): X gets you out and back in */
-  const walker = new Walker({ colliders, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(kind) });
+  const walker = new Walker({ colliders, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind) });
   /** where you are, in it or on foot */
   const me = () => (walker.on ? walker.pos : jeep.pos);
   const getOut = () => {
@@ -352,7 +357,7 @@ async function init() {
   });
   // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
-    camera, renderer, get jeep() { return jeep; }, at: me, day, low, can: () => started, far: (u, v) => post.distance(u, v),
+    camera, renderer, get jeep() { return jeep; }, at: me, day, low, can: () => { if (halls.inside) hud.message('No photos inside the halls, please', 4); return started && !halls.inside; }, far: (u, v) => post.distance(u, v),
     floor,
     keep: (picture, at, label) => book.keep(picture, at.x, at.z, label),
     label: (p) => {
@@ -411,7 +416,7 @@ async function init() {
   }
 
   // what never moves needn't be asked where it is every frame
-  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
+  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group, halls.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
   const warm = () => {
@@ -452,18 +457,19 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, walker, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
   const landAt = (x: number, z: number) => T.groundAt(x, z);
-  const sunInSight = () => {
-    const p = camera.position, d = SUN_POS;
+  const sunInSight = () => sunFrom(camera.position);
+  function sunFrom(p: THREE.Vector3) {
+    const d = SUN_POS;
     if (d.y > 0.95) return 1;
     let open = 1;
     for (let q = 12; q < 8000 && p.y + d.y * q < 520; q *= 1.07) open = Math.min(open, (p.y + d.y * q - landAt(p.x + d.x * q, p.z + d.z * q)) / (q * 0.012) + 0.5);
     return Math.max(0, open);
-  };
+  }
 
   // for the camera: the way to the road ahead (to look into the bends), and how near one of the big views is
   let offRoad = 99;
@@ -492,7 +498,7 @@ async function init() {
   const TWO_LAMPS = [0.86, 0.97, 2]; // (how the beam shows in the air: post.ts)
   const lamps = (k: number) => { jeep.setLamps(k); post.lampOn = k; if (k > 0) { jeep.lampPose(post.lampA, post.lampB, post.lampDir); post.lampAir.fromArray(jeep.kind.beam.air ?? TWO_LAMPS); } };
   /** the same, unless you are on foot: then they are out, and it is your head torch that is lit */
-  const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, k); };
+  const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, halls.inside ? 0 : k); }; // (in the halls there are lamps)
 
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
   const mid = new THREE.Vector3();
@@ -559,6 +565,7 @@ async function init() {
     else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on the passes', 5); }
     reflect(dt);
     if (walker.on) walker.update(dt, jeep);
+    halls.update(dt, me(), walker.on);
     shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived && !walker.on;
     camp.update(dt, open && !flat.busy);
@@ -578,7 +585,7 @@ async function init() {
     }
     sound.horn = started && !walker.on && keys.has('KeyB');
     sound.engine = !camp.quiet && !flat.on && !walker.on;
-    sound.update(jeep, ctl, toRealAlt(at.y), camera, chase.mode === 2 && !jeep.kind.open && !walker.on);
+    sound.update(jeep, ctl, toRealAlt(at.y), camera, walker.on ? !!halls.inside : chase.mode === 2 && !jeep.kind.open);
 
     // where are we on the road: place banners and the HUD
     if (L.roads.nearest(at.x, at.z, 400, sNear)) {
@@ -624,10 +631,12 @@ async function init() {
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
     water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
-    const sun = eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1;
+    halls.see(camera, t, post.height);
+    post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
+    const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);
     post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
     eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);
-    post.exposure = exposure * eye * (photo.on ? photo.bright : 1);
+    post.exposure = exposure * eye * (photo.on ? photo.bright : 1) * (1 + 0.2 * post.indoors); // (and what is seen out of the door is bright)
     post.upscale.blur = photo.on ? photo.lens : 0;
     post.upscale.fine = photo.last;
     if (photo.on) post.upscale.focus = photo.focus;
