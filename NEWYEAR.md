@@ -2,7 +2,7 @@
 
 The plan for a New Year party on top of a mountain above Pangong, written on 28 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it.
 
-**So far:** steps 1 and 2 are built and wait for your look. There is no party at the top yet.
+**So far:** steps 1 to 3 are built and wait for your look. The party stands at the top. Nothing happens at midnight yet.
 
 ## The steps
 
@@ -10,14 +10,14 @@ The plan for a New Year party on top of a mountain above Pangong, written on 28 
 |---|---|---|---|
 | 1 | The trail and the land | Large | Built (waiting for your look) |
 | 2 | Ice, mud, stones and snow | Large | Built (waiting for your look) |
-| 3 | The top: sign, lights, gifts | Large | To do |
+| 3 | The top: sign, lights, gifts | Large | Built (waiting for your look) |
 | 4 | Midnight: countdown and fireworks | Medium | To do |
 | 5 | Camp and the first sunrise | Small | To do |
 | 6 | A button on the start screen | Small | To do |
 
 **Status** is one of: To do, Doing, Built (waiting for your look), Done, Later.
 
-After step 3 you can already drive up and see the party.
+You can already drive up and see the party.
 
 ## The idea
 
@@ -76,20 +76,24 @@ From the bottom to the top:
 ## Step 3: the top
 
 **New Year**
-- [ ] A big "2027" sign with light bulbs, "Happy New Year" and "Jullay"
-- [ ] Strings of lights between poles
-- [ ] Wrapped gifts, some of which you can open
+- [x] A big "2027" sign with light bulbs, "Happy New Year" and "Jullay"
+- [x] Strings of lights between poles: white ones from a mast in the middle, coloured ones round the yard
+- [x] Wrapped gifts in heaps, and five that you can open
 
 **Ladakhi**
-- [ ] Prayer flags and a pile of stones at the highest point
-- [ ] Rows of butter lamps, as on Galdan Namchot, the festival of lights
-- [ ] A tea tent with butter tea and thukpa
-- [ ] A bonfire
-- [ ] Dough ibex figures and white scarves (khatak), which people give at Losar
+- [x] Prayer flags and a pile of stones at the highest point, with twigs and ibex horns on it, and a way up between butter lamps
+- [x] Rows of butter lamps, as on Galdan Namchot, the festival of lights
+- [x] A tea tent with butter tea and thukpa. You can walk in
+- [x] A bonfire, with logs to sit on
+- [x] Dough ibex figures and white scarves (khatak), which people give at Losar
 
 Losar is Ladakh's own New Year. It comes in December; in 2026 it was on 9 December.
 
 **Done when** the top looks good at sunset, at night and at sunrise, and you can see the lights from Spangmik.
+
+**How to look at it:** `?km=134&time=sunset`, up the trail and into the yard. Press `X` to get out and walk about. Beside a gift with a bow, `E` opens it: five of them open, and one of those is up by the pile of stones. Then once at night (`&time=night`). From the road in Spangmik, look up at the mountain for the lights. What was tested is in step 38 of `IMPROVEMENTS.md`.
+
+The lights come on at sunset and go out in the morning.
 
 ## Step 4: midnight
 
@@ -162,13 +166,18 @@ The trail is `aboveSpangmik` in `src/layout.ts`: a list of corners, each with it
 - The roads to Upshi and Hemis in `src/layout.ts` are the pattern for a side road. `src/khardungtop.ts` is the pattern for a top with a sign, flags and snow.
 - What lies where on the trail is in `src/trail.ts`. The wheels and the graphics card read the same picture, so what looks like ice is ice.
 - Grip and drag are set in `src/vehicle.ts` (`gripOf`): gravel 0.72, stones 0.66, mud 0.5, snow 0.42, ice 0.2.
-- The flags, lanterns and piles of stones are in `src/trailmarks.ts`. The lanterns glow by way of `src/nightlights.ts`; the party's lights can go the same way.
+- The flags, lanterns and piles of stones are in `src/trailmarks.ts`. The lanterns glow by way of `src/nightlights.ts`.
+- The party is in `src/party.ts`. Its places are counted from the middle of the yard. `found` holds the gifts that were opened, for the logbook page in step 5.
+- Its lights are not real lamps. The light on the snow and on the stones is worked out once, when the game loads. The fire uses the one glow the tea stall at Chang La has (`uStall`), while you are within 260 m of it.
 
 ## Where the facts come from
 
 - Metho: [News On Air](https://newsonair.gov.in/ladakh-people-chant-traditional-slogan-to-ward-off-evil-spirits-and-welcome-the-new-year/), [Vikalp Sangam](https://vikalpsangam.org/article/observations-on-metho/)
 - Losar: [Incredible India](https://www.incredibleindia.gov.in/en/festivals-and-events/ladakh/losar), [DNN24](https://dnn24.com/ladakhi-losar-2026-festival-traditions)
+- Dough ibex, sun and moon, and white scarves at Losar: [News On Air](https://www.newsonair.gov.in/ladakh-celebrates-losar-marking-the-ladakhi-new-year), [Outlook](https://www.outlookindia.com/traveller/ot-getaway-guides/lhosar/), [a study of the ibex figures](https://hal.archives-ouvertes.fr/hal-03085151/file/Bouquetins.pdf)
 - Butter lamps: [Galdan Namchot, Wikipedia](https://en.wikipedia.org/wiki/Galdan_Namchot)
+- Piles of stones with twigs, flags and horns on high places: [National Geographic](https://www.nationalgeographic.com/travel/article/himalaya-mountains-monks-ladakh-india), [Thrilling Travel](https://thrillingtravel.in/?p=6064)
+- Butter tea and thukpa at festivals: [Outlook Traveller](https://www.outlooktraveller.com/amp/story/explore/culture/a-600-year-old-celebration-on-the-shores-of-pangong-lake), [Incredible India](https://www.incredibleindia.gov.in/en/festivals-and-events/ladakh/hemis-festival). No source describes a festival's tea tent, so ours is a guess
 - The highest motor road: [Mig La, Wikipedia](https://en.wikipedia.org/wiki/Mig_La)
 - Winter roads: [Chal Banjare](https://chalbanjare.com/blog/leh-ladakh/ladakh-winter-road-conditions)
 - The lake in December: [WanderOn](https://wanderon.in/trip/ladakh-christmas-new-year-winter-escape-5n-6d)

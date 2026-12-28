@@ -11,6 +11,17 @@ import { K } from './buildmat';
 
 const LIFT = 0.04; // (the road's surface over its line: road.ts)
 
+/** how high it is at a place by the trail: the trail's own surface, and over its edge the ground (and `on`: what lies on it there) */
+export function topOf(L: Layout, T: Terrain, on = { ice: 0, mud: 0, stones: 0, snow: 0 }, near = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 }) {
+  const { lies } = L.trail.branch;
+  return (x: number, z: number) => {
+    const g = T.heightAt(x, z);
+    if (!L.roads.nearest(x, z, 9, near)) return g;
+    const over = lies ? lies.under(x, z, near, on) : 0;
+    return THREE.MathUtils.lerp(near.y + LIFT + over, g, smoothstep(ROAD_HALF + 0.3, ROAD_HALF + 1.4, near.d));
+  };
+}
+
 /** stone: one that is seen from far, or a lump of snow; chip: one that is not */
 export function buildTrailMarks(L: Layout, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags,
   stone: (m: THREE.Matrix4, shade: number, snow?: boolean) => void, chip: (m: THREE.Matrix4, shade: number) => void) {
@@ -18,13 +29,7 @@ export function buildTrailMarks(L: Layout, T: Terrain, colliders: Colliders, low
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), on = { ice: 0, mud: 0, stones: 0, snow: 0 }, near = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 };
   /** m metres up the trail, a metres to the side of its middle */
   const at = (m: number, a: number) => { road.at(road.start + m, p); return { x: p[0] - p[4] * a, y: p[1], z: p[2] + p[3] * a, yaw: Math.atan2(p[3], p[4]) }; };
-  /** how high it is there: the trail's own surface, and over its edge the ground */
-  const high = (x: number, z: number) => {
-    const g = T.heightAt(x, z);
-    if (!L.roads.nearest(x, z, 9, near)) return g;
-    const over = lies ? lies.under(x, z, near, on) : 0;
-    return THREE.MathUtils.lerp(near.y + LIFT + over, g, smoothstep(ROAD_HALF + 0.3, ROAD_HALF + 1.4, near.d));
-  };
+  const high = topOf(L, T, on, near);
   /** to which side of it the ground falls away (at a place where it does), and is it free there? */
   const falls = (m: number) => { const [l, r] = [-1, 1].map((k) => { const q = at(m, k * 13); return T.heightAt(q.x, q.z); }); return l < r ? -1 : 1; };
   const clear = (x: number, z: number, r: number) => colliders.free(x, z, r) && (!L.roads.nearest(x, z, 9, near) || near.d > ROAD_HALF + 0.7);

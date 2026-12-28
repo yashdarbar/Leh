@@ -107,7 +107,7 @@ async function init() {
   await loading.say('Building villages and monasteries…', 1);
   const peaks = findPeaks(L, T);
   const props = buildProps(L, T, colliders, stops, low, peaks);
-  scene.add(props.group);
+  scene.add(props.group, props.party.live);
   // the halls at Hemis that you can go into on foot (a group of its own: they are shown and hidden by themselves)
   const halls = new Halls(colliders, renderer, low, (name, sub) => hud.showPlace(name, sub), (p) => sunFrom(p));
   scene.add(halls.group);
@@ -314,6 +314,7 @@ async function init() {
     keys.add(e.code);
     if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
     if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
+    if (e.code === 'KeyE' && !e.repeat && walker.on) { const got = props.party.open(walker.pos); if (got) { hud.message(got, 6); sound.tap(TAP.soft); } }
     if ((camp.on || flat.on) && STILL.has(e.code)) {
       if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
       return;
@@ -639,7 +640,8 @@ async function init() {
     lying = fell;
     if (walker.on) {
       walker.see(camera);
-      if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
+      const gift = !fell && props.party.reach(walker.pos);
+      if (gift) hud.prompt('Open the gift', 'E'); else if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
     } else {
       title.look(chase, jeep, t);
       chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
@@ -685,6 +687,7 @@ async function init() {
     T.detail(camera.position);
     hidden.update(camera.position);
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
+    props.party.update(t, dt, camera, post.height, eve);
     cover.update(t, camera);
     stops.update(camera.position);
 

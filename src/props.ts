@@ -22,6 +22,7 @@ import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
 import { buildTrailMarks } from './trailmarks';
+import { buildParty } from './party';
 import { buildUpshi } from './upshi';
 import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
@@ -713,11 +714,14 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   // and beside the trail above Spangmik (not down among the tents)
   along(L.trail.branch.road, 1.6, (x, z, r) => roadDist(x, z) < 34 + r || lakeDist(x, z) < 30);
   const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
-    if (snow) scatter.add(stoneGeos[0], m, tint.setRGB(0.8, 0.84, 0.9), 90);
-    else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
+    const geo = snow ? stoneGeos[0] : rockGeos[Math.floor(shade * 2.999)];
+    if (snow) scatter.add(geo, m, tint.setRGB(0.8, 0.84, 0.9), 90);
+    else scatter.add(geo, m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
+    return geo;
   };
   const pass = buildPass(L, T, colliders, low, material, flags, lying);
   group.add(pass.group);
+  let party!: ReturnType<typeof buildParty>;
   {
     const keepOff = scatter.keepOff;
     scatter.keepOff = null; // (what lies on top of Khardung La is meant to lie there)
@@ -731,6 +735,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     group.add(buildHemis(L, T, colliders, low, material, flags, plant));
     for (const b of L.roads.branches) if (b.rough) edgeStones(b);
     group.add(buildTrailMarks(L, T, colliders, low, material, flags, lying, (m, shade) => scatter.add(stoneGeos[shade < 0.5 ? 0 : 1], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).lerp(PALE, 0.65).multiplyScalar(0.8 + 0.4 * ((shade * 31) % 1)), 60)));
+    party = buildParty(L, T, colliders, low, material, flags, lying);
+    group.add(party.group);
     scatter.keepOff = keepOff;
   }
   /** Rocks rolled to the edge of a rough trail, and of the yard at its end, wherever the ground falls away beside it. */
@@ -841,7 +847,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, scatter, pass, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: rockMat as THREE.Material }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
+  return { group, scatter, pass, party, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: rockMat as THREE.Material }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Lengths of dry stone wall, 2.1 m by about 0.75: five courses of flat stones. */

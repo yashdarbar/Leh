@@ -240,8 +240,8 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
     part('box', WOOD, -0.2, 3.02, D / 2 + 0.7, 5.1, 0.86, 0.05, K.wood);
     const lamp = to(-0.6, D / 2 + 0.3);
     NIGHT_SPOTS.porch.push(lamp[0], y + 2.25, lamp[1]);
-    uStall.value.set(lamp[0], y + 2.2, lamp[1], 0);
-    numAtTimes([0, 0, 0, 3.4, 3.4], (v) => { uStall.value.w = v; });
+    const glow = uStall.value.set(lamp[0], y + 2.2, lamp[1], 0); // (kept: the fire above Spangmik borrows the uniform, party.ts)
+    numAtTimes([0, 0, 0, 3.4, 3.4], (v) => { glow.w = v; });
     const l = to(-W / 2 - 0.3, D / 2 + 0.72), r = to(W / 2 + 0.3, D / 2 + 0.72);
     flags.string(V(l[0], y + 2.66, l[1]), V(r[0], y + 2.66, r[1]), 0.015, 0.2);
     flags.string(V(r[0], y + 2.8, r[1]), left[3], 0.05, 0.3);
