@@ -18,6 +18,7 @@ import { Gears } from './gears';
 import { ChaseCam } from './camera';
 import { Display } from './display';
 import { Hud } from './hud';
+import { KeyList } from './keylist';
 import { makeNearest } from './polyline';
 import { detectTier, DynamicResolution } from './quality';
 import { Post } from './post';
@@ -193,6 +194,11 @@ async function init() {
     return out;
   };
 
+  // the list of keys (keylist.ts): H opens it on the way, and the game waits
+  const keyList = new KeyList({
+    onOpen: () => { if (started) { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); } },
+    onClose: () => { if (started) { sound.hold(false); display.release(); } },
+  });
   // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
   // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
   const garage: Garage = new Garage({
@@ -333,7 +339,7 @@ async function init() {
     if (e.code === 'KeyR' && !e.repeat) { if (walker.on) backToIt(); else recover(); }
     if (e.code === 'KeyC' && !walker.on) chase.cycle();
     if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
-    if (e.code === 'KeyH') hud.toggleHelp();
+    if (e.code === 'KeyH' && !e.repeat && started) keyList.open();
     if (e.code === 'KeyN') hud.message(midnight.soon() ?? day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
     if (e.code === 'KeyP') repaint();
@@ -497,13 +503,9 @@ async function init() {
     display.enter(e);
     title.leave(chase);
     hud.showPlace(L.places[0].name, L.places[0].sub);
-    hud.toggleHelp();
-    setTimeout(() => {
-      hud.toggleHelp();
-      if (!params.has('km') && L.roads.apart(lastS, startS) < 400) hud.message('Straight on: Pangong Tso. Turn round for the high road up to Khardung La', 7);
-    }, 9000);
+    hud.first((learning = true));
   };
-  const title: Title = new Title({ L, book, garage, go: begin, repaint });
+  const title: Title = new Title({ L, book, garage, keys: keyList, go: begin, repaint });
   title.paint(jeep.setPaint(jeep.paintIndex));
   if (started) title.leave(chase, true);
   loading.done();
@@ -560,12 +562,14 @@ async function init() {
   /** the same, unless you are on foot: then they are out, and it is your head torch that is lit */
   const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, halls.inside ? 0 : k); }; // (in the halls there are lamps)
 
+  /** the first few keys are on the screen, until you have driven for a moment (s) */
+  let learning = false, driven = 0;
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false, lying = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
-    // the logbook, the map or the choice of a vehicle is open: nothing moves, so the picture behind it is drawn again only if
+    // the logbook, the map, the choice of a vehicle or the list of keys is open: nothing moves, so the picture behind it is drawn again only if
     // the window has changed its size or another vehicle stands there
-    if (book.on || map.on || garage.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
+    if (book.on || map.on || garage.on || (started && keyList.on)) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
     if (photo.on) {
       // the game stands still; only the camera and, if you like, the sun move
       frameNo++;
@@ -663,6 +667,7 @@ async function init() {
       stood = open && rolled && !walked && !camp.on && !flat.busy && !jeep.down && jeep.phys.afloat < 0.1 && jeep.speed < 0.3 ? stood + dt : 0;
       if (stood > 1.5 && hud.quiet) { walked = true; hud.message(`Press X to get ${jeep.kind.open ? 'off' : 'out'} and walk`, 4); }
     }
+    if (learning && ((driven += jeep.speed > 3 ? dt : 0) > 3 || walker.on)) hud.first((learning = false));
     sound.horn = started && !walker.on && keys.has('KeyB');
     sound.engine = !camp.quiet && !flat.on && !walker.on;
     const bang = midnight.fireworks.heard(t, camera);

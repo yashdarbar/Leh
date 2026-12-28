@@ -57,6 +57,6 @@ export class Gears {
     this.held = gas && this.ride.speed > 0.92 * this.ride.phys.pace ? this.held + dt : 0;
     if (this.held < PATIENCE || !this.hud.quiet) return;
     this.known = true;
-    this.hud.message('Faster? Q is one gear up, Z one gear down', 6);
+    this.hud.message('Press Q to go faster, Z to go slower', 6);
   }
 }

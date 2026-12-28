@@ -20,7 +20,7 @@ export class Hud {
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
   private rpmText = $('rpm');
   private pedal = $('pedal').firstElementChild as HTMLElement;
-  private help = $('help');
+  private firstBox = $('first');
   private promptBox = $('prompt');
   private promptWas: string | null = null;
   private clockText = $('clock');
@@ -143,7 +143,8 @@ export class Hud {
   /** on foot: of the gauges only the height and the way still to go */
   walking(on: boolean) { document.body.classList.toggle('walking', on); }
 
-  toggleHelp() { this.help.classList.toggle('on'); }
+  /** the few keys to begin with */
+  first(on: boolean) { this.firstBox.classList.toggle('on', on); }
 
   /** the time of day, as on a watch */
   clock(watch: string, stopped: boolean) {

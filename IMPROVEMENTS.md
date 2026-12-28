@@ -48,6 +48,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 38 | The New Year party at the top | Large | Built (waiting for your look) |
 | 39 | Midnight at the party | Medium | Built (waiting for your look) |
 | 40 | Choosing the highest gear | Medium | Built (waiting for your look) |
+| 41 | A calmer start | Small | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1038,6 +1039,29 @@ Speed on the flat with `W` held, in km/h:
 **Speed of the picture:** not measured. Nothing new is drawn but the row of numbers.
 
 **Files:** new `src/gears.ts`. Changes in `src/vehicle.ts`, `src/balance.ts`, `src/pickup.ts`, `src/van.ts`, `src/hud.ts`, `src/main.ts` and `index.html`.
+
+---
+
+### 41. A calmer start
+
+**Before** (29 December 2026)**:** as soon as you pressed Drive, all the keys of the game stood over the view for 9 seconds: 14 lines, in front of the mountains and the name of the place. Two more messages came with it.
+
+- [x] **Three things only:** `W` `A` `S` `D` to drive, the mouse to look around, `H` for the controls. Small, at the foot of the screen, and gone once you have driven for a moment. If you just stand and look, they stay.
+- [x] **One list of keys.** `H` opens the same one as on the start screen, and the game waits. `H`, `Esc`, Close or a click beside it closes it. When the mouse is free, there is a Controls button at the top right as well.
+- [x] **The list is shorter:** the 12 keys that you need, each in a few words. The others are under "More keys".
+- [x] **Fewer messages:** the one about the mouse is gone (the browser itself says that `Esc` lets it go), and the one about the way, which the yellow board in front of you says. The one about the gears is shorter.
+- [x] **The start screen:** one short line under the title. Along the road only Leh, Chang La and Pangong Tso have their height.
+
+**The same as before:** what every key does. The game still tells you about a key when you can use it: `X` when you stop, `E` where you can camp, `K` at a viewpoint, `R` when you are stuck.
+
+**Tested without a browser** (the game's own code)**:**
+- Every key and button of the start screen. Then on the way: the first three things come and go, also after standing still for 25 seconds.
+- The list: every way to open and close it, that the game stands still meanwhile, and that no other key does anything. Also on foot, and with the logbook, the map and photo mode open.
+- How it looks at 1366, 880 and 420 wide, laid over a picture from the game.
+
+**Speed of the picture:** not measured. Nothing new is drawn.
+
+**Files:** new `src/keylist.ts`. Changes in `index.html`, `src/main.ts`, `src/title.ts`, `src/hud.ts`, `src/display.ts` and `src/gears.ts`.
 
 ---
 

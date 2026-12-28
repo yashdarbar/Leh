@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { placeSpot, toRealAlt, type Layout } from './layout';
 import type { ChaseCam } from './camera';
 import type { Garage } from './garage';
+import type { KeyList } from './keylist';
 import type { Logbook } from './logbook';
 import type { Ride } from './ride';
 
@@ -72,6 +73,7 @@ interface Host {
   L: Layout;
   book: Logbook;
   garage: Garage;
+  keys: KeyList;
   /** set off */
   go: (e: Event) => void;
   /** the next colour */
@@ -79,12 +81,9 @@ interface Host {
 }
 
 export class Title {
-  /** the list of keys is open */
-  keys = false;
   private on = true;
   private frames = 0;
   private box = $('start');
-  private sheet = $('keys');
   private pos = new THREE.Vector3();
   private at = new THREE.Vector3();
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -96,9 +95,6 @@ export class Title {
     const act = (id: string, what: () => void) => $(id).addEventListener('click', () => { $(id).blur(); what(); });
     act('start-paint', o.repaint);
     act('start-book', () => o.book.open());
-    act('start-keys', () => this.show(true));
-    act('keys-close', () => this.show(false));
-    this.sheet.addEventListener('click', (e) => { if (e.target === this.sheet) this.show(false); });
     const been = o.L.places.filter((p) => o.book.been(p.name));
     $('start-book').hidden = !o.book.begun;
     $('start-been').textContent = `${been.length} of ${o.L.places.length} places`;
@@ -135,19 +131,10 @@ export class Title {
     chase.stage(null);
   }
 
-  private show(on: boolean) {
-    this.keys = on;
-    this.sheet.classList.toggle('on', on);
-    if (on) $('keys-close').focus();
-  }
-
   private key(e: KeyboardEvent) {
-    if (!this.on || this.o.book.on || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!this.on || this.o.book.on || this.o.keys.on || e.ctrlKey || e.metaKey || e.altKey) return;
     const button = (e.target as HTMLElement | null)?.tagName === 'BUTTON', press = e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space';
-    if (this.keys) {
-      if (e.code !== 'Tab' && !(button && press)) e.stopImmediatePropagation();
-      if (e.code === 'Escape' && !e.repeat) this.show(false);
-    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); if (!e.repeat) this.o.garage.next(e.code === 'ArrowLeft' ? -1 : 1); }
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); if (!e.repeat) this.o.garage.next(e.code === 'ArrowLeft' ? -1 : 1); }
     else if (e.code === 'KeyW' || (press && !button && !e.repeat)) this.o.go(e); // (on a button they press that)
   }
 }

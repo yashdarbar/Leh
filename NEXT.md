@@ -41,6 +41,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 23 | A better motorcycle | Medium | Doing: step 1 of 4 is built | 32 |
 | 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
 | 28 | Choosing the highest gear | Medium | Built, waiting for your look | 40 |
+| 29 | A calmer start | Small | Built, waiting for your look | 41 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -382,6 +383,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The New Year party at the top (step 38): `?km=134&time=sunset`, up the trail to the yard. Get out with `X`, open the five gifts with `E`, look into the tea tent, and go up to the pile of stones. Then at night (`&time=night`), and look up at the lights from the road in Spangmik
 - [ ] Midnight at the party (step 39): `?km=134&time=sunset`, up to the yard, press `N` and look out over the lake. Then the same once in a camp up there (`E`), and listen as well
 - [ ] Choosing the highest gear (step 40): hold `W` and look around, then press `Q`, `Z`, `1` to `5` and `0`. Once down a long slope (`?km=67`, on from Chang La), and once with the motorcycle
+- [ ] The calmer start (step 41): press Drive and look at the foot of the screen. Then `H`, and More keys. Then `Esc`, and look at the top right
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date
