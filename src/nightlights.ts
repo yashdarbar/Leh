@@ -32,6 +32,13 @@ export function buildNightLights() {
     }
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
+  // the glass of the lanterns beside the trail: a pane on each side
+  const N = NIGHT_SPOTS.lanterns, wick = mulberry32(4244);
+  for (let i = 0; i < N.length; i += 4) for (let k = 0; k < 4; k++) {
+    const a = N[i + 3] + (k * Math.PI) / 2, nx = Math.sin(a) * 0.069, nz = Math.cos(a) * 0.069, b = pos.length / 3;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(N[i] + nx + nz * u, N[i + 1] + 0.085 * v, N[i + 2] + nz - nx * u); const e = v < 0 ? 4.2 : 2.4; col.push(e, e * 0.6, e * 0.24); }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
   if (pos.length) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -60,6 +67,8 @@ export function buildNightLights() {
     if (rnd() < 0.3) gc.push(0.8 * k, 0.9 * k, 1.0 * k); else gc.push(1.0 * k, 0.66 * k, 0.34 * k);
     gs.push(0.9);
   }
+  // the lanterns beside the trail: all of them warm, and soft, round their glass (a size below 0 says so)
+  for (let i = 0; i < N.length; i += 4) { const k = 1 + wick() * 0.35; gp.push(N[i], N[i + 1], N[i + 2]); gc.push(1.0 * k, 0.56 * k, 0.22 * k); gs.push(-1.15); }
   if (gp.length) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
@@ -76,11 +85,14 @@ export function buildNightLights() {
         attribute float aSize;
         uniform float uScale;
         varying vec3 vCol;
+        varying float vSoft;
         void main() {
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vSoft = step(aSize, 0.0);
+          mvPosition.xyz *= 1.0 - vSoft * 0.25 / max(length(mvPosition.xyz), 1.0); // (in front of its glass)
           gl_Position = projectionMatrix * mvPosition;
           // never under two pixels across, so a far village stays a field of points instead of flickering away
-          float px = aSize * uScale / -mvPosition.z;
+          float px = abs(aSize) * uScale / -mvPosition.z;
           // (added light: the air between dims it toward black, not toward the haze's colour)
           vCol = aCol * min(1.0, px / 2.0) * min(1.0, px / 2.0) * exp(-0.00035 * -mvPosition.z);
           gl_PointSize = max(px, 2.0);
@@ -88,11 +100,12 @@ export function buildNightLights() {
       fragmentShader: /* glsl */ `
         uniform float uOn;
         varying vec3 vCol;
+        varying float vSoft;
         void main() {
           vec2 q = gl_PointCoord * 2.0 - 1.0;
           float r2 = dot(q, q);
           if (r2 > 1.0) discard;
-          gl_FragColor = vec4(vCol * uOn * (exp(-r2 * 7.0) + 0.25 * exp(-r2 * 2.0)), 1.0);
+          gl_FragColor = vec4(vCol * uOn * mix(exp(-r2 * 7.0) + 0.25 * exp(-r2 * 2.0), (exp(-r2 * 14.0) + 0.3 * exp(-r2 * 3.0)) * (1.0 - r2) * (1.0 - r2), vSoft), 1.0);
         }`,
     });
     const pts = new THREE.Points(geo, mat);
@@ -100,6 +113,21 @@ export function buildNightLights() {
     pts.frustumCulled = false;
     group.add(pts);
     group.userData.points = mat;
+  }
+
+  // --- and the light of the lanterns on the ground ---------------------------------------------------
+  const Q = NIGHT_SPOTS.pools;
+  if (Q.length) {
+    const geo = new THREE.BufferGeometry(), all = new THREE.InterleavedBuffer(new Float32Array(Q), 4);
+    geo.setAttribute('position', new THREE.InterleavedBufferAttribute(all, 3, 0));
+    geo.setAttribute('aLit', new THREE.InterleavedBufferAttribute(all, 1, 3));
+    const pools = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { uOn: on },
+      vertexShader: 'attribute float aLit; varying float vLit; void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); vLit = aLit * exp(-0.0012 * -v.z); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'uniform float uOn; varying float vLit; void main() { gl_FragColor = vec4(vec3(1.0, 0.55, 0.22) * vLit * uOn * 0.55, 1.0); }',
+    }));
+    pools.matrixAutoUpdate = false;
+    group.add(pools);
   }
 
   group.visible = false;

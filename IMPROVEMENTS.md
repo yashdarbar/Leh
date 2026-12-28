@@ -43,6 +43,9 @@ The scenery is the point of this game, so the steps that make the views better c
 | 33 | The stream over the road before Pangong | Small | Built, waiting for your look |
 | 34 | Fewer stars | Small | Built, waiting for your look |
 | 35 | A new start screen | Medium | Built, waiting for your look |
+| 36 | New Year 2027 on a mountain above Pangong | Large | Doing (step 1 of 6 is built, waiting for your look) |
+| 37 | Ice, mud, stones and snow on the trail | Large | Built (waiting for your look) |
+| 38 | The New Year party at the top | Large | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -892,6 +895,87 @@ Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the
 **The lettering of the title** is Fira Sans Compressed Heavy (SIL Open Font License), kept as a drawing in the page, so no font is loaded.
 
 **Files:** new `src/title.ts` and `src/assets/pangong.webp`; changes in `index.html`, `src/main.ts`, `src/garage.ts` and `src/display.ts`.
+
+### 36. New Year 2027 on a mountain above Pangong
+
+The plan is in `NEWYEAR.md`. This is its step 1: the trail and the land. The party comes later.
+
+**Before** (28 December 2026)**:** the road ended in Spangmik, and there was no way up the mountain behind it.
+
+- [x] A rough trail turns off to the right just before the end of the road, between the tents. It goes up a dry stream bed, in long legs across the mountain, and along the ridge to the top: 1.7 km, or 42 km on the counter. It climbs 9% on average and 16% at most, and its bends are at least 11 m wide in radius (the first one 9 m).
+- [x] There are no painted blocks and no walls. Rocks lie along the edge where the ground falls away, all of different sizes, with gaps.
+- [x] A pull-over spot, "High above Spangmik", at about 5,980 m. It is on the outside of a bend, from where you see the whole lake and all of the village.
+- [x] A level yard at the top, 40 by 26 m, at 6,210 m, under snow. All four vehicles can camp there.
+- [x] A yellow board before the turn, one on the way up, and one at the bottom for those coming down. The top is on both maps and in the logbook.
+
+**What is not real:** the trail. No track up this mountain was found. The mountain was already in the game and keeps its shape: at the trail's middle the ground was cut 9 m deep at most, and filled 7 m high.
+
+**Tested without a browser** (the game's own code, old against new)**:**
+- All four vehicles drove up, and back down at up to 50 km/h, and never left the trail. Going down at nearly 100 km/h they slid off, as they should.
+- They can stop and set off again uphill in five places, the steepest among them.
+- The land is the same everywhere more than 33 m from the trail. The streams and the summits are the same too. 143 stones and plants close to the trail had to make room, and new stones lie up to 90 m from it. The main road moved by 5 cm at most, only at the turn.
+- Stopping at the brown sign and arriving at the top both work, and the top goes into the logbook.
+- The jeep and the motorcycle, driven hard from 60 places: exactly the same as before.
+- The view was checked in pictures from the game's own drawing code, by day and at night.
+
+**Speed:** not measured. There are about 4,400 more stones and plants on the map.
+
+**Files:** `src/layout.ts` (the trail), `src/props.ts` (rocks and boards), `src/road.ts`, `src/roads.ts`, `src/viewpoints.ts` and `src/hud.ts`.
+
+### 37. Ice, mud, stones and snow on the trail
+
+Step 2 of `NEWYEAR.md`.
+
+**Before** (28 December 2026)**:** the trail above Spangmik was the same gravel from the bottom to the top. It looked, sounded and drove the same everywhere, also up in the snow.
+
+- [x] **From the bottom to the top:** gravel, a frozen stream, mud with ruts and a sheet of ice in the middle of it, broken stones, two frozen puddles, snow pressed by tyres, and ice patches before the top. The places are in `NEWYEAR.md`.
+- [x] **Grip:** each one holds the tyres differently. Braking from 40 km/h takes the jeep 8.5 m on gravel, 10.5 m on stones, 11 m in mud, 13 m on snow (all of these uphill) and 35.5 m on level ice. Mud, stones and snow also slow you down by themselves.
+- [x] **Sound:** snow crunches, mud gulps, ice is almost silent and cracks now and then, and stones knock under the floor. Footsteps change as well.
+- [x] **From the tyres:** lumps of mud, snow, chips of ice and small stones, and a thin puff of snow. No dust where it is wet or white. Tyre marks are deeper in mud and snow, and there are none on ice.
+- [x] **The way up:** prayer flags across the trail in six places and along its edge in four, piles of stones, and 58 lanterns on wooden posts. They glow at night, with a pool of light on the ground under each.
+
+**What is not real:** the ice and the snow hold about twice as well as real ones. On real ice no vehicle would get up. The mud's grip is set by feel, as no good number was found.
+
+**Tested without a browser** (the game's own code, old against new)**:**
+- All four vehicles drove up and back down with a careful driver, who goes at up to 50 km/h and slows down for ice and snow. They were never more than 3.2 m from the middle. The van slid wide once, in a snowy bend on the way down, and stopped for a moment against a rock at the edge.
+- A driver who does not slow down also gets up, but slides off in the bends on the way down.
+- They can stop and set off again on each of the surfaces, uphill too, and camp in the yard at the top.
+- The land has the same heights everywhere, and nothing was taken away. The new stones, posts and flags are all within 6.3 m of the trail's middle, and nothing you can bump into is closer to it than 3.75 m.
+- All four, driven hard from 60 places: exactly the same as before. The falls of the motorcycle, getting back on, and the sounds of the engines are the same too.
+- All the drawing code compiles on this laptop, on high and low, by day and at night. The view was checked in pictures from it.
+
+**Speed:** not measured. There are about 1,800 more stones on the map, and up to 260 small lumps from the tyres (110 on low).
+
+**Files:** new `src/trail.ts` (what lies where, and its look), `src/clods.ts` (what the tyres throw up) and `src/trailmarks.ts` (flags, lanterns, stones). Changes in `src/vehicle.ts`, `src/balance.ts`, `src/road.ts`, `src/roads.ts`, `src/layout.ts`, `src/main.ts`, `src/dust.ts`, `src/skids.ts`, `src/ride.ts`, `src/camera.ts`, `src/walker.ts`, `src/sound.ts`, `src/jeepsound.ts`, `src/kit.ts`, `src/nightlights.ts` and `src/props.ts`.
+
+### 38. The New Year party at the top
+
+Step 3 of `NEWYEAR.md`.
+
+**Before** (28 December 2026)**:** the trail above Spangmik ended in an empty yard.
+
+- [x] **The sign:** "JULLAY", "2027" and "HAPPY NEW YEAR" in light bulbs on a wooden frame, 8 m high.
+- [x] **Strings of lights:** white ones from a mast in the middle, coloured ones from pole to pole round the yard. About 700 bulbs with those of the sign.
+- [x] **Gifts:** heaps of wrapped ones, and five that open with `E` when you stand beside them. In them are a khatak, dried apricots, woollen socks, a butter lamp and prayer flags.
+- [x] **The highest spot:** a pile of flat stones with twigs, horns and a banner on it, prayer flags out to all sides, and a way up between butter lamps.
+- [x] **Butter lamps** in rows on stone steps, with dough ibex, a sun and moon, and white scarves.
+- [x] **The tea tent:** rugs, low tables with cups and bread, a stove with thukpa and a kettle, and a churn for butter tea. You can walk in.
+- [x] **The fire,** with logs to sit on, blankets over them, and sparks.
+- [x] **The light:** it comes on at sunset and goes out in the morning. It lies on the snow, the stones, the tent and the gifts. From the road in Spangmik it is a small row of lights on the ridge.
+
+**What is not real:** the party itself is our own idea, and no source describes such a tea tent. The parked vehicle stays dark among the lights.
+
+**Tested without a browser** (the game's own code, old against new)**:**
+- All four vehicles drive in, go round the yard and out again without getting stuck, and can still camp there. There is less room for a tent than before: 50 to 60% of the places tried, before it was 76%.
+- On foot: into the tent, to the fire and up to the pile of stones. All five gifts can be reached from every side, open once, and are counted.
+- The land has the same heights everywhere, and nothing was taken away. The new things all stand within 42 m of the middle of the yard.
+- All four, driven hard from 60 places: exactly the same as before.
+- The tea stall at Chang La glows as before. It shares its glow with the fire, so this was looked at in pictures of both.
+- All the drawing code compiles on this laptop, on high and low, by day and at night. The view was checked in pictures from it: by day, at sunset, at dusk, at night, at dawn, at sunrise and in the morning.
+
+**Speed:** not measured. The party is about 115,000 triangles with its stones, and they are only drawn while it is in view. No real lamp was added.
+
+**Files:** new `src/party.ts`. Small changes in `src/props.ts`, `src/main.ts`, `src/pass.ts` and `src/trailmarks.ts`.
 
 ---
 

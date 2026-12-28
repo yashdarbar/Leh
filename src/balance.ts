@@ -5,7 +5,7 @@
 // slides out of a bend. A hard crash puts it on its side until you pick it up.
 import * as THREE from 'three';
 import { clamp } from './noise';
-import { Vehicle, type Controls, type Spec } from './vehicle';
+import { Vehicle, gripOf, type Controls, type Spec } from './vehicle';
 
 const G = 9.81;
 
@@ -86,8 +86,7 @@ export class Balance {
       p.limp = SCRAPE;
       return c;
     }
-    const { road, dirt } = p.wheels[0].g;
-    const most = Math.atan(HOLD * (road ? 1 - 0.28 * dirt : 0.78));
+    const g = p.wheels[0].g, most = Math.atan(HOLD * (g.lies ? Math.min(gripOf(g), gripOf(p.wheels[2].g)) : gripOf(g)));
     this.ask += clamp((ctl.steer * most - this.ask) * 7, -3.4, 3.4) * dt;
     const max = BIKE.lock[0] / (1 + Math.abs(vf) * BIKE.lock[1]);
     const turn = clamp(Math.tan(this.ask) * ((BASE * G) / Math.max(vf * vf, 0.5) + CREEP), -max, max);

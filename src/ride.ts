@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { V } from './parts';
+import { wetOf } from './trail';
 import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
 type XYZ = [number, number, number];
@@ -229,7 +230,7 @@ export abstract class Ride {
     this.sync(world);
     // dust settles on the body off the tarmac; a river crossing washes it off
     const p = this.phys, dust = this.dirt.uDirt;
-    const loose = !this.surface.road || this.surface.dirt > 0.45;
+    const loose = (!this.surface.road || this.surface.dirt > 0.45) && wetOf(this.surface.lies) < 0.5;
     if (this.surface.water > 0.35) dust.value = Math.max(0, dust.value - dt * 0.25 * Math.min(1, this.speed / 3 + 0.3));
     else if (loose && p.contacts > 0) dust.value = Math.min(1, dust.value + dt * Math.min(1, this.speed / 12) * 0.012);
     this.upsideDownTime = p.up.y < 0.35 && this.speed < 2 ? this.upsideDownTime + dt : 0;

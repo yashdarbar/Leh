@@ -20,14 +20,21 @@
 //
 // Body frame: +x left, +y up, +z forward; the model's origin is on the ground between the wheels.
 import * as THREE from 'three';
-import { clamp } from './noise';
+import { clamp, lerp } from './noise';
+import type { Lying } from './trail';
 
 export interface Ground {
   h: number;
   road: boolean;
   water: number; // water depth over the ground, 0 if dry
   dirt: number; // 0 tarmac .. 1 loose
+  lies?: Lying | null; // snow, ice, mud or broken stones on it (trail.ts)
 }
+/** how well a tyre holds on this ground */
+export const gripOf = (g: Ground) => {
+  const mu = g.road ? 1 - 0.28 * g.dirt : 0.78, l = g.lies;
+  return l ? lerp(lerp(lerp(lerp(mu, 0.66, l.stones), 0.5, l.mud), 0.42, l.snow), 0.2, l.ice) : mu;
+};
 export interface World {
   ground(x: number, z: number, out: Ground): Ground;
   altitude(y: number): number;
@@ -448,8 +455,9 @@ export class Vehicle {
 
       // the surface
       const gw = w.g;
-      let mu = gw.road ? 1.0 - 0.28 * gw.dirt : 0.78;
+      let mu = gripOf(gw);
       let crr = gw.road ? 0.015 + 0.035 * gw.dirt : 0.16;
+      if (gw.lies) { const l = gw.lies; crr = Math.max(crr, 0.075 * l.stones, 0.15 * l.mud, 0.06 * l.snow) * (1 - 0.6 * l.ice); }
       if (gw.water > 0.3) { mu *= 0.65; crr += 0.08 * Math.min(gw.water, 1.2); }
       // a flat one drags, the more the faster it goes, and holds less
       if (w.flat > 0) { mu *= 1 - 0.25 * w.flat; crr += w.flat * Math.min(0.07 + 0.014 * Math.abs(vl), 0.3); }

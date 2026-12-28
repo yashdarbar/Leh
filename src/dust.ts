@@ -11,7 +11,7 @@ import { WIND, WIND_SPEED, gustAt } from './wind';
 // slows in the air and then goes with the wind (wind.ts: the same gusts as in the grass and the trees), so that a long trail hangs
 // over the road behind and leans away from it. The side towards the sun is lit, and against a low sun it glows.
 
-export interface DustOpts { color?: number; opacity?: number; /** how wide a puff gets (m) */ wide?: number; /** how long it lasts (s) */ life?: number; count?: number; /** how much of the wind it takes */ light?: number }
+export interface DustOpts { color?: number; opacity?: number; /** how wide a puff gets (m) */ wide?: number; /** how long it lasts (s) */ life?: number; count?: number; /** how much of the wind it takes */ light?: number; /** how far behind the wheel it starts (m), so that it does not hide the tyre */ behind?: number }
 
 export class Dust {
   readonly mesh: THREE.Mesh;
@@ -20,6 +20,7 @@ export class Dust {
   private life: number;
   private wide: number;
   private light: number;
+  private behind: number;
   // each puff: where it is, how it moves, its age and life (s), its size at first and at last, its turn, the ground
   // under it, and the colour of the earth it came from
   private p: { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; r0: number; r1: number; turn: number; spin: number; seed: number; ground: number; tint: number[] }[] = [];
@@ -31,8 +32,8 @@ export class Dust {
   private acc = 0;
 
   /** earth: the colour of the ground at a place, if the dust takes after it */
-  constructor({ color = 0xcdb69a, opacity = 0.38, wide = 2.9, life = 4.4, count = 150, light = 1 }: DustOpts = {}, private earth?: (x: number, z: number, out: number[]) => void) {
-    this.n = count; this.life = life; this.wide = wide; this.light = light;
+  constructor({ color = 0xcdb69a, opacity = 0.38, wide = 2.9, life = 4.4, count = 150, light = 1, behind = 0 }: DustOpts = {}, private earth?: (x: number, z: number, out: number[]) => void) {
+    this.n = count; this.life = life; this.wide = wide; this.light = light; this.behind = behind;
     // lit by the sun where it reaches, by the sky alone in the ridges' shade
     const c = new THREE.Color(color), shade = c.clone().multiply(new THREE.Color(0xc0d0f0)).multiplyScalar(0.55);
     const by = (hex: number, k: number) => new THREE.Color(hex).multiply(c).multiplyScalar(k);
@@ -117,10 +118,10 @@ export class Dust {
   /** rate: how hard the wheels are raising it (0 to about 200) */
   update(dt: number, emitters: THREE.Vector3[], rate: number, carVel: THREE.Vector3) {
     this.acc += 30 * (1 - Math.exp(-rate / 60)) * dt * (this.n / 150);
-    const R = Math.random, base = _base;
+    const R = Math.random, base = _base, lag = this.behind / Math.max(1, Math.hypot(carVel.x, carVel.z));
     while (this.acc > 1 && emitters.length) {
       this.acc -= 1;
-      const e = emitters[this.wheel++ % emitters.length], back = R() * dt, tint = [1, 1, 1];
+      const e = emitters[this.wheel++ % emitters.length], back = R() * dt + lag, tint = [1, 1, 1];
       if (this.earth) {
         this.earth(e.x, e.z, base);
         const l = (base[0] + base[1] + base[2]) / 3 + 1e-3;

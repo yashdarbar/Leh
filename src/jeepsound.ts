@@ -34,16 +34,19 @@ export const SIG = {
   /** 1 while the engine is switched on */
   engine: 22,
   /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it, or your feet: the number
-   *  changes with every knock, and the last digit says which (TAP) */
+   *  changes with every knock, and what is left of it after TAPS says which (TAP) */
   flat: 23, leak: 24, tool: 25,
   /** the gust going by, as in the grass and the flags (wind.ts): 0 in a lull, about 1 in a gust */
   gust: 26,
   /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle), 2 a big slow diesel (the van), 3 the pickup's diesel */
   motor: 27,
+  /** what lies on the trail above Spangmik (trail.ts), and how much of the vehicle stands on it, 0..1 */
+  ice: 28, mud: 29, snow: 30, stones: 31,
 } as const;
-export const SIGNALS = 28;
+export const SIGNALS = 32;
 /** the sounds of changing a wheel; and a step on foot, on gravel, on stone or in water */
-export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8, soft: 9 } as const;
+export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8, soft: 9, snow: 10, mud: 11 } as const;
+export const TAPS = 16;
 
 const LEVEL = 0.8; // the whole mix
 /** a four-cylinder diesel, by its numbers */
@@ -283,7 +286,7 @@ export class JeepSound {
   private exHp = 0; private exHp2 = 0;
   private sigh = 0;
   // the rest
-  private stoneEnv = 0; private rockEnv = 0; private tl = 0; private tr = 0; private lowN = 0; private lowN2 = 0; private wob = 0; private wobTo = 0;
+  private stoneEnv = 0; private rockEnv = 0; private snowEnv = 0; private squeak = 0; private squeakPh = 0; private squeakF = 700; private mudEnv = 0; private mudGo = 0; private mudAt = 0; private popEnv = 0; private crackEnv = 0; private tl = 0; private tr = 0; private lowN = 0; private lowN2 = 0; private wob = 0; private wobTo = 0;
   private gust = 0; private gustTo = 0; private gustT = 0;
   private surge = 0; private splash = 0; private wasDepth = 0;
   private bub = Array.from({ length: 6 }, () => ({ f: 0, ph: 0, a: 0, d: 0, up: 0 })); private bubNext = 0;
@@ -293,7 +296,7 @@ export class JeepSound {
   private hornA = 0; private h1 = 0; private h2 = 0;
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
-  private footT = 9; private footA = 0; private stone = false; private sole: Band;
+  private footT = 9; private footA = 0; private stone = false; /** 1 in snow, 2 in mud */ private wetFoot = 0; private sole: Band;
   /** the motorcycle's engine, once there is one to be heard; whose is running (SIG.motor); and the numbers of a four */
   private single: Single | null = null; private motor = 0; private four = FOUR[0];
   // buses for one block
@@ -307,6 +310,7 @@ export class JeepSound {
   private iron: Band[]; private body: Band[]; private plate: Ring[]; private skin: Ring[]; private stones: Ring[]; private rattle: Ring[]; private boxes: Ring[]; private tick2: Ring[];
   private muff: Band; private mech: Band; private intake: Band; private fan: Band; private hiss: Band; private boom: Band; private chest: Band; private warm: Band;
   private tarL: Band; private tarR: Band; private gr1: Band; private gr2: Band; private gr3: Band; private lnd1: Band; private lnd2: Band; private scr: Band;
+  private snowA: Band; private snowB: Band; private mudA: Band; private mudB: Band; private iceA: Band; private iceB: Band; private cracks: Ring[];
   private sqA: Band; private sqB: Band; private wA: Band; private wB: Band; private wistle: Band; private wat1: Band; private wat2: Band; private slosh: Band; private crunch: Band; private hornB: Band;
 
   constructor(readonly sr: number) {
@@ -327,6 +331,7 @@ export class JeepSound {
     this.tick2 = [ring(2650, 0.004, 0.8), ring(3800, 0.003, 0.5), ring(120, 0.03, 0.9), ring(690, 0.009, 0.35)];
     this.muff = band(700, 0.6); this.mech = band(1800, 0.8); this.intake = band(520, 0.9); this.fan = band(430, 0.6); this.hiss = band(5200, 1.2); this.boom = band(92, 1.6); this.chest = band(105, 0.8); this.warm = band(270, 0.75);
     this.tarL = band(800, 0.55); this.tarR = band(830, 0.55); this.gr1 = band(1500, 0.9); this.gr2 = band(2900, 1.0); this.gr3 = band(4900, 1.0); this.lnd1 = band(420, 0.8); this.lnd2 = band(1100, 0.8); this.scr = band(1100, 0.6);
+    this.snowA = band(430, 0.9); this.snowB = band(1300, 0.8); this.mudA = band(380, 1.6); this.mudB = band(1700, 0.8); this.iceA = band(3300, 0.7); this.iceB = band(1500, 1.1); this.cracks = [ring(1700, 0.012, 1), ring(640, 0.03, 0.8)];
     this.sqA = band(980, 3.5); this.sqB = band(2150, 4); this.wA = band(400, 0.6); this.wB = band(400, 0.6); this.wistle = band(1250, 9); this.wat1 = band(850, 0.5); this.wat2 = band(3000, 0.6); this.slosh = band(420, 0.9); this.crunch = band(1300, 0.6); this.hornB = band(1900, 0.8);
   }
 
@@ -370,14 +375,14 @@ export class JeepSound {
     // the tools
     if (w[SIG.tool] !== this.lastTool) {
       this.lastTool = w[SIG.tool];
-      const k = this.lastTool % 10;
+      const k = this.lastTool % TAPS;
       if (k === TAP.nut) { this.ratchet = 2; this.ratchetT = 0; }
       else if (k === TAP.jack) { this.clunkIn = Math.max(this.clunkIn, 0.3); this.creak = 1; }
       else if (k === TAP.wheel) { this.thump(0.17, 88); this.clunkIn = Math.max(this.clunkIn, 0.25); }
       else if (k === TAP.iron) { this.clunkIn = Math.max(this.clunkIn, 0.7); this.crashEnv = Math.max(this.crashEnv, 0.16); }
       else if (k === TAP.down) { this.thump(0.15, 62); this.creak = 0.7; }
       else if (k === TAP.wade) this.splash = Math.max(this.splash, 0.16);
-      else if (k === TAP.step || k === TAP.stone || k === TAP.soft) { this.footT = 0; this.footA = (0.8 + 0.4 * this.r01()) * (k === TAP.soft ? 0.32 : 1); // (soft: in socks, on boards)
+      else if (k === TAP.step || k === TAP.stone || k === TAP.soft || k === TAP.snow || k === TAP.mud) { this.footT = 0; this.wetFoot = k === TAP.snow ? 1 : k === TAP.mud ? 2 : 0; this.footA = (0.8 + 0.4 * this.r01()) * (k === TAP.soft ? 0.32 : 1); // (soft: in socks, on boards)
         this.stone = k === TAP.stone; }
     }
     // into the water at speed
@@ -412,6 +417,7 @@ export class JeepSound {
       this.extras(n);
     }
     this.tyres(n);
+    if (s[SIG.ice] + s[SIG.mud] + s[SIG.snow] > 0.004) this.trail(n);
     this.air(n);
     this.wind(n, dt);
     this.water(n, dt);
@@ -575,8 +581,8 @@ export class JeepSound {
     const loose = gravel + land, sl = s[SIG.slide];
     if (loose > 0.004 && (v > 0.15 || sl > 0.3)) {
       const go = v + sl * 1.2, rate = clamp(go * 34, 0, 620) * loose * dry, each = 0.62 * (0.45 + 0.55 * smooth(go, 0, 12)) / Math.sqrt(1 + rate / 90);
-      const kS = Math.exp(-1 / (0.0026 * sr)), kR = Math.exp(-1 / (0.011 * sr)), rocks = clamp(go * 5, 0, 55) * (land + 0.25 * gravel) * dry;
-      const pS = rate / sr, pR = rocks / sr, pT = (clamp(v - 2.5, 0, 14) * 0.42 * loose * dry) / sr;
+      const kS = Math.exp(-1 / (0.0026 * sr)), kR = Math.exp(-1 / (0.011 * sr)), rocks = clamp(go * 5, 0, 55) * (land + 0.25 * gravel + 0.8 * s[SIG.stones]) * dry;
+      const pS = rate / sr, pR = rocks / sr, pT = (clamp(v - 2.5, 0, 14) * 0.42 * loose * dry * (1 + 1.6 * s[SIG.stones])) / sr;
       const bed = loose * dry * 0.13 * smooth(go, 0.5, 20), rum = loose * 5 * smooth(v, 0.5, 15), crunch = 0.5 * gravel;
       const shh = 0.32 * loose * smooth(sl, 0.8, 9), stones = this.stones;
       this.scr.set(900 + 60 * Math.min(sl, 12), 0.6);
@@ -616,6 +622,51 @@ export class JeepSound {
         this.sq1 += (f * j) / sr; this.sq1 -= this.sq1 | 0; this.sq2 += (f * 1.135 * (2 - j)) / sr; this.sq2 -= this.sq2 | 0;
         const x = this.sq1 + this.sq2 - 1 + 0.5 * w, y = qa * (0.75 * this.sqA.tick(x) + 0.45 * this.sqB.tick(x) + 0.12 * x);
         rl[i] += y; rr[i] += y * 0.9;
+      }
+    }
+  }
+
+  /** What the tyres do on the trail above Spangmik. Snow is pressed together: a dull, thick crunch, creaking when slow.
+   *  Mud sucks and lets go. Ice is nearly quiet: a thin hiss, and now and then it cracks under the weight. */
+  private trail(n: number) {
+    const { s, sr, rl, rr, hit } = this, v = s[SIG.speed], sl = s[SIG.slide], ice = s[SIG.ice], mud = s[SIG.mud], snow = s[SIG.snow], go = v + 0.8 * sl;
+    if (go < 0.12) return;
+    const slow = 1 - smooth(v, 2, 9), up = smooth(go, 0, 9);
+    if (snow > 0.004) {
+      const pG = clamp(go * 55, 0, 520) / sr, kG = Math.exp(-1 / (0.0045 * sr)), each = (0.42 + 0.4 * up) / Math.sqrt(1 + (pG * sr) / 90), pQ = (clamp(go, 0, 3) * 2.2 * slow) / sr, kQ = Math.exp(-1 / (0.035 * sr)), bed = 0.05 * up + 0.1 * smooth(sl, 1, 8);
+      for (let i = 0; i < n; i++) {
+        const u = this.r01(), w = this.rnd();
+        if (u < pG) this.snowEnv += each * (0.3 + this.r01());
+        if (u > 1 - pQ) { this.squeak = 0.35 + 0.65 * this.r01(); this.squeakF = 480 + 520 * this.r01(); }
+        this.snowEnv *= kG; this.squeak *= kQ;
+        this.squeakPh += (this.squeakF * (1 + 0.25 * this.squeak + 0.3 * w)) / sr; this.squeakPh -= this.squeakPh | 0;
+        const x = w * (this.snowEnv + bed), y = snow * (0.85 * this.snowA.tick(x) + 0.35 * this.snowA.low + 0.11 * this.snowB.tick(x) + 0.03 * this.squeak * (2 * this.squeakPh - 1));
+        rl[i] += y; rr[i] += y * 0.94;
+      }
+    }
+    if (mud > 0.004) {
+      // each time a block of the tread lets go of it: a wet gulp whose note rises, and small drops
+      const pM = clamp(1.5 + go * 3.2, 0, 26) / sr, pP = clamp(go * 16, 0, 160) / sr, kM = Math.exp(-1 / (0.03 * sr)), kUp = 1 - Math.exp(-1 / (0.008 * sr)), kP = Math.exp(-1 / (0.002 * sr)), bed = 0.05 + 0.13 * up;
+      this.mudAt += (this.mudGo - this.mudAt) * 0.5;
+      this.mudA.set(260 + 620 * clamp(1 - this.mudEnv * 1.4, 0, 1) * (0.6 + 0.4 * up), 2.2);
+      for (let i = 0; i < n; i++) {
+        const u = this.r01(), w = this.rnd();
+        if (u < pM) this.mudGo = Math.max(this.mudGo, 0.35 + 0.6 * this.r01() ** 1.5);
+        if (u > 1 - pP) this.popEnv += 0.3 * this.r01() ** 2;
+        this.mudEnv += (this.mudGo - this.mudEnv) * kUp; this.mudGo *= kM; this.popEnv *= kP;
+        const y = mud * (2 * this.mudA.tick(w * (this.mudEnv + bed)) + 0.45 * this.mudB.tick(w * (this.popEnv + 0.1 * this.mudEnv)));
+        rl[i] += y * 0.95; rr[i] += y;
+      }
+    }
+    if (ice > 0.004) {
+      const hiss = ice * (0.03 * up + 0.2 * smooth(sl, 0.4, 7)), pC = (ice * clamp(go, 0, 6) * 0.35) / sr, kC = Math.exp(-1 / (0.0012 * sr)), low = ice * 0.12 * smooth(sl, 0.8, 7);
+      for (let i = 0; i < n; i++) {
+        const w = this.rnd();
+        if (this.r01() < pC) { this.crackEnv = 0.25 + 0.75 * this.r01() ** 2; this.cracks[0].tune(1200 + 1600 * this.r01(), 0.01, 1); this.cracks[1].tune(420 + 420 * this.r01(), 0.028, 0.8); }
+        this.crackEnv *= kC;
+        const x = w * this.crackEnv, y = hiss * this.iceA.tick(w) + low * this.iceB.tick(w);
+        rl[i] += y; rr[i] += y * 0.92;
+        hit[i] += 0.045 * (this.cracks[0].tick(x) + this.cracks[1].tick(x));
       }
     }
   }
@@ -727,10 +778,11 @@ export class JeepSound {
    *  wind goes, as it is with you and not over where the jeep stands. */
   private feet(n: number) {
     if (this.footT > 0.4) return;
-    const { sr, wl, wr, stone, sole } = this, a = this.footA * (stone ? 0.11 : 0.085), d = stone ? 0.014 : 0.042;
-    sole.set(stone ? 620 : 1900, stone ? 0.9 : 0.6);
+    const { sr, wl, wr, stone, sole } = this, wet = stone ? 0 : this.wetFoot, a = this.footA * (stone ? 0.11 : wet === 1 ? 0.12 : 0.085), d = stone ? 0.014 : wet === 1 ? 0.075 : wet ? 0.055 : 0.042;
+    // (snow: lower, thicker and longer, it gives under you; mud: a low gulp when the foot comes out again)
+    sole.set(stone ? 620 : wet === 1 ? 900 : wet ? 420 + 500 * clamp((this.footT - 0.1) / 0.16, 0, 1) : 1900, stone ? 0.9 : wet === 2 ? 1.8 : 0.6);
     for (let i = 0; i < n; i++) {
-      const t = (this.footT += 1 / sr), u = t - 0.12, grain = stone ? 1 : this.r01() < 0.3 ? 1.6 : 0.35;
+      const t = (this.footT += 1 / sr), u = t - 0.12, grain = stone || wet === 2 ? 1 : this.r01() < 0.3 ? 1.6 : 0.35;
       const e = Math.min(1, t / 0.004) * Math.exp(-t / d) + (u > 0 ? 0.55 * Math.min(1, u / 0.012) * Math.exp(-u / (d * 1.5)) : 0);
       const y = sole.tick(this.rnd() * grain * e * a);
       const x = y + 0.6 * sole.low;

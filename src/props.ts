@@ -2,11 +2,12 @@
 // Chang La, the Spangmik camps, plus trees and boulders.
 import * as THREE from 'three';
 import type { Layout, Hill } from './layout';
-import { H_SCALE, ROAD_HALF } from './layout';
+import { H_SCALE, ROAD_HALF, toRealAlt } from './layout';
 import type { Terrain } from './terrain';
 import { WHEELS, type Colliders } from './colliders';
 import type { Viewpoints } from './viewpoints';
 import { makeNearest, type Polyline } from './polyline';
+import type { Branch } from './roads';
 import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, house, chorten, maniWall, signboard, mat, COL, NIGHT_SPOTS, setKitQuality, ladakhWindow, onFace, leaningBlock, showSmallParts } from './kit';
 import { buildingMaterial, K } from './buildmat';
@@ -20,6 +21,8 @@ import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
+import { buildTrailMarks } from './trailmarks';
+import { buildParty } from './party';
 import { buildUpshi } from './upshi';
 import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
@@ -586,7 +589,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   // --- boulders on the valley floors and scree ----------------------------------
   const spots = passSpots(L);
   const rockGeos = makeRocks(3, low ? 1 : 2);
-  const stoneGeos = makeRocks(2, 0);
+  const stoneGeos = makeRocks(2, 0), PALE = new THREE.Color(0.4, 0.37, 0.34);
   const noise = new Simplex2(4);
   const tint = new THREE.Color();
   let solid = (x: number, z: number, r: number) => colliders.add(x, z, r);
@@ -708,12 +711,17 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   };
   along(L.upshi.branch.road, 1, (x, z) => { const { branch: { road }, at } = L.upshi; return road.nearest(x, z, 30, nr) && nr.s > road.start + at - 50; });
   along(L.hemis.branch.road, 0.55, (x, z, r) => L.river.nearest(x, z, 24 + r, nr) || (x < L.hemis.park.x + 40 && z > L.hemis.park.z - 58));
+  // and beside the trail above Spangmik (not down among the tents)
+  along(L.trail.branch.road, 1.6, (x, z, r) => roadDist(x, z) < 34 + r || lakeDist(x, z) < 30);
   const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
-    if (snow) scatter.add(stoneGeos[0], m, tint.setRGB(0.8, 0.84, 0.9), 90);
-    else scatter.add(rockGeos[Math.floor(shade * 2.999)], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
+    const geo = snow ? stoneGeos[0] : rockGeos[Math.floor(shade * 2.999)];
+    if (snow) scatter.add(geo, m, tint.setRGB(0.8, 0.84, 0.9), 90);
+    else scatter.add(geo, m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
+    return geo;
   };
   const pass = buildPass(L, T, colliders, low, material, flags, lying);
   group.add(pass.group);
+  let party!: ReturnType<typeof buildParty>;
   {
     const keepOff = scatter.keepOff;
     scatter.keepOff = null; // (what lies on top of Khardung La is meant to lie there)
@@ -725,7 +733,35 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     };
     group.add(buildUpshi(L, T, colliders, low, material, flags, lying, plant));
     group.add(buildHemis(L, T, colliders, low, material, flags, plant));
+    for (const b of L.roads.branches) if (b.rough) edgeStones(b);
+    group.add(buildTrailMarks(L, T, colliders, low, material, flags, lying, (m, shade) => scatter.add(stoneGeos[shade < 0.5 ? 0 : 1], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).lerp(PALE, 0.65).multiplyScalar(0.8 + 0.4 * ((shade * 31) % 1)), 60)));
+    party = buildParty(L, T, colliders, low, material, flags, lying);
+    group.add(party.group);
     scatter.keepOff = keepOff;
+  }
+  /** Rocks rolled to the edge of a rough trail, and of the yard at its end, wherever the ground falls away beside it. */
+  function edgeStones({ road, yards = [] }: Branch) {
+    const chance = mulberry32(2027), all = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 };
+    /** a place on the edge, which way is out from it, and how high the ground is that it is the edge of */
+    const rock = (x: number, z: number, ox: number, oz: number, y: number) => {
+      const size = 0.2 + chance() ** 2.5 * 0.42, turn = chance() * 6.28, out = chance() * 0.7, wide = 1 + chance() * 0.45, shade = chance();
+      if (y - g(x + ox * 7.5, z + oz * 7.5) < 3 || chance() < 0.1) return; // (one or two have gone over)
+      x += ox * out; z += oz * out;
+      if (L.roads.nearest(x, z, ROAD_HALF + 1, all) && all.d < ROAD_HALF + 0.5) return;
+      lying(mat(x, g(x, z) + size * 0.25, z, turn, size * wide, size * (0.75 + shade * 0.4), size, shade - 0.5, 0.35 - out * 0.9), shade);
+      colliders.later(x, z, size * wide * 0.85);
+    };
+    for (const side of [-1, 1]) for (let s = road.start + 20; s < road.length; s += 0.9 + chance() * 1.7) {
+      const [x, y, z, tx, tz] = road.at(s, pt), ox = -tz * side, oz = tx * side;
+      if (!stops.at(x + ox * (ROAD_HALF + 0.9), z + oz * (ROAD_HALF + 0.9), 0.5) && !yards.some((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2)) rock(x + ox * (ROAD_HALF + 0.9), z + oz * (ROAD_HALF + 0.9), ox, oz, y);
+    }
+    for (const q of yards) {
+      const c = Math.cos(q.ry), n = Math.sin(q.ry);
+      for (const [ox, oz, half, long] of [[1, 0, q.w / 2, q.d / 2], [-1, 0, q.w / 2, q.d / 2], [0, 1, q.d / 2, q.w / 2], [0, -1, q.d / 2, q.w / 2]]) for (let a = -long + 1; a < long; a += 0.9 + chance() * 1.7) {
+        const u = ox * (half - 0.7) + Math.abs(oz) * a, v = oz * (half - 0.7) + Math.abs(ox) * a;
+        rock(q.x + u * c + v * n, q.z - u * n + v * c, ox * c + oz * n, -ox * n + oz * c, q.y);
+      }
+    }
   }
   // which way to go, in Leh; then up the road to the pass. Each where no tree or house hides it
   {
@@ -778,6 +814,25 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       group.add(back);
       colliders.later(bx, bz, 1.4);
     }
+    // in Spangmik, where the trail turns off between the tents: a board before the turn, and one at its end for those who come down
+    {
+      const way = L.trail.branch.road, leaves = L.roads.trunk(way.start), side = Math.sign((way.at(way.start + 24, pt)[0] - L.road.at(leaves)[0]) * -L.road.at(leaves)[4] + (pt[2] - L.road.at(leaves)[2]) * L.road.at(leaves)[3]);
+      const stand = (sign: THREE.Group, x: number, z: number, ry: number) => { sign.position.set(x, g(x, z) - 0.3, z); sign.rotation.y = ry; group.add(sign); colliders.later(x, z, 1.4); };
+      const top = signboard([{ text: `SPANGMIK TOP ${side > 0 ? '\u2192' : '\u2190'}`, size: 46 }, { text: `${(Math.round(toRealAlt(L.trail.yard.y) / 10) * 10).toLocaleString('en-IN')} M · ROUGH TRAIL`, size: 34, color: '#3a3a3a' }], '#f3c623', 3.4, 1.4);
+      spot: for (let back = 16; back < 34; back += 2) for (let off = 7; off < 10; off += 0.5) {
+        const [x, , z, tx, tz] = L.road.at(leaves - back, pt), sx = x - tz * side * off, sz = z + tx * side * off;
+        if (!colliders.free(sx, sz, 2) || T.offCut(sx, sz) < 1.5) continue;
+        stand(top, sx, sz, Math.atan2(-tx, -tz) - 0.2 * side);
+        break spot;
+      }
+      spot: for (let m = 30; m < 60; m += 2) for (const to of [1, -1]) {
+        const [x, , z, tx, tz] = way.at(way.start + m, pt), sx = x - tz * to * 7, sz = z + tx * to * 7;
+        if (!colliders.free(sx, sz, 2) || roadDist(sx, sz) < 8) continue;
+        stand(signboard([{ text: '\u2190 LEH', size: 48 }, { text: 'THE LAKE \u2192', size: 42 }], '#f3c623', 3, 1.4), sx, sz, Math.atan2(tx, tz) + 0.25 * to);
+        break spot;
+      }
+      board(way, way.start + 505, way.start + 545, [-1, 1], signboard([{ text: 'NO HURRY UP HERE', size: 42 }, { text: 'THE LAKE WILL WAIT', size: 42 }], '#f3c623', 3.6, 1.5));
+    }
     // (for those who come back down)
     {
       const [x, , z, tx, tz] = up.at(up.start + 92, pt), sx = x - tz * 7, sz = z + tx * 7, sign = signboard([{ text: '\u2191 LEH', size: 52 }, { text: 'PANGONG TSO \u2192', size: 46 }], '#f3c623', 3.2, 1.4);
@@ -792,7 +847,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, scatter, pass, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: rockMat as THREE.Material }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
+  return { group, scatter, pass, party, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: rockMat as THREE.Material }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Lengths of dry stone wall, 2.1 m by about 0.75: five courses of flat stones. */

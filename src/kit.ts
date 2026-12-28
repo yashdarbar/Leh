@@ -182,8 +182,9 @@ function groundSpan(g: Ground, x: number, z: number, ry: number, w: number, d: n
 }
 
 /** Where the night's lights go (nightlights.ts): window panes (x, y, z, normal x, normal z) and bulbs over doors
- *  (x, y, z). Filled as the props are built. */
-export const NIGHT_SPOTS = { panes: [] as number[], porch: [] as number[] };
+ *  (x, y, z). And the lanterns beside the trail above Spangmik (x, y, z, turned how far), with the light that each throws on the ground
+ *  (triangles: x, y, z and how bright). Filled as the props are built. */
+export const NIGHT_SPOTS = { panes: [] as number[], porch: [] as number[], lanterns: [] as number[], pools: [] as number[] };
 /** from where on these were added later, so that which of the others are lit stays as it was */
 export const NIGHT_LATE = { panes: Infinity, porch: Infinity };
 
