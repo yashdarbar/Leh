@@ -11,6 +11,7 @@
 //
 // The motorcycle (SIG.motor 1) has an engine of its own, one cylinder (Single); the rest it shares with the jeep, lighter.
 // The camper van (SIG.motor 2) has a bigger, slower one of the jeep's kind: the same four cylinders, by other numbers (FOUR).
+// So has the pickup (SIG.motor 3): a little smoother and deeper than the jeep.
 //
 // This file knows nothing of the browser: sound.worklet.ts runs it on the browser's audio thread, so a slow frame
 // never makes it stutter, and it can be run and measured on its own.
@@ -32,22 +33,22 @@ export const SIG = {
   horn: 20, handbrake: 21,
   /** 1 while the engine is switched on */
   engine: 22,
-  /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it: the number changes with
-   *  every knock, and the last digit says which (TAP) */
+  /** a flat tyre rolling, 0..1; the air rushing out of it, 0..1; and the hands at work on it, or your feet: the number
+   *  changes with every knock, and the last digit says which (TAP) */
   flat: 23, leak: 24, tool: 25,
   /** the gust going by, as in the grass and the flags (wind.ts): 0 in a lull, about 1 in a gust */
   gust: 26,
-  /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle), 2 a big slow diesel (the van) */
+  /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle), 2 a big slow diesel (the van), 3 the pickup's diesel */
   motor: 27,
 } as const;
 export const SIGNALS = 28;
-/** the sounds of changing a wheel */
-export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5 } as const;
+/** the sounds of changing a wheel; and a step on foot, on gravel, on stone or in water */
+export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8, soft: 9 } as const;
 
 const LEVEL = 0.8; // the whole mix
 /** a four-cylinder diesel, by its numbers */
 interface Four {
-  /** rpm: idling, and the most (the same as in jeep.ts and van.ts; not imported: that would bring the whole of three.js onto the audio thread) */
+  /** rpm: idling, and the most (the same as in jeep.ts, van.ts and pickup.ts; not imported: that would bring the whole of three.js onto the audio thread) */
   idle: number; top: number;
   /** no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes differ in length */
   strong: number[]; late: number[];
@@ -71,6 +72,8 @@ const FOUR: { [motor: number]: Four } = {
     blow: [1150, 2500], whistle: 1500, fan: [1, 1], crank: 235, catch: 0.72, saw: 590, flare: 620, horn: [396, 498] },
   2: { idle: 750, top: 3600, strong: [1.12, 0.9, 1.16, 0.82], late: [0, 0.0014, 0.0006, 0.002], rough: 0.13, pipe: [0.0149, 0.0036], deep: 0.72, warm: 1.5, mute: [330, 720], knock: 1.3, iron: 0.8, body: 0.76,
     blow: [1050, 1900], whistle: 1250, fan: [0.8, 1.5], crank: 195, catch: 0.9, saw: 470, flare: 480, horn: [311, 392] },
+  3: { idle: 800, top: 4100, strong: [1.08, 0.92, 1.05, 0.9], late: [0, 0.0006, 0.0003, 0.001], rough: 0.07, pipe: [0.0123, 0.003], deep: 0.9, warm: 1.12, mute: [350, 800], knock: 0.72, iron: 1.12, body: 0.9,
+    blow: [1200, 2300], whistle: 1900, fan: [1.12, 0.8], crank: 250, catch: 0.6, saw: 640, flare: 560, horn: [349, 440] },
 };
 /** the iron of the block, the knock (broad bands, or it would ring like bells); the hollow of the body and floor over the exhaust */
 const BLOCK = [[880, 1.5], [1480, 1.8], [1960, 5], [2700, 1.5], [4600, 1.2]], HOLLOW = [[140, 1.2], [290, 1.3], [520, 1.3]];
@@ -290,6 +293,7 @@ export class JeepSound {
   private hornA = 0; private h1 = 0; private h2 = 0;
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
+  private footT = 9; private footA = 0; private stone = false; private sole: Band;
   /** the motorcycle's engine, once there is one to be heard; whose is running (SIG.motor); and the numbers of a four */
   private single: Single | null = null; private motor = 0; private four = FOUR[0];
   // buses for one block
@@ -311,6 +315,7 @@ export class JeepSound {
     const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
     for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
     this.crash = new Crash(sr);
+    this.sole = band(1900, 0.6);
     this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
     this.iron = BLOCK.map(([f, q]) => band(f, q));
     this.body = HOLLOW.map(([f, q]) => band(f, q));
@@ -371,6 +376,9 @@ export class JeepSound {
       else if (k === TAP.wheel) { this.thump(0.17, 88); this.clunkIn = Math.max(this.clunkIn, 0.25); }
       else if (k === TAP.iron) { this.clunkIn = Math.max(this.clunkIn, 0.7); this.crashEnv = Math.max(this.crashEnv, 0.16); }
       else if (k === TAP.down) { this.thump(0.15, 62); this.creak = 0.7; }
+      else if (k === TAP.wade) this.splash = Math.max(this.splash, 0.16);
+      else if (k === TAP.step || k === TAP.stone || k === TAP.soft) { this.footT = 0; this.footA = (0.8 + 0.4 * this.r01()) * (k === TAP.soft ? 0.32 : 1); // (soft: in socks, on boards)
+        this.stone = k === TAP.stone; }
     }
     // into the water at speed
     if (w[SIG.depth] > 0.12 && this.wasDepth <= 0.12) this.splash = Math.max(this.splash, Math.min(1, w[SIG.speed] / 11));
@@ -408,6 +416,7 @@ export class JeepSound {
     this.wind(n, dt);
     this.water(n, dt);
     this.knocks(n, dt);
+    this.feet(n);
     this.smash(n);
     this.horn(n);
     this.mix(L, R, o, n);
@@ -711,6 +720,21 @@ export class JeepSound {
       y += tick2[0].tick(i === 0 ? tk : 0) + tick2[1].tick(i === 0 ? tk : 0) + tick2[2].tick(i === 0 ? cl : 0) + tick2[3].tick(i === 0 ? cl : 0);
       hit[i] += y;
       this.far[i] += y * 0.25;
+    }
+  }
+
+  /** A step: the heel, then the sole rolling off. On gravel it crunches, on stone it is short and dull. It goes where the
+   *  wind goes, as it is with you and not over where the jeep stands. */
+  private feet(n: number) {
+    if (this.footT > 0.4) return;
+    const { sr, wl, wr, stone, sole } = this, a = this.footA * (stone ? 0.11 : 0.085), d = stone ? 0.014 : 0.042;
+    sole.set(stone ? 620 : 1900, stone ? 0.9 : 0.6);
+    for (let i = 0; i < n; i++) {
+      const t = (this.footT += 1 / sr), u = t - 0.12, grain = stone ? 1 : this.r01() < 0.3 ? 1.6 : 0.35;
+      const e = Math.min(1, t / 0.004) * Math.exp(-t / d) + (u > 0 ? 0.55 * Math.min(1, u / 0.012) * Math.exp(-u / (d * 1.5)) : 0);
+      const y = sole.tick(this.rnd() * grain * e * a);
+      const x = y + 0.6 * sole.low;
+      wl[i] += x; wr[i] += x;
     }
   }
 

@@ -20,6 +20,8 @@ export class ChaseCam {
   private orbitPitch = 0;
   private dragging = false;
   private taken = false;
+  /** on foot (walker.ts) the mouse turns the head and not this camera: rad to the right, and down */
+  look: ((right: number, down: number) => void) | null = null;
   private idle = 0;
   private zoom = 1;
   private first = true;
@@ -40,6 +42,7 @@ export class ChaseCam {
     dom.addEventListener('pointerup', () => { this.dragging = false; this.idle = 0; });
     dom.addEventListener('pointermove', (e) => {
       if (!this.dragging || this.taken) return;
+      if (this.look) return this.look(e.movementX * 0.005, e.movementY * 0.004);
       this.orbitYaw -= e.movementX * 0.006;
       if (this.mode !== 2) this.orbitYaw = wrap(this.orbitYaw); // (outside, once round is back where it was)
       this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + e.movementY * 0.004, -0.25, 0.9);
@@ -47,12 +50,13 @@ export class ChaseCam {
     // the mouse is taken (in the driver's seat the head only turns so far)
     dom.addEventListener('mousemove', (e) => {
       if (!this.taken) return;
+      if (this.look) return this.look(e.movementX * 0.0025, e.movementY * 0.0022);
       const by = e.movementX * 0.003;
       this.orbitYaw = this.mode === 2 ? clamp(this.orbitYaw - by, -Math.PI, Math.PI) : wrap(this.orbitYaw - by);
       this.orbitPitch = clamp(this.orbitPitch + e.movementY * 0.002, -0.25, 0.9);
       this.idle = 0;
     });
-    dom.addEventListener('wheel', (e) => { this.zoom = THREE.MathUtils.clamp(this.zoom * (1 + Math.sign(e.deltaY) * 0.1), 0.6, 2.2); }, { passive: true });
+    dom.addEventListener('wheel', (e) => { if (!this.look) this.zoom = THREE.MathUtils.clamp(this.zoom * (1 + Math.sign(e.deltaY) * 0.1), 0.6, 2.2); }, { passive: true });
   }
 
   /** the mouse is taken or given back (display.ts). While it is, it turns the camera with no button held; holding one keeps

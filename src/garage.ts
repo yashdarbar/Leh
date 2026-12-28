@@ -45,7 +45,7 @@ export const RIDES: Choice[] = [
       'M14 9L18 4H66L70 9Z', wheel(27, 50, 8, 3), wheel(96, 50, 8, 3)]],
   },
   {
-    id: 'pickup', name: 'Pickup', note: 'Long and steady', make: null,
+    id: 'pickup', name: 'Pickup', note: 'Long and steady', make: async () => new (await import('./pickup')).Pickup(),
     shape: [120, 48, [
       'M5 38V20H44L49 8Q50 6 53 6H72Q74 6 75 7L85 20L108 22Q113 23 113 28V33H115V38H104A11 11 0 0 0 82 38H38A11 11 0 0 0 16 38Z M51.500 10H62V19H48Z M66 10H72L79 19H66Z',
       'M10 18V12H26V18Z M28 18V14.500H38V18Z', wheel(27, 38, 8.5, 3), wheel(93, 38, 8.5, 3)]],

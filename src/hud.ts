@@ -125,6 +125,8 @@ export class Hud {
 
   /** in camp: the gauges and the little map go away */
   camped(on: boolean) { document.body.classList.toggle('camped', on); }
+  /** on foot: of the gauges only the height and the way still to go */
+  walking(on: boolean) { document.body.classList.toggle('walking', on); }
 
   toggleHelp() { this.help.classList.toggle('on'); }
 

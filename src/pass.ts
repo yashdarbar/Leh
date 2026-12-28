@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Layout } from './layout';
 import { ROAD_HALF } from './layout';
 import type { Terrain } from './terrain';
-import type { Colliders } from './colliders';
+import { WHEELS, type Colliders } from './colliders';
 import { makeNearest, type Polyline } from './polyline';
 import { mulberry32, Simplex2 } from './noise';
 import { Merge, Flags, mat, COL, NIGHT_SPOTS } from './kit';
@@ -226,8 +226,9 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
       for (const e of [-1, 1]) for (const f of [-1, 1]) q(e * 0.19, 0.2, f * 0.19, 0.04, 0.44, 0.04);
     }
     const [sx, sz] = to(0, 0);
-    colliders.add(sx, sz, 2.4);
-    for (const u of [-2.4, 2.4]) colliders.add(...to(u, 0), 2.0);
+    colliders.add(sx, sz, 2.4, WHEELS);
+    for (const u of [-2.4, 2.4]) colliders.add(...to(u, 0), 2.0, WHEELS);
+    colliders.walls.add(sx, sz, ry, W + 0.3, D + 0.3);
     // its board over the front, a lamp under the eave, flags along the edge
     const board = signPlane(low);
     const [bx, bz] = to(-0.2, D / 2 + 0.74);

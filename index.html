@@ -44,6 +44,8 @@
       .arrived #prompt { opacity: 0; }
       .camped #gauges, .camped #mapbox, .camped #goal { opacity: 0; }
       .camped #mapbox, .arrived #mapbox { pointer-events: none; }
+      .walking #pedal, .walking #rpmbar, .walking #speed, .walking #speed + .unit, .walking #gear, .walking #gear + .unit { display: none; }
+      .walking #gauges { min-width: 0; padding-left: 14px; }
       #screen { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; transition: opacity 0.4s, visibility 0.4s; }
       #screen button, #start .also button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 9px 15px; background: var(--shade); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
       #screen button { backdrop-filter: blur(6px); }
@@ -257,21 +259,22 @@
     <div class="panel" id="prompt"></div>
     <div class="panel" id="trip"><h2>Jullay, Pangong!</h2><div id="trip-sub"></div><div id="trip-rows"></div><div class="more">Press any key to drive on · <kbd>L</kbd> opens your logbook</div></div>
     <div id="screen">
-      <button class="do-look" title="Look around by moving the mouse. Esc gives it back"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Mouse look</span></button>
+      <button class="do-look" title="Look around by moving the mouse. Esc lets it go"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Mouse look</span></button>
       <button class="do-full" title="Fullscreen on or off. Esc leaves it too"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
     </div>
     <div class="panel" id="help">
       <kbd>W</kbd> <kbd>↑</kbd> accelerate, more the longer you hold it · <kbd>S</kbd> <kbd>↓</kbd> brake / reverse<br />
       <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<br />
-      <kbd>R</kbd> back on the road (rolled over: back on its wheels) · <kbd>C</kbd> camera (chase, far, driver's seat) · <kbd>N</kbd> on to the next time of day · <kbd>T</kbd> stop / start the sun · <kbd>V</kbd> Pangong air · <kbd>P</kbd> paint<br />
+      <kbd>R</kbd> back on the road (rolled over, or off the motorcycle: up again right there) · <kbd>C</kbd> camera (chase, far, driver's seat) · <kbd>N</kbd> on to the next time of day · <kbd>T</kbd> stop / start the sun · <kbd>V</kbd> Pangong air · <kbd>P</kbd> paint<br />
       <kbd>E</kbd> camp for the night (evenings, stopped on flat ground off the road) · change a flat tyre<br />
       <kbd>F</kbd> flat tyres on / off (fast over the stones off the road, one can get cut)<br />
       <kbd>K</kbd> take a photo: the game stops and the camera flies free<br />
       <kbd>G</kbd> or a click on the little map: the big map, to pick where to go<br />
       <kbd>L</kbd> your logbook: the places, your photos and your trips<br />
       <kbd>J</kbd> drive something else (stop first)<br />
+      <kbd>X</kbd> get out and walk (stop first), and back in when you stand beside it. On foot: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk · <kbd>Shift</kbd> run · <kbd>R</kbd> back to where you left it, or straight back onto the motorcycle<br />
       <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>-</kbd> <kbd>+</kbd> volume<br />
-      drag to look around, or press <b>Mouse look</b> and just move the mouse (<kbd>Esc</kbd> gives it back) · scroll to zoom · <kbd>H</kbd> hide help
+      move the mouse to look around · <kbd>Esc</kbd> lets the mouse go, a click in the game takes it back · scroll to zoom · <kbd>H</kbd> hide help
     </div>
     <div id="credit">Road lines © OpenStreetMap contributors (ODbL) · elevation SRTM · map compressed 1:25</div>
     <div id="photo">
@@ -299,11 +302,10 @@
       <div class="card panel" style="position: static; pointer-events: auto">
         <h1>Jullay Road</h1>
         <p>Drive the real road from Leh, along the Indus, over Chang La at 5,360 m, down to the shore of Pangong Tso.<br />The world is squeezed 25 times; the altimeter and kilometres are real.<br />Leave the road whenever you like: the jeep climbs the mountains and floats across the water.</p>
-        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>J</kbd> change vehicle · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help</p>
+        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>J</kbd> change vehicle · <kbd>X</kbd> get out and walk · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help · <kbd>Esc</kbd> free the mouse</p>
         <div class="rides" id="start-rides" role="group" aria-label="What to drive"></div>
         <div class="go" id="go">Building Ladakh…</div>
         <div class="also">
-          <button class="do-look"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="6" /><path d="M12 6.5v4" /></svg><span>Drive with mouse look</span></button>
           <button class="do-full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
         </div>
         <button id="start-book" hidden>Look in your logbook</button>

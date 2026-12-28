@@ -313,8 +313,7 @@ export class Camp {
     jeep.group.updateWorldMatrix(true, false);
     const stands = jeep.kind.lantern;
     this.hung.visible = !stands; this.stood.visible = !!stands;
-    jeep.group.localToWorld(stands ? lantern.position.set(...stands) : lantern.position.set(1.08 * s.side, 2.0, -0.35));
-    if (jeep.kind.home) jeep.group.localToWorld(lantern.position.set(...this.hook(s.side)));
+    jeep.group.localToWorld(stands ? lantern.position.set(...this.hook(s.side)) : lantern.position.set(1.08 * s.side, 2.0, -0.35));
     lantern.quaternion.copy(jeep.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), s.side > 0 ? 0 : Math.PI));
     this.spot = s;
     this.mid.set((jeep.pos.x + s.x) / 2, (jeep.pos.y + s.y) / 2, (jeep.pos.z + s.z) / 2);
@@ -322,7 +321,7 @@ export class Camp {
     this.hud.camped(true);
   }
 
-  /** where the lantern hangs under the awning (in the vehicle's own frame) */
+  /** where the lantern stands, or hangs under the awning (in the vehicle's own frame) */
   private hook(side: number): [number, number, number] { const [x, y, z] = this.jeep.kind.lantern!; return [x * side, y, z]; }
 
   /** a place for the tent beside the jeep, or why there is none */
@@ -423,7 +422,7 @@ export class Camp {
     if (this.dark > 0.5 && this.spot) {
       const s = this.spot.side;
       if (this.jeep.kind.home) this.jeep.lend(this.hook(s), [2.7 * s, 0, -0.6], 1.25, 11 * k * waver);
-      else this.jeep.lend(this.jeep.kind.lantern ?? [1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
+      else this.jeep.lend(this.jeep.kind.lantern ? this.hook(s) : [1.12 * s, 2.0, -0.35], [3.3 * s, 0, 0.1], 1.2, 11 * k * waver);
       this.borrowed = true;
     } else if (this.borrowed) { this.jeep.giveBack(); this.borrowed = false; }
     // (once more at the end, when all is shut)

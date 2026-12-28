@@ -34,11 +34,54 @@ let nextRing = 0, clock = 0;
 // how far the evening's glow has come up in the sky
 const eve = { value: 0 };
 numAtTimes([0, 0.45, 1, 0.8, 0], (v) => { eve.value = v; });
+/** water that moves in its own way when something strikes it: the stream over the road (fordwater.ts). True: it was that water */
+let stream: ((x: number, z: number, strength: number) => boolean) | null = null;
+export const leaveTo = (fn: typeof stream) => { stream = fn; };
 /** Rings spreading on the water, and a patch of froth, where something struck it. */
 export function addRipple(x: number, z: number, strength = 1) {
+  if (stream?.(x, z, strength)) return;
   rings[nextRing].set(x, z, clock, strength);
   nextRing = (nextRing + 1) % RINGS;
 }
+
+// (what the stream over the road, fordwater.ts, has in common with the lake and the river)
+/** how the bridge game puts its water on the screen */
+export const SCREEN_GLSL = /* glsl */ `
+  // Khronos PBR Neutral and the sRGB curve: how the bridge game puts its water on the screen
+  vec3 toScreen(vec3 c) {
+    c = max(c, 0.0);
+    float x = min(c.r, min(c.g, c.b));
+    c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak >= 0.76) {
+      float d = 0.24, np = 1.0 - d * d / (peak + d - 0.76);
+      c *= np / peak;
+      c = mix(c, vec3(np), 1.0 - 1.0 / (0.15 * (peak - np) + 1.0));
+    }
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  }
+`;
+/** the noise that froth is torn by */
+export const FROTH_GLSL = /* glsl */ `
+  float fHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float fNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fHash(i), fHash(i + vec2(1.0, 0.0)), f.x), mix(fHash(i + vec2(0.0, 1.0)), fHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+`;
+/** what the water mirrors of the sky */
+export const SKY_GLSL = /* glsl */ `
+  // the sky the water mirrors: no cloud shapes, which ripples would only smear into streaks
+  vec3 skyIn(vec3 d) {
+    float e = degrees(asin(clamp(d.y, 0.0, 1.0)));
+    float mu = max(dot(d, uSun), 0.0), az = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);
+    vec3 c = mix(uSky, uHorizon, exp(-e / 15.0));
+    c += vec3(0.055, 0.105, 0.035) * uHorizon * exp(-e / 7.0) * az * az; // paler horizon under the sun
+    c += uGlint * (0.10 * pow(mu, 6.0) + 0.55 * pow(mu, 48.0)); // wide glare round the sun
+    // the evening's glow along the horizon under the sun
+    float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(uSunSky.xz));
+    return mix(c, uAirSun * 0.95, uEve * side * side * side * exp(-max(d.y, 0.0) * 6.0) * 0.85);
+  }
+`;
 
 const VERT = /* glsl */ `
   varying vec3 vW;
@@ -86,21 +129,7 @@ const FRAG = /* glsl */ `
   float n1(vec2 p) { return texture2D(tWhite, p).r; }
   float nS(vec2 p) { vec2 x = p * 256.0 - 0.5, i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return textureLod(tWhite, (i + 0.5 + f) / 256.0, 0.0).r; }
 
-  // Khronos PBR Neutral and the sRGB curve: how the bridge game puts its water on the screen
-  vec3 toScreen(vec3 c) {
-    c = max(c, 0.0);
-    float x = min(c.r, min(c.g, c.b));
-    c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
-    float peak = max(c.r, max(c.g, c.b));
-    if (peak >= 0.76) {
-      float d = 0.24, np = 1.0 - d * d / (peak + d - 0.76);
-      c *= np / peak;
-      c = mix(c, vec3(np), 1.0 - 1.0 / (0.15 * (peak - np) + 1.0));
-    }
-    c = clamp(c, 0.0, 1.0);
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  }
-
+${SCREEN_GLSL}
   vec2 ringSlope(vec2 p) {
     vec2 s = vec2(0.0);
     for (int i = 0; i < ${RINGS}; i++) {
@@ -113,10 +142,7 @@ const FRAG = /* glsl */ `
     return s;
   }
   // White water where it was struck: full cover while it is thick, then gaps open and it breaks into islands.
-  float fHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-  float fNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(fHash(i), fHash(i + vec2(1.0, 0.0)), f.x), mix(fHash(i + vec2(0.0, 1.0)), fHash(i + vec2(1.0, 1.0)), f.x), f.y); }
-  float ringFoam(vec2 p) {
+${FROTH_GLSL}  float ringFoam(vec2 p) {
     float f = 0.0;
     for (int i = 0; i < ${RINGS}; i++) {
       float age = uTime - uRing[i].z;
@@ -132,18 +158,7 @@ const FRAG = /* glsl */ `
     return smoothstep(th, th + 0.2, n) * min(1.0, f * 4.0) * 0.94;
   }
 
-  // the sky the water mirrors: no cloud shapes, which ripples would only smear into streaks
-  vec3 skyIn(vec3 d) {
-    float e = degrees(asin(clamp(d.y, 0.0, 1.0)));
-    float mu = max(dot(d, uSun), 0.0), az = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);
-    vec3 c = mix(uSky, uHorizon, exp(-e / 15.0));
-    c += vec3(0.055, 0.105, 0.035) * uHorizon * exp(-e / 7.0) * az * az; // paler horizon under the sun
-    c += uGlint * (0.10 * pow(mu, 6.0) + 0.55 * pow(mu, 48.0)); // wide glare round the sun
-    // the evening's glow along the horizon under the sun
-    float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(uSunSky.xz));
-    return mix(c, uAirSun * 0.95, uEve * side * side * side * exp(-max(d.y, 0.0) * 6.0) * 0.85);
-  }
-
+${SKY_GLSL}
   // The bed: pale rippled sand and, on the lake's shelf, meadows of weed
   vec3 bedColor(vec2 q, float depth, float dist) {
     vec3 sand = uSand * 0.97;
@@ -329,13 +344,13 @@ const FRAG = /* glsl */ `
 
 const lc = (hex: number, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 
-interface Look { absorb: [number, number, number]; scatter: [number, number, number]; nightScatter: [number, number, number]; haze: number; sand: number }
+export interface Look { absorb: [number, number, number]; scatter: [number, number, number]; nightScatter: [number, number, number]; haze: number; sand: number }
 // the bridge game's clear water over pale sand. Pangong, brackish and with next to nothing living in it, really is as clear
 const PANGONG: Look = { absorb: [0.52, 0.07, 0.028], scatter: [0.002, 0.13, 0.5], nightScatter: [0.002, 0.012, 0.04], haze: 0.085, sand: 0xefe7d5 };
 // the Indus outside the melt season: as clear, greener, with a little silt in it
-const INDUS: Look = { absorb: [0.6, 0.11, 0.12], scatter: [0.011, 0.145, 0.19], nightScatter: [0.003, 0.011, 0.016], haze: 0.2, sand: 0xd6ccb8 };
+export const INDUS: Look = { absorb: [0.6, 0.11, 0.12], scatter: [0.011, 0.145, 0.19], nightScatter: [0.003, 0.011, 0.016], haze: 0.2, sand: 0xd6ccb8 };
 
-function waterMaterial(look: Look, defines: Record<string, number>, textures: Record<string, THREE.Texture | null>, box: THREE.Vector4) {
+export function waterMaterial(look: Look, defines: Record<string, number>, textures: Record<string, THREE.Texture | null>, box: THREE.Vector4, vertexShader = VERT, fragmentShader = FRAG) {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     fog: true,
@@ -362,8 +377,8 @@ function waterMaterial(look: Look, defines: Record<string, number>, textures: Re
         uReflMat: { value: new THREE.Matrix4() },
       },
     ]),
-    vertexShader: VERT,
-    fragmentShader: FRAG,
+    vertexShader,
+    fragmentShader,
   });
   // (these go in after the merge: UniformsUtils.merge clones what it is given)
   const u = mat.uniforms;
@@ -453,6 +468,8 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
   const waves = makeWaves(renderer, LIGHT_DIR, low);
   const mirror = new Mirror(L.lakeLevel, low ? 1 / 4 : 1 / 2);
   let lake: THREE.ShaderMaterial, river: THREE.ShaderMaterial;
+  /** is the lake's water drawn over this place? (it lies nowhere else, however low the land) */
+  let lakeAt: (x: number, z: number) => boolean;
   {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < L.lake.n; i++) {
@@ -512,12 +529,15 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     // (texel centres: uv = (p - origin) / extent, with half a texel either side)
     const box = new THREE.Vector4(x0 - dc / 2, z0 - dc / 2, 1 / (dw * dc), 1 / (dd * dc));
     const mat = (lake = waterMaterial(PANGONG, {}, { tWaves: waves.tex, tCaust: waves.caust, tDepth: depthTex, tRefl: mirror.rt.texture }, box));
+    const drawn = new Uint8Array(w * d);
     for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
       const ks = [j * w + i, (j + 1) * w + i, (j + 1) * w + i + 1, j * w + i + 1];
       if (Math.max(...ks.map((k) => depthAt[k])) < -0.4 || !(shore(i, j) || shore(i + 1, j + 1))) continue;
       const [a, b, c, e] = [vert(i, j), vert(i, j + 1), vert(i + 1, j + 1), vert(i + 1, j)];
       idx.push(a, b, e, b, c, e);
+      drawn[j * w + i] = 1;
     }
+    lakeAt = (x, z) => { const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell); return i >= 0 && j >= 0 && i < w - 1 && j < d - 1 && drawn[j * w + i] === 1; };
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx);
@@ -571,7 +591,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
   /** whether the lake can be seen at all, or stands behind a hill (hidden.ts keeps this up to date) */
   const lakeSeen = { visible: true };
   return {
-    group, lakeSeen, lakeBox: new THREE.Box3().setFromBufferAttribute(lakeMesh.geometry.attributes.position as THREE.BufferAttribute),
+    group, lakeSeen, lakeAt, ripples: { tWaves: waves.tex, tCaust: waves.caust }, lakeBox: new THREE.Box3().setFromBufferAttribute(lakeMesh.geometry.attributes.position as THREE.BufferAttribute),
     /** near: whether there is water close enough to see its ripples */
     update(t: number, near: boolean) {
       frame++;

@@ -9,9 +9,9 @@ import * as THREE from 'three';
 import { clamp } from './noise';
 import { V } from './parts';
 import { Ride, type Kind } from './ride';
-import { plateTexture } from './shapes';
+import { dialsTexture, plateTexture, swing } from './shapes';
 import type { Spec, World } from './vehicle';
-import { AWNING, AXLES, LAMP, LOFT, OPEN, TYRE, buildAxle, buildVan, buildWheel, dialsTexture, lamplit, solarTexture, swing, type Lamp, type VanMats, type VanParts } from './vanmodel';
+import { AWNING, AXLES, LAMP, LOFT, OPEN, TYRE, buildAxle, buildVan, buildWheel, lamplit, solarTexture, type Lamp, type VanMats, type VanParts } from './vanmodel';
 
 const { smoothstep } = THREE.MathUtils;
 

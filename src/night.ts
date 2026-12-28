@@ -41,7 +41,9 @@ export const NIGHT_SKY = /* glsl */ `
     vec3 add = vec3(0.0);
     vec4 g = textureCube(uGalaxy, d);
     add += g.rgb * g.rgb * 0.16;
-    add += (starLayer(d, 80.0, 0.13, px) + starLayer(d, 210.0, 0.03 + 0.25 * g.a, px) * 0.5) * 0.5;
+    // (as many as an eye finds from a really dark place: some 4600 above the horizon, 1800 of them along the Milky Way.
+    // It was five times that, and looked like a pattern, not like a sky)
+    add += (starLayer(d, 80.0, 0.03, px) + starLayer(d, 210.0, 0.006 + 0.035 * g.a, px) * 0.5) * 0.5;
     add *= air * vec3(1.0, 0.97, 0.92 + 0.08 * air);
     // a falling star, now and then (one 7 s slot in four)
     float slot = floor(uTime / 7.0), ph = fract(uTime / 7.0) / 0.09;
@@ -117,7 +119,7 @@ export function bakeGalaxy(renderer: THREE.WebGLRenderer, size: number) {
         vec3 col = mix(vec3(0.55, 0.64, 1.0), vec3(1.0, 0.8, 0.6), core) * glow;
         col += vec3(0.9, 0.4, 0.55) * smoothstep(0.6, 0.86, fbm(dir * 4.0 + 11.0, 4) * 0.5 + 0.5) * band * core * 0.25;
         float st = hash13(floor(dir * 1100.0));
-        col += vec3(1.0) * step(1.0 - (0.0015 + 0.06 * band * n2), st) * (0.12 + 0.45 * band);
+        col += vec3(1.0) * step(1.0 - (0.0004 + 0.014 * band * n2), st) * (0.12 + 0.45 * band);
         gl_FragColor = vec4(sqrt(clamp(col * 0.7, 0.0, 1.0)), band);
       }`,
   });

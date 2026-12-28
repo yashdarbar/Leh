@@ -178,6 +178,8 @@ export class Vehicle {
   scrape = 0;
   /** how much of its weight the water carries, 0..1 */
   afloat = 0;
+  /** more than 0 for one that is drawn lying on its side (balance.ts): how hard it scrapes to a stop, in parts of g */
+  limp = 0;
   private shiftT = 0;
   /** how hard the wheels pushed the way the gear goes, N, a step ago */
   private push = 0;
@@ -564,6 +566,15 @@ export class Vehicle {
       if (over) this.T.addScaledVector(up, -(wy - want) * 2.2 * smooth(Math.abs(beta), 0.1, 0.35) / this.inv.y);
     }
 
+    // --- one that lies on its side: only the picture lies, and under it this body is brought back level and kept so, however it
+    // came down. Else its wheels come round under it with their springs pressed in, and throw it over again and again
+    if (this.limp > 0) {
+      _a.crossVectors(up, n);
+      if (up.dot(n) < 0) { if (_a.lengthSq() < 1e-6) _a.copy(fwd); _a.normalize(); }
+      _b.copy(this.w).multiplyScalar(-9).addScaledVector(_a, 40).applyQuaternion(_q.copy(this.q).invert()).divide(this.inv).applyQuaternion(this.q);
+      this.T.add(_b);
+    }
+
     // --- integrate --------------------------------------------------------------------------------
     this.v.addScaledVector(this.F, dt / S.mass);
     this.w.add(this.invI(this.T, _u).multiplyScalar(dt));
@@ -597,6 +608,10 @@ export class Vehicle {
       _r.subVectors(p, this.x);
       const kt = 1 / S.mass + _a.dot(_b.crossVectors(this.invI(_u.crossVectors(_r, _a), _u), _r));
       this.impulse(_a.multiplyScalar(-Math.min(0.55 * j, vt / kt)), p);
+    }
+    if (this.limp > 0 && (deepest > 0 || this.contacts > 0)) {
+      this.w.multiplyScalar(Math.max(0, 1 - 4 * dt));
+      this.v.multiplyScalar(Math.max(0, 1 - (this.limp * G * dt) / Math.max(this.v.length(), 1e-3)));
     }
     if (deepest > 0) this.x.addScaledVector(n, Math.min(deepest, 0.2) * 0.25);
     if (buried > 0) this.x.addScaledVector(n, Math.min(buried, dt * 2.5));

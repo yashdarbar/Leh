@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { buildLayout, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
 import { Terrain } from './terrain';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
-import { buildWater, addRipple } from './water';
+import { buildWater, addRipple, leaveTo } from './water';
+import { FordWater } from './fordwater';
+import { Splash } from './splash';
 import { buildSky } from './sky';
 import { buildProps } from './props';
 import { Colliders, meets } from './colliders';
@@ -23,6 +25,9 @@ import { eveningOf, numAtNight, numAtTimes, setTime, STAGES, SUN_POS } from './d
 import { Clock } from './clock';
 import { findPeaks } from './peaks';
 import { Trip } from './trip';
+import { Walker } from './walker';
+import { Halls } from './halls';
+import { TAP } from './jeepsound';
 import { Camp } from './camp';
 import { Flat } from './flat';
 import { Photo } from './photo';
@@ -100,6 +105,9 @@ async function init() {
   const peaks = findPeaks(L, T);
   const props = buildProps(L, T, colliders, stops, low, peaks);
   scene.add(props.group);
+  // the halls at Hemis that you can go into on foot (a group of its own: they are shown and hidden by themselves)
+  const halls = new Halls(colliders, renderer, low, (name, sub) => hud.showPlace(name, sub), (p) => sunFrom(p));
+  scene.add(halls.group);
   const tracks = buildTracks(L, T, colliders);
   scene.add(tracks.group);
   stops.build(T, colliders, props.scatter, road.grit, low);
@@ -112,6 +120,12 @@ async function init() {
   hidden.add(water.lakeSeen, water.lakeBox);
   for (const p of props.scatter.patches) hidden.add(p.seen, p.box);
   const cover = new GroundCover(T, low);
+  // the stream over the road, and what the wheels throw up out of it (or out of any water that isn't deep)
+  const ford = new FordWater(L, T, water.ripples, props.lamp, props.rocks, low);
+  scene.add(ford.group);
+  leaveTo((x, z, k) => ford.step(x, z, k));
+  const splash = new Splash(low, props.lamp);
+  scene.add(splash.mesh);
   scene.add(cover.group);
   const lights = buildNightLights();
   scene.add(lights.group);
@@ -133,27 +147,7 @@ async function init() {
   // --- world interface for what you drive -------------------------------------------
   const nr = makeNearest(), nl = makeNearest(), nv = makeNearest();
   const world: World = {
-    ground(x, z, out: Ground) {
-      const th = T.groundAt(x, z), road = L.roads.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4, bridge = road && L.roads.bridged(nr.s);
-      if (bridge && jeep.pos.y > nr.y - BENEATH) {
-        // on a bridge: its deck, whatever flows under it
-        out.h = nr.y + ROAD_LIFT; out.road = nr.d < ROAD_HALF + 0.35; out.dirt = L.dirt(nr.s); out.water = 0;
-        return out;
-      }
-      if (road && !bridge) {
-        // the shoulder is a ramp from the tarmac down to the ground, not a step that would trip a wheel
-        out.h = THREE.MathUtils.lerp(nr.y + ROAD_LIFT, th, THREE.MathUtils.smoothstep(nr.d, ROAD_HALF + 0.3, ROAD_HALF + 1.4));
-        out.road = nr.d < ROAD_HALF + 0.35; out.dirt = out.road ? L.dirt(nr.s) : 1;
-      } else {
-        out.h = th; out.road = false; out.dirt = 1;
-      }
-      let w = 0;
-      if (!T.inBounds(x, z)) { out.water = 0; return out; }
-      if (L.lake.nearest(x, z, L.lakeHalfWidth + 30, nl) && nl.d < L.lakeHalfWidth + 20) w = Math.max(w, L.lakeLevel - th);
-      if (L.river.nearest(x, z, 16, nv)) w = Math.max(w, nv.y - 0.7 - th);
-      out.water = w;
-      return out;
-    },
+    ground(x, z, out: Ground) { return groundFrom(x, z, jeep.pos.y, out); },
     altitude: toRealAlt,
     collide(x, z, r, fn) { colliders.query(x, z, r, (c, nx, nz, pen) => { if (meets(c, jeep.pos.y)) fn(nx, nz, pen); }); },
     clampToMap(x, z) {
@@ -163,11 +157,34 @@ async function init() {
       return [cx, cz];
     },
   };
+  /** the ground as it is for something this high up: on a bridge, or under it */
+  const groundFrom = (x: number, z: number, y: number, out: Ground) => {
+    const th = T.groundAt(x, z), road = L.roads.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4, bridge = road && L.roads.bridged(nr.s);
+    if (bridge && y > nr.y - BENEATH) {
+      // on a bridge: its deck, whatever flows under it
+      out.h = nr.y + ROAD_LIFT; out.road = nr.d < ROAD_HALF + 0.35; out.dirt = L.dirt(nr.s); out.water = 0;
+      return out;
+    }
+    if (road && !bridge) {
+      // the shoulder is a ramp from the tarmac down to the ground, not a step that would trip a wheel
+      out.h = THREE.MathUtils.lerp(nr.y + ROAD_LIFT, th, THREE.MathUtils.smoothstep(nr.d, ROAD_HALF + 0.3, ROAD_HALF + 1.4));
+      out.road = nr.d < ROAD_HALF + 0.35; out.dirt = out.road ? L.dirt(nr.s) : 1;
+    } else {
+      out.h = th; out.road = false; out.dirt = 1;
+    }
+    let w = 0;
+    if (!T.inBounds(x, z)) { out.water = 0; return out; }
+    if (L.lake.nearest(x, z, L.lakeHalfWidth + 30, nl) && nl.d < L.lakeHalfWidth + 20 && water.lakeAt(x, z)) w = Math.max(w, L.lakeLevel - th);
+    if (L.river.nearest(x, z, 16, nv)) w = Math.max(w, nv.y - 0.7 - th);
+    if (L.ford.near(x, z)) w = Math.max(w, (L.ford.face(x, z, ROAD_LIFT) ?? -99) - out.h);
+    out.water = w;
+    return out;
+  };
 
   // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
   // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
   const garage: Garage = new Garage({
-    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : jeep.words.first && jeep.down ? jeep.words.first : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
+    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : walker.on ? 'Get back in first' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : jeep.words.first && jeep.down ? jeep.words.first : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
       : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? 'Stop first, then press J' : null),
     take: (ride) => take(ride),
     say: (text) => hud.message(text),
@@ -236,19 +253,55 @@ async function init() {
   /** what these keys do has to wait until the tent is packed, or the wheel is on */
   const STILL = new Set(['KeyR', 'KeyC', 'KeyN', 'KeyT']);
   const sound = new Sound();
+  /** on foot (walker.ts): X gets you out and back in */
+  const walker = new Walker({ colliders, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind) });
+  /** where you are, in it or on foot */
+  const me = () => (walker.on ? walker.pos : jeep.pos);
+  /** in again, or on */
+  const getIn = () => {
+    walker.enter(jeep);
+    chase.look = null;
+    chase.cut();
+    hud.prompt(null);
+    hud.walking(false);
+    post.upscale.cut();
+  };
+  const getOut = () => {
+    if (walker.on) {
+      if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or press R to be ${jeep.kind.open ? 'back on it' : 'there'}`);
+      getIn();
+      if (jeep.down) recover(); // (the motorcycle was knocked over meanwhile)
+      return;
+    }
+    const no = !camp.packed ? 'Pack up first' : flat.on || flat.headlamps < 1 ? 'Finish the wheel first' : jeep.phys.afloat > 0.1 ? 'Get back on land first'
+      : jeep.down ? jeep.words.first ?? 'Turn it back up first: press R' : jeep.speed > 0.6 ? 'Stop first, then press X' : null;
+    if (no) return hud.message(no);
+    if (!walker.leave(jeep, camera)) return hud.message('There is no room to get out here');
+    chase.look = (right, down) => walker.look(right, down);
+    walked = true;
+    hud.message(`W A S D to walk, Shift to run. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, 5);
+    hud.walking(true);
+    post.upscale.cut();
+  };
+  /** you have been told that you can get out, or found it out */
+  let walked = false, rolled = false, stood = 0;
   addEventListener('pointerdown', () => sound.start());
   addEventListener('keydown', (e) => {
     keys.add(e.code);
     sound.start();
-    if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && (camp.on || !flat.press())) camp.press();
-    if ((camp.on || flat.on) && STILL.has(e.code)) return;
+    if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
+    if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
+    if ((camp.on || flat.on) && STILL.has(e.code)) {
+      if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
+      return;
+    }
     if (e.code === 'KeyM' && !e.repeat) hud.message(sound.toggleMute());
     if (!e.ctrlKey && !e.metaKey) { // (with Ctrl they zoom the page)
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') hud.message(sound.louder(-0.1));
       if (e.code === 'Equal' || e.code === 'NumpadAdd') hud.message(sound.louder(0.1));
     }
-    if (e.code === 'KeyR') recover();
-    if (e.code === 'KeyC') chase.cycle();
+    if (e.code === 'KeyR' && !e.repeat) { if (walker.on) backToIt(); else recover(); }
+    if (e.code === 'KeyC' && !walker.on) chase.cycle();
     if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH') hud.toggleHelp();
     if (e.code === 'KeyN') hud.message(day.next());
@@ -298,7 +351,7 @@ async function init() {
   // the logbook (logbook.ts): L opens it, and the game waits. (Before the photo mode: while it is open it gets the keys first)
   let started = params.has('auto'), redraw = 0;
   const book: Logbook = new Logbook({
-    L, peaks, views: stops.views, can: () => !photo.on && !map.on, where: () => (started && !trip.arrived ? jeep.pos : null),
+    L, peaks, views: stops.views, can: () => !photo.on && !map.on, where: () => (started && !trip.arrived ? me() : null),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
   });
@@ -316,14 +369,14 @@ async function init() {
   // the big map (bigmap.ts): G or a click on the little one opens it, and the game waits; the marker you put on it (goal.ts)
   const goal = new Goal(L.roads);
   const map: BigMap = new BigMap({
-    L, T, peaks, views: stops.views, goal, floor, been: (name) => book.been(name), can: () => started && !trip.arrived && !photo.on && !book.on, at: () => ({ ...here(), yaw: jeep.yaw }),
+    L, T, peaks, views: stops.views, goal, floor, been: (name) => book.been(name), can: () => started && !trip.arrived && !photo.on && !book.on, at: () => ({ ...here(), yaw: walker.on ? walker.yaw : jeep.yaw }),
     onMark: (spot) => hud.mark(spot),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
   });
   // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
-    camera, renderer, get jeep() { return jeep; }, day, low, can: () => started, far: (u, v) => post.distance(u, v),
+    camera, renderer, get jeep() { return jeep; }, at: me, day, low, can: () => { if (halls.inside) hud.message('No photos inside the halls, please', 4); return started && !halls.inside; }, far: (u, v) => post.distance(u, v),
     floor,
     keep: (picture, at, label) => book.keep(picture, at.x, at.z, label),
     label: (p) => {
@@ -358,29 +411,50 @@ async function init() {
     warm();
     redraw = 12;
   };
-  let righted = -9;
-  function recover() {
-    // rolled over: back on its wheels where it is, so a climb isn't lost. Otherwise back to the road.
-    if (jeep.down) {
-      jeep.place(jeep.pos.x, jeep.pos.z, jeep.yaw, world);
-      skids.reset();
-      hud.message(jeep.words.up);
-      righted = t;
-      return;
+  /** on foot, R: never lost, and never stuck. Beside it; and straight back onto the motorcycle, which it picks up if it is down */
+  function backToIt() {
+    if (!jeep.kind.open && walker.beside(jeep)) {
+      post.upscale.cut();
+      return hud.message(`Back at the ${jeep.kind.word}`);
     }
-    if (t - righted < 1.5) return;
+    getIn();
+    if (jeep.down) return recover();
+    settled = t + 0.6;
+    hud.message(`Back ${jeep.kind.open ? 'on' : 'in'} the ${jeep.kind.word}`);
+  }
+  /** when R last turned it back up, when the motorcycle last went down, and until when another R is only the same one pressed twice (s) */
+  let righted = -9, fellAt = -9, settled = -9;
+  /** down again so soon after it was picked up (s): it is no place to ride, so R takes it to the road */
+  const SOON = 5;
+  function recover() {
+    // rolled over: back on its wheels where it is, so a climb isn't lost. (The motorcycle: on the nearest spot it can ride off
+    // from.) Otherwise back to the road.
+    let why = 'Back on the road';
+    if (jeep.down) {
+      const again = jeep.kind.open && fellAt - righted < SOON, spot = again ? null : jeep.rise(world);
+      if (spot) {
+        jeep.place(...spot, world);
+        skids.reset();
+        hud.message(jeep.words.up);
+        righted = t;
+        settled = t + (jeep.kind.open ? 0.6 : 1.5);
+        return;
+      }
+      why = again ? 'Down again so soon: back on the road' : 'No room to stand it up here: back on the road';
+    } else if (t < settled) return;
     L.roads.nearest(jeep.pos.x, jeep.pos.z, 12000, rn);
     placeOnRoad(rn.s, jeep.yaw);
     skids.reset();
-    hud.message('Back on the road');
+    righted = -9;
+    hud.message(why);
   }
 
   // what never moves needn't be asked where it is every frame
-  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
+  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group, halls.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
   const warm = () => {
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], 1, true);
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, ford.group], 1, true);
     water.mirror(scene, camera, [], 0);
   };
   warm();
@@ -389,9 +463,10 @@ async function init() {
   const start = document.getElementById('start')!;
   start.classList.remove('loading');
   status.textContent = 'Press any key or click to drive';
-  const begin = () => {
+  const begin = (e: Event) => {
     if (started || garage.waiting) return;
     started = true;
+    display.enter(e);
     start.style.display = 'none';
     hud.showPlace(L.places[0].name, L.places[0].sub);
     hud.toggleHelp();
@@ -405,7 +480,7 @@ async function init() {
   const look = document.getElementById('start-book')!;
   look.hidden = !book.begun;
   look.addEventListener('click', (e) => { e.stopPropagation(); look.blur(); book.open(); });
-  addEventListener('keydown', (e) => { if (e.key !== 'Tab' && e.key !== 'Shift') begin(); }); // (Tab goes to the buttons)
+  addEventListener('keydown', (e) => { if (e.key !== 'Tab' && e.key !== 'Shift') begin(e); }); // (Tab goes to the buttons)
 
   // --- loop -----------------------------------------------------------------------
   const STEP = 1 / 120;
@@ -416,18 +491,19 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, tracks, stops, trip, camp, flat, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
   const landAt = (x: number, z: number) => T.groundAt(x, z);
-  const sunInSight = () => {
-    const p = camera.position, d = SUN_POS;
+  const sunInSight = () => sunFrom(camera.position);
+  function sunFrom(p: THREE.Vector3) {
+    const d = SUN_POS;
     if (d.y > 0.95) return 1;
     let open = 1;
     for (let q = 12; q < 8000 && p.y + d.y * q < 520; q *= 1.07) open = Math.min(open, (p.y + d.y * q - landAt(p.x + d.x * q, p.z + d.z * q)) / (q * 0.012) + 0.5);
     return Math.max(0, open);
-  };
+  }
 
   // for the camera: the way to the road ahead (to look into the bends), and how near one of the big views is
   let offRoad = 99;
@@ -438,7 +514,7 @@ async function init() {
     const dx = q[0] - jeep.pos.x, dz = q[2] - jeep.pos.z;
     return dx * dx + dz * dz > 60 ? Math.atan2(dx, dz) : null;
   };
-  const here = () => ({ x: jeep.pos.x, y: jeep.pos.y, z: jeep.pos.z, s: lastS || 0, off: offRoad });
+  const here = () => { const { x, y, z } = me(); return { x, y, z, s: lastS || 0, off: offRoad }; };
   /** the steering that keeps it straight along the road */
   const roadTurn = () => {
     const p = L.roads.at(lastS), d = Math.atan2(p[3], p[4]) - jeep.yaw;
@@ -453,19 +529,22 @@ async function init() {
     return k;
   };
 
-  const lamps = (k: number) => { jeep.setLamps(k); post.lampOn = k; if (k > 0) jeep.lampPose(post.lampA, post.lampB, post.lampDir); };
+  const TWO_LAMPS = [0.86, 0.97, 2]; // (how the beam shows in the air: post.ts)
+  const lamps = (k: number) => { jeep.setLamps(k); post.lampOn = k; if (k > 0) { jeep.lampPose(post.lampA, post.lampB, post.lampDir); post.lampAir.fromArray(jeep.kind.beam.air ?? TWO_LAMPS); } };
+  /** the same, unless you are on foot: then they are out, and it is your head torch that is lit */
+  const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, halls.inside ? 0 : k); }; // (in the halls there are lamps)
 
-  let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
+  let stuckTime = 0, splashT = 0, splashW = 0, afloat = false, lying = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
     // the logbook, the map or the choice of a vehicle is open: nothing moves, so the picture behind it is drawn again only if
     // the window has changed its size or another vehicle stands there
-    if (book.on || map.on || garage.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, jeep.pos); } return; }
+    if (book.on || map.on || garage.on) { if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
     if (photo.on) {
       // the game stands still; only the camera and, if you like, the sun move
       frameNo++;
       if (photo.update(dt)) { applyTime(); reflect(9); reflect(9); shade.update(); } else reflect(dt);
-      if (!camp.on && !flat.on) lamps(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * photo.lamps); // (else the lamp is the lantern)
+      if (!camp.on && !flat.on) shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * (walker.on ? 1 : photo.lamps)); // (else the lamp is the lantern)
       picture(dt, real, photo.middle(mid));
       photo.after();
       return;
@@ -473,9 +552,9 @@ async function init() {
     t += dt;
     acc += dt;
     // (at the end of the road it is brought to a stop for you)
-    const ctl = trip.arrived ? { throttle: jeep.forwardSpeed > 0.6 ? -1 : 0, steer: roadTurn(), handbrake: jeep.speed < 0.7 } : started && !camp.on && !flat.on ? controls() : { throttle: 0, steer: 0, handbrake: false };
+    const ctl = trip.arrived ? { throttle: jeep.forwardSpeed > 0.6 ? -1 : 0, steer: roadTurn(), handbrake: jeep.speed < 0.7 } : started && !camp.on && !flat.on && !walker.on ? controls() : { throttle: 0, steer: 0, handbrake: false };
     let n = 0;
-    while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); sound.feel(jeep, STEP); chase.feel(jeep, STEP); acc -= STEP; n++; }
+    while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); sound.feel(jeep, STEP); if (!walker.on) chase.feel(jeep, STEP); acc -= STEP; n++; }
     if (n === 10) acc = 0;
     jeep.syncObject();
     // out of its depth: it floats
@@ -483,24 +562,32 @@ async function init() {
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
-    if (jeep.upsideDownTime > 2) { hud.message(jeep.words.down, 4); jeep.upsideDownTime = -30; }
+    if (!jeep.kind.open && jeep.upsideDownTime > 2) { hud.message(jeep.words.down, 4); jeep.upsideDownTime = -30; }
+    // off the motorcycle: said at once, and the key for it stays on the screen until it is pressed
+    const fell = !!jeep.kind.open && jeep.down;
+    if (fell && !lying) { fellAt = t; hud.message(walker.on ? 'The bike fell over! Press R to pick it up' : jeep.words.down, 4); }
 
     // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
-    let rate = jeep.onGround && loose && jeep.surface.water < 0.2 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
+    let rate = jeep.onGround && loose && jeep.surface.water < 0.02 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
     let smokeRate = 0;
     smokeAt.length = 0;
     dustAt.length = 0;
     for (const w of jeep.tyres) {
-      if (!w.contact || w.g.water > 0.2 || w.slip < 1.5) continue;
+      if (!w.contact || w.g.water > 0.02 || w.slip < 1.5) continue;
       const tarmac = w.g.road && w.g.dirt < 0.45;
       if (tarmac) { if (w.slip > 3) { smokeRate += (w.slip - 3) * 14; smokeAt.push(w.hit); } } else { rate += w.slip * 10; dustAt.push(w.hit); }
     }
     // wheels in the water throw up rings and froth
     if ((splashT -= dt) < 0 && jeep.speed > 0.8) {
       const w = jeep.phys.wheels[(splashW = (splashW + 1) % 4)];
-      if ((w.contact || jeep.phys.afloat > 0.5) && w.g.water > 0.04) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
+      if ((w.contact || jeep.phys.afloat > 0.5) && w.g.water > 0.04 && !ford.wash.covers(w.hit.x, w.hit.z)) { addRipple(w.hit.x, w.hit.z, Math.min(0.8, 0.25 + jeep.speed * 0.06)); splashT = 0.22; }
     }
+    // but the stream over the road is pushed aside by them, all the way through
+    for (const w of jeep.tyres) if (w.contact && w.g.water > 0.01) ford.push(w.hit.x, w.hit.z, jeep.vel.x, jeep.vel.z, dt, jeep.kind.track ? 0.15 : 0.21);
+    ford.update(t, dt);
+    splash.update(t, dt, jeep.tyres, jeep.vel, jeep.kind.track ? 0.05 : 0.11);
+    if (L.ford.near(jeep.pos.x, jeep.pos.z)) rate *= THREE.MathUtils.smoothstep(L.ford.offEdge(jeep.pos.x, jeep.pos.z), 0.5, 5); // (the ground beside it is wet)
     rate *= 1 - 0.9 * passAt(jeep.pos.x, jeep.pos.z) * passHigh(jeep.pos.y); // (the tops of the passes are wet)
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
@@ -519,34 +606,48 @@ async function init() {
     if (weather.grey < 0.05) saidGrey = false;
     else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on the passes', 5); }
     reflect(dt);
-    lamps(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
-    const open = started && !trip.arrived;
+    if (walker.on) walker.update(dt, jeep);
+    halls.update(dt, me(), walker.on);
+    shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
+    const open = started && !trip.arrived && !walker.on;
     camp.update(dt, open && !flat.busy);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyE'));
 
-    chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
-    sound.horn = started && keys.has('KeyB');
-    sound.engine = !camp.quiet && !flat.on;
-    sound.update(jeep, ctl, toRealAlt(jeep.pos.y), camera, chase.mode === 2 && !jeep.kind.open);
+    const at = me();
+    if (fell) hud.prompt('Pick the bike up', 'R'); else if (lying) hud.prompt(null);
+    lying = fell;
+    if (walker.on) {
+      walker.see(camera);
+      if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
+    } else {
+      chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
+      // (the first time you have stood still for a moment on the way: that you can get out)
+      if (jeep.speed > 5) rolled = true;
+      stood = open && rolled && !walked && !camp.on && !flat.busy && !jeep.down && jeep.phys.afloat < 0.1 && jeep.speed < 0.3 ? stood + dt : 0;
+      if (stood > 1.5 && hud.quiet) { walked = true; hud.message(`Press X to get ${jeep.kind.open ? 'off' : 'out'} and walk`, 4); }
+    }
+    sound.horn = started && !walker.on && keys.has('KeyB');
+    sound.engine = !camp.quiet && !flat.on && !walker.on;
+    sound.update(jeep, ctl, toRealAlt(at.y), camera, walker.on ? !!halls.inside : chase.mode === 2 && !jeep.kind.open);
 
     // where are we on the road: place banners and the HUD
-    if (L.roads.nearest(jeep.pos.x, jeep.pos.z, 400, sNear)) {
+    if (L.roads.nearest(at.x, at.z, 400, sNear)) {
       const s = sNear.s;
       if (started && s !== lastS && L.roads.apart(s, lastS) < 40) for (const p of L.places) if ((p.s || lastS < 0) && L.roads.passes(lastS, s, p.s)) hud.showPlace(p.name, p.sub);
       lastS = s;
       offRoad = sNear.d;
       if (started && offRoad < 60) for (const p of L.places) if (L.roads.apart(s, p.s) < 30) book.reach(p.name, day.watch);
-    } else if (frameNo % 30 === 0 && L.roads.nearest(jeep.pos.x, jeep.pos.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
-    const view = started && stops.stopped(jeep.pos.x, jeep.pos.z, jeep.speed);
-    if (view) { book.see(view.name); hud.showPlace(view.name, 'Viewpoint  ·  press K for a photo'); }
-    if (started) trip.update(dt, jeep, lastS || 0, offRoad);
-    hud.update(dt, jeep.speed * 3.6, toRealAlt(jeep.pos.y), lastS || 0, jeep.pos.x, jeep.pos.z, jeep.yaw);
+    } else if (frameNo % 30 === 0 && L.roads.nearest(at.x, at.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
+    const view = started && stops.stopped(at.x, at.z, walker.on ? 0 : jeep.speed);
+    if (view) { book.see(view.name); hud.showPlace(view.name, walker.on ? 'Viewpoint  ·  press K for a photo' : 'Viewpoint  ·  press K for a photo, X to get out'); }
+    if (started) trip.update(dt, jeep, lastS || 0, offRoad, walker.on ? at : null);
+    hud.update(dt, jeep.speed * 3.6, toRealAlt(at.y), lastS || 0, at.x, at.z, walker.on ? walker.yaw : jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake, jeep.kind.dial);
     hud.clock(day.watch, day.stopped);
-    picture(dt, real, jeep.pos);
+    picture(dt, real, at);
     // (no pin in the driver's seat: it would hang over the dash)
-    const there = goal.spot && goal.update(dt, here(), camera, chase.mode !== 2 && !camp.on && !trip.arrived, landAt);
+    const there = goal.spot && goal.update(dt, here(), camera, (chase.mode !== 2 || walker.on) && !camp.on && !trip.arrived, landAt);
     if (there) { hud.mark(null); hud.message(there.kind === 'mine' ? 'You are at your marker' : `You have reached your marker: ${there.name}`, 4); }
   };
 
@@ -556,7 +657,7 @@ async function init() {
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
     const at = camera.position;
     sky.update(t, middle, weather, weather.grey * passSnow(at.x, at.y, at.z));
-    water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || zoneAt(camera.position.x, camera.position.z) > 0);
+    water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || ford.near(camera.position) || zoneAt(camera.position.x, camera.position.z) > 0);
     driftClouds(t, weather);
     blow(t, weather.wind);
     uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();
@@ -573,11 +674,13 @@ async function init() {
     post.zone = zone;
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
-    const sun = eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1;
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, ford.group], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    halls.see(camera, t, post.height);
+    post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
+    const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);
     post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
     eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);
-    post.exposure = exposure * eye * (photo.on ? photo.bright : 1);
+    post.exposure = exposure * eye * (photo.on ? photo.bright : 1) * (1 + 0.2 * post.indoors); // (and what is seen out of the door is bright)
     post.upscale.blur = photo.on ? photo.lens : 0;
     post.upscale.fine = photo.last;
     if (photo.on) post.upscale.focus = photo.focus;

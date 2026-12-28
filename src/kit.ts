@@ -95,6 +95,9 @@ export function mat(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz 
   return tmpM.clone().compose(new THREE.Vector3(x, y, z), tmpQ, new THREE.Vector3(sx, sy, sz));
 }
 
+/** one of the shapes above, to be worked on before it is added (Merge.addGeometry) */
+export const shapeOf = (kind: keyof typeof cache) => cache[kind].clone();
+
 export type Ground = (x: number, z: number) => number;
 
 /** the meshes of small parts, shown only from near by */
@@ -137,6 +140,12 @@ export class Merge {
     lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, jitter = 0, matKind?: number) {
     const c = Math.cos(ry), s = Math.sin(ry);
     this.add(kind, color, mat(ox + lx * c + lz * s, oy + ly, oz - lx * s + lz * c, ry, sx, sy, sz), jitter, matKind);
+  }
+
+  /** all of it as one mesh, for something that moves (small parts are looked for where they were built) */
+  whole(material: THREE.Material): THREE.Mesh {
+    this.geos.push(...this.small.splice(0));
+    return this.build(material)!;
   }
 
   build(material: THREE.Material, castShadow = true): THREE.Mesh | null {
@@ -384,7 +393,7 @@ export class Flags {
   /** the jeep's lamps, once a frame */
   lamps(l: THREE.SpotLight) {
     const h = this.uniforms.uHead.value, d = this.uniforms.uHeadTo.value, a = l.matrixWorld.elements, b = l.target.matrixWorld.elements;
-    h.set(a[12], a[13], a[14], l.intensity);
+    h.set(a[12], a[13], a[14], l.intensity * 12 ** (2 - l.decay)); // (these take it to thin out with the square: right at 12 m)
     const x = b[12] - a[12], y = b[13] - a[13], z = b[14] - a[14], n = Math.hypot(x, y, z) || 1;
     d.set(x / n, y / n, z / n, Math.cos(l.angle));
   }
@@ -474,7 +483,7 @@ transformed.y += min(fl, 1.0) * out1 * out1 * 1.6 + fl * wv * 0.05;
 vPage = aPage;
 vec3 toMe = transformed - uHead.xyz;
 float far2 = dot(toMe, toMe);
-vLamp = uHead.w * 0.2 / max(far2, 4.0) * smoothstep(uHeadTo.w, uHeadTo.w + 0.07, dot(toMe, uHeadTo.xyz) / sqrt(far2));
+vLamp = uHead.w * 0.2 / max(far2, 4.0) * smoothstep(uHeadTo.w, min(uHeadTo.w + 0.07, 1.0), dot(toMe, uHeadTo.xyz) / sqrt(far2));
 vFold = 1.0 + 0.2 * min(fl, 1.0) * wv;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vPage;\nvarying float vFold;\nvarying float vLamp;\nuniform vec3 uLit;\nuniform vec3 uShade;')

@@ -1,7 +1,8 @@
 import type { ChaseCam } from './camera';
 
-// The mouse and the screen. "Mouse look" takes the mouse: the cursor goes away, and moving the mouse turns the camera
-// with no button held. "Fullscreen" gives the game the whole screen. Browsers allow both only after a click or a key,
+// The mouse and the screen. The game takes the mouse when you set off: the cursor goes away, so it can't leave the
+// window, and moving the mouse turns the camera with no button held. Esc lets it go; a click in the game, or "Mouse
+// look", takes it back. "Fullscreen" gives the game the whole screen. Browsers allow both only after a click or a key,
 // and Esc always ends them; the game can't change either.
 
 /** after Esc a browser won't give the mouse away again for a little more than a second (ms) */
@@ -14,18 +15,20 @@ export class Display {
   private back = false;
   /** when the mouse was last let go */
   private freed = -REST;
-  /** the browser has been asked for the mouse and has not answered yet; quiet: nothing is said when it does */
+  /** the browser has been asked for the mouse and has not answered yet */
   private asked = false;
   private again = false;
-  private quiet = false;
+  /** how it works has been said */
+  private told = false;
   private fulls = [...document.querySelectorAll<HTMLButtonElement>('.do-full')];
 
   constructor(private canvas: HTMLCanvasElement, private chase: ChaseCam, private say: (text: string, secs?: number) => void) {
     // (each button gives up the focus, or Space and Enter would press it again while you drive)
     for (const b of document.querySelectorAll<HTMLButtonElement>('.do-look')) {
       b.hidden = !('requestPointerLock' in canvas); // (phones)
-      b.addEventListener('click', () => { b.blur(); this.quiet = false; this.take(); });
+      b.addEventListener('click', () => { b.blur(); this.enter(); });
     }
+    canvas.addEventListener('click', (e) => this.enter(e));
     for (const b of this.fulls) {
       b.hidden = !document.fullscreenEnabled;
       b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); this.fill(); }); // (on the start page it doesn't set off yet)
@@ -40,6 +43,12 @@ export class Display {
   /** the mouse is taken */
   get looking() { return document.pointerLockElement === this.canvas; }
 
+  /** you set off, or click in the game: the mouse is the game's (a finger isn't: it goes on dragging) */
+  enter(e?: Event) {
+    if (this.looking || this.asked || !('requestPointerLock' in this.canvas) || (e as PointerEvent | undefined)?.pointerType === 'touch') return;
+    this.take();
+  }
+
   /** the cursor is needed for a while */
   hold() {
     this.held = true;
@@ -51,7 +60,6 @@ export class Display {
     this.held = false;
     if (!this.back) return;
     this.back = false;
-    this.quiet = true;
     this.take();
   }
 
@@ -70,7 +78,7 @@ export class Display {
     document.body.classList.toggle('looking', on);
     if (!on) this.freed = performance.now();
     else if (this.held) this.hold(); // (the logbook was quicker)
-    else if (!this.quiet) this.say('Mouse look: move the mouse to look around. Esc gives it back', 5);
+    else if (!this.told) { this.told = true; this.say('Move the mouse to look around. Esc lets it go, a click in the game takes it back', 6); }
   }
 
   /** too soon after Esc: once more when the browser is ready */
@@ -78,8 +86,8 @@ export class Display {
     if (!this.asked) return;
     this.asked = false;
     const left = REST - (performance.now() - this.freed);
-    if (left > 0 && !this.again) setTimeout(() => this.take(true), left);
-    else this.say('The browser kept the mouse. Click Mouse look once more', 4);
+    if (left > 0 && !this.again) setTimeout(() => { if (!this.looking && !this.asked) this.take(true); }, left);
+    else this.say('Click in the game, and the mouse looks around', 4);
   }
 
   private fill() {

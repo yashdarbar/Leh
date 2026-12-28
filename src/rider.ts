@@ -1,5 +1,5 @@
 // The one who rides the motorcycle: a jacket with a bright yoke and a grey stripe over the back, trousers, boots, gloves
-// and a white helmet with a peak.
+// and a white helmet with a peak (helmet.ts).
 //
 // A pose is where the hips, the hands and the feet are and which way the back and the head are turned. The rest follows:
 // knees and elbows bend as far as they must (two bones and the distance between their ends), and the clothes are drawn over
@@ -7,10 +7,11 @@
 // over into any other. All of it is in the bike's own frame.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { helmet, visor as glass } from './helmet';
 import { V, rb } from './parts';
-import { loft, skin, tint, tube } from './shapes';
+import { loft, tint, tube } from './shapes';
 
-const { lerp, clamp, smoothstep } = THREE.MathUtils;
+const { lerp, clamp } = THREE.MathUtils;
 
 const JACKET = 0x2a3036, YOKE = 0xa8431a, STRIPE = 0xc4c6c0, TROUSERS = 0x5a5140, BOOT = 0x1b1917, GLOVE = 0x17181a, PAD = 0x1d2125;
 /** how long the bones are (m) */
@@ -74,15 +75,16 @@ export class Pose {
 }
 
 /** a ring of a sleeve, a trouser leg or the jacket: how far along (0..1 of the first bone, 1..2 of the second), its size
- *  across and front to back, how much its middle is pushed forward, its colour, and how deep the folds are there */
+ *  across and front to back, how much its middle is pushed forward, its colour, and how deep the folds are there.
+ *  (Nothing is drawn over an open end: where it can be seen, at the shoulder and at the glove, the last ring has no size) */
 type Ring = [t: number, w: number, d: number, off: number, color: number, fold: number];
 
 const ARM: Ring[] = [
-  [-0.24, 0.03, 0.03, 0, YOKE, 0], [-0.19, 0.056, 0.056, 0, YOKE, 0], [-0.08, 0.074, 0.074, 0, YOKE, 0], [0.08, 0.078, 0.076, 0, YOKE, 0.2], [0.24, 0.071, 0.071, 0, YOKE, 0.5], [0.38, 0.066, 0.067, 0, YOKE, 0.7],
+  [-0.26, 0, 0, 0, YOKE, 0], [-0.24, 0.03, 0.03, 0, YOKE, 0], [-0.19, 0.056, 0.056, 0, YOKE, 0], [-0.08, 0.074, 0.074, 0, YOKE, 0], [0.08, 0.078, 0.076, 0, YOKE, 0.2], [0.24, 0.071, 0.071, 0, YOKE, 0.5], [0.38, 0.066, 0.067, 0, YOKE, 0.7],
   [0.38, 0.0665, 0.0675, 0, STRIPE, 0.7], [0.45, 0.0645, 0.0655, 0, STRIPE, 0.7],
   [0.45, 0.064, 0.065, 0, JACKET, 0.8], [0.62, 0.06, 0.062, 0, JACKET, 1], [0.78, 0.058, 0.061, 0, JACKET, 1.2],
   [0.78, 0.061, 0.066, -0.004, PAD, 0.4], [0.92, 0.062, 0.069, -0.007, PAD, 0.4], [1.08, 0.061, 0.068, -0.006, PAD, 0.4], [1.22, 0.058, 0.063, -0.003, PAD, 0.4],
-  [1.22, 0.055, 0.058, 0, JACKET, 1.2], [1.4, 0.054, 0.055, 0, JACKET, 0.9], [1.6, 0.05, 0.05, 0, JACKET, 0.8], [1.76, 0.046, 0.045, 0, JACKET, 0.5], [1.76, 0.048, 0.047, 0, PAD, 0.2], [1.84, 0.047, 0.045, 0, PAD, 0.1], [1.86, 0.03, 0.03, 0, PAD, 0],
+  [1.22, 0.055, 0.058, 0, JACKET, 1.2], [1.4, 0.054, 0.055, 0, JACKET, 0.9], [1.6, 0.05, 0.05, 0, JACKET, 0.8], [1.76, 0.046, 0.045, 0, JACKET, 0.5], [1.76, 0.048, 0.047, 0, PAD, 0.2], [1.84, 0.047, 0.045, 0, PAD, 0.1], [1.86, 0.03, 0.03, 0, PAD, 0], [2, 0, 0, 0, PAD, 0],
 ];
 const LEG: Ring[] = [
   [-0.12, 0.05, 0.06, 0, TROUSERS, 0], [-0.04, 0.088, 0.1, 0, TROUSERS, 0.2], [0.12, 0.094, 0.103, 0, TROUSERS, 0.8], [0.3, 0.088, 0.096, 0, TROUSERS, 0.7], [0.48, 0.082, 0.088, 0, TROUSERS, 0.6], [0.66, 0.076, 0.08, 0, TROUSERS, 0.8], [0.8, 0.071, 0.075, 0, TROUSERS, 1],
@@ -148,7 +150,7 @@ export class Rider {
       for (const v of k) colors.push(v);
       n += p.length / 3;
     };
-    const armL = lay(ARM, 0), armR = lay(ARM, 1.7);
+    const armL = lay(ARM, -2.3), armR = lay(ARM, 1.7 - 2.3);
     solid(glove(1)); solid(glove(-1));
     this.armsOnly = idx.length;
     const torso = lay(TORSO, 0, 1.9, 2.5), legL = lay(LEG, 3), legR = lay(LEG, 3 + 1.3);
@@ -165,7 +167,7 @@ export class Rider {
     const mesh = new THREE.Mesh(this.geo, cloth);
     this.wear(mesh, () => this.armsOnly);
     this.group.add(mesh, this.headGroup);
-    for (const [g, m] of [[helmet(), shell], [face(), visor]] as const) {
+    for (const [g, m] of [[one(helmet(YOKE)), shell], [one([glass()]), visor]] as const) {
       const h = new THREE.Mesh(g, m);
       this.wear(h, () => 0);
       this.heads.push(h);
@@ -344,35 +346,4 @@ function boot() {
     tint(loft([[-0.09, 0, -0.073, 0.026, 0.011, 0.012, 4], [-0.07, 0, -0.073, 0.043, 0.012, 0.012, 4], [0.02, 0, -0.073, 0.043, 0.01, 0.012, 4], [0.11, 0, -0.073, 0.052, 0.01, 0.012, 4], [0.18, 0, -0.071, 0.042, 0.01, 0.012, 4], [0.207, 0, -0.069, 0.02, 0.009, 0.01, 4]], 16, 2), 0x0d0c0b),
     tint(rb(0.096, 0.012, 0.022, 0.004).translate(0, 0.02, 0.048).rotateX(0.35), 0x3a3834),
   ]);
-}
-
-/** the helmet: its middle is the head's; the peak, the chin, the stripe over it */
-function helmet() {
-  const shell = skin(36, 24, true, (u, v, o) => {
-    // from the crown down to its rim; longer to the back, a chin that stands out in front
-    const a = v * 2.42, h = u * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), f = Math.cos(h) * s;
-    const chin = smoothstep(f, 0.35, 0.95) * smoothstep(-c, 0.05, 0.6);
-    o.set(Math.sin(h) * s * 0.124, c * 0.146 + 0.012, f * (f > 0 ? 0.142 + 0.045 * chin : 0.152));
-    if (c < -0.35) { const k = smoothstep(-c, 0.35, 0.75); o.x *= 1 - 0.1 * k; o.z *= 1 - 0.08 * k * (1 - chin); }
-  });
-  // white, with a dark band down the middle that has a bright edge, and dark where the eyes look out
-  const p = shell.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = Math.abs(p.getX(i)), y = p.getY(i), z = p.getZ(i);
-    c.set(y < -0.088 ? 0x1a1b1d : z < 0.02 && x < 0.022 ? 0x22262b : z < 0.02 && x < 0.043 ? YOKE : 0xe4e1d8);
-    c.toArray(col, i * 3);
-  }
-  shell.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const peak = (flip: boolean) => skin(12, 6, false, (u, v, o) => { const x = ((flip ? 1 - u : u) - 0.5) * 2; o.set(x * (0.098 - 0.012 * v), 0.102 - 0.03 * x * x + 0.012 * v - (flip ? 0 : 0.004), 0.096 + v * 0.115 - 0.035 * x * x * (0.4 + v)); });
-  const vent = (s: number) => rb(0.02, 0.012, 0.05, 0.005).rotateX(-0.55).translate(s * 0.052, 0.128, -0.052);
-  return one([shell, tint(peak(false), 0x22262b), tint(peak(true), 0xe4e1d8), tint(vent(1), 0x22262b), tint(vent(-1), 0x22262b), tint(rb(0.07, 0.012, 0.02, 0.005).translate(0, -0.078, 0.176), 0x22262b),
-    ...[1, -1].map((s) => tint(new THREE.CylinderGeometry(0.018, 0.02, 0.012, 16).rotateZ((s * Math.PI) / 2).translate(s * 0.121, 0.03, 0.045), 0x22262b))]);
-}
-
-/** the dark glass before the eyes */
-function face() {
-  return one([tint(skin(24, 8, false, (u, v, o) => {
-    const h = (u - 0.5) * 2.5, y = 0.076 - v * 0.112, r = Math.sqrt(Math.max(0, 1 - ((y - 0.012) / 0.146) ** 2));
-    o.set(Math.sin(-h) * r * 0.1265, y, Math.cos(h) * r * 0.147 + 0.002);
-  }), 0xffffff)]);
 }

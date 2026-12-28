@@ -7,12 +7,14 @@ import * as THREE from 'three';
 import type { Layout } from './layout';
 import type { Yard } from './roads';
 import type { Terrain } from './terrain';
-import type { Colliders } from './colliders';
+import { WHEELS, type Colliders } from './colliders';
 import { mulberry32 } from './noise';
-import { Merge, Flags, mat, COL, NIGHT_SPOTS, boardPicture, chorten, house, ladakhWindow, leaningBlock, maniWall, onFace, signboard } from './kit';
+import { Merge, Flags, mat, COL, NIGHT_SPOTS, boardPicture, chorten, shapeOf, house, ladakhWindow, leaningBlock, maniWall, onFace, signboard } from './kit';
 import { K } from './buildmat';
 import { motorbike } from './pass';
 import { DECK, BENEATH } from './road';
+import { cut, WAYS } from './halls';
+import { DOOR } from './hall';
 
 type Kind = Parameters<Merge['add']>[0];
 const H = Math.PI / 2;
@@ -109,19 +111,22 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
       M.add(kind, col, mat(px, y + ly, pz, ry + turn, sx, sy, sz, rx, rz), 0, k);
     };
     const within = (lx: number, lz: number, up = 0, turn = 0) => { const [px, pz] = to(lx, lz); return frame(px, y + up, pz, ry + turn); };
-    const solid = (lx: number, lz: number, r: number) => colliders.later(...to(lx, lz), r);
+    // (what stops the jeep; and for those on foot the walls, floors and steps as they stand: walls.ts)
+    const solid = (lx: number, lz: number, r: number) => colliders.later(...to(lx, lz), r, WHEELS);
+    const wall = (lx: number, lz: number, w: number, d: number, top?: number, bottom?: number) => colliders.walls.add(...to(lx, lz), ry, w, d, top === undefined ? undefined : y + top, bottom === undefined ? undefined : y + bottom);
     const point = (lx: number, ly: number, lz: number) => { const [px, pz] = to(lx, lz); return V(px, y + ly, pz); };
-    return { x, y, z, ry, to, part, within, solid, point };
+    return { x, y, z, ry, to, part, within, solid, wall, point };
   };
   type Frame = ReturnType<typeof frame>;
   const yard = (q: Yard) => frame(q.x, q.y, q.z, q.ry);
 
   /** a white building: walls that lean in, a dark red band with white spots round the top, a white edge, a flat mud roof. Its front's
-   *  distance from its middle at each height, and where the roof is */
-  const LEAN = 0.02;
-  const block = (F: Frame, W: number, high: number, D: number, band: number, sides = [0, 1, 3]) => {
+   *  distance from its middle at each height, and where the roof is. ways: doorways through its front, at these u */
+  const LEAN = 0.02, SILL = 0.07;
+  const block = (F: Frame, W: number, high: number, D: number, band: number, sides = [0, 1, 3], ways: number[] = []) => {
     M.base = F.y;
-    M.addGeometry(leaningBlock(W, high + 1.2, D, LEAN, 0.01).applyMatrix4(mat(F.x, F.y + (high - 1.2) / 2, F.z, F.ry)), COL.white);
+    const up = (high - 1.2) / 2, walls = ways.reduce((g, u) => cut(g, [u - DOOR.w / 2, u + DOOR.w / 2, 0.05 - up, SILL + DOOR.h - up]), leaningBlock(W, high + 1.2, D, LEAN, 0.01) as THREE.BufferGeometry);
+    M.addGeometry(walls.applyMatrix4(mat(F.x, F.y + (high - 1.2) / 2, F.z, F.ry)), COL.white);
     const tw = W - 2 * LEAN * (high + 1.2), td = D - 2 * LEAN * (high + 1.2);
     F.part('box', COL.maroon, 0, high + band / 2, 0, tw + 0.14, band, td + 0.14, K.brush);
     for (const f of sides) {
@@ -155,12 +160,21 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     F.part('box', COL.brush, u, up + high + 0.16, z, wide + 0.4, 0.22, out + 0.35, K.brush);
     F.part('box', COL.white, u, up + high + 0.31, z, wide + 0.46, 0.1, out + 0.4);
   };
-  /** a double door in its black frame, a white cloth with the wheel on it hung before it */
-  const door = (F: Frame, half: number, u: number, wide: number, high: number) => {
-    F.part('trap', COL.black, u, high / 2, half + 0.03, wide * 1.7, high * 1.18, 0.06, K.paint);
-    F.part('box', RED, u, high / 2, half + 0.08, wide, high, 0.08, K.wood);
+  /** a double door in its black frame, a white cloth with the wheel on it hung before it. into: the hall behind it (then the
+   *  leaves and the cloth are not built here but in halls.ts, where they open) */
+  const door = (F: Frame, half: number, u: number, wide: number, high: number, into = -1) => {
+    if (into < 0) {
+      F.part('trap', COL.black, u, high / 2, half + 0.03, wide * 1.7, high * 1.18, 0.06, K.paint);
+      F.part('box', RED, u, high / 2, half + 0.08, wide, high, 0.08, K.wood);
+    } else {
+      const frame = shapeOf('trap').scale(wide * 1.7, high * 1.18, 0.06).translate(u, high / 2, half + 0.03), side = (wide - DOOR.w) / 2, at = F.within(u, 0, SILL);
+      M.addGeometry(cut(frame, [u - DOOR.w / 2, u + DOOR.w / 2, 0.05, SILL + DOOR.h], true).applyMatrix4(mat(F.x, F.y, F.z, F.ry)), COL.black, 0, K.paint);
+      for (const e of [-1, 1]) F.part('box', RED, u + (e * (wide - side)) / 2, high / 2, half + 0.08, side, high, 0.08, K.wood);
+      WAYS.push({ which: into, x: at.x, y: at.y, z: at.z, ry: at.ry, out: half, material });
+    }
     F.part('box', COL.lintel, u, high + 0.12, half + 0.18, wide * 1.35, 0.2, 0.36, K.wood);
     F.part('box', BLUE, u, high + 0.3, half + 0.24, wide * 1.5, 0.16, 0.48, K.dentil);
+    if (into >= 0) return;
     const cy = high * 0.56, c = half + 0.2;
     F.part('box', CLOTH, u, cy, c, wide * 0.94, high * 0.86, 0.03, K.cloth);
     F.part('torus', COL.black, u, cy + 0.1, c + 0.03, wide * 0.2, wide * 0.2, 0.12, K.paint);
@@ -184,7 +198,7 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
   /** a flight of steps down from an edge (the front of it at lz) */
   const steps = (F: Frame, u: number, wide: number, lz: number, top: number, bottom: number, deep = 0.34) => {
     const n = Math.round((top - bottom) / 0.2), h = (top - bottom) / n;
-    for (let k = 0; k < n; k++) { const out = (k + 1) * deep; F.part('box', k % 2 ? 0xe4dccc : COL.white, u, (top - (k + 1) * h + bottom - 0.5) / 2 + h / 2, lz + out / 2 - 0.2, wide, top - (k + 1) * h - bottom + 0.5 + h, out + 0.4); }
+    for (let k = 0; k < n; k++) { const out = (k + 1) * deep; F.part('box', k % 2 ? 0xe4dccc : COL.white, u, (top - (k + 1) * h + bottom - 0.5) / 2 + h / 2, lz + out / 2 - 0.2, wide, top - (k + 1) * h - bottom + 0.5 + h, out + 0.4); F.wall(u, lz + out / 2 - 0.2, wide, out + 0.4, top - k * h); }
     return n * deep;
   };
 
@@ -207,9 +221,10 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     M.base = C.y;
     C.part('box', COL.white2, 0, UP / 2 - 0.7, (back + lip) / 2, W + 1, UP + 1.4, lip - back);
     C.part('box', 0xb4aaa0, 0, UP + 0.02, lip - 1.35, W + 1.1, 0.1, 2.8, K.paint);
+    C.wall(0, (back + lip) / 2, W + 1.1, lip - back, UP + 0.07);
     steps(C, -0.8, 15, lip, UP, 0, 0.36);
-    const F = C.within(0, back + D / 2, UP), { half, roof, tw, td } = block(F, W, 9.9, D, 1.5);
-    for (const u of [-4.6, 3.2]) { door(F, half(0, 1.5), u, 2.3, 3.1); balcony(F, half(0, 6.5), u, 4.35, 3.4); NIGHT_SPOTS.porch.push(...F.point(u, 3.75, D / 2 + 0.55).toArray()); }
+    const F = C.within(0, back + D / 2, UP), { half, roof, tw, td } = block(F, W, 9.9, D, 1.5, undefined, DOORS);
+    for (const u of DOORS) { door(F, half(0, 1.5), u, 2.3, 3.1, DOORS.indexOf(u)); balcony(F, half(0, 6.5), u, 4.35, 3.4); NIGHT_SPOTS.porch.push(...F.point(u, 3.75, D / 2 + 0.55).toArray()); }
     balcony(F, half(0, 6.5), -11.3, 4.35, 3);
     for (const u of [8.2, 10.8, 13.4]) balcony(F, half(0, 6.5), u, 4.35, 2.3);
     for (const [u, rows] of [[-14.1, 3], [-8.2, 3], [-0.7, 3], [6.1, 3], [-11.3, 1], [9.5, 1], [12.4, 1]]) for (let r = 0; r < rows; r++) window(F, half, 0, u, 1.7 + r * 3.1, 0.95);
@@ -228,6 +243,7 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     // rows of prayer wheels on either side of the steps
     for (const [a, b] of [[-15.2, -8.7], [7.1, 15.2]]) {
       const w = b - a, u = (a + b) / 2, z = lip + 0.42, n = Math.floor(w / 0.58);
+      C.wall(u, z, w + 0.24, 0.9);
       M.base = C.y;
       C.part('box', RED, u, 0.75, z - 0.3, w, 1.3, 0.12, K.wood);
       C.part('box', OCHRE, u, 0.2, z, w, 0.4, 0.74);
@@ -237,8 +253,25 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
       for (let k = 0; k < n; k++) C.part('cylLo', [COL.gold, 0xb8281f, COL.gold, 0x2f6b4f][k % 4], a + ((k + 0.5) / n) * w, 0.93, z + 0.04, 0.18, 0.72, 0.18, K.gold, 0, 0, rnd());
     }
     // white walls close the gaps to the rock on either side
-    for (const e of [-1, 1]) C.part('box', COL.white, e * (W / 2 + 1.7), 2, front - 1.2, 3.6, 5.4, 0.7);
+    for (const e of [-1, 1]) { C.part('box', COL.white, e * (W / 2 + 1.7), 2, front - 1.2, 3.6, 5.4, 0.7); C.wall(e * (W / 2 + 1.7), front - 1.2, 3.6, 0.7); }
     for (const u of [-11, -4, 4, 11]) C.solid(u, back + D / 2, 5.5);
+    // on foot you can go in (halls.ts): its walls, with the two doorways, one wall between the halls, and at both ends rooms that stay shut
+    const gap = DOOR.w / 2 - 0.06, wall = (a: number, b: number, z0: number, z1: number) => F.wall((a + b) / 2, (z0 + z1) / 2, b - a, z1 - z0);
+    wall(-W / 2, DOORS[0] - gap, 5.4, D / 2); wall(DOORS[0] + gap, DOORS[1] - gap, 5.4, D / 2); wall(DOORS[1] + gap, W / 2, 5.4, D / 2);
+    wall(-W / 2, W / 2, -D / 2, -5.45); wall(-W / 2, -9.45, -D / 2, D / 2); wall(0.25, 0.65, -D / 2, D / 2); wall(14.1, W / 2, -D / 2, D / 2);
+    // by each door a board, and the shoes of those who are inside
+    const ask = new THREE.MeshLambertMaterial({ map: boardPicture([{ text: 'PLEASE TAKE OFF', size: 46, color: '#f1dfae' }, { text: 'YOUR SHOES', size: 46, color: '#f1dfae' }, { text: 'NO PHOTOS INSIDE', size: 34, color: '#ffffff' }], '#6e2119', 0.84, 0.52) });
+    for (const [k, u] of [-2.18, 0.72].entries()) {
+      const z = half(0, 1.5) + 0.03, b = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.52), ask);
+      F.part('box', COL.wood, u, 1.62, z - 0.02, 0.92, 0.6, 0.05, K.wood);
+      b.position.copy(F.point(u, 1.62, z + 0.012));
+      b.rotation.y = F.ry;
+      group.add(b);
+      if (!low) for (let i = 0; i < 5; i++) for (const e of [-1, 1]) {
+        const s = Math.sin(i * 7.3 + k * 4.1), x = u - 0.62 + i * 0.31 + e * 0.055, zz = D / 2 + 0.24 + 0.06 * s + e * 0.015 * (i % 3), col = [0x2a2320, 0x5a3320, 0x3a4452, 0x7a2a22, 0x8a7a62][(i + k * 2) % 5];
+        F.part('rbox', col, x, SILL + 0.035, zz, 0.09, 0.07, 0.27, K.cloth, 0, 0, 0.12 * s); F.part('rbox', col, x, SILL + 0.075, zz - 0.07, 0.085, 0.09, 0.12, K.cloth, 0, 0, 0.12 * s); F.part('box', 0x15110f, x, SILL + 0.122, zz - 0.07, 0.05, 0.004, 0.08, K.paint, 0, 0, 0.12 * s);
+      }
+    }
   }
   // the galleries on either side of the court
   for (const side of [-1, 1]) {
@@ -275,12 +308,17 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     }
     for (const y of [0.35, 0.98]) F.part('box', RED, 0, FLOOR + y, D / 2 - 0.12, W - 0.5, 0.1, 0.1, K.wood);
     if (!low) for (let u = -W / 2 + 0.6; u < W / 2 - 0.4; u += 0.42) F.part('box', RED, u, FLOOR + 0.66, D / 2 - 0.12, 0.05, 0.6, 0.05, K.wood);
+    F.wall(0, 0.05, W + 0.1, D + 0.2, 0.3);
+    F.wall(0, -D / 2 + 0.17, W - 0.1, 0.32);
+    for (const e of [-1, 1]) F.wall(e * (W / 2 - 0.15), 0, 0.3, D);
+    for (let k = 0; k < n; k++) F.wall((k / (n - 1) - 0.5) * (W - 0.7), D / 2 - 0.16, 0.24, 0.24);
     for (const u of [-6, 0, 6]) { F.solid(u, 0, 3.2); NIGHT_SPOTS.porch.push(...F.point(u, 2.7, D / 2 - 0.5).toArray()); }
   }
   // three tall poles, their cloths down to the ground
   for (const [u, v, high, cloth] of [[-6.4, 3.6, 11.4, 0x2f62c0], [0.4, 1.4, 12.6, 0xb8322a], [7, 3.6, 11, 0x2f8a4a]]) {
     C.part('box', COL.white, u, 0.5, v, 1.5, 1.1, 1.5);
     C.part('box', COL.white2, u, 1.15, v, 1.15, 0.3, 1.15);
+    C.wall(u, v, 1.5, 1.5);
     C.part('cylLo', 0x7a5a3c, u, high / 2 + 0.6, v, 0.12, high, 0.12, K.wood);
     C.part('cylLo', COL.gold, u, high + 1.25, v, 0.22, 0.34, 0.22, K.gold);
     C.part('sphereLo', COL.gold, u, high + 1.55, v, 0.16, 0.2, 0.16, K.gold);
@@ -292,12 +330,15 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const z = DEEP - 0.1, drop = park.y - court.y, GATE = 4.6;
     M.base = P.y;
     C.part('box', COL.white2, 0, drop / 2 - 0.44, z + 0.2, court.w + 1, 1 - drop, 2.3);
+    C.wall(0, z + 0.2, court.w + 1, 2.3, 0.06);
     for (const e of [-1, 1]) {
       const a = GATE + 0.4, b = WIDE + 0.6, w = b - a, u = (e * (a + b)) / 2;
       C.part('box', COL.white, u, 0.45, z + 0.75, w, 1.2, 0.7);
       C.part('box', COL.maroon, u, 1.14, z + 0.75, w + 0.06, 0.2, 0.76, K.brush);
       C.part('box', COL.white, u, 1.28, z + 0.75, w + 0.12, 0.1, 0.9);
       C.part('rbox', COL.white, e * (GATE + 0.3), 0.3, z + 1.3, 1, 2.6, 2.2);
+      C.wall(u, z + 0.75, w + 0.12, 0.9);
+      C.wall(e * (GATE + 0.3), z + 1.3, 1, 2.2);
     }
     const out = steps(C, 0, GATE * 2 - 0.4, z + 1.3, 0.06, drop, 0.38);
     M.base = C.y;
@@ -305,6 +346,7 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
       C.part('box', COL.stone, e * 3.1, 0.2, z + f * 0.8, 0.62, 0.4, 0.62, K.stone);
       C.part('box', RED, e * 3.1, 2.3, z + f * 0.8, 0.36, 4.1, 0.36, K.wood);
       C.part('box', BLUE, e * 3.1, 4.05, z + f * 0.8, 1.7, 0.24, 0.42, K.wood);
+      C.wall(e * 3.1, z + f * 0.8, 0.62, 0.62);
     }
     for (const f of [-1, 1]) C.part('box', YELLOW, 0, 4.3, z + f * 0.8, 7.2, 0.3, 0.36, K.dentil);
     C.part('box', RED, 0, 4.66, z, 7.5, 0.44, 2.3, K.wood);
@@ -316,7 +358,7 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     eaves(6.92, 5.4, 2.9, 1.2);
     C.part('spire', COL.gold, 0, 7.9, z, 1.1, 1.7, 1.1, K.gold);
     NIGHT_SPOTS.porch.push(...C.point(0, 4.0, z).toArray());
-    // (nobody drives up there)
+    // (nobody drives up there; on foot it is the way in)
     for (let u = -WIDE; u <= WIDE; u += 1.1) C.solid(u, z + (Math.abs(u) < GATE ? out + 0.4 : 0.8), 0.8);
   }
   // the white wing beside the place where you park, with the museum in it
@@ -335,6 +377,7 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     group.add(picture);
     NIGHT_SPOTS.porch.push(...F.point(1.7, 2.9, D / 2 + 0.4).toArray());
     for (const u of [-6.6, -3.3, 0, 3.3, 6.6]) F.solid(u, 0, 3.7);
+    F.wall(0, 0, W, D);
     [[6.2, 0x23262a], [7.7, 0x7a1f1a]].forEach(([u, col], i) => { const b = F.point(u, 0, D / 2 + 1.5); motorbike(M, b.x, g(b.x, b.z), b.z, F.ry + 0.35, col, i); colliders.later(b.x, b.z, 0.7); });
   }
 
@@ -350,7 +393,9 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const ry = Math.atan2(g(x - 3, z) - g(x + 3, z), g(x, z - 3) - g(x, z + 3)), c = Math.cos(ry), s = Math.sin(ry);
     let low = Infinity;
     for (const u of [-w / 2, 0, w / 2]) low = Math.min(low, g(x + u * c + (d / 2) * s, z - u * s + (d / 2) * c));
-    colliders.later(x, z, house(M, () => low, x, z, ry, rnd, { w, d, floors, color }).r);
+    const hs = house(M, () => low, x, z, ry, rnd, { w, d, floors, color });
+    colliders.later(x, z, hs.r, WHEELS);
+    colliders.walls.add(x, z, ry, w + 0.18, d + 0.18, hs.roof);
   }
   {
     const [x, z] = SHRINE, F = frame(x, g(x, z) + 0.3, z, H * 0.7), { half, roof } = block(F, 5.4, 3.4, 4.4, 0.8);
@@ -359,6 +404,7 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
     door(F, half(0, 1), 0, 1.1, 1.9);
     F.part('spire', COL.gold, 0, roof - 0.05, 0, 1.2, 2, 1.2, K.gold);
     F.solid(0, 0, 3);
+    F.wall(0, 0, 5.8, 4.8);
     // flags from it down over the gorge, and from the roofs up to the rocks
     const top = F.point(0, roof + 1.6, 0), tie = (a: THREE.Vector3, tx: number, tz: number, sag = 0.03) => flags.string(a, V(tx, g(tx, tz) + 1.2, tz), sag, 0.36);
     for (const [tx, tz] of TIES) tie(top, tx, tz);
@@ -374,6 +420,9 @@ export function buildHemis(L: Layout, T: Terrain, colliders: Colliders, low: boo
   if (all) group.add(all);
   return group;
 }
+
+/** the doors of the great front, along it: to the middle temple and to the assembly hall */
+const DOORS = [-4.6, 3.2];
 
 /** the monks' houses: where they stand, width, depth, storeys, colour */
 const HOUSES: [number, number, number, number, number, number][] = [

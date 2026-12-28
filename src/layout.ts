@@ -5,6 +5,7 @@ import gpxKhardung from '../docs/reference/routes/khardung-la-road-leh-to-nubra.
 import { Polyline, resampleSmooth, smoothSeries } from './polyline';
 import { Simplex2, smoothstep, lerp } from './noise';
 import { Roads, type Branch, type Yard } from './roads';
+import { Ford } from './ford';
 
 export const H_SCALE = 25;
 export const V_SCALE = 12;
@@ -71,6 +72,8 @@ export interface Layout {
   line: Polyline;
   /** this line, and every road that branches off it */
   roads: Roads;
+  /** the stream that runs over the road before Pangong */
+  ford: Ford;
   river: Polyline;
   lake: Polyline;
   lakeHalfWidth: number;
@@ -289,14 +292,17 @@ export function buildLayout(): Layout {
     if (prev && s - sTable[k][0] < over) return lerp((here + prev[c]) / 2, here, (s - sTable[k][0]) / over);
     return here;
   };
-  const surface = (s: number): Surface => ({
-    age: column(s, 1, 1), broken: column(s, 2, 14), mended: column(s, 4, 6), centre: column(s, 5, 4), edge: column(s, 6, 4), yellow: column(s, 7, 1),
-  });
+  const surface = (s: number): Surface => {
+    const w = ford.washed(s); // (the stream has broken the tar up and taken the lines with it)
+    return {
+      age: column(s, 1, 1), broken: Math.max(column(s, 2, 14), 0.9 * w), mended: column(s, 4, 6) * (1 - w), centre: column(s, 5, 4) * (1 - w), edge: column(s, 6, 4) * (1 - w), yellow: column(s, 7, 1),
+    };
+  };
   // 0 = tar, 1 = gravel: over the pass, and in patches where the road is bad
   const dirt = (s: number) => {
     const pass = 1 - smoothstep(sKm(6), sKm(16), Math.abs(s - sChangLa));
     const patch = smoothstep(0.35, 0.6, noise.noise(s * 0.012, 9.7));
-    return Math.min(1, pass * 0.9 + patch * 0.7 * column(s, 3, 14));
+    return Math.max(Math.min(1, pass * 0.9 + patch * 0.7 * column(s, 3, 14)), 0.8 * ford.washed(s));
   };
 
   const side = khardungLa(road, noise);
@@ -305,6 +311,7 @@ export function buildLayout(): Layout {
   const S = side.road, back = (v: Float32Array, w: Float32Array) => [...v.slice(1).reverse(), ...w];
   const line = new Polyline(back(S.x, road.x), back(S.z, road.z), back(S.y, road.y), 24, -S.length);
   const roads = new Roads(line);
+  const ford = new Ford(road, lakeLevel);
   const upshi = toUpshi(roads, river, sKaru - 28);
   const sUpshi = upshi.branch.road.start + upshi.at;
   const hemis = toHemis(roads, sKaru - 50);
@@ -320,7 +327,7 @@ export function buildLayout(): Layout {
   const bounds = { x0: x0 - M, z0: z0 - M, x1: x1 + M, z1: z1 + M };
 
   return {
-    road, side, line, roads, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
+    road, side, line, roads, ford, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
     sKm, sChangLa, upshi, hemis, valleyWidth, bounds,
     dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
     surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },

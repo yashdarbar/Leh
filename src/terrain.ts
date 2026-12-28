@@ -104,6 +104,11 @@ vec2 groundRoad(vec2 xz) {
 float groundH(vec2 xz) { return groundRoad(xz).x; }
 `;
 
+/** the points of a grid (w by d, its first at ox, oz) that lie in a box */
+const within = (b: Cutting['box'], w: number, d: number, cell: number, ox: number, oz: number) => ({
+  i0: Math.max(0, Math.floor((b.x0 - ox) / cell)), j0: Math.max(0, Math.floor((b.z0 - oz) / cell)), i1: Math.min(w - 1, Math.ceil((b.x1 - ox) / cell)), j1: Math.min(d - 1, Math.ceil((b.z1 - oz) / cell)),
+});
+
 /** the ground's heights: the grid's, which fine patch covers a cell of it (-1: none), and the patches' own */
 export interface Surface { readonly heights: Float32Array; readonly patchOf: Int32Array; readonly patchH: Float32Array }
 
@@ -372,6 +377,7 @@ export class Terrain implements Surface {
     this.refine();
     this.lift(ukAt, talusAt);
     this.wear();
+    this.wash();
     const normals = this.computeNormals();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     this.buildChunks(normals, colors);
@@ -464,10 +470,6 @@ export class Terrain implements Surface {
     const { nx, nz, khardung: K, heights: H, patchOf, far: F } = this;
     const before = (this.before = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH, beds: this.floors.filter((_, k) => k % 2 === 0) });
     K.measure((x, z) => (this.inBounds(x, z) ? this.heightAt(x, z, before) : F.surface(x, z)), 60);
-    /** the points of a grid (w by d, its first at ox, oz) that lie in a box */
-    const within = (b: Cutting['box'], w: number, d: number, cell: number, ox: number, oz: number) => ({
-      i0: Math.max(0, Math.floor((b.x0 - ox) / cell)), j0: Math.max(0, Math.floor((b.z0 - oz) / cell)), i1: Math.min(w - 1, Math.ceil((b.x1 - ox) / cell)), j1: Math.min(d - 1, Math.ceil((b.z1 - oz) / cell)),
-    });
     /** a piece of such a grid of heights, lifted */
     const piece = (h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, edge?: (x: number, z: number) => [number, number]) => {
       const at = within(K.box, w, d, cell, ox, oz), { i0, j0 } = at, mx = at.i1 - i0 + 1, mz = at.j1 - j0 + 1, M = mx * mz;
@@ -564,6 +566,42 @@ export class Terrain implements Surface {
         const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, w = c.own(x, z);
         // (further out the 8 m grid's own planes, as its neighbours have them)
         P[(patchOf[k] * SV + v) * SV + u] = lerp(this.triMix(H, 1, 0, i, j, u / SUB, v / SUB), c.worn(x, z, this.heightAt(x, z, was)), w);
+      }
+    }
+    this.patchH = P;
+    this.patchR = R;
+  }
+
+  /** Let the stream before Pangong run over the road (ford.ts): its bed and its banks, the dip in the road, and the beach
+   *  ridge beside it, all in 2 m ground. */
+  private wash() {
+    const { nx, heights: H, patchOf } = this, S = SV * SV, F = this.L.ford, was: Surface = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH };
+    F.dip(this.L.road, this.L.line);
+    const land = (x: number, z: number) => F.land(x, z, this.heightAt(x, z, was), ROAD_BED, ROAD_FLAT, ROAD_OUT);
+    const at = within(F.box, nx, this.nz, CELL, this.x0, this.z0), cells: number[] = [], nr = makeNearest();
+    let count = this.patchH.length / S;
+    for (let j = at.j0; j < at.j1; j++) for (let i = at.i0; i < at.i1; i++) {
+      const k = j * nx + i, x = this.x0 + i * CELL, z = this.z0 + j * CELL;
+      let moved = false;
+      for (let v = 0; v < SV && !moved; v++) for (let u = 0; u < SV; u++) {
+        const px = x + (u / SUB) * CELL, pz = z + (v / SUB) * CELL;
+        if (Math.abs(land(px, pz) - this.heightAt(px, pz, was)) > 1e-4) { moved = true; break; }
+      }
+      if (!moved) continue;
+      if (patchOf[k] < 0) patchOf[k] = count++;
+      cells.push(k);
+    }
+    const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
+    P.set(this.patchH); R.set(this.patchR);
+    for (const k of cells) {
+      const i = k % nx, j = (k / nx) | 0;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+        const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL, o = (patchOf[k] * SV + v) * SV + u;
+        P[o] = land(x, z);
+        if (this.L.road.nearest(x, z, 40, nr)) R[o] = Math.min(R[o], nr.d);
+        // (stones may lie in the stream, but no grass grows in it: to the ground cover it is as near to the road as that)
+        R[o] = Math.min(R[o], ROAD_HALF + 0.5 + Math.max(0, F.offEdge(x, z) + 0.6));
+        if (u % SUB === 0 && v % SUB === 0) H[(j + v / SUB) * nx + i + u / SUB] = P[o];
       }
     }
     this.patchH = P;
@@ -955,6 +993,7 @@ export class Terrain implements Surface {
             // its own slope near the road, turning into the coarse grid's where they join
             let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), ...this.cuttings.map((c) => c.fine(x, z)));
             for (const c of this.crowns) near = Math.max(near, c.own(x, z));
+            near = Math.max(near, this.L.ford.own(x, z));
             const e = CELL / SUB;
             let ax = 0, ay = 1, az = 0;
             if (near > 0) {

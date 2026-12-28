@@ -12,6 +12,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 1 | Different mountains at each place | Large | Built, waiting for your look | 21 |
 | 2 | Better fields and trees | Medium | Built, waiting for your look | 11 |
 | 3 | A better road | Medium | Built, waiting for your look | 4 |
+| 25 | Fewer stars | Small | Built, waiting for your look | 34 |
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
 | 5 | Sounds of places | Medium | To do | 7 |
@@ -34,7 +35,11 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
-| 21 | Vehicles to choose from | Large | Doing: parts 1, 2 and 3 of 4 are built | 30 |
+| 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
+| 23 | A better motorcycle | Medium | Doing: step 1 of 4 is built | 32 |
+| 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
+| | **On foot** | | | |
+| 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
 **Status** is one of:
 
@@ -201,10 +206,10 @@ The road data is already in `docs/reference/routes`.
 
 ### 13. Mouse look and fullscreen
 
-- [x] A "Mouse look" button at the top right, and "Drive with mouse look" on the start page: the cursor goes away, and moving the mouse looks around with no button held. `Esc` gives the mouse back.
+- [x] The game takes the mouse when you set off: the cursor goes away and can't leave the window, and moving the mouse looks around. `Esc` lets the mouse go; a click in the game, or the "Mouse look" button at the top right, takes it back.
 - [x] A "Fullscreen" button beside it, and on the start page.
 - [x] The logbook and the photo mode get the cursor by themselves, and mouse look comes back when they close.
-- [x] Dragging to look around still works, and two old problems with it in the driver's seat are gone: right is right there too, and it no longer sticks looking to the side.
+- [x] Dragging to look around still works while the mouse is free, and two old problems with it in the driver's seat are gone: right is right there too, and it no longer sticks looking to the side.
 
 **Done when:** you find both buttons without being told, and looking around feels easy.
 
@@ -278,10 +283,43 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 - [x] Part 1: choosing a vehicle, on the start screen or with `J`.
 - [x] Part 2: a motorcycle.
 - [x] Part 3: a camper van you can sleep in.
-- [ ] Part 4: a pickup.
+- [x] Part 4: a pickup.
 - Later: a cycle.
 
 **Done when:** each one feels different to drive, and the jeep is as it was.
+
+### 23. A better motorcycle
+
+The plan agreed on 28 December 2026. One step at a time, one commit for each.
+
+- [x] Step 1: falling and getting back on. The bike always comes to rest, and `R` always gets you riding again.
+- [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner.
+- [ ] Step 3: the luggage at the back: canvas saddlebags on a steel frame, a rolled bag, a net, a small fuel can, and flags that hang like cloth.
+- [ ] Step 4: the rest of the bike: tank, seat, front mudguard, different blacks for rubber, metal and plastic, and some road dust.
+
+**Done when:** it turns as much as it leans, looks good from behind, and a fall never ends the ride.
+
+### 24. The stream over the road before Pangong
+
+- [x] The flat sheet of lake over the road becomes a real, shallow stream in a dip, and the wheels move its water.
+
+**Done when:** driving through it looks and feels like driving through water.
+
+## On foot
+
+### 22. Out of the vehicle, and into the temples
+
+The plan agreed on 28 December 2026. One step at a time, one commit for each.
+
+- [x] Step 1: the motorcycle's headlight shines on the road, not straight ahead.
+- [x] Step 2: a better helmet for the rider: chin bar, visor, peak and vents.
+- [x] Step 3: get out and walk, always seen through your own eyes. `X` to get out and back in.
+- [x] Step 4: Hemis: go inside its two halls.
+- [ ] Step 5: Thiksey: walk up, and go inside.
+- [x] Step 6: a 4x4, the double-cab pickup (part 4 of `VEHICLES.md`). Built before step 5.
+- Later, one at a time: Shey and Chemrey.
+
+**Done when:** you can stop at Hemis, walk into the great hall, and look back out of the door at the mountains.
 
 ## Built, waiting for your look
 
@@ -298,17 +336,24 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Changing a flat tyre (part of step 16): `?flat=1`
 - [ ] The new crash sound: drive into a wall or a rock, slowly and then fast
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
-- [ ] Mouse look and fullscreen (step 22): the two buttons at the top right, and dragging in the driver's seat
+- [ ] The mouse and fullscreen (step 22): click to drive, and the cursor should be gone. Then `Esc`, and a click in the game. The two buttons at the top right show while the mouse is free
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
 - [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
+- [ ] Falling off the motorcycle (step 32): `?vehicle=motorcycle`, ride into a wall or a rock, then `R`. And `X` to get off, walk away, then `R`
 - [ ] The bridge and Hemis (step 27): `?km=29`, then right at the yellow board
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road
 - [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
+- [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
+- [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides. The holes in the jacket, at the shoulders and round the gloves, must be gone too, also with `C` over the handlebar when you look to the side
+- [ ] Getting out and walking (step 31): stop anywhere and press `X`. Best at Hemis (`?km=29`, then right at the yellow board): walk up through the gate into the court. Then once at night, for the head torch, and once with the motorcycle
+- [ ] Inside Hemis (step 31): walk up to either of the two doors on the court and in. Look at the Buddha's face, the paintings and the gold, turn round and look out at the mountains, and see whether the game stutters when you come near. Then once in the evening
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
+- [ ] The stream over the road (step 33): `?km=121`, and drive on for about 90 m. Go through it slowly and fast, look back at it, and once at sunset (`&time=sunset`) and with the motorcycle
+- [ ] Fewer stars (step 34): `?time=night`, and once from the camp
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

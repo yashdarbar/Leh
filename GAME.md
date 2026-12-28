@@ -67,10 +67,11 @@ From the reference set, region by region:
 
 ### Other vehicles
 
-The jeep is the default. Others can be picked on the start screen, or with `J` when you stand still. So far there are the motorcycle and the camper van; a pickup is planned in `VEHICLES.md`.
+The jeep is the default. Others can be picked on the start screen, or with `J` when you stand still. There are the motorcycle, the camper van and the pickup (`VEHICLES.md`).
 
-- **Motorcycle:** light and quick. It leans into bends and balances itself, and its rider puts a foot down when it stops. A hard crash throws it over, and `R` picks it up. You camp beside it with the same tent.
+- **Motorcycle:** light and quick. It leans into bends and balances itself, and its rider puts a foot down when it stops. A hard crash throws it over. It slides to a stop on its side with the rider beside it, and `R` puts you back on it, facing a free way. You camp beside it with the same tent.
 - **Camper van:** heavy and slow, best on the road, and it leans in bends. You sleep inside: the roof goes up, an awning comes out and the windows are lit, so it needs no tent.
+- **Pickup:** a 4x4 with four doors, and the camping things in its open back. Longer and heavier than the jeep: steadier on bumps, but it turns wider. You camp beside it with the tent, and the tailgate comes down.
 
 ### Breakdowns and repairs
 
@@ -175,7 +176,7 @@ The first playable map, in this repo:
 - **Cameras** (`C`, `src/camera.ts`): chase, far, and the driver's seat on the right-hand side, with the dashboard in view.
   - **Framing:** the jeep rides low in the picture and the horizon lies under the middle, so the mountains and the sky get the larger part. Where the skyline stands high it looks up further, and at the big views (Shey, Thiksey, Chang La, the lake) it stands back a little.
   - **Bends:** it looks part of the way to where the road goes next, so a hairpin opens up before the jeep turns into it.
-  - **Mouse look** (`src/display.ts`): drag to look around, or press the button at the top right and the mouse turns the camera by itself until `Esc`. The button beside it makes the game fullscreen. The logbook and the photo mode take the cursor back while they are open.
+  - **Mouse look** (`src/display.ts`): the game takes the mouse when you set off, so the cursor can't leave the window, and moving the mouse turns the camera. `Esc` lets it go; a click in the game, or the button at the top right, takes it back. The button beside it makes the game fullscreen. The logbook, the map, the choice of a vehicle and the photo mode have the cursor while they are open. On a touch screen you drag to look around.
   - **Shake:** every knock from the wheels, felt at each step of the physics, moves a spring; loose ground adds a fine tremble.
 - **Buildings** (`src/kit.ts`, `src/buildmat.ts`): one shader draws plaster, wood, brushwood, gold, rubble stone, glass, paint, tin and cloth, with fine detail worked out per pixel. No photo textures are used.
   - **Houses:** walls lean in a little on a rubble-stone footing, with a brushwood band under the roof edge. Windows sit in the Ladakhi black trapezoid frame, with a lintel and dentils. The whitewash has old patches, streaks and grime at the foot, and the mud bricks show where it has chipped.
@@ -197,7 +198,7 @@ The first playable map, in this repo:
   - **The land:** a branch is cut into the finished land, and leaves level with the older road. What stands in its way is left out, and nothing else on the map moves.
   - **Where two roads meet** they are one tar: no painted line or edge runs across the mouth, and the height goes over from one road's to the other's, so a wheel feels no step.
 - **The road to Upshi** (`src/layout.ts`, `src/upshi.ts`): at Karu the road to Chang La bends left, and this one goes straight on up the Indus, 16 km on the counter. Upshi has a yard to turn round in, shops, a tea stall, houses and chortens. Behind it the road to Manali is shut by fallen rocks, and you come back the same way.
-- **The road to Hemis** (`src/layout.ts`, `src/hemis.ts`): just before the road to Upshi, this one turns right, crosses the Indus and climbs into a gorge, 7.7 km on the counter. The monastery comes in sight at the last bend. There is a yard to park in, and you come back the same way.
+- **The road to Hemis** (`src/layout.ts`, `src/hemis.ts`): just before the road to Upshi, this one turns right, crosses the Indus and climbs into a gorge, 7.7 km on the counter. The monastery comes in sight at the last bend. There is a yard to park in, and you come back the same way. On foot (`X`) you can go up to the court and into its two halls (`src/halls.ts`)
   - **The bridge:** a branch can have a span (`Branch.span`), where the land is not raised to meet it. The deck counts as ground only for a jeep that is no more than 1.5 m below it, so the river stays open underneath. A collider can have a height too: the railings stop what is on the deck, and the stone ends what is under it.
   - **Yards** (`Branch.yards`): level places cut into the land with the road, here the car park and the monastery's court.
 - **The road to Khardung La** (`src/layout.ts`, `src/khardung.ts`, `src/khardungtop.ts`): a side road from Leh, 27 km on the counter, up to 5,359 m and back the same way.
@@ -212,6 +213,7 @@ The first playable map, in this repo:
   - **The bed:** you see it through the water, bent by the ripples: pale rippled sand, with dark meadows of weed further out (pebbles in the Indus). Red is absorbed first with depth, so the turquoise shallows and the deep blue further out come from the depth itself. A moving net of sunlight (caustics) plays over the sand, and the jeep's shadow falls on it.
   - **Reflection:** a clean sky, and near the lake the real mountains.
   - **Foam:** wavelets break along the beach, white water streams down the river, and the jeep's wheels throw up rings and froth.
+  - **The stream over the road** (`src/ford.ts`, `src/fordwater.ts`, `src/splash.ts`): shortly before Pangong a shallow stream crosses the road in a dip where the tar is washed out. It is a thin, clear film over the real ground, so gravel, stones and broken tar show through it. The wheels move it: a 20 m grid of waves lies round them and is worked out as you drive, with froth that drifts off with the current and drops that fly up. So do your feet.
   - **The same colours on screen:** the bridge game shows its water through a softer curve than our finish pass, so the shader works out the colour as it looks there and undoes our curve (`UNFINISH_GLSL` in `src/post.ts`). If the grade in the finish pass changes, change that with it.
   - **Left out:** the bridge game's coral, which has no place in a Himalayan lake, and its view from under the water.
   - **Source:** the bridge game's water is a port of water-world (see Licensing).
@@ -223,8 +225,9 @@ The first playable map, in this repo:
   - **The sky:** at sunset the west goes gold and the clouds catch it. In the east the pink band and the earth's blue shadow rise.
   - **In a ridge's shade:** the picture opens up a little, as your eyes would, so you can still see the road.
 - **Night** (`src/night.ts`, `src/nightlights.ts`): the last stage, a clear full-moon night.
-  - **Sky:** the Milky Way, stars that twinkle more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
+  - **Sky:** the Milky Way, about as many stars as you would see from a really dark place, twinkling more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
+  - **Motorcycle:** its one lamp points down at the road, with almost no light above the horizon. The beam stays level when the bike leans, and turns a little into the bend.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
 - **Chang La** (`src/pass.ts`, `src/passair.ts`): the top of the pass has its own cold, which fades out some way down on both sides.
@@ -263,7 +266,7 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.
 
-Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). `K` opens the photo mode, and `J` changes the vehicle when you stand still. Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), `?weather=grey` for a grey day (`fair`, or `clear` for always the same plain day), `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right), or `?vehicle=motorcycle` (or `van`, or `jeep`) to pick a vehicle by name. Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
+Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S` `D` or the arrows (`S` brakes, then reverses), `Space` for the handbrake, `R` to get back on the road, `C` for the camera and `E` to camp in the evening or change a flat tyre (`F` turns flat tyres off). `K` opens the photo mode, `J` changes the vehicle when you stand still, and `X` gets you out to walk (`W` `A` `S` `D`, `Shift` to run) and back in when you stand beside it (`R` brings you back from anywhere: to the vehicle, or straight onto the motorcycle). Add `?q=low` or `?q=high` to force a quality tier, `?km=60` to start 60 real km down the road, `?time=sunset` to start at a time of day (`day`, `golden`, `sunset`, `dusk`, `night`, `sunrise`, `morning`), `?weather=grey` for a grey day (`fair`, or `clear` for always the same plain day), `?flat=1` to have a tyre cut as you set off (1 to 4: front left, front right, rear left, rear right), or `?vehicle=motorcycle` (or `van`, or `jeep`) to pick a vehicle by name. Press `P` to repaint the jeep (seven colours, remembered between visits), or add `?paint=0`…`?paint=6`.
 
 ## Roadmap
 

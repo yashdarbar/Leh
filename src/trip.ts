@@ -41,16 +41,17 @@ export class Trip {
     addEventListener('pointerdown', () => this.goOn());
   }
 
-  update(dt: number, jeep: Ride, s: number, off: number) {
+  /** foot: where you are, if you got out */
+  update(dt: number, jeep: Ride, s: number, off: number, foot: THREE.Vector3 | null = null) {
     const L = this.L;
     if (this.arrived) { this.since += dt; this.look(jeep); return; }
-    const g = this.leg;
+    const g = this.leg, at = foot ?? jeep.pos;
     if (jeep.speed > 0.5) { this.secs += dt; this.metres += jeep.speed * dt; g.secs += dt; g.metres += jeep.speed * dt; }
-    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(jeep.pos.y)); g.back = Math.min(g.back, L.roads.trunk(s));
+    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(at.y)); g.back = Math.min(g.back, L.roads.trunk(s));
     this.top = Math.max(this.top, jeep.speed);
-    this.high = Math.max(this.high, toRealAlt(jeep.pos.y));
+    this.high = Math.max(this.high, toRealAlt(at.y));
     for (const p of this.peaks) {
-      if (Math.abs(p.x - jeep.pos.x) > 15 || Math.abs(p.z - jeep.pos.z) > 15 || p.y - jeep.pos.y > 8) continue;
+      if (Math.abs(p.x - at.x) > 15 || Math.abs(p.z - at.z) > 15 || p.y - at.y > 8) continue;
       if (p.reached) continue;
       p.reached = true;
       savePeaks(this.peaks);
@@ -60,7 +61,7 @@ export class Trip {
     }
     const left = L.roads.apart(s, L.road.length);
     if (left > 250) this.armed = true;
-    else if (this.armed && off < 14 && left < ARRIVE) this.arrive(jeep);
+    else if (this.armed && !foot && off < 14 && left < ARRIVE) this.arrive(jeep);
   }
 
   private arrive(jeep: Ride) {

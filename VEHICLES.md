@@ -11,7 +11,7 @@ The plan for driving something other than the jeep, agreed on 27 December 2026. 
 | 1 | Choosing a vehicle | Medium | Built (waiting for your look) |
 | 2 | Motorcycle | Large | Built (waiting for your look) |
 | 3 | Camper van | Large | Built (waiting for your look) |
-| 4 | Pickup | Medium | To do |
+| 4 | Pickup | Medium | Built (waiting for your look) |
 | 5 | Cycle | Large | Later |
 
 **Status** is one of: To do, Doing, Built (waiting for your look), Done, Later.
@@ -56,9 +56,12 @@ We copy the shapes only. No brand names and no logos.
 - [x] The bike: a tall front wheel, a round lamp, a crash frame round the tank, bags at the back.
 - [x] A rider who leans with the bike and puts a foot down when it stops.
 - [x] It leans into bends and balances itself. It falls only in a hard crash, and `R` picks it up.
+- [x] A fall always ends with the bike lying still and the rider beside it. `R` puts you back on, at the nearest spot you can ride off from (28 December 2026).
 - [x] A view over the handlebar for `C`.
 - [x] Its own engine sound: one cylinder.
 - [x] One track in the dust, not two.
+- [x] Its headlight shines on the road and turns a little into the bends (added on 28 December 2026).
+- [x] The rider has a real touring helmet: chin bar, visor, peak and air vents (28 December 2026).
 - [x] Camping beside it, with the same tent. The rider gets off, sits on a stool by the stove, and sleeps in the tent.
 - [x] Test: the jeep is exactly as before.
 - [x] Measure: loading takes as long as with the jeep. The bike is a file of its own (18 kB), fetched only when you pick it.
@@ -82,7 +85,7 @@ We copy the shapes only. No brand names and no logos.
 3. The bends up to Khardung La: start in Leh and turn round, or `?km=-26` for the top. Coming down very fast, it runs off the road, and so does the jeep.
 4. Stop, and look at the foot. Then `S` to walk it back.
 5. `C` twice, for the view over the handlebar. The dial and the number plates have not been seen by anyone yet.
-6. Hit a wall fast, then press `R`.
+6. Hit a wall fast, then press `R`. You should face a free way, not the wall. Press `R` again and you are on the road.
 7. A night in camp (`E` in the evening).
 8. The sound. It has only been measured, not listened to.
 
@@ -126,10 +129,38 @@ We copy the shapes only. No brand names and no logos.
 
 ## Part 4. Pickup
 
-- [ ] The pickup: four doors and an open back.
-- [ ] Camping gear in the back: boxes, a rolled tent, water cans.
-- [ ] Longer and steadier than the jeep, and it turns wider.
-- [ ] Its own driver's view.
+- [x] The pickup: four doors and an open back. No brand names on it.
+- [x] Camping gear in the back: boxes, a rolled tent, water cans, a gas bottle, folded chairs, and a string of prayer flags over it.
+- [x] Longer and steadier than the jeep, and it turns wider.
+- [x] Its own driver's view, on the right-hand side.
+- [x] At night: the tailgate comes down, and the rolled tent and the kitchen box are gone from the back, because they stand beside it. The lantern stands on the roof, on the side of the tent.
+- [x] Its own engine sound: a diesel like the jeep's, a little smoother and deeper.
+- [x] Test: the jeep, the motorcycle and the van drive as before, and their shapes are the same.
+- [x] It is a file of its own (12 kB), fetched only when you pick it.
+
+**How it drives, next to the jeep** (from the tests):
+
+| | Pickup | Jeep |
+|---|---|---|
+| 0 to 60 km/h on tar | 5.2 s | 4.6 s |
+| 0 to 60 km/h off the road | 8.1 s | 6.3 s |
+| Top speed on tar | 137 km/h | 132 km/h |
+| Top speed off the road | 91 km/h | 103 km/h |
+| Stopping from 90 km/h | 39 m | 39 m |
+| Smallest circle, from the middle | 5.6 m | 4.3 m |
+| Shaken up and down on bumps | 5.4 m/s² | 7.1 m/s² |
+| Climbs slopes of, on tar | 46° | 52° |
+
+**Good to know:** it gets no flat tyres. Only the jeep does.
+
+**To look at:**
+
+1. Press `J` when you stand still and pick the pickup, or open the game with `?vehicle=pickup`.
+2. The pickup from all sides, and the things in its back. `P` changes its colour (seven of them).
+3. `C` twice, for the driver's view, by day and at night.
+4. A drive off the road, first with the jeep and then with the pickup: it should sit steadier. Then a hairpin: it needs more room.
+5. The night in camp: `?vehicle=pickup&time=sunset`, drive off the road to level ground, stop, and press `E`.
+6. The sound. It has only been measured, not listened to.
 
 **Done when:** you can feel the difference from the jeep.
 

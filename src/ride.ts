@@ -17,7 +17,14 @@ export interface Kind {
   spec: Spec;
   /** one of its two headlamps (the other is across from it); the light they throw: where from, and where to */
   lamp: XYZ;
-  beam: { from: XYZ; to: XYZ };
+  beam: {
+    from: XYZ; to: XYZ;
+    /** if not the jeep's: half its width (rad) and how soft its edge is, 0..1; how strong it is; and how it thins out with the
+     *  distance: 2 as from a bare bulb, less from a mirror that throws more of it far ahead */
+    cone?: [number, number]; power?: number; fade?: number;
+    /** as it shows in the air (post.ts): the cosines at its edge and where it is full, and how many lamps it comes from */
+    air?: XYZ;
+  };
   /** the soft shade under it: how wide and how long (m) */
   shade: [number, number];
   /** the two cameras behind it: how far, how high, how high they look, and how far down the picture its wheels stand (camera.ts) */
@@ -35,7 +42,7 @@ export interface Kind {
   lantern?: XYZ;
   /** you sleep in it: no tent, but an awning (`house` below). Its middle and the kitchen's place: out to the camp's side, and ahead */
   home?: { awning: [number, number]; kitchen: [number, number] };
-  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder; 2, a big slow diesel */
+  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder; 2, a big slow diesel; 3, the pickup's diesel */
   track?: number;
   motor?: number;
 }
@@ -111,13 +118,15 @@ export abstract class Ride {
   /** all that reflects the sky */
   protected envMats: THREE.MeshStandardMaterial[] = [];
   private lampK = 0;
-  private lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number } | null = null;
+  protected lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number; decay: number } | null = null;
 
   constructor(readonly kind: Kind) {
     this.phys = new Vehicle(kind.spec);
     this.vel = this.phys.v;
     this.headlight.position.set(...kind.beam.from);
     this.headlight.target.position.set(...kind.beam.to);
+    if (kind.beam.cone) [this.headlight.angle, this.headlight.penumbra] = kind.beam.cone;
+    this.headlight.decay = kind.beam.fade ?? 2;
     this.group.add(this.headlight, this.headlight.target);
     const cv = document.createElement('canvas');
     cv.width = cv.height = 64;
@@ -152,26 +161,26 @@ export abstract class Ride {
   /** k: 0 off, 1 on (night). Lit lamps run hot so they bloom; the tail lights a deep red. */
   setLamps(k: number) {
     this.lampK = k;
-    this.headlight.intensity = 1300 * k;
+    this.headlight.intensity = (this.kind.beam.power ?? 1300) * k;
     this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(0.6 + 24 * k);
   }
 
   /**
-   * The headlamps' light, lent to a lantern while they are out (from, to: in the vehicle's own frame). One more real light
+   * The headlamps' light, lent to a lantern or a head torch while they are out (from, to: in the vehicle's own frame). One more real light
    * would cost every surface in the game something, all day long. Call after setLamps, every frame, then giveBack once.
    */
-  lend(from: number[], to: number[], angle: number, intensity: number) {
+  lend(from: number[], to: number[], angle: number, intensity: number, color = 0xffb066, fade = 2) {
     const h = this.headlight;
-    this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra };
+    this.lent ??= { pos: h.position.clone(), to: h.target.position.clone(), color: h.color.clone(), angle: h.angle, penumbra: h.penumbra, decay: h.decay };
     h.position.fromArray(from); h.target.position.fromArray(to);
-    h.color.set(0xffb066);
-    h.angle = angle; h.penumbra = 0.85; h.intensity = intensity;
+    h.color.set(color);
+    h.angle = angle; h.penumbra = 0.85; h.decay = fade; h.intensity = intensity;
   }
   giveBack() {
     const h = this.headlight, o = this.lent;
     if (!o) return;
     h.position.copy(o.pos); h.target.position.copy(o.to); h.color.copy(o.color);
-    h.angle = o.angle; h.penumbra = o.penumbra;
+    h.angle = o.angle; h.penumbra = o.penumbra; h.decay = o.decay;
     this.lent = null;
   }
 
@@ -182,6 +191,8 @@ export abstract class Ride {
    *  want something else from it meanwhile) */
   get down() { return this.phys.up.dot(this.phys.ground) < 0.5; }
   readonly words: { down: string; up: string; first?: string } = { down: 'Rolled over! Press R to turn it back up', up: 'Back on its wheels' };
+  /** down, and R is pressed: where it stands again (x, z, yaw); null if there is no room for it anywhere near */
+  rise(_world: World): [number, number, number] | null { return [this.pos.x, this.pos.z, this.yaw]; }
   /** the tyres as they are seen, for the marks and the dust they leave */
   get tyres(): WheelState[] { return this.phys.wheels; }
   /** what the driver's view goes by, if the driver's head does not sit still in the body */
@@ -191,6 +202,8 @@ export abstract class Ride {
   rest(_seats: THREE.Vector3[], _fire: THREE.Vector3) {}
   sleep(_yes: boolean) {}
   ready() {}
+  /** you got out and walk about (walker.ts), or are back */
+  leave(_yes: boolean) {}
   /** for one with a home in it, every frame while the camp stands and until all is put away. side: 1 left, -1 right; how far the
    *  roof is up and the awning out, how far the door is open, how bright its lamps are, each 0..1; and how high the ground is */
   house(_side: number, _up: number, _door: number, _glow: number, _ground: (x: number, z: number) => number) {}

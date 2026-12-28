@@ -40,6 +40,8 @@ The scenery is the point of this game, so the steps that make the views better c
 | 28 | Summits with room to stand on | Small | Built, waiting for your look |
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
 | 30 | Vehicles to choose from | Large | Doing (parts 1, 2 and 3 of 4 are built, waiting for your look) |
+| 33 | The stream over the road before Pangong | Small | Built, waiting for your look |
+| 34 | Fewer stars | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -430,7 +432,13 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 - [x] **Dragging in the driver's seat goes the right way.** Dragging right used to turn the view left there, and right everywhere else.
 - [x] **The driver's seat no longer sticks looking to the side.** That happened after dragging a full circle outside, or a long way round in the seat itself.
 
-**What the browser decides:** both need a click. `Esc` always ends mouse look, and fullscreen with it. For about a second after `Esc` the browser won't take the mouse again; the game then waits and asks once more by itself. Where a browser can't do one of them, as on most phones, its button is not shown.
+**Changed on 27 December 2026, the mouse belongs to the game from the start:** you had to press a button for it, and until then the cursor could wander out of the window.
+
+- [x] The click or the key that starts the drive also takes the mouse. "Drive with mouse look" is gone from the start page: every drive is that now.
+- [x] After `Esc`, or after another window, a click anywhere in the game takes the mouse back.
+- [x] On a touch screen nothing changes: you drag to look around.
+
+**What the browser decides:** both need a click or a key. `Esc` always ends mouse look, and fullscreen with it. For about a second after `Esc` the browser won't take the mouse again; the game then waits and asks once more by itself. Where a browser can't do one of them, as on most phones, its button is not shown.
 
 **Tested without a browser** (the game's own code, with a small stand-in that keeps the browser's rules): without mouse look, each of the three cameras stood and looked as before in 14,400 frames of driving, dragging and zooming; in the driver's seat that is with the drag the other way round. Up to five full circles of dragging outside, and long drags in the seat, all come back to looking ahead. Mouse look turns the right way in all three, keeps its side when `C` changes the camera, and comes back to the middle after many turns.
 
@@ -700,6 +708,166 @@ At Karu you will choose: left to Chang La and Pangong, straight on along the Ind
 **Speed:** loading takes as long as with the jeep (about 20 s for both on a busy machine). The van's file is 13 kB to download, and only if you pick it; the game's own file is less than 1 kB bigger. The van has 13% fewer triangles to draw than the jeep, in 64 draws against 58. How fast it draws was not measured.
 
 **Files:** `src/van.ts` (the van in the game) and `src/vanmodel.ts` (what you see) are new. `src/camp.ts` has its night and `src/jeepsound.ts` its engine. Small changes in `src/ride.ts`, `src/garage.ts`, `src/main.ts`, `src/shapes.ts` and `src/jeepbody.ts`.
+
+### 31. Out of the vehicle, and into the temples
+
+The plan, step by step, is number 22 in `NEXT.md`.
+
+**Step 1, the motorcycle's headlight** (28 December 2026). The lamp pointed only 4° down with a very wide beam. About 40% of its light went above the horizon, so rock faces ahead were bright and the road was dark.
+
+- [x] It points 20° down with a beam a little narrower, and its upper edge lies 5° over the horizon. Less than 2% of its light goes above the horizon now.
+- [x] It thins out more slowly with the distance, as from a real lamp with a mirror. The road 25 m ahead is three times as bright as before, 45 m ahead five times, and the ground right in front of the wheel less than half as bright.
+- [x] It stays level when the bike leans, and turns into the bend, up to 22°. In a bend at 47 km/h your way is lit for about 20 m.
+- [x] The beam you see in the air goes the same way, and its glow comes from one lamp, not two.
+- [x] When the bike lies on its side, the lamp goes with it.
+
+**The same as before:** the jeep's and the camper van's lamps, and the lantern in camp, which borrows this lamp.
+
+**Good to know:** in a very tight hairpin the way further on is still dark, as on a real motorcycle.
+
+**Tested without a browser:** the jeep and the van, driven for 14 seconds with the old code and the new, had the same lamps and the same pose to the last digit, and so had the motorcycle's own pose. A night in camp ran through, with the lantern as it was. All 92 programs for the graphics card were accepted by this laptop's own. How it looks has not been seen by anyone yet. The speed was not measured; there is no new light and nothing more to draw.
+
+**Files:** `src/motorcycle.ts` (where the beam goes) and `src/ride.ts` (each vehicle can have a beam of its own). Small changes in `src/post.ts`, `src/main.ts`, `src/kit.ts` and `src/snowfall.ts`.
+
+**Step 2, the rider's helmet** (28 December 2026). The old one was built inside out: you looked through its near side at the inside of its far side. The visor was a strip laid over it, and the chin piece hung in the air.
+
+- [x] A closed shell, the same size as before, so it fits every pose of the rider.
+- [x] A chin bar that stands out in front, with an air vent.
+- [x] A real opening for the eyes, with a rubber edge, and the visor set back into it.
+- [x] A curved peak, screwed on at both sides, dark underneath.
+- [x] Air scoops on the brow and an outlet at the back.
+- [x] A lining that closes round the neck.
+- [x] White, with a dark band and stripes in the colour of the jacket. No brand names.
+
+**The same as before:** the view over the handlebar (`C`), and how the rider moves.
+
+**Tested without a browser:** 7,000 looks at the helmet from all round. 5 of them met an inner side, all at thin edges; with the old one it was 4,400 of 6,300. In 12 poses (riding, bends, on the pegs, thrown, walking, on the stool) and 40 seconds in camp it never runs into the body or the bike. The whole game ran on the motorcycle at sunset and at night without an error. The shape was checked in simple drawings made on this laptop, not in the game's own picture.
+
+**Speed:** not measured. The bike and its rider have 4% more triangles, and nothing new for the graphics card to learn.
+
+**Files:** `src/helmet.ts` is new. `src/rider.ts` uses it.
+
+**After step 2, holes in the rider's jacket** (28 December 2026). A sleeve is a tube, and its ends were never closed: you could see through it at the shoulder, and in a thin ring round the glove.
+
+- [x] Both sleeves are closed at the shoulder and at the glove. Nothing else of the rider moved, and the folds of the cloth are the same.
+- [x] The view over the handlebar is the same when you look ahead. When you look to the side or down, the holes in the shoulders are gone there too.
+
+**File:** `src/rider.ts`.
+
+**Step 3, get out and walk** (28 December 2026). Stop, press `X`, and you stand beside the vehicle and see through your own eyes, everywhere in the game.
+
+- [x] `W` `A` `S` `D` or the arrows walk, the mouse turns your head, `Shift` runs. You are slower uphill, backwards and in water.
+- [x] The vehicle stays where you left it, its engine and lamps off. On the motorcycle nobody sits on it, and it leans on its side stand.
+- [x] `X` beside it gets you in again, with the camera you had before. `R` brings you back beside it from anywhere, so you can't get lost or stuck.
+- [x] Buildings are solid as they really stand, not as circles: you walk along a wall, up the steps, and between pillars. At Hemis: up through the gate, round the court, into the galleries and up to the doors of the hall. (The doors open in step 4.)
+- [x] Mountainsides steeper than about 48° can't be climbed. All nine summits can be reached on foot, and count.
+- [x] Water: you wade in up to the waist and no further.
+- [x] At night the vehicle's lamps go out and you wear a head torch. The game still has only one real lamp.
+- [x] Footsteps: gravel, stone and water.
+- [x] The height, the little map, the big map, the logbook and photo mode go by where you stand. The speed, gear and rpm are put away.
+- [x] Camping, a flat tyre and another vehicle (`J`) wait until you are back in. `X` does nothing while you move, float, lie on your side, camp or change a wheel, and the game says why.
+
+**The same as before:** driving. The circles that stop a vehicle are the same, and all three vehicles drive the same test to the same millionth of a metre.
+
+**Not there:** you have no body and no shadow when you look down. The platform of the Shanti Stupa is too high to step up on.
+
+**Tested without a browser:** with all three vehicles: out and in at 84 places along all the roads, 220 runs into the walls and pillars of Hemis, runs round about 60 other buildings, and walks up all nine summits from six sides. Never inside a wall, under the ground or stuck. How it looks and feels is for you to judge.
+
+**Speed:** the walking takes about 0.03 ms a frame. The picture itself was not measured.
+
+**Files:** `src/walker.ts` (the walking) and `src/walls.ts` (walls, floors and steps) are new. The buildings' files say where their walls are.
+
+**Step 4, go inside at Hemis** (28 December 2026). Walk up to either of the two doors on the court. They open, a curtain is drawn aside, and you walk in.
+
+- [x] Real doorways, cut through the front. From inside you look back out at the court and the mountains, and in the morning the sun falls in through the door.
+- [x] The left door, the middle temple (Dukhang Barpa): the golden Buddha with blue hair, a throne before him, two stupas, two masters, books along the right wall, and a middle that rises to a gallery with windows.
+- [x] The right door, the great assembly hall (Dukhang Chenmo): the thrones, a glazed cupboard with fifteen small figures, a big drum, and a great cloth painting hanging from the rafters.
+- [x] In both: painted wooden pillars, rows of low seats with tables, cups, bells and books, hanging cloths, painted walls, and butter lamps with small flames.
+- [x] By each door a sign, "Please take off your shoes, no photos inside", and pairs of shoes. In there your steps are soft, the wind is far away, and `K` is refused.
+- [x] The light is worked out for each hall once: daylight from the door and the windows, lamplight, and what the walls throw back. It follows the time of day. No new real lamp.
+- [x] The head torch goes off inside. `R` still brings you back to your vehicle from in there.
+
+**After the real halls:** which hall is where, what stands in it, and the rule about shoes and photos come from descriptions and old travellers' pictures. **Not as there:** both are smaller, as the building is only 12 m deep, with fewer pillars and seats, and the great hall is laid out to fit. The paintings are simple ones of our own, not copies.
+
+**The same as before:** the front with its doors shut, except for the signs and the shoes. Driving: the jeep and the motorcycle drive the same test as with the old code.
+
+**Tested without a browser:** in through both doors, round both halls and out again, and 260 runs into the walls, pillars and seats of each: never in a wall, never through one. The walking test of step 3 again on all three vehicles (along the roads only with the jeep). All programs were accepted by this laptop's graphics card, on low and high. The halls were looked at in the game's own picture, drawn on this laptop by day, in the morning, at dusk and at night. Nobody has walked through them on screen yet.
+
+**Speed:** a hall is made in small bits while you come near, from 700 m: about 3.5 seconds of work for the left one and 1.2 for the right, on this laptop. Most bits take under 6 ms, the longest about 20 ms (34 ms on low), so a small stutter is possible on the last stretch of the road. After that they cost next to nothing outside. The picture inside was not measured. Starting the game takes as long as before.
+
+**Files:** new are `src/halls.ts` (doors, when they are made), `src/hall.ts` (what stands in them), `src/hallbake.ts` (the light), `src/hallmat.ts` (how it looks), `src/sculpt.ts` (the figures) and `src/paintings.ts`. The front is in `src/hemis.ts`.
+
+**Step 6, the 4x4 pickup** (28 December 2026, built before step 5). What it is, how it drives and what to look at: part 4 of `VEHICLES.md`.
+
+- [x] A pickup with four doors and an open back full of camping things, in seven colours, with its own driver's view and engine sound.
+- [x] It drives differently from the jeep: steadier on bumps, slower to pull away, and wider in turns.
+- [x] In camp the tailgate is down, and the lantern stands on its roof.
+- [x] Fix: light came into the cab at night, as a thin bright line over the dashboard. The windscreen reaches a little lower than the back edge of the bonnet, so one looked in under the bonnet and out to the lit road. A black wall closes it. Smaller gaps are closed too: the two rear corners, the seam between the doors, and the edges of the floor. Checked all round from the driver's eye.
+
+**The same as before:** the other three vehicles. They drive the same test as with the old code, and every shape of theirs is the same.
+
+**Tested without a browser:** driven by itself up to 2.5 km along the main road, the Upshi road and the Hemis road, both ways, without falling over or getting stuck. A whole night in camp, and driving on in the morning. The walking test of step 3 at Hemis and round the buildings (not along the roads). All programs were accepted by this laptop's graphics card, on low and high. It was looked at in the game's own picture, drawn on this laptop by day, at night and in camp. Nobody has driven it on screen yet.
+
+**Speed:** the picture was not measured. The pickup has fewer triangles than the jeep (206,000 against 256,000).
+
+**Files:** new are `src/pickup.ts` (how it drives) and `src/pickupmodel.ts` (its shape). Small changes in `src/garage.ts`, `src/camp.ts` and `src/jeepsound.ts`. A few helpers moved from the van's files to `src/shapes.ts`.
+
+### 32. A better motorcycle
+
+Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the rest of the bike.
+
+**Step 1, falling and getting back on** (28 December 2026).
+
+**Before:** after some falls the bike went over and over and never stopped. `R` stood it up where it lay, mostly facing the rock it had run into, so in about half of the falls off the road you were stuck at once. "Press R" was shown once and then replaced by other messages. On foot, `R` put you beside the bike and left it lying.
+
+- [x] The bike always slides to a stop on its side, and the rider sits beside it. The reason for the endless tumble: the game's body for the bike has four wheels on springs, and those came round under it and threw it up again. Now that body is brought level under the bike you see lying.
+- [x] `R Pick the bike up` is at the foot of the screen at once, and stays until you press it.
+- [x] `R` puts you in the saddle at the nearest spot with room, facing the free way that is nearest to where you were heading. Mostly that is right where the bike lies. On a mountainside it stays up there, so a climb is not lost.
+- [x] `R` again takes you to the road. So does `R` after a second fall within 5 seconds, or where there is no room, as in the lake.
+- [x] On foot, `R` puts you straight back on the motorcycle from anywhere, and picks it up if it was knocked over. `X` beside it does the same.
+- [x] `R` always answers: in camp and while changing a wheel it now says what to finish first.
+
+**The same as before:** the jeep, the van and the pickup drive the same, to the last digit, in 40 minutes of hard driving each with the old and the new code. So does the motorcycle, until it falls. For these three, `R` works as it did. The one difference: if there is no room beside the vehicle, `R` on foot now puts you in it. Before, nothing happened.
+
+**Tested without a browser:** the same 234 falls with the old and the new code, 34 of them real crashes off the road and 200 on slopes up to 52°. Old: 23 were still moving after 12 seconds. New: all came to rest, the last one after 6 seconds. After `R`, with full gas straight ahead for 4 seconds: old, 20 were stuck and 1 fell again; new, none were stuck and 11 fell again. (Nobody was steering, and now it gets away and can hit the next rock.) Also 21 falls on the bridge and 100 in or beside water. Every way of pressing `R` was tried with the real keys. Pictures were drawn of a fall on the road and on a snow slope. Nobody has played it on screen yet.
+
+**Speed:** not measured. Nothing new is drawn, and the free spot is only looked for when you press `R` (less than a thousandth of a second).
+
+**Files:** new is `src/spot.ts` (the free spot). Changes in `src/vehicle.ts`, `src/balance.ts`, `src/motorcycle.ts`, `src/ride.ts`, `src/main.ts` and `index.html`.
+
+### 33. The stream over the road before Pangong
+
+**Before** (28 December 2026)**:** shortly before the lake a flat turquoise sheet lay over the road. It was not meant to be there: the lake leaked over a low place in the land. Driving through it changed nothing but a few rings.
+
+- [x] The lake no longer leaks over the road.
+- [x] In its place a shallow stream crosses the road, about 10 m wide and 15 cm deep at most. Ladakh has many places like this, with no bridge but a dip in the road. It comes out of the gravel of a dry stream bed that was already there, runs beside the road, crosses it, and sinks into the hollow below.
+- [x] The road dips there. The water has washed out most of the tar and the painted lines, and left gravel.
+- [x] You see the real ground through the water: gravel, stones and broken tar. The water flows, wrinkles, mirrors the sky and glitters in the sun. Its edges are thin and the ground beside it is wet. Round stones stand in it, with white water behind them.
+- [x] The wheels push it aside. Waves run out from them, a trail of froth stays behind and drifts away with the current, and drops fly up. Faster means more, and the motorcycle throws up less than the others.
+- [x] On foot, your steps make waves too.
+
+**The same as before:** the lake, the Indus and all other land. Of the 1.6 million places compared, the ground differs only around the stream. Three boulders are gone, because they would have stood in it. In 40 minutes of hard driving with each vehicle only the one start in the stream itself went differently.
+
+**Tested without a browser:** each of the four vehicles 126 times through it, both ways, straight and turning, at 11 to 90 km/h: no falls, and none tipped over. Walking through it. Pictures from the game's own drawing code by day, at sunset, at dusk and at night, on high and low, from outside and from the driver's seat.
+
+**Speed:** frames per second not measured. The waves take about half a thousandth of a second per frame on the processor, and only while something moves in the water and for 9 seconds after that.
+
+**Files:** new are `src/ford.ts` (where it runs, and the dip), `src/fordwater.ts` (the water you see) and `src/splash.ts` (the drops). Changes in `src/terrain.ts`, `src/layout.ts`, `src/water.ts`, `src/props.ts` and `src/main.ts`.
+
+### 34. Fewer stars
+
+**Before** (28 December 2026)**:** about 25,000 stars stood above the horizon, nearly half of them along the Milky Way. That is five times as many as an eye can find from a really dark place (about 4,500), and it looked unreal.
+
+- [x] About 4,600 stars above the horizon now, 1,800 of them along the Milky Way.
+- [x] The fine dots painted into the Milky Way are down to a quarter as well.
+
+**The same as before:** how bright the stars are, their colours, how they twinkle, the glow of the Milky Way, the moon and the falling stars. The stars that are left are the old ones, in their old places.
+
+**Tested without a browser:** pictures from the game's own drawing code, old and new under the same clouds: at dusk and at night, on high, and at night on low. One of the new sky over the camp.
+
+**Speed:** not measured.
+
+**Files:** changes in `src/night.ts`.
 
 ---
 

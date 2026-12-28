@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Layout } from './layout';
 import { H_SCALE } from './layout';
 import type { Terrain } from './terrain';
-import type { Colliders } from './colliders';
+import { WHEELS, type Colliders } from './colliders';
 import { mulberry32 } from './noise';
 import { Merge, Flags, mat, COL, NIGHT_SPOTS, NIGHT_LATE, chorten, house, maniWall, boardPicture, signboard } from './kit';
 import { K } from './buildmat';
@@ -85,7 +85,8 @@ export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boo
       if (k % 3 !== 1) part('rbox', 0xa88a56, u, 4.0, -F * 0.45, 2.2 + rnd() * 0.8, 0.7, 1.1, K.brush, 0, 0, (rnd() - 0.5) * 0.1);
       else { part('cyl', 0x1c1d1f, u, 4.2, -F * 0.3, 0.52, 1.0, 0.52, K.tin); part('cyl', 0x1c1d1f, u, 4.73, -F * 0.3, 0.2, 0.08, 0.2, K.tin); }
     }
-    for (let u = -W / 2 + D * 0.42; u < W / 2; u += 2.4) solid(...to(Math.min(u, W / 2 - D * 0.42), 0), D * 0.5);
+    for (let u = -W / 2 + D * 0.42; u < W / 2; u += 2.4) colliders.later(...to(Math.min(u, W / 2 - D * 0.42), 0), D * 0.5, WHEELS);
+    colliders.walls.add(...to(0, 0), ry, W + 0.24, D + 0.24);
   };
   shops(-26, -9.9, COL.white, [
     { name: 'GENERAL STORE', sells: 'RICE · FLOUR · BISCUITS · TORCHES', board: '#1f5b8f', shutter: 0x3f6f86, open: true },
@@ -132,8 +133,9 @@ export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boo
   // --- the houses: two on the road, two at the back of the yard -------------------------------------
   const roofs: THREE.Vector3[] = [];
   for (const [ds, a, w, d, floors, color, turn] of [[-13.4, -10.5, 8, 5.8, 2, COL.white, 0], [-1.6, -18.6, 8, 5.6, 2, COL.white, 0.12], [17.2, -18, 8.4, 5.8, 2, COL.mud, -0.1], [43.4, -9.8, 7, 5, 1, COL.white, 0]]) {
-    const s = at(ds, a), hs = house(M, g, s.x, s.z, facing(s.yaw, a) + turn, rnd, { w, d, floors, color });
-    solid(s.x, s.z, hs.r);
+    const s = at(ds, a), ry = facing(s.yaw, a) + turn, hs = house(M, g, s.x, s.z, ry, rnd, { w, d, floors, color });
+    colliders.later(s.x, s.z, hs.r, WHEELS);
+    colliders.walls.add(s.x, s.z, ry, hs.w + 0.18, hs.d + 0.18, hs.roof);
     roofs.push(V(s.x, hs.roof + 1.3, s.z));
   }
 
