@@ -13,6 +13,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 2 | Better fields and trees | Medium | Built, waiting for your look | 11 |
 | 3 | A better road | Medium | Built, waiting for your look | 4 |
 | 25 | Fewer stars | Small | Built, waiting for your look | 34 |
+| 26 | A new start screen | Medium | Built, waiting for your look | 35 |
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
 | 5 | Sounds of places | Medium | To do | 7 |
@@ -178,7 +179,7 @@ It keeps itself in this browser, on this computer. It did not need number 7: tha
 
 - [ ] Find what takes the longest.
 - [ ] Keep the finished land on the device, so only the first visit is slow.
-- [ ] Show a view while waiting.
+- [x] Show a view while waiting (step 35).
 
 **Done when:** a second visit starts clearly faster than the first.
 
@@ -354,6 +355,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The stream over the road (step 33): `?km=121`, and drive on for about 90 m. Go through it slowly and fast, look back at it, and once at sunset (`&time=sunset`) and with the motorcycle
 - [ ] Fewer stars (step 34): `?time=night`, and once from the camp
+- [ ] The new start screen (step 35): open the game and watch it load. Then try the four vehicles, the colour and Controls, and press Drive. Once at night too (`?time=night`), and once in a small window
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

@@ -31,7 +31,7 @@ export class Display {
     canvas.addEventListener('click', (e) => this.enter(e));
     for (const b of this.fulls) {
       b.hidden = !document.fullscreenEnabled;
-      b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); this.fill(); }); // (on the start page it doesn't set off yet)
+      b.addEventListener('click', () => { b.blur(); this.fill(); });
     }
     document.addEventListener('pointerlockchange', () => this.changed());
     document.addEventListener('pointerlockerror', () => this.refused());

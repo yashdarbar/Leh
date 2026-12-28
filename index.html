@@ -47,11 +47,11 @@
       .walking #pedal, .walking #rpmbar, .walking #speed, .walking #speed + .unit, .walking #gear, .walking #gear + .unit { display: none; }
       .walking #gauges { min-width: 0; padding-left: 14px; }
       #screen { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; transition: opacity 0.4s, visibility 0.4s; }
-      #screen button, #start .also button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 9px 15px; background: var(--shade); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+      #screen button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 9px 15px; background: var(--shade); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
       #screen button { backdrop-filter: blur(6px); }
       #screen button:hover { background: rgba(14, 22, 34, 0.8); }
-      #screen button:focus-visible, #start .also button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-      #screen button[hidden], #start .also button[hidden] { display: none; }
+      #screen button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+      #screen button[hidden] { display: none; }
       #screen svg, #start .also svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
       .looking #screen, .arrived #screen, .photo #screen { opacity: 0; visibility: hidden; }
       #help { top: 64px; right: 16px; font-size: 13px; line-height: 1.7; opacity: 0; transition: opacity 0.3s; }
@@ -91,16 +91,69 @@
       @keyframes focus { 0% { opacity: 0; transform: scale(1.7); } 25% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
       .photo #title, .photo #gauges, .photo #mapbox, .photo #goal, .photo #pin, .photo #banner, .photo #msg, .photo #prompt, .photo #trip, .photo #help, .photo #credit { opacity: 0; visibility: hidden; transition: none; }
       #credit { position: fixed; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.75; text-shadow: 0 1px 2px rgba(0,0,0,0.5); pointer-events: none; white-space: nowrap; }
-      #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(31,82,173,0.55), rgba(20,30,46,0.6)); cursor: pointer; }
-      #start .card { text-align: center; max-width: 520px; max-height: 100vh; overflow: auto; padding: 28px 32px; }
-      #start h1 { margin: 0; font-size: 44px; letter-spacing: 0.04em; }
-      #start p { opacity: 0.92; line-height: 1.5; }
-      #start .go { display: inline-block; margin-top: 10px; padding: 10px 22px; border-radius: 999px; background: var(--gold); color: #2a1d06; font-weight: 800; }
-      #start.loading .go { opacity: 0.5; }
-      #start .also { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
-      #start .also button { background: rgba(255,255,255,0.18); }
-      #start .also button:hover { background: rgba(255,255,255,0.3); }
-      #start.loading .also { display: none; }
+      /* the start screen (title.ts): the lake while it loads, then what you drive, standing in Leh; along the foot the road from the side */
+      #start { --way: clamp(84px, 17vh, 150px); --edge: clamp(20px, 5vw, 96px); --foot: calc(var(--way) * 0.62 + 22px); position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 5vh, 52px) var(--edge) var(--foot); transition: opacity 0.7s, visibility 0s 0.7s; }
+      #start.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+      #start::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9, 15, 27, 0.66), rgba(9, 15, 27, 0.34) 32%, transparent 58%), linear-gradient(0deg, rgba(9, 15, 27, 0.6), transparent 38%); }
+      #start > * { position: relative; }
+      #start-lake { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; background: #22365c; opacity: 0; visibility: hidden; transition: opacity 1.4s, visibility 0s 1.4s; }
+      #start.loading #start-lake { opacity: 1; visibility: visible; }
+      #start h1 { margin: 0; line-height: 0; }
+      #start h1 svg { width: clamp(150px, min(20vw, 34vh), 330px); height: auto; fill: #fff; }
+      #start p { max-width: 20em; margin: clamp(12px, 2.4vh, 22px) 0 0; font-size: clamp(15px, 1.25vw, 19px); line-height: 1.4; text-wrap: balance; text-shadow: 0 1px 8px rgba(9, 15, 27, 0.5); }
+      #start-menu { width: min(460px, 100%); transition: opacity 0.8s 0.5s; }
+      #start.loading #start-menu { opacity: 0; visibility: hidden; }
+      #start .rides button { background: rgba(9, 15, 27, 0.5); }
+      #start .rides button:hover { background: rgba(9, 15, 27, 0.72); }
+      #start .rides button.now { background: rgba(40, 33, 20, 0.72); }
+      #start button:focus-visible, #keys button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      #start .set { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+      #start-paint { flex: 1; align-self: stretch; padding: 0 16px; border: 0; border-radius: 12px; background: rgba(9, 15, 27, 0.5); color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; transition: background 0.15s; }
+      #start-paint:hover { background: rgba(9, 15, 27, 0.72); }
+      #start-paint[hidden] { display: none; }
+      #start-paint span { display: block; font-size: 12px; opacity: 0.8; }
+      #go { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border: 0; border-radius: 12px; background: var(--gold); color: #2a1d06; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; transition: background 0.15s; }
+      #go:hover { background: #ffe19a; }
+      #go kbd { background: rgba(42, 29, 6, 0.14); font-weight: 600; }
+      #start .also { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px; }
+      #start .also button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; color: #fff; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; text-shadow: 0 1px 6px rgba(9, 15, 27, 0.6); }
+      #start .also button:hover { text-decoration: underline; text-underline-offset: 4px; }
+      #start .also button[hidden] { display: none; }
+      #start-been { opacity: 0.8; }
+      #start-status { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 15px; text-shadow: 0 1px 6px rgba(9, 15, 27, 0.6); }
+      #start-way { position: absolute; left: 0; right: 0; bottom: 0; height: var(--way); opacity: 0; transition: opacity 0.8s; pointer-events: none; }
+      #start-way.on { opacity: 1; }
+      #start-way svg { display: block; width: 100%; height: 100%; }
+      #start-way .land { fill: rgba(9, 14, 24, 0.8); }
+      #start-way .line { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+      #start-land, #start-lit, #start-lit-in { position: absolute; inset: 0; }
+      #start-lit, #start-lit-in { transition: transform 0s linear; will-change: transform; }
+      #start-lit { overflow: hidden; transform: translateX(-100%); }
+      #start-lit-in { transform: translateX(100%); }
+      #start-lit .land { fill: rgba(255, 211, 107, 0.2); }
+      #start-lit .line { stroke: var(--gold); stroke-width: 3; }
+      #start:not(.loading) #start-lit { opacity: 0; transition: opacity 1s 0.4s; }
+      #start-stops > div { position: absolute; top: calc(var(--up) * 100%); width: 0; }
+      #start-stops i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+      #start-stops b, #start-stops span { position: absolute; left: 0; transform: translateX(-50%); font-size: 13px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 5px rgba(9, 15, 27, 0.8); }
+      #start-stops b { bottom: 27px; font-weight: 600; }
+      #start-stops span { bottom: 12px; font-size: 12px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+      #start-stops .close span { display: none; }
+      #start-stops .been i { left: -5px; top: -5px; width: 10px; height: 10px; background: var(--gold); }
+      #start-stops .been b { color: var(--gold); }
+      .menu #title, .menu #gauges, .menu #mapbox, .menu #goal, .menu #pin, .menu #screen, .menu #banner, .menu #prompt, .menu #help { opacity: 0; visibility: hidden; }
+      .menu #msg { top: 22px; }
+      .menu #credit { z-index: 1; }
+      #keys { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); }
+      #keys.on { display: flex; }
+      #keys .sheet { position: relative; width: min(900px, 94vw); max-height: 92vh; overflow: auto; padding: 24px 28px 26px; border-radius: 14px; background: rgba(14, 22, 34, 0.92); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
+      #keys h2 { margin: 0 70px 0 0; font-size: 22px; line-height: 1.2; }
+      #keys .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 34px; }
+      #keys h3 { margin: 20px 0 6px; font-size: 14px; color: var(--gold); }
+      #keys dl { display: grid; grid-template-columns: 64px 1fr; gap: 7px 10px; margin: 0; font-size: 14px; line-height: 1.4; }
+      #keys dt { white-space: nowrap; }
+      #keys dd { margin: 0; }
+      #keys p { margin: 10px 0 0; font-size: 13px; opacity: 0.85; }
       .rides { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; cursor: default; }
       .rides button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 12px 6px 10px; border: 0; border-radius: 12px; background: rgba(255,255,255,0.12); color: #fff; font: inherit; cursor: pointer; transition: background 0.15s; }
       .rides button:hover { background: rgba(255,255,255,0.22); }
@@ -113,8 +166,6 @@
       .rides .now svg { fill: var(--gold); }
       .rides b { font-size: 14px; }
       .rides span { margin-top: 1px; font-size: 12px; opacity: 0.8; }
-      #start .rides { margin: 18px 0 8px; }
-      #start.loading .rides { display: none; }
       #garage { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); }
       #garage.on { display: flex; }
       #garage .sheet { position: relative; width: min(760px, 94vw); padding: 24px 28px 20px; border-radius: 14px; background: rgba(14, 22, 34, 0.88); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
@@ -125,11 +176,9 @@
       #garage .rides b { font-size: 16px; }
       #garage .rides span { font-size: 13px; }
       #garage p { margin: 16px 0 0; font-size: 13px; opacity: 0.85; }
-      #garage-close { position: absolute; top: 20px; right: 20px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
-      #garage-close:hover { background: rgba(255,255,255,0.15); }
+      #garage-close, #keys-close { position: absolute; top: 20px; right: 20px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+      #garage-close:hover, #keys-close:hover { background: rgba(255,255,255,0.15); }
       #garage-close:focus-visible { outline: 2px solid var(--gold); }
-      #start-book { display: block; margin: 16px auto 0; padding: 4px 10px; border: 0; background: none; color: #fff; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-      #start-book[hidden], #start.loading #start-book { display: none; }
       #book { --pen: #2f2a24; --faint: #7d6f5c; --rule: rgba(90, 70, 40, 0.2); --stamp: #a3362b; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); color: var(--pen); font-family: Georgia, 'Noto Serif', 'DejaVu Serif', 'Times New Roman', serif; }
       #book.on { display: flex; }
       #book .cover { position: relative; width: min(1320px, 94vw); height: min(800px, 86vh); padding: 9px; border-radius: 10px; background: #5a2e22; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
@@ -230,7 +279,26 @@
         #banner-name { font-size: 24px; }
         #screen button { padding: 10px; }
         #screen span { display: none; }
-        #start h1 { font-size: 32px; }
+      }
+      @media (max-width: 1700px) { #start-stops .close b { display: none; } }
+      @media (max-width: 1180px) { #start { --foot: calc(var(--way) + 46px); } }
+      @media (max-width: 1000px) { #start-stops > :not(.main) :not(i) { display: none; } }
+      @media (max-width: 760px) {
+        #start::before { background: linear-gradient(180deg, rgba(9, 15, 27, 0.55), transparent 38%), linear-gradient(0deg, rgba(9, 15, 27, 0.75), transparent 60%); }
+        #start-stops b { bottom: 12px; font-size: 12px; }
+        #start-stops span { display: none; }
+        #credit { font-size: 8px; }
+      }
+      @media (max-height: 640px) {
+        #start .rides i { height: 30px; margin-bottom: 4px; }
+        #start .rides button { padding: 8px 6px 7px; }
+        #start p { display: none; }
+        #go { padding: 10px 16px; }
+      }
+      @media (max-height: 480px) {
+        #start { --way: 48px; --foot: 52px; }
+        #start h1 svg { width: 110px; }
+        #start-stops b, #start-stops span { display: none; }
       }
       @media (max-width: 860px) {
         #book .pages { display: block; overflow: auto; padding-bottom: 44px; }
@@ -240,7 +308,7 @@
       }
     </style>
   </head>
-  <body>
+  <body class="menu">
     <canvas id="game"></canvas>
     <div class="panel" id="title"><b>Leh → Pangong Tso</b>via Chang La · <span id="clock">3:30 pm</span></div>
     <div class="panel" id="gauges">
@@ -299,16 +367,79 @@
       <div class="panel" id="photo-note"></div>
     </div>
     <div id="start" class="loading">
-      <div class="card panel" style="position: static; pointer-events: auto">
-        <h1>Jullay Road</h1>
-        <p>Drive the real road from Leh, along the Indus, over Chang La at 5,360 m, down to the shore of Pangong Tso.<br />The world is squeezed 25 times; the altimeter and kilometres are real.<br />Leave the road whenever you like: the jeep climbs the mountains and floats across the water.</p>
-        <p style="font-size: 13px"><kbd>W A S D</kbd> drive · <kbd>Space</kbd> handbrake · <kbd>R</kbd> back on road · <kbd>C</kbd> camera · <kbd>N</kbd> time of day · <kbd>E</kbd> camp in the evening · <kbd>G</kbd> map · <kbd>K</kbd> photo · <kbd>L</kbd> logbook · <kbd>J</kbd> change vehicle · <kbd>X</kbd> get out and walk · <kbd>B</kbd> horn · <kbd>M</kbd> sound on / off · <kbd>H</kbd> help · <kbd>Esc</kbd> free the mouse</p>
+      <img id="start-lake" src="/src/assets/pangong.webp" alt="" fetchpriority="high" />
+      <header>
+        <!-- (Fira Sans Compressed Heavy, SIL Open Font License, as a drawing) -->
+        <h1 aria-label="Jullay Road"><svg viewBox="-2.5 -69.6 277.4 180.1" aria-hidden="true"><path d="M25 -69.6H5.2V-11.7C5.2 -2.9 4.7 1.2 -2.5 4.6L2.8 18.5C13 14.5 25 8 25 -11ZM80.6 -69.6H60.8V-21.6C60.8 -15.2 59.6 -12.3 55.7 -12.3C51.7 -12.3 50.5 -15.2 50.5 -21.6V-69.6H30.7V-21C30.7 -7.4 38.6 1.9 55.7 1.9C72.8 1.9 80.6 -8.3 80.6 -21ZM106.2 -69.6H86.4V0H125.2L127.2 -15.2H106.2ZM151.2 -69.6H131.4V0H170.2L172.2 -15.2H151.2ZM207.4 0H227.3L211.2 -69.6H187.8L171.6 0H191.3L193.3 -13.8H205.4ZM195.3 -27.6 199.3 -55.7 203.4 -27.6ZM274.9 -69.6H254.9L247 -40.7L239.3 -69.6H218.7L236.9 -25.7V0H256.7V-25.8ZM42 108H68.1L51 71.7C60 66.3 62.9 57.2 62.9 48.3C62.9 30.3 52.4 20.7 29 20.7H2.3V108H27.2V76.5H29.4ZM27.2 37.6H29C34.9 37.6 37.8 40.9 37.8 48.3C37.8 56.2 35.8 59.8 29.4 59.8H27.2ZM100.7 18.1C78 18.1 66.2 33.8 66.2 64.2C66.2 95.2 78 110.5 100.7 110.5C123.4 110.5 135.3 94.7 135.3 64.2C135.3 33.2 123.4 18.1 100.7 18.1ZM100.7 35.8C107.5 35.8 109.6 43 109.6 64.2C109.6 86.2 107.9 92.9 100.7 92.9C93.8 92.9 91.9 86.2 91.9 64.2C91.9 43 93.9 35.8 100.7 35.8ZM179.6 108H204.6L184.4 20.7H155L134.7 108H159.4L162 90.7H177.1ZM164.5 73.4 169.5 38.1 174.6 73.4ZM232.1 20.7H206.6V108H233.1C254.6 108 271 98.8 271 63.9C271 26.7 252.3 20.7 232.1 20.7ZM234.9 38.1C242.5 38.1 245.7 43.4 245.7 63.9C245.7 84.4 242.8 90.4 234.5 90.4H231.5V38.1Z" /></svg></h1>
+        <p>Drive the real road from Leh to Pangong Tso, over Chang La at 5,360 m.</p>
+      </header>
+      <div id="start-way">
+        <div id="start-land"></div>
+        <div id="start-lit"><div id="start-lit-in"></div></div>
+        <div id="start-stops"></div>
+      </div>
+      <div id="start-status" role="status">Getting ready…</div>
+      <div id="start-menu">
         <div class="rides" id="start-rides" role="group" aria-label="What to drive"></div>
-        <div class="go" id="go">Building Ladakh…</div>
+        <div class="set">
+          <button id="start-paint" title="The next colour (P)"><span>Colour</span><b id="start-colour"></b></button>
+          <button id="go">Drive <kbd>Enter</kbd></button>
+        </div>
         <div class="also">
+          <button id="start-book" hidden>Logbook <span id="start-been"></span></button>
+          <button id="start-keys">Controls</button>
           <button class="do-full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
         </div>
-        <button id="start-book" hidden>Look in your logbook</button>
+      </div>
+    </div>
+    <div id="keys" role="dialog" aria-label="Controls">
+      <div class="sheet">
+        <button id="keys-close">Close</button>
+        <h2>Controls</h2>
+        <div class="groups">
+          <section>
+            <h3>Driving</h3>
+            <dl>
+              <dt><kbd>W</kbd> <kbd>↑</kbd></dt><dd>Accelerate</dd>
+              <dt><kbd>S</kbd> <kbd>↓</kbd></dt><dd>Brake, then reverse</dd>
+              <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Steer</dd>
+              <dt><kbd>Space</kbd></dt><dd>Handbrake</dd>
+              <dt><kbd>R</kbd></dt><dd>Back on the road, or back up after a fall</dd>
+              <dt><kbd>B</kbd></dt><dd>Horn</dd>
+            </dl>
+            <h3>Looking around</h3>
+            <dl>
+              <dt>Mouse</dt><dd>Look around; scroll to zoom</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Free the mouse</dd>
+              <dt><kbd>C</kbd></dt><dd>Camera: near, far, driver's seat</dd>
+            </dl>
+          </section>
+          <section>
+            <h3>On the way</h3>
+            <dl>
+              <dt><kbd>G</kbd></dt><dd>Map: pick where to go</dd>
+              <dt><kbd>K</kbd></dt><dd>Take a photo</dd>
+              <dt><kbd>L</kbd></dt><dd>Your logbook</dd>
+              <dt><kbd>X</kbd></dt><dd>Get out and walk, and back in</dd>
+              <dt><kbd>J</kbd></dt><dd>Drive something else</dd>
+              <dt><kbd>E</kbd></dt><dd>Camp in the evening, off the road</dd>
+            </dl>
+            <p>Stop first for <kbd>X</kbd>, <kbd>J</kbd> and <kbd>E</kbd>.</p>
+          </section>
+          <section>
+            <h3>Time, light and sound</h3>
+            <dl>
+              <dt><kbd>N</kbd></dt><dd>On to the next time of day</dd>
+              <dt><kbd>T</kbd></dt><dd>Stop or start the sun</dd>
+              <dt><kbd>V</kbd></dt><dd>The clear air at Pangong</dd>
+              <dt><kbd>P</kbd></dt><dd>Change the colour</dd>
+              <dt><kbd>F</kbd></dt><dd>Flat tyres on or off</dd>
+              <dt><kbd>M</kbd></dt><dd>Sound on or off</dd>
+              <dt><kbd>-</kbd> <kbd>+</kbd></dt><dd>Volume</dd>
+              <dt><kbd>H</kbd></dt><dd>These keys while you drive</dd>
+            </dl>
+          </section>
+        </div>
       </div>
     </div>
     <div id="garage" role="dialog" aria-label="Choose what to drive">
