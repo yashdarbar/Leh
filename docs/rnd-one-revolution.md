@@ -1,4 +1,4 @@
-# R&D: what Jullay Road takes from One Revolution
+# R&D: what Haven takes from One Revolution
 
 Source: `/home/yash/orca/one-revolution-3js`, from github.com/crossps/one-revolution-3js (commit 45529a2). MIT, © 2026 crossps.
 Read on 17 Dec 2026. An earlier note for another project, with lab timings on this laptop, is at

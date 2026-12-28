@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Jullay Road · Leh to Pangong</title>
+    <title>Haven · Leh to Pangong</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/src/assets/icon.svg" />
+    <link rel="apple-touch-icon" href="/src/assets/icon.png" />
     <style>
       :root { --ink: #fff; --shade: rgba(14, 22, 34, 0.55); --gold: #ffd36b; }
       * { box-sizing: border-box; }
@@ -112,7 +114,7 @@
       #start-lake { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; background: #22365c; opacity: 0; visibility: hidden; transition: opacity 1.4s, visibility 0s 1.4s; }
       #start.loading #start-lake { opacity: 1; visibility: visible; }
       #start h1 { margin: 0; line-height: 0; }
-      #start h1 svg { width: clamp(150px, min(20vw, 34vh), 330px); height: auto; fill: #fff; }
+      #start h1 svg { width: clamp(180px, min(24vw, 46vh), 400px); height: auto; fill: #fff; }
       #start p { max-width: 20em; margin: clamp(12px, 2.4vh, 22px) 0 0; font-size: clamp(15px, 1.25vw, 19px); line-height: 1.4; text-wrap: balance; text-shadow: 0 1px 8px rgba(9, 15, 27, 0.5); }
       #start-menu { width: min(460px, 100%); transition: opacity 0.8s 0.5s; }
       #start.loading #start-menu { opacity: 0; visibility: hidden; }
@@ -312,7 +314,7 @@
       }
       @media (max-height: 480px) {
         #start { --way: 48px; --foot: 52px; }
-        #start h1 svg { width: 110px; }
+        #start h1 svg { width: 150px; }
         #start-stops b, #start-stops span { display: none; }
       }
       @media (max-width: 860px) {
@@ -388,7 +390,7 @@
       <img id="start-lake" src="/src/assets/pangong.webp" alt="" fetchpriority="high" />
       <header>
         <!-- (Fira Sans Compressed Heavy, SIL Open Font License, as a drawing) -->
-        <h1 aria-label="Jullay Road"><svg viewBox="-2.5 -69.6 277.4 180.1" aria-hidden="true"><path d="M25 -69.6H5.2V-11.7C5.2 -2.9 4.7 1.2 -2.5 4.6L2.8 18.5C13 14.5 25 8 25 -11ZM80.6 -69.6H60.8V-21.6C60.8 -15.2 59.6 -12.3 55.7 -12.3C51.7 -12.3 50.5 -15.2 50.5 -21.6V-69.6H30.7V-21C30.7 -7.4 38.6 1.9 55.7 1.9C72.8 1.9 80.6 -8.3 80.6 -21ZM106.2 -69.6H86.4V0H125.2L127.2 -15.2H106.2ZM151.2 -69.6H131.4V0H170.2L172.2 -15.2H151.2ZM207.4 0H227.3L211.2 -69.6H187.8L171.6 0H191.3L193.3 -13.8H205.4ZM195.3 -27.6 199.3 -55.7 203.4 -27.6ZM274.9 -69.6H254.9L247 -40.7L239.3 -69.6H218.7L236.9 -25.7V0H256.7V-25.8ZM42 108H68.1L51 71.7C60 66.3 62.9 57.2 62.9 48.3C62.9 30.3 52.4 20.7 29 20.7H2.3V108H27.2V76.5H29.4ZM27.2 37.6H29C34.9 37.6 37.8 40.9 37.8 48.3C37.8 56.2 35.8 59.8 29.4 59.8H27.2ZM100.7 18.1C78 18.1 66.2 33.8 66.2 64.2C66.2 95.2 78 110.5 100.7 110.5C123.4 110.5 135.3 94.7 135.3 64.2C135.3 33.2 123.4 18.1 100.7 18.1ZM100.7 35.8C107.5 35.8 109.6 43 109.6 64.2C109.6 86.2 107.9 92.9 100.7 92.9C93.8 92.9 91.9 86.2 91.9 64.2C91.9 43 93.9 35.8 100.7 35.8ZM179.6 108H204.6L184.4 20.7H155L134.7 108H159.4L162 90.7H177.1ZM164.5 73.4 169.5 38.1 174.6 73.4ZM232.1 20.7H206.6V108H233.1C254.6 108 271 98.8 271 63.9C271 26.7 252.3 20.7 232.1 20.7ZM234.9 38.1C242.5 38.1 245.7 43.4 245.7 63.9C245.7 84.4 242.8 90.4 234.5 90.4H231.5V38.1Z" /></svg></h1>
+        <h1 aria-label="Haven"><svg viewBox="2.8 -69.6 250.6 69.6" aria-hidden="true"><path d="M32.2 0H52V-69.6H32.2V-43.6H22.6V-69.6H2.8V0H22.6V-28.4H32.2ZM89.8 0H109.7L93.6 -69.6H70.2L54 0H73.7L75.7 -13.8H87.8ZM77.7 -27.6 81.7 -55.7 85.8 -27.6ZM158.7 -69.6H139.4L132.6 -14L124.7 -69.6H104.9L119.3 0H145.4ZM200.4 -69.6H160.7V0H199.6V-13.9H180.5V-28.6H196.3V-42H180.5V-55.9H198.4ZM253.4 -69.6H236.7V-46.1C236.7 -33.8 238 -25.6 239.3 -17L228.7 -69.6H204.9V0H221.5V-22.4C221.5 -35.2 220 -44.9 219 -52.5L229.5 0H253.4Z" /></svg></h1>
         <p>Drive the real road from Leh to Pangong Tso, over Chang La at 5,360 m.</p>
       </header>
       <div id="start-way">
