@@ -11,7 +11,7 @@ The plan for driving something other than the jeep, agreed on 27 December 2026. 
 | 1 | Choosing a vehicle | Medium | Built (waiting for your look) |
 | 2 | Motorcycle | Large | Built (waiting for your look) |
 | 3 | Camper van | Large | Built (waiting for your look) |
-| 4 | Pickup | Medium | To do |
+| 4 | Pickup | Medium | Built (waiting for your look) |
 | 5 | Cycle | Large | Later |
 
 **Status** is one of: To do, Doing, Built (waiting for your look), Done, Later.
@@ -128,10 +128,38 @@ We copy the shapes only. No brand names and no logos.
 
 ## Part 4. Pickup
 
-- [ ] The pickup: four doors and an open back.
-- [ ] Camping gear in the back: boxes, a rolled tent, water cans.
-- [ ] Longer and steadier than the jeep, and it turns wider.
-- [ ] Its own driver's view.
+- [x] The pickup: four doors and an open back. No brand names on it.
+- [x] Camping gear in the back: boxes, a rolled tent, water cans, a gas bottle, folded chairs, and a string of prayer flags over it.
+- [x] Longer and steadier than the jeep, and it turns wider.
+- [x] Its own driver's view, on the right-hand side.
+- [x] At night: the tailgate comes down, and the rolled tent and the kitchen box are gone from the back, because they stand beside it. The lantern stands on the roof, on the side of the tent.
+- [x] Its own engine sound: a diesel like the jeep's, a little smoother and deeper.
+- [x] Test: the jeep, the motorcycle and the van drive as before, and their shapes are the same.
+- [x] It is a file of its own (12 kB), fetched only when you pick it.
+
+**How it drives, next to the jeep** (from the tests):
+
+| | Pickup | Jeep |
+|---|---|---|
+| 0 to 60 km/h on tar | 5.2 s | 4.6 s |
+| 0 to 60 km/h off the road | 8.1 s | 6.3 s |
+| Top speed on tar | 137 km/h | 132 km/h |
+| Top speed off the road | 91 km/h | 103 km/h |
+| Stopping from 90 km/h | 39 m | 39 m |
+| Smallest circle, from the middle | 5.6 m | 4.3 m |
+| Shaken up and down on bumps | 5.4 m/s² | 7.1 m/s² |
+| Climbs slopes of, on tar | 46° | 52° |
+
+**Good to know:** it gets no flat tyres. Only the jeep does.
+
+**To look at:**
+
+1. Press `J` when you stand still and pick the pickup, or open the game with `?vehicle=pickup`.
+2. The pickup from all sides, and the things in its back. `P` changes its colour (seven of them).
+3. `C` twice, for the driver's view, by day and at night.
+4. A drive off the road, first with the jeep and then with the pickup: it should sit steadier. Then a hairpin: it needs more room.
+5. The night in camp: `?vehicle=pickup&time=sunset`, drive off the road to level ground, stop, and press `E`.
+6. The sound. It has only been measured, not listened to.
 
 **Done when:** you can feel the difference from the jeep.
 

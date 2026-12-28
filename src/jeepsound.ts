@@ -11,6 +11,7 @@
 //
 // The motorcycle (SIG.motor 1) has an engine of its own, one cylinder (Single); the rest it shares with the jeep, lighter.
 // The camper van (SIG.motor 2) has a bigger, slower one of the jeep's kind: the same four cylinders, by other numbers (FOUR).
+// So has the pickup (SIG.motor 3): a little smoother and deeper than the jeep.
 //
 // This file knows nothing of the browser: sound.worklet.ts runs it on the browser's audio thread, so a slow frame
 // never makes it stutter, and it can be run and measured on its own.
@@ -37,7 +38,7 @@ export const SIG = {
   flat: 23, leak: 24, tool: 25,
   /** the gust going by, as in the grass and the flags (wind.ts): 0 in a lull, about 1 in a gust */
   gust: 26,
-  /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle), 2 a big slow diesel (the van) */
+  /** whose engine it is: 0 the jeep's, 1 one big cylinder (the motorcycle), 2 a big slow diesel (the van), 3 the pickup's diesel */
   motor: 27,
 } as const;
 export const SIGNALS = 28;
@@ -47,7 +48,7 @@ export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone
 const LEVEL = 0.8; // the whole mix
 /** a four-cylinder diesel, by its numbers */
 interface Four {
-  /** rpm: idling, and the most (the same as in jeep.ts and van.ts; not imported: that would bring the whole of three.js onto the audio thread) */
+  /** rpm: idling, and the most (the same as in jeep.ts, van.ts and pickup.ts; not imported: that would bring the whole of three.js onto the audio thread) */
   idle: number; top: number;
   /** no two cylinders are the same: how strong each is, and how much later (seconds) its puff arrives, as their pipes differ in length */
   strong: number[]; late: number[];
@@ -71,6 +72,8 @@ const FOUR: { [motor: number]: Four } = {
     blow: [1150, 2500], whistle: 1500, fan: [1, 1], crank: 235, catch: 0.72, saw: 590, flare: 620, horn: [396, 498] },
   2: { idle: 750, top: 3600, strong: [1.12, 0.9, 1.16, 0.82], late: [0, 0.0014, 0.0006, 0.002], rough: 0.13, pipe: [0.0149, 0.0036], deep: 0.72, warm: 1.5, mute: [330, 720], knock: 1.3, iron: 0.8, body: 0.76,
     blow: [1050, 1900], whistle: 1250, fan: [0.8, 1.5], crank: 195, catch: 0.9, saw: 470, flare: 480, horn: [311, 392] },
+  3: { idle: 800, top: 4100, strong: [1.08, 0.92, 1.05, 0.9], late: [0, 0.0006, 0.0003, 0.001], rough: 0.07, pipe: [0.0123, 0.003], deep: 0.9, warm: 1.12, mute: [350, 800], knock: 0.72, iron: 1.12, body: 0.9,
+    blow: [1200, 2300], whistle: 1900, fan: [1.12, 0.8], crank: 250, catch: 0.6, saw: 640, flare: 560, horn: [349, 440] },
 };
 /** the iron of the block, the knock (broad bands, or it would ring like bells); the hollow of the body and floor over the exhaust */
 const BLOCK = [[880, 1.5], [1480, 1.8], [1960, 5], [2700, 1.5], [4600, 1.2]], HOLLOW = [[140, 1.2], [290, 1.3], [520, 1.3]];

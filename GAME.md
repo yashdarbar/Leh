@@ -67,10 +67,11 @@ From the reference set, region by region:
 
 ### Other vehicles
 
-The jeep is the default. Others can be picked on the start screen, or with `J` when you stand still. So far there are the motorcycle and the camper van; a pickup is planned in `VEHICLES.md`.
+The jeep is the default. Others can be picked on the start screen, or with `J` when you stand still. There are the motorcycle, the camper van and the pickup (`VEHICLES.md`).
 
 - **Motorcycle:** light and quick. It leans into bends and balances itself, and its rider puts a foot down when it stops. A hard crash throws it over, and `R` picks it up. You camp beside it with the same tent.
 - **Camper van:** heavy and slow, best on the road, and it leans in bends. You sleep inside: the roof goes up, an awning comes out and the windows are lit, so it needs no tent.
+- **Pickup:** a 4x4 with four doors, and the camping things in its open back. Longer and heavier than the jeep: steadier on bumps, but it turns wider. You camp beside it with the tent, and the tailgate comes down.
 
 ### Breakdowns and repairs
 

@@ -42,7 +42,7 @@ export interface Kind {
   lantern?: XYZ;
   /** you sleep in it: no tent, but an awning (`house` below). Its middle and the kitchen's place: out to the camp's side, and ahead */
   home?: { awning: [number, number]; kitchen: [number, number] };
-  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder; 2, a big slow diesel */
+  /** how wide a track its tyres leave (m), if not the jeep's; and the sound of its engine (jeepsound.ts): 1, one cylinder; 2, a big slow diesel; 3, the pickup's diesel */
   track?: number;
   motor?: number;
 }

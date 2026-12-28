@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { ROUND, around, line, pad, pipe, raised, sheet, span, straight, through, type Face, type P2, type P3 } from './jeepbody';
 import { Parts, V, box, castAsOne, cyl, rb as rounded } from './parts';
-import { loft, mirrored, tint } from './shapes';
+import { inward, loft, mirrored, solid, tint } from './shapes';
 
 export type VanMats = Record<'paint' | 'top' | 'trim' | 'steel' | 'chrome' | 'glass' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'rim' | 'dash' | 'face' | 'bulb' | 'solar' | 'home' | 'cloth' | 'awning', THREE.Material>;
 
@@ -133,14 +133,6 @@ const nose: Face = (x, y) => { const p = body(ZC + 2 - Math.min(1, Math.abs(x) /
 const WALL = 0.05;
 /** the wall inside, below the windows (it stops above a wheel arch): s along the van, v up */
 const lining: Face = (s, v) => { const [x, y, z] = body(s, lerp(Math.max(FLOOR, foot(s) + 0.02), H0, v)); return [x - WALL, y, z]; };
-/** the same sheet, seen from its other side */
-function inward(g: THREE.BufferGeometry) {
-  const i = g.index!.array, n = g.attributes.normal.array;
-  for (let k = 0; k < i.length; k += 3) { const t = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = t; }
-  for (let k = 0; k < n.length; k++) n[k] *= -1;
-  return g;
-}
-
 /** a bar along the body's outline (a bumper): s along it, k round it. y: its height, h, d: half its height and depth, out: how far off */
 const bar = (y: number, h: number, d: number, out: number, s0: number): Face => (k, s) => {
   const a = body(s - 0.004, y), b = body(s + 0.004, y), p = body(s, y), q = Math.sign(s0) || 1, l = Math.hypot(b[0] - a[0], b[2] - a[2]) * q, nx = (b[2] - a[2]) / l, nz = -(b[0] - a[0]) / l, [[c, n]] = around(k, 5);
@@ -148,14 +140,6 @@ const bar = (y: number, h: number, d: number, out: number, s0: number): Face => 
   const e = Math.sqrt(1 - (1 - clamp(Math.abs(s - s0) / 0.06, 0, 1)) ** 2), o = q * (out + c * d * e);
   return [p[0] + nx * o, y + n * h * e, p[2] + nz * o];
 };
-
-/** a closed shape, turned right side out */
-function solid(g: THREE.BufferGeometry) {
-  const i = g.index!.array, [a, b, c] = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], p = g.attributes.position as THREE.BufferAttribute;
-  let v = 0;
-  for (let k = 0; k < i.length; k += 3) v += a.fromBufferAttribute(p, i[k]).dot(b.fromBufferAttribute(p, i[k + 1]).cross(c.fromBufferAttribute(p, i[k + 2])));
-  return v < 0 ? inward(g) : g;
-}
 
 // --- colours of the home ----------------------------------------------------------------------------------------
 const CREAM = 0xd8ccb0, WOOD = 0xa67a48, DARKWOOD = 0x6e4c2c, OCHRE = 0xdca552, RED = 0x8e2f22, GREY = 0x6d675e, SEAT = 0x4a3b30, MAT = 0x35312c;
@@ -623,34 +607,7 @@ export function buildAxle(half: number, m: VanMats) {
   return g;
 }
 
-// --- the dials ------------------------------------------------------------------------------------------------------------
-/** the angle a dial's hand stands at, for 0..1 of its scale (0 is straight up) */
-export const swing = (k: number) => 2.3 - 4.6 * clamp(k, 0, 1);
-/** the two dials side by side: revs (their full scale and the red), and speed */
-export function dialsTexture(full: number, red: number, speed: number) {
-  const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 256;
-  const c = cv.getContext('2d')!;
-  c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, 512, 256);
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  const dial = (x0: number, end: number, step: number, every: number, what: (v: number) => string, name: string) => {
-    for (let v = 0, k = 0; v <= end + 1e-6; v += step, k++) {
-      const a = -Math.PI / 2 - swing(v / end), big = k % every === 0, x = Math.cos(a), y = Math.sin(a), r = big ? 94 : 103;
-      c.lineWidth = big ? 5 : 3; c.beginPath(); c.moveTo(x0 + x * r, 128 + y * r); c.lineTo(x0 + x * 114, 128 + y * 114); c.stroke();
-      if (big) c.fillText(what(v), x0 + x * 72, 128 + y * 72);
-    }
-    c.font = '18px Arial, sans-serif'; c.fillText(name, x0, 182);
-  };
-  c.strokeStyle = '#c23a1e'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 109, -Math.PI / 2 - swing(red / full), -Math.PI / 2 - swing(1)); c.stroke();
-  c.strokeStyle = c.fillStyle = '#efece2';
-  c.font = 'bold 32px Arial, sans-serif'; dial(128, full, 500, 2, (v) => String(v / 1000), 'x1000');
-  c.font = 'bold 28px Arial, sans-serif'; dial(384, speed, 10, 2, String, 'km/h');
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
+// --- the roof's panel -------------------------------------------------------------------------------------------------------
 /** the panel on the roof that makes electricity: dark cells between thin silver lines */
 export function solarTexture() {
   const cv = document.createElement('canvas');

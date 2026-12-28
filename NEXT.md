@@ -280,7 +280,7 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 - [x] Part 1: choosing a vehicle, on the start screen or with `J`.
 - [x] Part 2: a motorcycle.
 - [x] Part 3: a camper van you can sleep in.
-- [ ] Part 4: a pickup.
+- [x] Part 4: a pickup.
 - Later: a cycle.
 
 **Done when:** each one feels different to drive, and the jeep is as it was.
@@ -296,7 +296,7 @@ The plan agreed on 28 December 2026. One step at a time, one commit for each.
 - [x] Step 3: get out and walk, always seen through your own eyes. `X` to get out and back in.
 - [x] Step 4: Hemis: go inside its two halls.
 - [ ] Step 5: Thiksey: walk up, and go inside.
-- [ ] Step 6: a 4x4, the double-cab pickup (part 4 of `VEHICLES.md`).
+- [x] Step 6: a 4x4, the double-cab pickup (part 4 of `VEHICLES.md`). Built before step 5.
 - Later, one at a time: Shey and Chemrey.
 
 **Done when:** you can stop at Hemis, walk into the great hall, and look back out of the door at the mountains.

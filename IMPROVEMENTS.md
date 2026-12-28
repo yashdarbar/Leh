@@ -795,6 +795,20 @@ The plan, step by step, is number 22 in `NEXT.md`.
 
 **Files:** new are `src/halls.ts` (doors, when they are made), `src/hall.ts` (what stands in them), `src/hallbake.ts` (the light), `src/hallmat.ts` (how it looks), `src/sculpt.ts` (the figures) and `src/paintings.ts`. The front is in `src/hemis.ts`.
 
+**Step 6, the 4x4 pickup** (28 December 2026, built before step 5). What it is, how it drives and what to look at: part 4 of `VEHICLES.md`.
+
+- [x] A pickup with four doors and an open back full of camping things, in seven colours, with its own driver's view and engine sound.
+- [x] It drives differently from the jeep: steadier on bumps, slower to pull away, and wider in turns.
+- [x] In camp the tailgate is down, and the lantern stands on its roof.
+
+**The same as before:** the other three vehicles. They drive the same test as with the old code, and every shape of theirs is the same.
+
+**Tested without a browser:** driven by itself up to 2.5 km along the main road, the Upshi road and the Hemis road, both ways, without falling over or getting stuck. A whole night in camp, and driving on in the morning. The walking test of step 3 at Hemis and round the buildings (not along the roads). All programs were accepted by this laptop's graphics card, on low and high. It was looked at in the game's own picture, drawn on this laptop by day, at night and in camp. Nobody has driven it on screen yet.
+
+**Speed:** the picture was not measured. The pickup has fewer triangles than the jeep (206,000 against 256,000).
+
+**Files:** new are `src/pickup.ts` (how it drives) and `src/pickupmodel.ts` (its shape). Small changes in `src/garage.ts`, `src/camp.ts` and `src/jeepsound.ts`. A few helpers moved from the van's files to `src/shapes.ts`.
+
 ---
 
 ## Part 4: bigger
