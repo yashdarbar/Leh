@@ -11,8 +11,12 @@ export class Hud {
   private banner = $('banner');
   private bannerName = $('banner-name');
   private bannerSub = $('banner-sub');
+  private countBox = $('count');
+  private countLines = ['count-over', 'count-main', 'count-sub'].map($);
+  private countWas = '';
   private msg = $('msg');
   private gear = $('gear');
+  private gearRow = $('gears-row');
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
   private rpmText = $('rpm');
   private pedal = $('pedal').firstElementChild as HTMLElement;
@@ -103,6 +107,17 @@ export class Hud {
     this.bannerTimer = 4.5;
   }
 
+  /** midnight at the top (midnight.ts): a small line, a big one and another small one, until it is told otherwise (null: nothing) */
+  count(lines: [string, string, string] | null) {
+    const now = lines ? lines.join('\n') : '';
+    if (now === this.countWas) return;
+    this.countWas = now;
+    this.countBox.classList.toggle('on', !!lines);
+    if (!lines) return; // (it fades out with its words still on it)
+    lines.forEach((l, i) => { this.countLines[i].textContent = l; });
+    this.countBox.classList.toggle('number', lines[1].length < 3);
+  }
+
   /** nothing is being said just now */
   get quiet() { return this.msgTimer <= 0 && this.bannerTimer <= 0; }
 
@@ -146,6 +161,16 @@ export class Hud {
     this.rpmBar.style.background = rpm > red ? '#ff5a3c' : 'var(--gold)';
     this.pedal.style.transform = `scaleY(${(brake > 0.02 ? brake : gas).toFixed(2)})`;
     this.pedal.style.background = brake > 0.02 ? '#ff5a3c' : 'var(--gold)';
+  }
+
+  /** all the gears it has, and how high it may go (gears.ts) */
+  gears(all: number, most: number) {
+    this.gearRow.replaceChildren(...Array.from({ length: all }, (_, i) => {
+      const g = document.createElement('i');
+      g.textContent = String(i + 1);
+      g.className = i + 1 === most ? 'most' : i + 1 > most ? 'over' : '';
+      return g;
+    }));
   }
 
   /** the page is only touched some ten times a second: every change to it costs the browser a layout and a repaint */

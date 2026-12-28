@@ -34,12 +34,13 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 17 | Side roads: Khardung La | Large | Built, waiting for your look | 25 |
 | 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: parts 1 to 3 of 4 are built | 27 |
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
-| 27 | New Year 2027 on a mountain above Pangong | Large | Doing: steps 1 to 3 of 6 are built | 36, 37, 38 |
+| 27 | New Year 2027 on a mountain above Pangong | Large | Doing: steps 1 to 4 of 6 are built | 36, 37, 38, 39 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
 | 23 | A better motorcycle | Medium | Doing: step 1 of 4 is built | 32 |
 | 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
+| 28 | Choosing the highest gear | Medium | Built, waiting for your look | 40 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -274,7 +275,7 @@ The whole plan is in `NEWYEAR.md`. One step at a time, one commit for each.
 - [x] Step 1: the trail from Spangmik to the top, a place to stop, and a level yard.
 - [x] Step 2: ice, mud, stones and snow.
 - [x] Step 3: the top: sign, lights and gifts.
-- [ ] Step 4: midnight.
+- [x] Step 4: midnight: the countdown and the fireworks. (The fire balls on ropes wait: they need people.)
 - [ ] Step 5: camp and the first sunrise.
 - [ ] Step 6: a button on the start screen.
 
@@ -319,6 +320,12 @@ The plan agreed on 28 December 2026. One step at a time, one commit for each.
 - [x] The flat sheet of lake over the road becomes a real, shallow stream in a dip, and the wheels move its water.
 
 **Done when:** driving through it looks and feels like driving through water.
+
+### 28. Choosing the highest gear
+
+- [x] `Q` and `Z`, or a number, set how high the gearbox may go, and so how fast you drive. You start in gear 3, at about 50 km/h.
+
+**Done when:** you can hold `W` and look at the mountains.
 
 ## On foot
 
@@ -373,6 +380,8 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The trail above Spangmik (step 36): `?km=134`, and drive on to the yellow board on the right. Up to the top, back down, and once at sunset (`&time=sunset`). Stop at the brown sign near the top
 - [ ] Its ice, mud, stones and snow (step 37): the same drive, and listen as well. Brake once on the ice at the first level stretch, and once in the snow. Then at night (`&time=night`) for the lanterns, and once with the motorcycle (`&vehicle=motorcycle`)
 - [ ] The New Year party at the top (step 38): `?km=134&time=sunset`, up the trail to the yard. Get out with `X`, open the five gifts with `E`, look into the tea tent, and go up to the pile of stones. Then at night (`&time=night`), and look up at the lights from the road in Spangmik
+- [ ] Midnight at the party (step 39): `?km=134&time=sunset`, up to the yard, press `N` and look out over the lake. Then the same once in a camp up there (`E`), and listen as well
+- [ ] Choosing the highest gear (step 40): hold `W` and look around, then press `Q`, `Z`, `1` to `5` and `0`. Once down a long slope (`?km=67`, on from Chang La), and once with the motorcycle
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

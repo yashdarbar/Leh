@@ -46,6 +46,8 @@ The scenery is the point of this game, so the steps that make the views better c
 | 36 | New Year 2027 on a mountain above Pangong | Large | Doing (step 1 of 6 is built, waiting for your look) |
 | 37 | Ice, mud, stones and snow on the trail | Large | Built (waiting for your look) |
 | 38 | The New Year party at the top | Large | Built (waiting for your look) |
+| 39 | Midnight at the party | Medium | Built (waiting for your look) |
+| 40 | Choosing the highest gear | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -976,6 +978,66 @@ Step 3 of `NEWYEAR.md`.
 **Speed:** not measured. The party is about 115,000 triangles with its stones, and they are only drawn while it is in view. No real lamp was added.
 
 **Files:** new `src/party.ts`. Small changes in `src/props.ts`, `src/main.ts`, `src/pass.ts` and `src/trailmarks.ts`.
+
+### 39. Midnight at the party
+
+Step 4 of `NEWYEAR.md`.
+
+**Before** (29 December 2026)**:** the party stood at the top, and the night went by as on every other night.
+
+- [x] **The countdown:** the last ten seconds, big on the screen, while you are in the yard: in what you drive, on foot or in camp.
+- [x] **The greeting:** "Happy New Year 2027", for nine seconds.
+- [x] **The fireworks:** 38 small ones in 36 seconds, in five colours and gold. Most go up from the slope below the yard and burst out over the lake, 16 to 36 m across. A few come from the shore at Spangmik, far below.
+- [x] **Their light:** each one lights up the snow, the stones and the tents for a moment, from where it is.
+- [x] **Their sound:** a hiss on the way up, the bang, and the crackle of the gold ones. It comes later the further off they are, and from the side they are on.
+- [x] **Getting there in time:** `N` at the top goes to the last ten seconds. If you are on the trail late in the night, the clock goes slower until you are up.
+- [x] **Camping:** at the top, `E` stays up until midnight, and later sleeps until sunrise. The camera turns to the lake for the fireworks and keeps out of the party's tents. Camps elsewhere are as before.
+
+**What is not built:** the fire balls on ropes (Metho). They need people to swing them.
+
+**Tested without a browser** (the game's own code)**:**
+- One show each night at the top: by waiting, with `N`, with the sun stopped, on foot, in camp and with all four vehicles. The next night there is one again.
+- None in Spangmik or in a camp elsewhere, and none if you drive away before midnight.
+- Up the trail at a slow 18 km/h, starting at 9 pm from 400 m along it: at the top in time for the whole countdown.
+- `N` during the show goes on to the sunrise and stops the fireworks. `E` says that you can camp when they are over. Photo mode holds them still, with no noise, and then they go on.
+- The jeep and the motorcycle, driven hard from 60 places: exactly the same as before. With no fireworks in the air, the picture is the same as before.
+- All the drawing code compiles on this laptop, on high and low. The show was checked in pictures from the yard, from behind the motorcycle and from a camp with each vehicle.
+
+**Speed:** not measured. The fireworks are only drawn while they burn. No real lamp was added.
+
+**Files:** new `src/midnight.ts` and `src/fireworks.ts`. Changes in `src/camp.ts`, `src/clock.ts`, `src/hud.ts`, `src/light.ts`, `src/sound.ts`, `src/jeepsound.ts`, `src/main.ts` and `index.html`.
+
+### 40. Choosing the highest gear
+
+**Before** (29 December 2026)**:** holding `W` always ended at full speed, 108 to 137 km/h, which is too fast to look around.
+
+- [x] **You choose the highest gear.** The gearbox still changes by itself, but no higher than that, and in that gear it keeps its speed.
+- [x] **The keys:** `Q` is one gear up and `Z` one down. `1` to `5` go straight to a gear (`6` too on the motorcycle). `0` is all gears, as before.
+- [x] **On the screen:** a row of numbers under the gear, with the chosen one in gold. A short message says how fast it goes.
+- [x] **You start in gear 3.** Each vehicle remembers its own gear, also for the next time you play.
+- [x] **Downhill** the engine holds the speed too. On a steep slope or on ice, after a fast run, that takes a while: use the brake.
+- [x] **Climbing** is as before: it still goes down to the low range by itself.
+
+Speed on the flat with `W` held, in km/h:
+
+| Highest gear | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Jeep | 24 | 38 | 53 | 71 | 132 | |
+| Pickup | 22 | 35 | 50 | 69 | 137 | |
+| Camper van | 19 | 32 | 47 | 65 | 108 | |
+| Motorcycle | 33 | 48 | 64 | 79 | 93 | 129 |
+
+**Tested without a browser** (the game's own code)**:**
+- The keys with all four vehicles. They do nothing on foot, in camp, in the map, the logbook and photo mode, or with Ctrl.
+- With all gears, all four vehicles driven hard from 60 places: exactly the same as before.
+- In gear 3 down a 9% slope the speed stays within 3 km/h of the flat, and down 16% within 4.
+- A much lower gear at full speed, straight on and in a bend, on tarmac, gravel, snow and ice: nothing falls over, and the tail swings out no more than it did before when you let go of the pedal.
+- In gear 3 along the first 1.5 km of the main road, and on the roads to Upshi and Hemis, both ways: always on the road.
+- The trail above Spangmik: in gear 1 or 2 the test driver stays on it, but for the motorcycle, which leaves it at two bends in gear 2. In gear 3 it goes off on the way down, as it did before.
+
+**Speed of the picture:** not measured. Nothing new is drawn but the row of numbers.
+
+**Files:** new `src/gears.ts`. Changes in `src/vehicle.ts`, `src/balance.ts`, `src/pickup.ts`, `src/van.ts`, `src/hud.ts`, `src/main.ts` and `index.html`.
 
 ---
 

@@ -14,6 +14,7 @@ import { Dust, LandDust } from './dust';
 import type { Ground, World, Controls } from './vehicle';
 import type { Ride } from './ride';
 import { Garage } from './garage';
+import { Gears } from './gears';
 import { ChaseCam } from './camera';
 import { Display } from './display';
 import { Hud } from './hud';
@@ -31,6 +32,7 @@ import { Walker } from './walker';
 import { Halls } from './halls';
 import { TAP } from './jeepsound';
 import { Camp } from './camp';
+import { Midnight } from './midnight';
 import { Flat } from './flat';
 import { Photo } from './photo';
 import { BigMap } from './bigmap';
@@ -257,6 +259,9 @@ async function init() {
 
   const chase = new ChaseCam(camera, canvas);
   const hud = new Hud(L);
+  /** how high the gearbox may go (Q, Z and the numbers) */
+  const gears = new Gears(hud);
+  gears.take(jeep);
   // the buttons for the mouse and the whole screen (the logbook and the photo mode need the cursor back while they are open)
   const display = new Display(canvas, chase, (text, secs) => hud.message(text, secs));
   const gTmp: Ground = { h: 0, road: false, water: 0, dirt: 0 };
@@ -319,6 +324,7 @@ async function init() {
       if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
       return;
     }
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && started && !trip.arrived && !walker.on && !camp.on && !flat.on && gears.key(e.code)) return;
     if (e.code === 'KeyM' && !e.repeat) hud.message(sound.toggleMute());
     if (!e.ctrlKey && !e.metaKey) { // (with Ctrl they zoom the page)
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') hud.message(sound.louder(-0.1));
@@ -328,7 +334,7 @@ async function init() {
     if (e.code === 'KeyC' && !walker.on) chase.cycle();
     if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH') hud.toggleHelp();
-    if (e.code === 'KeyN') hud.message(day.next());
+    if (e.code === 'KeyN') hud.message(midnight.soon() ?? day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
     if (e.code === 'KeyP') repaint();
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
@@ -380,6 +386,10 @@ async function init() {
   hud.drawMap(peaks);
   const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud);
   scene.add(camp.group);
+  // New Year at the party on top of the mountain above Spangmik
+  const midnight = new Midnight(L, T, low, day, hud);
+  scene.add(midnight.fireworks.group);
+  camp.midnight = midnight;
   // flat tyres (flat.ts); ?flat=1..4 cuts that one as soon as you are on your way, to try it
   const flat = new Flat(world, colliders, props.scatter, jeep, day, chase, hud, sound);
   scene.add(flat.work);
@@ -424,6 +434,7 @@ async function init() {
     lamps(post.lampOn);
     camp.jeep = jeep;
     flat.take(jeep);
+    gears.take(jeep);
     skids.reset();
     chase.cut();
     post.upscale.cut();
@@ -506,7 +517,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -574,6 +585,7 @@ async function init() {
     jeep.syncObject();
     // out of its depth: it floats
     if (jeep.phys.afloat > 0.9) { if (!afloat) hud.message('Afloat! W and S paddle, A and D steer'); afloat = true; } else if (jeep.phys.afloat < 0.1) afloat = false;
+    gears.update(dt, ctl.throttle > 0);
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
@@ -631,7 +643,8 @@ async function init() {
     halls.update(dt, me(), walker.on);
     shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived && !walker.on;
-    camp.update(dt, open && !flat.busy);
+    midnight.update(dt, t, me(), camp.on);
+    camp.update(dt, open && !flat.busy, t);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyE'));
 
@@ -652,6 +665,8 @@ async function init() {
     }
     sound.horn = started && !walker.on && keys.has('KeyB');
     sound.engine = !camp.quiet && !flat.on && !walker.on;
+    const bang = midnight.fireworks.heard(t, camera);
+    if (bang) sound.bang(bang);
     sound.update(jeep, ctl, toRealAlt(at.y), camera, walker.on ? !!halls.inside : chase.mode === 2 && !jeep.kind.open);
 
     // where are we on the road: place banners and the HUD
@@ -688,6 +703,7 @@ async function init() {
     hidden.update(camera.position);
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
+    midnight.fireworks.update(t, camera, post.height);
     cover.update(t, camera);
     stops.update(camera.position);
 

@@ -11,6 +11,8 @@ const SECS = [270, 210, 150, 70, 200, 90, 110, 130, 260];
 const HOURS = [15.5, 17.75, 18.85, 19.5, 21, 29, 29.8, 31.2, 33.5, 39.5];
 /** the time of day (in stages) at the first sight of the lake, and the end of the road */
 const AT_LAKE = 1.75, LAKE = 0.9;
+/** midnight, in stages */
+export const MIDNIGHT = 4 + (24 - HOURS[4]) / (HOURS[5] - HOURS[4]);
 
 export class Clock {
   /** the time of day, in stages (daytime.ts), 0 to DAY_LENGTH */
@@ -18,6 +20,8 @@ export class Clock {
   stopped = localStorage.getItem('jullay.sun') === 'stopped';
   /** the camp sits under the stars (camp.ts): no time passes until it says so */
   held = false;
+  /** how fast it goes, against its own pace (midnight.ts) */
+  ease = 1;
   /** N was pressed, or the camp's night goes by: it slides on to this stage, so many stages a second (0: N's own pace) */
   private to: number | null = null;
   private pace = 0;
@@ -27,6 +31,10 @@ export class Clock {
   constructor(time: number, trip: boolean) { this.time = time; this.trip = trip; }
 
   get sliding() { return this.to !== null; }
+  /** how long until midnight at the clock's own pace (s); less than nothing once it has passed */
+  get toMidnight() { return (MIDNIGHT - this.time) * this.perStage; }
+  /** the seconds it has for the stage midnight is in, from nightfall to dawn */
+  readonly perStage = SECS[4];
 
   /** on to the next stage; returns its name */
   next() {
@@ -38,6 +46,9 @@ export class Clock {
     this.trip = false;
     return STAGES[k % DAY_LENGTH];
   }
+
+  /** on to midnight, at the pace it has by itself, whether it stands still or not */
+  strike() { this.runTo(MIDNIGHT + 1e-4, 1 / SECS[4]); }
 
   /** run on to this stage, tomorrow's if today's has passed */
   runTo(stage: number, pace = 0) {
@@ -66,7 +77,7 @@ export class Clock {
         k *= clamp(1 + 3.5 * (want - this.time), 0.15, 2.5);
         if (this.time >= 2) this.trip = false;
       }
-      this.time += dt * k;
+      this.time += dt * k * this.ease;
     }
     if (this.time >= DAY_LENGTH) { this.time -= DAY_LENGTH; if (this.to !== null) this.to -= DAY_LENGTH; }
     return true;

@@ -2,7 +2,7 @@
 
 The plan for a New Year party on top of a mountain above Pangong, written on 28 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it.
 
-**So far:** steps 1 to 3 are built and wait for your look. The party stands at the top. Nothing happens at midnight yet.
+**So far:** steps 1 to 4 are built and wait for your look. The party stands at the top, and at midnight there are a countdown and fireworks.
 
 ## The steps
 
@@ -11,13 +11,13 @@ The plan for a New Year party on top of a mountain above Pangong, written on 28 
 | 1 | The trail and the land | Large | Built (waiting for your look) |
 | 2 | Ice, mud, stones and snow | Large | Built (waiting for your look) |
 | 3 | The top: sign, lights, gifts | Large | Built (waiting for your look) |
-| 4 | Midnight: countdown and fireworks | Medium | To do |
+| 4 | Midnight: countdown and fireworks | Medium | Built (waiting for your look) |
 | 5 | Camp and the first sunrise | Small | To do |
 | 6 | A button on the start screen | Small | To do |
 
 **Status** is one of: To do, Doing, Built (waiting for your look), Done, Later.
 
-You can already drive up and see the party.
+You can already drive up, see the party and wait for midnight.
 
 ## The idea
 
@@ -97,12 +97,14 @@ The lights come on at sunset and go out in the morning.
 
 ## Step 4: midnight
 
-- [ ] A countdown at the top, on the game's own clock
-- [ ] Small fireworks over the lake, with their light on the snow, and the sound a moment later
-- [ ] Fire balls swung on ropes. This is Metho, which people in Ladakh do on the evening before Losar. They need people to swing them, so this waits for your choice below
-- [ ] "Happy New Year 2027" on the screen
+- [x] A countdown at the top, on the game's own clock: the last ten seconds
+- [x] Small fireworks over the lake, with their light on the snow, and the sound a moment later. They last 36 seconds. A few more go up from the shore at Spangmik
+- [ ] Fire balls swung on ropes. This is Metho, which people in Ladakh do on the evening before Losar. They need people to swing them, so this waits for your choice below. **Not built**
+- [x] "Happy New Year 2027" on the screen
 
 **Done when** it happens once each night while you are at the top, and never anywhere else.
+
+**How to look at it:** `?km=134&time=sunset`, up the trail and into the yard. Then press `N`: it goes straight to the last ten seconds. Or wait for it. If you are still on the trail when the night gets late, the clock goes slower, so that you can be there in time. With a camp at the top, `E` stays up until midnight, and `E` after the fireworks sleeps until sunrise. What was tested is in step 39 of `IMPROVEMENTS.md`.
 
 ## Step 5: camp and the first sunrise
 
@@ -168,6 +170,7 @@ The trail is `aboveSpangmik` in `src/layout.ts`: a list of corners, each with it
 - Grip and drag are set in `src/vehicle.ts` (`gripOf`): gravel 0.72, stones 0.66, mud 0.5, snow 0.42, ice 0.2.
 - The flags, lanterns and piles of stones are in `src/trailmarks.ts`. The lanterns glow by way of `src/nightlights.ts`.
 - The party is in `src/party.ts`. Its places are counted from the middle of the yard. `found` holds the gifts that were opened, for the logbook page in step 5.
+- Midnight is in `src/midnight.ts` (who sees it, the countdown, the clock that waits) and `src/fireworks.ts` (the fireworks themselves). Which one goes up when is the list in `programme`. Their light on the land is `flash` in `src/light.ts`: no real lamp.
 - Its lights are not real lamps. The light on the snow and on the stones is worked out once, when the game loads. The fire uses the one glow the tea stall at Chang La has (`uStall`), while you are within 260 m of it.
 
 ## Where the facts come from
