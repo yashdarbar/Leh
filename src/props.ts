@@ -21,6 +21,7 @@ import { atNight } from './daytime';
 import { tentCloth } from './camp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
+import { buildTrailMarks } from './trailmarks';
 import { buildUpshi } from './upshi';
 import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
@@ -587,7 +588,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   // --- boulders on the valley floors and scree ----------------------------------
   const spots = passSpots(L);
   const rockGeos = makeRocks(3, low ? 1 : 2);
-  const stoneGeos = makeRocks(2, 0);
+  const stoneGeos = makeRocks(2, 0), PALE = new THREE.Color(0.4, 0.37, 0.34);
   const noise = new Simplex2(4);
   const tint = new THREE.Color();
   let solid = (x: number, z: number, r: number) => colliders.add(x, z, r);
@@ -729,6 +730,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     group.add(buildUpshi(L, T, colliders, low, material, flags, lying, plant));
     group.add(buildHemis(L, T, colliders, low, material, flags, plant));
     for (const b of L.roads.branches) if (b.rough) edgeStones(b);
+    group.add(buildTrailMarks(L, T, colliders, low, material, flags, lying, (m, shade) => scatter.add(stoneGeos[shade < 0.5 ? 0 : 1], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).lerp(PALE, 0.65).multiplyScalar(0.8 + 0.4 * ((shade * 31) % 1)), 60)));
     scatter.keepOff = keepOff;
   }
   /** Rocks rolled to the edge of a rough trail, and of the yard at its end, wherever the ground falls away beside it. */

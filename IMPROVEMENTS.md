@@ -44,6 +44,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 34 | Fewer stars | Small | Built, waiting for your look |
 | 35 | A new start screen | Medium | Built, waiting for your look |
 | 36 | New Year 2027 on a mountain above Pangong | Large | Doing (step 1 of 6 is built, waiting for your look) |
+| 37 | Ice, mud, stones and snow on the trail | Large | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -919,6 +920,32 @@ The plan is in `NEWYEAR.md`. This is its step 1: the trail and the land. The par
 **Speed:** not measured. There are about 4,400 more stones and plants on the map.
 
 **Files:** `src/layout.ts` (the trail), `src/props.ts` (rocks and boards), `src/road.ts`, `src/roads.ts`, `src/viewpoints.ts` and `src/hud.ts`.
+
+### 37. Ice, mud, stones and snow on the trail
+
+Step 2 of `NEWYEAR.md`.
+
+**Before** (28 December 2026)**:** the trail above Spangmik was the same gravel from the bottom to the top. It looked, sounded and drove the same everywhere, also up in the snow.
+
+- [x] **From the bottom to the top:** gravel, a frozen stream, mud with ruts and a sheet of ice in the middle of it, broken stones, two frozen puddles, snow pressed by tyres, and ice patches before the top. The places are in `NEWYEAR.md`.
+- [x] **Grip:** each one holds the tyres differently. Braking from 40 km/h takes the jeep 8.5 m on gravel, 10.5 m on stones, 11 m in mud, 13 m on snow (all of these uphill) and 35.5 m on level ice. Mud, stones and snow also slow you down by themselves.
+- [x] **Sound:** snow crunches, mud gulps, ice is almost silent and cracks now and then, and stones knock under the floor. Footsteps change as well.
+- [x] **From the tyres:** lumps of mud, snow, chips of ice and small stones, and a thin puff of snow. No dust where it is wet or white. Tyre marks are deeper in mud and snow, and there are none on ice.
+- [x] **The way up:** prayer flags across the trail in six places and along its edge in four, piles of stones, and 58 lanterns on wooden posts. They glow at night, with a pool of light on the ground under each.
+
+**What is not real:** the ice and the snow hold about twice as well as real ones. On real ice no vehicle would get up. The mud's grip is set by feel, as no good number was found.
+
+**Tested without a browser** (the game's own code, old against new)**:**
+- All four vehicles drove up and back down with a careful driver, who goes at up to 50 km/h and slows down for ice and snow. They were never more than 3.2 m from the middle. The van slid wide once, in a snowy bend on the way down, and stopped for a moment against a rock at the edge.
+- A driver who does not slow down also gets up, but slides off in the bends on the way down.
+- They can stop and set off again on each of the surfaces, uphill too, and camp in the yard at the top.
+- The land has the same heights everywhere, and nothing was taken away. The new stones, posts and flags are all within 6.3 m of the trail's middle, and nothing you can bump into is closer to it than 3.75 m.
+- All four, driven hard from 60 places: exactly the same as before. The falls of the motorcycle, getting back on, and the sounds of the engines are the same too.
+- All the drawing code compiles on this laptop, on high and low, by day and at night. The view was checked in pictures from it.
+
+**Speed:** not measured. There are about 1,800 more stones on the map, and up to 260 small lumps from the tyres (110 on low).
+
+**Files:** new `src/trail.ts` (what lies where, and its look), `src/clods.ts` (what the tyres throw up) and `src/trailmarks.ts` (flags, lanterns, stones). Changes in `src/vehicle.ts`, `src/balance.ts`, `src/road.ts`, `src/roads.ts`, `src/layout.ts`, `src/main.ts`, `src/dust.ts`, `src/skids.ts`, `src/ride.ts`, `src/camera.ts`, `src/walker.ts`, `src/sound.ts`, `src/jeepsound.ts`, `src/kit.ts`, `src/nightlights.ts` and `src/props.ts`.
 
 ---
 

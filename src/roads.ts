@@ -1,6 +1,7 @@
 import type { Surface } from './layout';
 import { lerp, smoothstep } from './noise';
 import { Polyline, makeNearest, type Nearest } from './polyline';
+import type { TrailGround } from './trail';
 
 // All the roads there are, as one net. One number, s, says where on it a place is, and which road that is:
 //
@@ -39,6 +40,8 @@ export interface Branch {
   yards?: Yard[];
   /** nobody has built it up: rocks lie along its edge where others have painted blocks and walls (road.ts) */
   rough?: boolean;
+  /** what lies on it, but for gravel (trail.ts) */
+  lies?: TrailGround;
 }
 
 export class Roads {

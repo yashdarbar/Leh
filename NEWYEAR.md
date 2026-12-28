@@ -2,14 +2,14 @@
 
 The plan for a New Year party on top of a mountain above Pangong, written on 28 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it.
 
-**So far:** step 1 is built and waits for your look. There is no party at the top yet.
+**So far:** steps 1 and 2 are built and wait for your look. There is no party at the top yet.
 
 ## The steps
 
 | Step | What | Size | Status |
 |---|---|---|---|
 | 1 | The trail and the land | Large | Built (waiting for your look) |
-| 2 | Ice, mud, stones and snow | Large | To do |
+| 2 | Ice, mud, stones and snow | Large | Built (waiting for your look) |
 | 3 | The top: sign, lights, gifts | Large | To do |
 | 4 | Midnight: countdown and fireworks | Medium | To do |
 | 5 | Camp and the first sunrise | Small | To do |
@@ -57,18 +57,21 @@ From the bottom to the top:
 
 | Part | Height | What it is | How it drives |
 |---|---|---|---|
-| 1 | from 4,300 m | Gravel and sand | Easy, a little loose |
-| 2 | about 4,450 to 4,800 m | A frozen stream and mud, where the trail crosses a dry stream bed that is already in the map | Slippery on the ice; the mud is soft and slows you down |
-| 3 | about 4,800 to 5,700 m | Loose stones on the tight bends | Bumpy |
-| 4 | from about 5,700 m | Packed snow. The game's own snow begins here | Less grip, longer braking |
-| 5 | just before the top | Ice patches | Slippery: go slowly |
+| 1 | from 4,311 m | Gravel and sand | Easy, a little loose |
+| 2 | 4,440 to 4,610 m | A frozen stream on one side, then on the other | Keep beside it, or cross it slowly |
+| 3 | 4,590 to 4,790 m | Mud with deep ruts and water in them. In the middle of it, where the trail is level, a sheet of ice over the whole width | The mud is soft and slows you down. The ice is the most slippery place on the way |
+| 4 | 4,780 to 5,750 m | Broken stones, most of them on the bends. Two frozen puddles near the end | Bumpy |
+| 5 | from 5,590 m, everywhere from 5,760 m | Snow pressed by tyres, up to the yard | Less grip, longer braking |
+| 6 | 5,950 to 6,210 m | Ice patches in the snow, and one across the last few metres | Slippery: go slowly |
 
-- [ ] The look of each one: ruts in the mud, clear ice, broken stones, tyre-pressed snow
-- [ ] The grip of each one, and how much it slows you down
-- [ ] The sound of each one, and what flies up from the tyres
-- [ ] Small flags, lanterns and piles of stones that show the way
+- [x] The look of each one: ruts in the mud, clear ice with cracks, broken stones, tyre-pressed snow
+- [x] The grip of each one, and how much it slows you down
+- [x] The sound of each one, and what flies up from the tyres
+- [x] Small flags, 58 lanterns and piles of stones that show the way
 
 **Done when** each part feels different, all four vehicles still get up and down, and the other roads drive exactly as before.
+
+**How to look at it:** `?km=134` as in step 1, then up to the top and back down. Once more at night (`&time=night`) for the lanterns. What was tested is in step 37 of `IMPROVEMENTS.md`.
 
 ## Step 3: the top
 
@@ -113,8 +116,8 @@ Losar is Ladakh's own New Year. It comes in December; in 2026 it was on 9 Decemb
 
 ## Limits
 
-- **Ice on a slope:** real ice has a grip of only about 0.1, and hard snow about 0.2. The trail climbs 10 to 16% on about half of its way, so on real ice no vehicle would get up there. It has some nearly flat stretches (see Notes for building): ice fits there, or it has to be a bit less slippery than real.
-- **Mud:** no good number for its grip was found. It has to be set by feel.
+- **Ice on a slope:** real ice has a grip of only about 0.1, and hard snow about 0.2. The trail climbs 10 to 16% on about half of its way, so on real ice no vehicle would get up there. It has some nearly flat stretches (see Notes for building): ice fits there, or it has to be a bit less slippery than real. **As built:** both. The ice across the whole trail is only where it is nearly level. Its grip is 0.2 and that of the snow 0.42, twice as much as real.
+- **Mud:** no good number for its grip was found. It has to be set by feel. **As built:** 0.5.
 - **Motorcycle:** it falls most easily, so it gets the most testing. Its steering (step 2 of the motorcycle plan) uses the same part of the code as the new surfaces. It is better not to do the two at the same time.
 - **Lights:** they will glow, but they are not real lamps. Each real lamp makes the whole game slower.
 - **The lake:** it stays open water. In late December the real one is frozen only at the edges.
@@ -144,13 +147,22 @@ The trail is `aboveSpangmik` in `src/layout.ts`: a list of corners, each with it
 | Metres along the trail | What is there |
 |---|---|
 | 0 to 230 | the dry stream bed |
-| 320 to 400, 580 to 645, 800 to 915, 1,160 to 1,230 | nearly flat: good for ice and mud |
-| from about 1,320 | the game's own snow |
+| 118 to 207 | the frozen stream |
+| 198 to 331, 381 to 416 | mud |
+| 327 to 384 | ice over the whole width |
+| 410 to 1,335 | broken stones |
+| 1,176 to 1,214 | two frozen puddles |
+| from 1,215, everywhere from 1,338 | snow on the trail |
+| from about 1,320 | the game's own snow beside it |
+| 1,494 to 1,687 | four ice patches |
+| 320 to 400, 580 to 645, 800 to 915, 1,160 to 1,230 | nearly flat |
 | 1,525 | the place to stop |
 | 1,693 | the yard: its middle is at 1476,887.5 |
 
 - The roads to Upshi and Hemis in `src/layout.ts` are the pattern for a side road. `src/khardungtop.ts` is the pattern for a top with a sign, flags and snow.
-- Grip is set in `src/vehicle.ts`. Today it only knows tar, dirt, open ground and water.
+- What lies where on the trail is in `src/trail.ts`. The wheels and the graphics card read the same picture, so what looks like ice is ice.
+- Grip and drag are set in `src/vehicle.ts` (`gripOf`): gravel 0.72, stones 0.66, mud 0.5, snow 0.42, ice 0.2.
+- The flags, lanterns and piles of stones are in `src/trailmarks.ts`. The lanterns glow by way of `src/nightlights.ts`; the party's lights can go the same way.
 
 ## Where the facts come from
 

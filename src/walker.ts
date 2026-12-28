@@ -153,9 +153,9 @@ export class Walker {
     this.nod += (walking * (1 + 0.6 * fast) - this.nod) * Math.min(1, dt * 8);
     if (walking > 0.15) this.steps += (this.speed * dt) / (STRIDE[0] + (STRIDE[1] - STRIDE[0]) * fast);
     if (Math.floor(this.steps) !== was) {
-      const hard = p.y > this.g.h + 0.02 || (this.g.road && this.g.dirt < 0.45);
+      const l = this.g.lies, over = p.y > this.g.h + 0.02, hard = over || (this.g.road && this.g.dirt < 0.45) || (l && l.ice > 0.5);
       if (this.water > 0.04) addRipple(p.x, p.z, 0.3);
-      this.h.tap(this.water > 0.04 ? TAP.wade : hard ? TAP.stone : TAP.step);
+      this.h.tap(this.water > 0.04 ? TAP.wade : hard ? TAP.stone : l && l.snow > 0.5 ? TAP.snow : l && l.mud > 0.5 ? TAP.mud : TAP.step);
     }
   }
 

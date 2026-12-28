@@ -6,6 +6,7 @@ import { Polyline, resampleSmooth, smoothSeries } from './polyline';
 import { Simplex2, smoothstep, lerp } from './noise';
 import { Roads, type Branch, type Yard } from './roads';
 import { Ford } from './ford';
+import { TrailGround } from './trail';
 
 export const H_SCALE = 25;
 export const V_SCALE = 12;
@@ -471,6 +472,7 @@ function aboveSpangmik(roads: Roads, from: number): Layout['trail'] {
     () => ({ age: 0.8, broken: 0.75, mended: 0, centre: 0, edge: 0, yellow: 0 }),
     // (a place to pull over, outside the bend from which one sees the whole lake and all of Spangmik)
     (m, side) => 6 + (side > 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 0), { yards: [yard], rough: true });
+  branch.lies = new TrailGround(branch.road, yard);
   return { branch, at: end, view: VIEW, yard };
 }
 

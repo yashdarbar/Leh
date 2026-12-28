@@ -82,8 +82,9 @@ export class Skids {
       const road = w.g.road && w.g.dirt < 0.5;
       const slide = Math.min(1, Math.max(0, (w.slip - (road ? 1.2 : 0.6)) / (road ? 4 : 3)));
       // (the back wheels roll over what the front ones left)
-      const roll = !road && !w.front && speed > 0.3 ? (w.g.road ? 0.3 : 0.62) : 0;
-      const k = w.contact && w.g.water < 0.12 ? Math.max(road ? slide * 0.8 : slide, roll) : 0;
+      const l = w.g.lies, soft = l ? 1 - l.ice : 1; // (nothing stays on ice; in mud and snow it goes deep)
+      const roll = !road && !w.front && speed > 0.3 ? (w.g.road ? 0.3 + (l ? 0.45 * l.mud + 0.25 * l.snow - 0.2 * l.stones : 0) : 0.62) * soft : 0;
+      const k = w.contact && w.g.water < 0.12 ? Math.max(road ? slide * 0.8 : slide * soft, roll) : 0;
       if (k <= 0.02) { this.last[i] = null; continue; }
       const p = w.hit;
       const prev = this.last[i];

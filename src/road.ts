@@ -9,6 +9,7 @@ import { makeNearest, type Polyline } from './polyline';
 import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
 import { uPass, uPass2, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
 import { uGust } from './wind';
+import { TRAIL_GLSL, TRAIL_LOOK, TRAIL_EDGE, type TrailGround } from './trail';
 
 export const ROAD_LIFT = 0.04;
 /** a bridge: how far its deck reaches either side of the road's middle, and how far below it you have to be to be under it (m) */
@@ -102,16 +103,18 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
     return idx;
   };
   const tTar = { value: tarPicture(low ? 512 : 1024, low ? 4 : 8) }, tGrit = { value: gritPicture(low ? 512 : 1024, 4) };
-  /** the tar; or its edges, for the road that begins and ends here (m) */
-  const surface = (edge: boolean, ends = new THREE.Vector3(), over = 0) => {
+  /** the tar; or its edges, for the road that begins and ends here (m); and with what lies on it, if that is more than gravel */
+  const surface = (edge: boolean, ends = new THREE.Vector3(), over = 0, lies?: TrailGround) => {
     const mat = new THREE.MeshLambertMaterial({ transparent: edge, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     if (edge) mat.defines = { EDGE: 1 };
+    if (lies) mat.defines = { ...mat.defines, TRAIL: 1 };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, {
         tTar, tGrit, uPass, uPass2, uPassTime, uGust, uStall, tGround: { value: T.groundTex }, tNoise: { value: noiseTexture() },
         uGrid: { value: new THREE.Vector4(T.x0, T.z0, T.nx, T.nz) },
         tRelief: { value: T.relief.value!.tex }, uRelBox: { value: T.relief.value!.box }, uEnds: { value: ends }, uOver: { value: over },
       });
+      if (lies) Object.assign(sh.uniforms, { tLies: { value: lies.texture }, uLies: { value: lies.size } });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 aRoad, aWear, aPaint;\nattribute vec2 aMeet;\nvarying vec4 vRoad, vWear, vPaint;\nvarying vec3 vRoadW;\nvarying vec2 vMeet;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoad = aRoad; vWear = aWear; vPaint = aPaint; vMeet = aMeet;\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -134,7 +137,7 @@ if (wetK + gloss > 0.01) {
   totalEmissiveRadiance += sky * max(mix(0.05 * wetK + 0.22 * wetK * graze, 0.1 + 0.62 * graze, poolK), gloss * graze);
 }`);
     };
-    mat.customProgramCacheKey = () => (edge ? 'road-edge' : 'road');
+    mat.customProgramCacheKey = () => (edge ? 'road-edge' : 'road') + (lies ? '-trail' : '');
     return mat;
   };
   const mid = surface(false);
@@ -142,7 +145,8 @@ if (wetK + gloss > 0.01) {
   const PIECE = 300, TIP = 5;
   for (const [n, R] of L.roads.lines.entries()) {
     // (a branch begins on another road's tar: it isn't worn there; and it goes under that one's edge, so it is drawn first)
-    const [geo, sGeo] = shapes(R), rows = R.n, rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), R.length - zeroOf(R), L.roads.on(R.s[1])?.rough ? 0.25 : 1), n ? 0 : 1);
+    const [geo, sGeo] = shapes(R), rows = R.n, branch = L.roads.on(R.s[1]), rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), R.length - zeroOf(R), branch?.rough ? 0.25 : 1), n ? 0 : 1, branch?.lies);
+    const middle = branch?.lies ? surface(false, undefined, 0, branch.lies) : mid;
     const under = n ? geo.attributes.aMeet.array : undefined;
     for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
       const r1 = Math.min(rows - 1, r0 + PIECE);
@@ -163,7 +167,7 @@ if (wetK + gloss > 0.01) {
       };
       // (the first and last few metres are worn away all across)
       const a0 = n ? r0 : Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
-      piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2], under), mid, 0);
+      piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2], under), middle, 0);
       piece(sGeo, (L.roads.on(R.s[r0])?.span ? banks(R, r0, r1, [0, 1, 3, 4]) : strip(r0, r1, V, [0, 1, 3, 4])).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
       piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3], under).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1 - n * 0.01); // (after everything solid, before the skid marks)
     }
@@ -334,7 +338,7 @@ vec4 dice(vec2 p) {
   return fract((q.xxyz + q.yzzw) * q.zywx);
 }
 /** how much of a pixel f wide a stripe covers that is h to each side of 0 */
-float stripe(float x, float h, float f) { return clamp(min(x + 0.5 * f, h) - max(x - 0.5 * f, -h), 0.0, f) / f; }`;
+float stripe(float x, float h, float f) { return clamp(min(x + 0.5 * f, h) - max(x - 0.5 * f, -h), 0.0, f) / f; }${TRAIL_GLSL}`;
 
 const TAR_GLSL = /* glsl */ `
 {
@@ -437,7 +441,7 @@ const TAR_GLSL = /* glsl */ `
   lean += vRoad.zw * sin(s * 8.4 + n2 * 5.0) * 0.16 * bare * (0.35 + 0.65 * one) * (1.0 - smoothstep(0.1, 0.3, fs));
   lean += down.x * vRoad.zw + down.y * vec2(-vRoad.w, vRoad.z);
   diffuseColor.rgb = c;
-
+${TRAIL_LOOK}
   float cold = atPass(P) * smoothstep(138.0, 162.0, vRoadW.y);
   if (cold > 0.0) {
     // over the passes: the road is wet with melting snow, water stands in the ruts, slush lies along its edges and
@@ -468,7 +472,7 @@ const TAR_GLSL = /* glsl */ `
   float bite = (nz - 0.5) * 1.5 + (texture2D(tNoise, P * 1.3).r - 0.5) * 0.5;
   float in1 = e - mix(0.16, 0.42, broken) + bite * mix(0.22, 1.05, broken);
   float soft = mix(0.018, 0.16, bare) + 0.7 * fo;
-  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, in1)) * (1.0 - bare) * (1.0 - cold) * (1.0 - dust);
+${TRAIL_EDGE}  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, in1)) * (1.0 - bare) * (1.0 - cold) * (1.0 - dust);
   diffuseColor.a = smoothstep(-soft, soft, in1) * (1.0 - uOver * smoothstep(3.0, 3.9, ao) * smoothstep(0.3, 0.8, HALF - am));
   if (diffuseColor.a < 0.01) discard;
 #endif

@@ -34,7 +34,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 17 | Side roads: Khardung La | Large | Built, waiting for your look | 25 |
 | 19 | Three roads from Karu: Pangong, Upshi and Hemis | Large | Doing: parts 1 to 3 of 4 are built | 27 |
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
-| 27 | New Year 2027 on a mountain above Pangong | Large | Doing: step 1 of 6 is built | 36 |
+| 27 | New Year 2027 on a mountain above Pangong | Large | Doing: steps 1 and 2 of 6 are built | 36, 37 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
@@ -272,7 +272,7 @@ A real crossroads: left to Chang La and Pangong, straight on along the Indus to 
 The whole plan is in `NEWYEAR.md`. One step at a time, one commit for each.
 
 - [x] Step 1: the trail from Spangmik to the top, a place to stop, and a level yard.
-- [ ] Step 2: ice, mud, stones and snow.
+- [x] Step 2: ice, mud, stones and snow.
 - [ ] Step 3: the top: sign, lights and gifts.
 - [ ] Step 4: midnight.
 - [ ] Step 5: camp and the first sunrise.
@@ -371,6 +371,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Fewer stars (step 34): `?time=night`, and once from the camp
 - [ ] The new start screen (step 35): open the game and watch it load. Then try the four vehicles, the colour and Controls, and press Drive. Once at night too (`?time=night`), and once in a small window
 - [ ] The trail above Spangmik (step 36): `?km=134`, and drive on to the yellow board on the right. Up to the top, back down, and once at sunset (`&time=sunset`). Stop at the brown sign near the top
+- [ ] Its ice, mud, stones and snow (step 37): the same drive, and listen as well. Brake once on the ice at the first level stretch, and once in the snow. Then at night (`&time=night`) for the lanterns, and once with the motorcycle (`&vehicle=motorcycle`)
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

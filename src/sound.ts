@@ -2,7 +2,8 @@
 // is doing, and keeps the volume. What it all sounds like is in jeepsound.ts.
 import * as THREE from 'three';
 import url from './sound.worklet.ts?worker&url';
-import { SIG, SIGNALS } from './jeepsound';
+import { SIG, SIGNALS, TAPS } from './jeepsound';
+import { wetOf } from './trail';
 import { gustAt } from './wind';
 import type { Ride } from './ride';
 import type { Controls } from './vehicle';
@@ -78,7 +79,7 @@ export class Sound {
   }
 
   /** a knock of the tools (TAP) */
-  tap(kind: number) { this.tool = ((Math.floor(this.tool / 10) + 1) % 1000) * 10 + kind; }
+  tap(kind: number) { this.tool = ((Math.floor(this.tool / TAPS) + 1) % 1000) * TAPS + kind; }
 
   /** after each step of the physics */
   feel(jeep: Ride, dt: number) {
@@ -93,20 +94,22 @@ export class Sound {
   update(jeep: Ride, ctl: Controls, altitude: number, camera: THREE.Camera, cab: boolean) {
     if (this.node && this.ctx?.state === 'running') {
       const p = this.p, V = jeep.phys;
-      let tar = 0, gravel = 0, land = 0, squeal = 0, slide = 0, depth = 0, wheel = 0, flat = 0;
+      let tar = 0, gravel = 0, land = 0, ice = 0, mud = 0, snow = 0, stones = 0, squeal = 0, slide = 0, depth = 0, wheel = 0, flat = 0;
       for (const w of V.wheels) {
         depth = Math.max(depth, w.g.water);
         wheel += (Math.abs(w.rate) * V.spec.wr) / 4;
         if (!w.contact) continue;
         flat = Math.max(flat, w.flat);
-        const loose = smoothstep(w.g.dirt, 0.2, 0.7);
-        if (!w.g.road) land += 0.25; else { tar += 0.25 * (1 - loose); gravel += 0.25 * loose; }
+        const loose = smoothstep(w.g.dirt, 0.2, 0.7), l = w.g.lies;
+        if (l) { ice += 0.25 * l.ice; mud += 0.25 * l.mud; snow += 0.25 * l.snow; stones += 0.25 * l.stones; gravel += 0.25 * loose * (1 - wetOf(l)); }
+        else if (!w.g.road) land += 0.25; else { tar += 0.25 * (1 - loose); gravel += 0.25 * loose; }
         if (w.g.road && w.g.dirt < 0.45) squeal = Math.max(squeal, w.slip); else slide = Math.max(slide, w.slip);
       }
       const d = _d.subVectors(camera.position, jeep.pos), far = Math.max(d.length(), 1);
       const side = -d.dot(_r.setFromMatrixColumn(camera.matrixWorld, 0)) / far;
       p[SIG.rpm] = V.rpm; if (this.steps) p[SIG.load] = this.load / this.steps; p[SIG.speed] = V.v.length(); p[SIG.wheel] = wheel; p[SIG.gear] = V.gear;
       p[SIG.tar] = tar; p[SIG.gravel] = gravel; p[SIG.land] = land; p[SIG.squeal] = squeal; p[SIG.slide] = slide;
+      p[SIG.ice] = ice; p[SIG.mud] = mud; p[SIG.snow] = snow; p[SIG.stones] = stones;
       p[SIG.depth] = Math.max(0, depth); p[SIG.afloat] = V.afloat;
       p[SIG.bump] = this.bump; p[SIG.crash] = this.crash; p[SIG.scrape] = this.scrape;
       p[SIG.height] = smoothstep(altitude, 3300, 5400);

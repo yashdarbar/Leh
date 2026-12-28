@@ -5,6 +5,8 @@ import { buildRoad, ROAD_LIFT, BENEATH } from './road';
 import { buildWater, addRipple, leaveTo } from './water';
 import { FordWater } from './fordwater';
 import { Splash } from './splash';
+import { Clods } from './clods';
+import { wetOf } from './trail';
 import { buildSky } from './sky';
 import { buildProps } from './props';
 import { Colliders, meets } from './colliders';
@@ -160,7 +162,8 @@ async function init() {
   };
   /** the ground as it is for something this high up: on a bridge, or under it */
   const groundFrom = (x: number, z: number, y: number, out: Ground) => {
-    const th = T.groundAt(x, z), road = L.roads.nearest(x, z, 12, nr) && nr.d < ROAD_HALF + 1.4, bridge = road && L.roads.bridged(nr.s);
+    const th = T.groundAt(x, z), near = L.roads.nearest(x, z, 12, nr), road = near && nr.d < ROAD_HALF + 1.4, bridge = road && L.roads.bridged(nr.s);
+    out.lies = null;
     if (bridge && y > nr.y - BENEATH) {
       // on a bridge: its deck, whatever flows under it
       out.h = nr.y + ROAD_LIFT; out.road = nr.d < ROAD_HALF + 0.35; out.dirt = L.dirt(nr.s); out.water = 0;
@@ -172,6 +175,12 @@ async function init() {
       out.road = nr.d < ROAD_HALF + 0.35; out.dirt = out.road ? L.dirt(nr.s) : 1;
     } else {
       out.h = th; out.road = false; out.dirt = 1;
+    }
+    // ice, mud, stones and snow on the trail above Spangmik, and the snow around the top of it
+    const trail = L.trail.branch.lies;
+    if (trail && (near ? L.roads.on(nr.s) === L.trail.branch : trail.top(x, z))) {
+      const l = (out.lies = { ice: 0, mud: 0, stones: 0, snow: 0 });
+      out.h += trail.under(x, z, near ? nr : null, l);
     }
     let w = 0;
     if (!T.inBounds(x, z)) { out.water = 0; return out; }
@@ -220,7 +229,7 @@ async function init() {
   const landDust = new LandDust(low, earth, (x, z) => {
     if (!T.inBounds(x, z) || T.greenAt(x, z) > 0.15 || T.slopeAt(x, z) > 0.22) return null;
     const g = world.ground(x, z, wGround);
-    if (g.water > 0 || (g.road && g.dirt < 0.45) || passAt(x, z) * passHigh(g.h) > 0.05) return null;
+    if (g.water > 0 || (g.road && g.dirt < 0.45) || wetOf(g.lies) > 0.2 || passAt(x, z) * passHigh(g.h) > 0.05) return null;
     earth(x, z, wCol);
     return wCol[2] < wCol[0] * 0.86 ? g.h : null;
   });
@@ -228,6 +237,10 @@ async function init() {
   // tyre smoke off the tarmac, and the marks the tyres leave
   const smoke = new Dust({ color: 0xdcdad6, opacity: 0.24, wide: 2.2, life: 2.2, count: low ? 50 : 80 });
   scene.add(smoke.mesh);
+  // and on the trail above Spangmik fine snow, and lumps of what else lies there
+  const powder = new Dust({ color: 0xf2f6fc, opacity: 0.3, wide: 1.5, life: 1.3, count: low ? 45 : 80, behind: 0.9 });
+  const clods = new Clods(low, props.lamp);
+  scene.add(powder.mesh, clods.mesh);
   const skids = new Skids();
   scene.add(skids.mesh);
   const params = new URLSearchParams(location.search);
@@ -460,7 +473,7 @@ async function init() {
 
   // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
   const warm = () => {
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, ford.group], 1, true);
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group], 1, true);
     water.mirror(scene, camera, [], 0);
   };
   warm();
@@ -490,7 +503,7 @@ async function init() {
   let lastS = NaN;
   const emit = [new THREE.Vector3(), new THREE.Vector3()];
   const smokeAt: THREE.Vector3[] = [];
-  const dustAt: THREE.Vector3[] = [];
+  const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
   (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
@@ -571,13 +584,17 @@ async function init() {
     // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
     let rate = jeep.onGround && loose && jeep.surface.water < 0.02 ? Math.min(140, Math.max(0, jeep.speed - 3) * 6) : 0;
-    let smokeRate = 0;
+    let smokeRate = 0, snowRate = 0;
+    rate *= 1 - wetOf(jeep.surface.lies);
     smokeAt.length = 0;
     dustAt.length = 0;
+    snowAt.length = 0;
     for (const w of jeep.tyres) {
+      const l = w.contact ? w.g.lies : null, wet = wetOf(l);
+      if (l && l.snow > 0.3 && jeep.speed + w.slip > 2) { snowRate += l.snow * (Math.max(0, jeep.speed - 4) * 2.2 + w.slip * 9); snowAt.push(w.hit); }
       if (!w.contact || w.g.water > 0.02 || w.slip < 1.5) continue;
       const tarmac = w.g.road && w.g.dirt < 0.45;
-      if (tarmac) { if (w.slip > 3) { smokeRate += (w.slip - 3) * 14; smokeAt.push(w.hit); } } else { rate += w.slip * 10; dustAt.push(w.hit); }
+      if (tarmac) { if (w.slip > 3) { smokeRate += (w.slip - 3) * 14; smokeAt.push(w.hit); } } else if (wet < 0.5) { rate += w.slip * 10 * (1 - wet); dustAt.push(w.hit); }
     }
     // wheels in the water throw up rings and froth
     if ((splashT -= dt) < 0 && jeep.speed > 0.8) {
@@ -592,6 +609,8 @@ async function init() {
     rate *= 1 - 0.9 * passAt(jeep.pos.x, jeep.pos.z) * passHigh(jeep.pos.y); // (the tops of the passes are wet)
     dust.update(dt, dustAt.length ? dustAt : jeep.rearContacts(emit), Math.min(220, rate), jeep.vel);
     smoke.update(dt, smokeAt.length ? smokeAt : emit, Math.min(160, smokeRate), jeep.vel);
+    powder.update(dt, snowAt.length ? snowAt : emit, Math.min(170, snowRate), jeep.vel);
+    clods.update(t, dt, jeep.tyres, jeep.vel, jeep.kind.track ? 0.05 : 0.11);
     landDust.update(dt, camera, jeep.pos);
     skids.update(dt, jeep.tyres, jeep.phys.ground, jeep.speed, jeep.kind.track);
 
@@ -676,7 +695,7 @@ async function init() {
     post.zone = zone;
     sky.zone.value = zone;
     // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, ford.group], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
     halls.see(camera, t, post.height);
     post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
     const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);

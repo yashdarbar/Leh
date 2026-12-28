@@ -116,7 +116,7 @@ export class ChaseCam {
     }
     // loose ground: a fine tremble that quickens with the speed
     let loose = 0;
-    for (const w of jeep.phys.wheels) if (w.contact && w.g.water < 0.3) loose += (w.g.road ? w.g.dirt : 0.8) / 4;
+    for (const w of jeep.phys.wheels) if (w.contact && w.g.water < 0.3) loose += ((w.g.road ? w.g.dirt : 0.8) * (w.g.lies ? 1 - w.g.lies.ice - 0.6 * w.g.lies.snow - 0.4 * w.g.lies.mud + 0.8 * w.g.lies.stones : 1)) / 4;
     this.way = (this.way + jeep.speed * dt) % 1000;
     const a = loose * Math.min(1, jeep.speed / 16) * 0.01, d = this.way;
     return [this.offX + a * (Math.sin(d * 1.9) + Math.sin(d * 3.1 + 1)), this.offY + a * (Math.sin(d * 2.3 + 2) + Math.sin(d * 3.7))];
