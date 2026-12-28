@@ -42,6 +42,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 30 | Vehicles to choose from | Large | Doing (parts 1, 2 and 3 of 4 are built, waiting for your look) |
 | 33 | The stream over the road before Pangong | Small | Built, waiting for your look |
 | 34 | Fewer stars | Small | Built, waiting for your look |
+| 35 | A new start screen | Medium | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -869,6 +870,29 @@ Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the
 
 **Files:** changes in `src/night.ts`.
 
+### 35. A new start screen
+
+**Before** (28 December 2026)**:** a dark card in the middle of the screen, with a long text, all the keys, the vehicles and the buttons in one heap. It hid the view, and any key or click set off, also by mistake.
+
+- [x] While the game loads you see Pangong in the evening. A gold line creeps along the foot of the screen as the loading goes on.
+- [x] That line is the real road from the side: how it climbs from Leh to Chang La and goes down to Spangmik, with the names and heights of the places. The places in your logbook are gold.
+- [x] Then you see what you are going to drive, standing in Leh with the mountains behind it. Pick another with the pictures or `←` `→`, and it stands there instead.
+- [x] The colour is a button, with its name. `P` does the same.
+- [x] One large button: Drive. `Enter`, `Space` and `W` do the same. Nothing else sets off any more.
+- [x] The camera swings round behind the vehicle as you set off, without a cut.
+- [x] The keys are on a page of their own, in four groups: Controls. The logbook and fullscreen are beside it.
+- [x] It fits wide, small and low windows, and a phone held upright.
+
+**The same as before:** how all four vehicles drive, the driver's seat, the help with `H` while you drive, and the choice with `J`.
+
+**Tested without a browser:** every key and button on it, with four ways to set off. The picture behind it for each vehicle, by day and at night, from the game's own drawing code. The arrangement at eight window sizes, with a tool that lays out pages but is not a browser: so the fine details of the buttons, the moving gold line and the swing of the camera still need a look on the screen. All four vehicles driven hard from 60 places, old code against new: exactly the same.
+
+**Speed:** not measured. The picture of the lake is 129 KB more to load.
+
+**The lettering of the title** is Fira Sans Compressed Heavy (SIL Open Font License), kept as a drawing in the page, so no font is loaded.
+
+**Files:** new `src/title.ts` and `src/assets/pangong.webp`; changes in `index.html`, `src/main.ts`, `src/garage.ts` and `src/display.ts`.
+
 ---
 
 ## Part 4: bigger
@@ -879,7 +903,7 @@ Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the
 
 - [ ] Find what takes the longest.
 - [ ] Keep the finished land on the device, so only the first visit is slow.
-- [ ] Show a view while waiting. (There is only a line of text now.)
+- [x] Show a view while waiting (step 35).
 
 ### 18. Gamepad and phone controls
 

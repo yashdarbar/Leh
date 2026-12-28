@@ -78,9 +78,7 @@ export class Garage {
     addEventListener('keydown', (e) => this.key(e), true);
     for (const n of ['pointerdown', 'pointermove', 'pointerup', 'click', 'wheel']) this.box.addEventListener(n, (e) => { e.stopPropagation(); if (n === 'click' && e.target === this.box) this.close(); });
     $('garage-close').addEventListener('click', () => this.close());
-    const start = $('start-rides');
-    start.addEventListener('click', (e) => e.stopPropagation()); // (a click beside them starts the drive)
-    this.lay(start, false);
+    this.lay($('start-rides'), false);
     this.lay($('garage-rides'), true);
   }
 
@@ -109,8 +107,6 @@ export class Garage {
       b.append(pic, name, note);
       b.disabled = !c.make;
       b.addEventListener('click', () => this.pick(c));
-      // (picked with the keys on the start screen, where any other key starts the drive)
-      b.addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'Space') e.stopPropagation(); });
       row.append(b);
       this.tiles.push({ c, b, note, panel });
     }
@@ -122,6 +118,12 @@ export class Garage {
       b.setAttribute('aria-pressed', String(c.id === this.now));
       note.textContent = !c.make ? 'Not built yet' : c.id === this.waiting ? 'Getting it ready…' : c.note;
     }
+  }
+
+  /** the one beside it (the arrows on the start screen) */
+  next(by: number) {
+    const row = RIDES.filter((c) => c.make), i = row.findIndex((c) => c.id === this.now);
+    return this.pick(row[(i + by + row.length) % row.length]);
   }
 
   private async pick(c: Choice) {

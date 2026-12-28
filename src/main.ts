@@ -46,6 +46,7 @@ import { buildTracks } from './tracks';
 import { Hidden } from './hidden';
 import { passAt, passHigh, passSnow, uDryHalf, uDryMid, uJeep } from './passair';
 import { Sound } from './sound';
+import { Loading, Title, drawWay } from './title';
 import { blow } from './wind';
 import { Weather } from './weather';
 
@@ -74,18 +75,18 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-const status = document.getElementById('go')!;
-const say = async (t: string) => { status.textContent = t; await nextFrame(); };
+const loading = new Loading();
 
 async function init() {
-  await say('Reading the road…');
+  // (how much of it is done after each step, going by the time they take)
+  await loading.say('Reading the road…', 0.09);
   const L = buildLayout();
-  await say('Raising the mountains…');
+  drawWay(L);
+  await loading.say('Raising the mountains…', 0.6);
   const T = new Terrain(L, low);
   T.build();
   scene.add(T.group);
-  await say('Carving the gullies…');
+  await loading.say('Carving the gullies…', 0.62);
   const farTex = new THREE.DataTexture(T.far.h, T.far.nx, T.far.nz, THREE.RedFormat, THREE.FloatType);
   farTex.needsUpdate = true;
   T.relief.value = bakeRelief(renderer, T.heightTex, T.crag, { nx: T.nx, nz: T.nz, x0: T.x0, z0: T.z0, cell: 8, texel: low ? 2.6 : 1.7, wave: 66, deep: 6.5 }, T.floors);
@@ -93,7 +94,7 @@ async function init() {
   T.rubble.value = bakeRubble(renderer, low ? 512 : 1024);
   const shade = new SunShade(renderer, T, farTex);
 
-  await say('Laying the road and the water…');
+  await loading.say('Laying the road and the water…', 0.7);
   const colliders = new Colliders();
   const stops = new Viewpoints(L); // (the lay-bys' places are kept free from the start)
   const road = buildRoad(L, T, colliders, stops, low);
@@ -101,7 +102,7 @@ async function init() {
   const water = buildWater(L, T, renderer, low);
   scene.add(water.group);
 
-  await say('Building villages and monasteries…');
+  await loading.say('Building villages and monasteries…', 1);
   const peaks = findPeaks(L, T);
   const props = buildProps(L, T, colliders, stops, low, peaks);
   scene.add(props.group);
@@ -286,9 +287,18 @@ async function init() {
   /** you have been told that you can get out, or found it out */
   let walked = false, rolled = false, stood = 0;
   addEventListener('pointerdown', () => sound.start());
+  /** the next colour */
+  const repaint = () => {
+    const paint = jeep.setPaint(jeep.paintIndex + 1);
+    if (paint) localStorage.setItem(paintKey(), String(jeep.paintIndex));
+    if (started) hud.message(paint ? `Paint: ${paint}` : 'It comes in this colour only'); else title.paint(paint);
+  };
+  /** the only keys here that do something on the start screen (title.ts has its own) */
+  const BEFORE = new Set(['KeyM', 'Minus', 'NumpadSubtract', 'Equal', 'NumpadAdd', 'KeyP']);
   addEventListener('keydown', (e) => {
-    keys.add(e.code);
     sound.start();
+    if (!started && !BEFORE.has(e.code)) return;
+    keys.add(e.code);
     if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
     if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
     if ((camp.on || flat.on) && STILL.has(e.code)) {
@@ -306,11 +316,7 @@ async function init() {
     if (e.code === 'KeyH') hud.toggleHelp();
     if (e.code === 'KeyN') hud.message(day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
-    if (e.code === 'KeyP') {
-      const paint = jeep.setPaint(jeep.paintIndex + 1);
-      hud.message(paint ? `Paint: ${paint}` : 'It comes in this colour only');
-      if (paint) localStorage.setItem(paintKey(), String(jeep.paintIndex));
-    }
+    if (e.code === 'KeyP') repaint();
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   });
@@ -407,7 +413,7 @@ async function init() {
     skids.reset();
     chase.cut();
     post.upscale.cut();
-    if (started) hud.message(`Now the ${jeep.kind.word}`);
+    if (started) hud.message(`Now the ${jeep.kind.word}`); else title.paint(jeep.setPaint(jeep.paintIndex));
     warm();
     redraw = 12;
   };
@@ -460,14 +466,11 @@ async function init() {
   warm();
 
   // --- start screen --------------------------------------------------------------
-  const start = document.getElementById('start')!;
-  start.classList.remove('loading');
-  status.textContent = 'Press any key or click to drive';
   const begin = (e: Event) => {
     if (started || garage.waiting) return;
     started = true;
     display.enter(e);
-    start.style.display = 'none';
+    title.leave(chase);
     hud.showPlace(L.places[0].name, L.places[0].sub);
     hud.toggleHelp();
     setTimeout(() => {
@@ -475,12 +478,10 @@ async function init() {
       if (!params.has('km') && L.roads.apart(lastS, startS) < 400) hud.message('Straight on: Pangong Tso. Turn round for the high road up to Khardung La', 7);
     }, 9000);
   };
-  if (started) start.style.display = 'none';
-  start.addEventListener('click', begin);
-  const look = document.getElementById('start-book')!;
-  look.hidden = !book.begun;
-  look.addEventListener('click', (e) => { e.stopPropagation(); look.blur(); book.open(); });
-  addEventListener('keydown', (e) => { if (e.key !== 'Tab' && e.key !== 'Shift') begin(e); }); // (Tab goes to the buttons)
+  const title: Title = new Title({ L, book, garage, go: begin, repaint });
+  title.paint(jeep.setPaint(jeep.paintIndex));
+  if (started) title.leave(chase, true);
+  loading.done();
 
   // --- loop -----------------------------------------------------------------------
   const STEP = 1 / 120;
@@ -621,6 +622,7 @@ async function init() {
       walker.see(camera);
       if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
     } else {
+      title.look(chase, jeep, t);
       chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
       // (the first time you have stood still for a moment on the way: that you can get out)
       if (jeep.speed > 5) rolled = true;
