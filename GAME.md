@@ -1,6 +1,6 @@
-# Jullay Road: a Ladakh road-trip game
+# Haven: a Ladakh road-trip game
 
-Working title. *Jullay* is the Ladakhi hello, and also the hello you trade with every rider you pass on a pass road.
+Until 29 December 2026 the working title was *Jullay Road*. *Jullay* is the Ladakhi hello, and it stays in the game as that: on the signs, and where you arrive. What the browser keeps (your logbook, summits, colours) is still stored under `jullay`, so that nobody loses it.
 
 A Three.js driving and road-trip game. You drive a 4x4 across a map shaped like Leh-Ladakh. You camp where night finds you, and you fix the jeep when the mountains break it. Along the way you see the scenes people ride to Ladakh to see.
 

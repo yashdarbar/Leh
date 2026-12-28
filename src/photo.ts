@@ -318,7 +318,7 @@ export class Photo {
       if (!b) return this.tell('The picture could not be saved', 5);
       const a = document.createElement('a'), d = new Date(), two = (n: number) => String(n).padStart(2, '0');
       a.href = URL.createObjectURL(b);
-      a.download = `Jullay Road - ${name} - ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.jpg`;
+      a.download = `Haven - ${name} - ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.jpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       const saved = `Saved in your Downloads folder (${c.width} × ${c.height})`;

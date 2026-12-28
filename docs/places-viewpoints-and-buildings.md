@@ -1,4 +1,4 @@
-# Jullay Road: places, viewpoints and buildings
+# Haven: places, viewpoints and buildings
 
 Everything that stands in the game today, place by place. The numbers were counted by building the game's world from its own code (27 December 2026, branch `better-scenery`), not taken from the plan.
 
