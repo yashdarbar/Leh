@@ -41,6 +41,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 29 | A logbook whose pages turn | Small | Built, waiting for your look |
 | 30 | Vehicles to choose from | Large | Doing (parts 1, 2 and 3 of 4 are built, waiting for your look) |
 | 33 | The stream over the road before Pangong | Small | Built, waiting for your look |
+| 34 | Fewer stars | Small | Built, waiting for your look |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -852,6 +853,21 @@ Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the
 **Speed:** frames per second not measured. The waves take about half a thousandth of a second per frame on the processor, and only while something moves in the water and for 9 seconds after that.
 
 **Files:** new are `src/ford.ts` (where it runs, and the dip), `src/fordwater.ts` (the water you see) and `src/splash.ts` (the drops). Changes in `src/terrain.ts`, `src/layout.ts`, `src/water.ts`, `src/props.ts` and `src/main.ts`.
+
+### 34. Fewer stars
+
+**Before** (28 December 2026)**:** about 25,000 stars stood above the horizon, nearly half of them along the Milky Way. That is five times as many as an eye can find from a really dark place (about 4,500), and it looked unreal.
+
+- [x] About 4,600 stars above the horizon now, 1,800 of them along the Milky Way.
+- [x] The fine dots painted into the Milky Way are down to a quarter as well.
+
+**The same as before:** how bright the stars are, their colours, how they twinkle, the glow of the Milky Way, the moon and the falling stars. The stars that are left are the old ones, in their old places.
+
+**Tested without a browser:** pictures from the game's own drawing code, old and new under the same clouds: at dusk and at night, on high, and at night on low. One of the new sky over the camp.
+
+**Speed:** not measured.
+
+**Files:** changes in `src/night.ts`.
 
 ---
 

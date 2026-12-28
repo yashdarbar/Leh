@@ -225,7 +225,7 @@ The first playable map, in this repo:
   - **The sky:** at sunset the west goes gold and the clouds catch it. In the east the pink band and the earth's blue shadow rise.
   - **In a ridge's shade:** the picture opens up a little, as your eyes would, so you can still see the road.
 - **Night** (`src/night.ts`, `src/nightlights.ts`): the last stage, a clear full-moon night.
-  - **Sky:** the Milky Way, stars that twinkle more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
+  - **Sky:** the Milky Way, about as many stars as you would see from a really dark place, twinkling more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
   - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Motorcycle:** its one lamp points down at the road, with almost no light above the horizon. The beam stays level when the bike leans, and turns a little into the bend.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.

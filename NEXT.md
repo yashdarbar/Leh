@@ -12,6 +12,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 1 | Different mountains at each place | Large | Built, waiting for your look | 21 |
 | 2 | Better fields and trees | Medium | Built, waiting for your look | 11 |
 | 3 | A better road | Medium | Built, waiting for your look | 4 |
+| 25 | Fewer stars | Small | Built, waiting for your look | 34 |
 | | **A living world** | | | |
 | 4 | Life on the road | Large | To do | 10 |
 | 5 | Sounds of places | Medium | To do | 7 |
@@ -352,6 +353,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Inside Hemis (step 31): walk up to either of the two doors on the court and in. Look at the Buddha's face, the paintings and the gold, turn round and look out at the mountains, and see whether the game stutters when you come near. Then once in the evening
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The stream over the road (step 33): `?km=121`, and drive on for about 90 m. Go through it slowly and fast, look back at it, and once at sunset (`&time=sunset`) and with the motorcycle
+- [ ] Fewer stars (step 34): `?time=night`, and once from the camp
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date
