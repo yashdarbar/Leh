@@ -56,6 +56,7 @@ We copy the shapes only. No brand names and no logos.
 - [x] The bike: a tall front wheel, a round lamp, a crash frame round the tank, bags at the back.
 - [x] A rider who leans with the bike and puts a foot down when it stops.
 - [x] It leans into bends and balances itself. It falls only in a hard crash, and `R` picks it up.
+- [x] A fall always ends with the bike lying still and the rider beside it. `R` puts you back on, at the nearest spot you can ride off from (28 December 2026).
 - [x] A view over the handlebar for `C`.
 - [x] Its own engine sound: one cylinder.
 - [x] One track in the dust, not two.
@@ -84,7 +85,7 @@ We copy the shapes only. No brand names and no logos.
 3. The bends up to Khardung La: start in Leh and turn round, or `?km=-26` for the top. Coming down very fast, it runs off the road, and so does the jeep.
 4. Stop, and look at the foot. Then `S` to walk it back.
 5. `C` twice, for the view over the handlebar. The dial and the number plates have not been seen by anyone yet.
-6. Hit a wall fast, then press `R`.
+6. Hit a wall fast, then press `R`. You should face a free way, not the wall. Press `R` again and you are on the road.
 7. A night in camp (`E` in the evening).
 8. The sound. It has only been measured, not listened to.
 

@@ -13,6 +13,7 @@ import { V } from './parts';
 import { Ride, type Kind } from './ride';
 import { Pose, Rider } from './rider';
 import { plateTexture } from './shapes';
+import { standingRoom } from './spot';
 import type { Controls, Ground, WheelState, World } from './vehicle';
 
 const { lerp } = THREE.MathUtils;
@@ -47,7 +48,7 @@ interface Away { from: THREE.Vector3; by: THREE.Vector3; to: THREE.Vector3; long
 
 export class Motorcycle extends Ride {
   readonly balance: Balance;
-  readonly words = { down: 'You fell! Press R to pick the bike up', up: 'Back on the bike', first: 'Pick the bike up first: press R' };
+  readonly words = { down: 'You fell! Press R to pick the bike up', up: 'Back on the bike. R again: back to the road', first: 'Pick the bike up first: press R' };
   /** the rider's head, in the world: what the view over the handlebar goes by */
   readonly head = new THREE.Object3D();
   private model!: BikeModel;
@@ -81,8 +82,9 @@ export class Motorcycle extends Ride {
     this.buildModel();
   }
 
-  get down() { return this.balance.fallen || super.down; }
+  get down() { return this.balance.fallen; }
   get tyres() { return this.pair; }
+  rise(world: World) { return standingRoom(world, this.pos.x, this.pos.z, this.yaw); }
 
   setPaint(i: number) {
     this.paintIndex = ((i % PAINTS.length) + PAINTS.length) % PAINTS.length;

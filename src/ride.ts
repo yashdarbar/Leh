@@ -191,6 +191,8 @@ export abstract class Ride {
    *  want something else from it meanwhile) */
   get down() { return this.phys.up.dot(this.phys.ground) < 0.5; }
   readonly words: { down: string; up: string; first?: string } = { down: 'Rolled over! Press R to turn it back up', up: 'Back on its wheels' };
+  /** down, and R is pressed: where it stands again (x, z, yaw); null if there is no room for it anywhere near */
+  rise(_world: World): [number, number, number] | null { return [this.pos.x, this.pos.z, this.yaw]; }
   /** the tyres as they are seen, for the marks and the dust they leave */
   get tyres(): WheelState[] { return this.phys.wheels; }
   /** what the driver's view goes by, if the driver's head does not sit still in the body */

@@ -70,6 +70,7 @@ export class Balance {
 
   reset() {
     this.fallen = false;
+    this.phys.limp = 0;
     this.down = this.ask = this.up = 0;
     this.halt = 1;
     this.across();
@@ -82,7 +83,7 @@ export class Balance {
     const p = this.phys, c = this.ctl, vf = p.v.dot(p.fwd);
     if (this.fallen) {
       c.throttle = c.steer = this.ask = 0; c.handbrake = true;
-      if (p.contacts > 0) p.v.multiplyScalar(Math.max(0, 1 - (SCRAPE * G * dt) / Math.max(p.v.length(), 1e-3)));
+      p.limp = SCRAPE;
       return c;
     }
     const { road, dirt } = p.wheels[0].g;

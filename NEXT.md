@@ -34,9 +34,10 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 20 | Summits with room to stand on | Small | Built, waiting for your look | 28 |
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
-| 21 | Vehicles to choose from | Large | Doing: parts 1, 2 and 3 of 4 are built | 30 |
+| 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
+| 23 | A better motorcycle | Medium | Doing: step 1 of 4 is built | 32 |
 | | **On foot** | | | |
-| 22 | Out of the vehicle, and into the temples | Large | Doing: steps 1 to 4 of 6 are built | 31 |
+| 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
 **Status** is one of:
 
@@ -285,6 +286,17 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 
 **Done when:** each one feels different to drive, and the jeep is as it was.
 
+### 23. A better motorcycle
+
+The plan agreed on 28 December 2026. One step at a time, one commit for each.
+
+- [x] Step 1: falling and getting back on. The bike always comes to rest, and `R` always gets you riding again.
+- [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner.
+- [ ] Step 3: the luggage at the back: canvas saddlebags on a steel frame, a rolled bag, a net, a small fuel can, and flags that hang like cloth.
+- [ ] Step 4: the rest of the bike: tank, seat, front mudguard, different blacks for rubber, metal and plastic, and some road dust.
+
+**Done when:** it turns as much as it leans, looks good from behind, and a fall never ends the ride.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -320,6 +332,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The big map (step 23): press `G`, click a summit, and follow the arrow at the top of the screen
 - [ ] The road to Khardung La (step 25): start in Leh and turn round, or `?km=-26` for the top
 - [ ] The crossroads and Upshi (step 27): `?km=29`, then straight on where the road to Chang La bends left. Upshi is a little over a minute further
+- [ ] Falling off the motorcycle (step 32): `?vehicle=motorcycle`, ride into a wall or a rock, then `R`. And `X` to get off, walk away, then `R`
 - [ ] The bridge and Hemis (step 27): `?km=29`, then right at the yellow board
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road

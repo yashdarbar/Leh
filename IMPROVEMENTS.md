@@ -810,6 +810,29 @@ The plan, step by step, is number 22 in `NEXT.md`.
 
 **Files:** new are `src/pickup.ts` (how it drives) and `src/pickupmodel.ts` (its shape). Small changes in `src/garage.ts`, `src/camp.ts` and `src/jeepsound.ts`. A few helpers moved from the van's files to `src/shapes.ts`.
 
+### 32. A better motorcycle
+
+Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the rest of the bike.
+
+**Step 1, falling and getting back on** (28 December 2026).
+
+**Before:** after some falls the bike went over and over and never stopped. `R` stood it up where it lay, mostly facing the rock it had run into, so in about half of the falls off the road you were stuck at once. "Press R" was shown once and then replaced by other messages. On foot, `R` put you beside the bike and left it lying.
+
+- [x] The bike always slides to a stop on its side, and the rider sits beside it. The reason for the endless tumble: the game's body for the bike has four wheels on springs, and those came round under it and threw it up again. Now that body is brought level under the bike you see lying.
+- [x] `R Pick the bike up` is at the foot of the screen at once, and stays until you press it.
+- [x] `R` puts you in the saddle at the nearest spot with room, facing the free way that is nearest to where you were heading. Mostly that is right where the bike lies. On a mountainside it stays up there, so a climb is not lost.
+- [x] `R` again takes you to the road. So does `R` after a second fall within 5 seconds, or where there is no room, as in the lake.
+- [x] On foot, `R` puts you straight back on the motorcycle from anywhere, and picks it up if it was knocked over. `X` beside it does the same.
+- [x] `R` always answers: in camp and while changing a wheel it now says what to finish first.
+
+**The same as before:** the jeep, the van and the pickup drive the same, to the last digit, in 40 minutes of hard driving each with the old and the new code. So does the motorcycle, until it falls. For these three, `R` works as it did. The one difference: if there is no room beside the vehicle, `R` on foot now puts you in it. Before, nothing happened.
+
+**Tested without a browser:** the same 234 falls with the old and the new code, 34 of them real crashes off the road and 200 on slopes up to 52°. Old: 23 were still moving after 12 seconds. New: all came to rest, the last one after 6 seconds. After `R`, with full gas straight ahead for 4 seconds: old, 20 were stuck and 1 fell again; new, none were stuck and 11 fell again. (Nobody was steering, and now it gets away and can hit the next rock.) Also 21 falls on the bridge and 100 in or beside water. Every way of pressing `R` was tried with the real keys. Pictures were drawn of a fall on the road and on a snow slope. Nobody has played it on screen yet.
+
+**Speed:** not measured. Nothing new is drawn, and the free spot is only looked for when you press `R` (less than a thousandth of a second).
+
+**Files:** new is `src/spot.ts` (the free spot). Changes in `src/vehicle.ts`, `src/balance.ts`, `src/motorcycle.ts`, `src/ride.ts`, `src/main.ts` and `index.html`.
+
 ---
 
 ## Part 4: bigger

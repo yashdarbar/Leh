@@ -248,23 +248,30 @@ async function init() {
   const walker = new Walker({ colliders, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind) });
   /** where you are, in it or on foot */
   const me = () => (walker.on ? walker.pos : jeep.pos);
+  /** in again, or on */
+  const getIn = () => {
+    walker.enter(jeep);
+    chase.look = null;
+    chase.cut();
+    hud.prompt(null);
+    hud.walking(false);
+    post.upscale.cut();
+  };
   const getOut = () => {
     if (walker.on) {
-      if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or press R to be there`);
-      walker.enter(jeep);
-      chase.look = null;
-      chase.cut();
-      hud.prompt(null);
-    } else {
-      const no = !camp.packed ? 'Pack up first' : flat.on || flat.headlamps < 1 ? 'Finish the wheel first' : jeep.phys.afloat > 0.1 ? 'Get back on land first'
-        : jeep.down ? jeep.words.first ?? 'Turn it back up first: press R' : jeep.speed > 0.6 ? 'Stop first, then press X' : null;
-      if (no) return hud.message(no);
-      if (!walker.leave(jeep, camera)) return hud.message('There is no room to get out here');
-      chase.look = (right, down) => walker.look(right, down);
-      walked = true;
-      hud.message('W A S D to walk, Shift to run. X beside it gets you back in', 5);
+      if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or press R to be ${jeep.kind.open ? 'back on it' : 'there'}`);
+      getIn();
+      if (jeep.down) recover(); // (the motorcycle was knocked over meanwhile)
+      return;
     }
-    hud.walking(walker.on);
+    const no = !camp.packed ? 'Pack up first' : flat.on || flat.headlamps < 1 ? 'Finish the wheel first' : jeep.phys.afloat > 0.1 ? 'Get back on land first'
+      : jeep.down ? jeep.words.first ?? 'Turn it back up first: press R' : jeep.speed > 0.6 ? 'Stop first, then press X' : null;
+    if (no) return hud.message(no);
+    if (!walker.leave(jeep, camera)) return hud.message('There is no room to get out here');
+    chase.look = (right, down) => walker.look(right, down);
+    walked = true;
+    hud.message(`W A S D to walk, Shift to run. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, 5);
+    hud.walking(true);
     post.upscale.cut();
   };
   /** you have been told that you can get out, or found it out */
@@ -275,13 +282,16 @@ async function init() {
     sound.start();
     if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
     if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
-    if ((camp.on || flat.on) && STILL.has(e.code)) return;
+    if ((camp.on || flat.on) && STILL.has(e.code)) {
+      if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
+      return;
+    }
     if (e.code === 'KeyM' && !e.repeat) hud.message(sound.toggleMute());
     if (!e.ctrlKey && !e.metaKey) { // (with Ctrl they zoom the page)
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') hud.message(sound.louder(-0.1));
       if (e.code === 'Equal' || e.code === 'NumpadAdd') hud.message(sound.louder(0.1));
     }
-    if (e.code === 'KeyR') { if (walker.on) backToIt(); else recover(); }
+    if (e.code === 'KeyR' && !e.repeat) { if (walker.on) backToIt(); else recover(); }
     if (e.code === 'KeyC' && !walker.on) chase.cycle();
     if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH') hud.toggleHelp();
@@ -392,27 +402,42 @@ async function init() {
     warm();
     redraw = 12;
   };
-  /** on foot, R: never lost, and never stuck */
+  /** on foot, R: never lost, and never stuck. Beside it; and straight back onto the motorcycle, which it picks up if it is down */
   function backToIt() {
-    if (!walker.beside(jeep)) return;
-    post.upscale.cut();
-    hud.message(`Back at the ${jeep.kind.word}`);
-  }
-  let righted = -9;
-  function recover() {
-    // rolled over: back on its wheels where it is, so a climb isn't lost. Otherwise back to the road.
-    if (jeep.down) {
-      jeep.place(jeep.pos.x, jeep.pos.z, jeep.yaw, world);
-      skids.reset();
-      hud.message(jeep.words.up);
-      righted = t;
-      return;
+    if (!jeep.kind.open && walker.beside(jeep)) {
+      post.upscale.cut();
+      return hud.message(`Back at the ${jeep.kind.word}`);
     }
-    if (t - righted < 1.5) return;
+    getIn();
+    if (jeep.down) return recover();
+    settled = t + 0.6;
+    hud.message(`Back ${jeep.kind.open ? 'on' : 'in'} the ${jeep.kind.word}`);
+  }
+  /** when R last turned it back up, when the motorcycle last went down, and until when another R is only the same one pressed twice (s) */
+  let righted = -9, fellAt = -9, settled = -9;
+  /** down again so soon after it was picked up (s): it is no place to ride, so R takes it to the road */
+  const SOON = 5;
+  function recover() {
+    // rolled over: back on its wheels where it is, so a climb isn't lost. (The motorcycle: on the nearest spot it can ride off
+    // from.) Otherwise back to the road.
+    let why = 'Back on the road';
+    if (jeep.down) {
+      const again = jeep.kind.open && fellAt - righted < SOON, spot = again ? null : jeep.rise(world);
+      if (spot) {
+        jeep.place(...spot, world);
+        skids.reset();
+        hud.message(jeep.words.up);
+        righted = t;
+        settled = t + (jeep.kind.open ? 0.6 : 1.5);
+        return;
+      }
+      why = again ? 'Down again so soon: back on the road' : 'No room to stand it up here: back on the road';
+    } else if (t < settled) return;
     L.roads.nearest(jeep.pos.x, jeep.pos.z, 12000, rn);
     placeOnRoad(rn.s, jeep.yaw);
     skids.reset();
-    hud.message('Back on the road');
+    righted = -9;
+    hud.message(why);
   }
 
   // what never moves needn't be asked where it is every frame
@@ -500,7 +525,7 @@ async function init() {
   /** the same, unless you are on foot: then they are out, and it is your head torch that is lit */
   const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, halls.inside ? 0 : k); }; // (in the halls there are lamps)
 
-  let stuckTime = 0, splashT = 0, splashW = 0, afloat = false;
+  let stuckTime = 0, splashT = 0, splashW = 0, afloat = false, lying = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
     // the logbook, the map or the choice of a vehicle is open: nothing moves, so the picture behind it is drawn again only if
@@ -528,7 +553,10 @@ async function init() {
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }
-    if (jeep.upsideDownTime > 2) { hud.message(jeep.words.down, 4); jeep.upsideDownTime = -30; }
+    if (!jeep.kind.open && jeep.upsideDownTime > 2) { hud.message(jeep.words.down, 4); jeep.upsideDownTime = -30; }
+    // off the motorcycle: said at once, and the key for it stays on the screen until it is pressed
+    const fell = !!jeep.kind.open && jeep.down;
+    if (fell && !lying) { fellAt = t; hud.message(walker.on ? 'The bike fell over! Press R to pick it up' : jeep.words.down, 4); }
 
     // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
@@ -573,9 +601,11 @@ async function init() {
     flat.update(dt, open && !camp.on, keys.has('KeyE'));
 
     const at = me();
+    if (fell) hud.prompt('Pick the bike up', 'R'); else if (lying) hud.prompt(null);
+    lying = fell;
     if (walker.on) {
       walker.see(camera);
-      hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
+      if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
     } else {
       chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
       // (the first time you have stood still for a moment on the way: that you can get out)
