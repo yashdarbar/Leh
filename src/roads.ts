@@ -37,6 +37,8 @@ export interface Branch {
   span?: [number, number];
   /** the level places at its end */
   yards?: Yard[];
+  /** nobody has built it up: rocks lie along its edge where others have painted blocks and walls (road.ts) */
+  rough?: boolean;
 }
 
 export class Roads {
@@ -47,7 +49,7 @@ export class Roads {
 
   /** A new road through these points, a metre or two apart; the first is where it leaves, at `from`, a road there is already.
    *  (Their heights hold away from the older roads: beside one it is level with that, or there would be a step between them.) */
-  add(name: string, from: number, x: ArrayLike<number>, z: ArrayLike<number>, y: ArrayLike<number>, dirt: Branch['dirt'], surface: Branch['surface'], bench?: Branch['bench'], more: Pick<Branch, 'span' | 'yards'> = {}) {
+  add(name: string, from: number, x: ArrayLike<number>, z: ArrayLike<number>, y: ArrayLike<number>, dirt: Branch['dirt'], surface: Branch['surface'], bench?: Branch['bench'], more: Pick<Branch, 'span' | 'yards' | 'rough'> = {}) {
     const nr = makeNearest();
     y = Array.from(y, (h, i) => (this.nearest(x[i], z[i], FREE, nr) ? lerp(nr.y, h, smoothstep(LEVEL, FREE, nr.d)) : h));
     const branch: Branch = { name, from, dirt, surface, bench, ...more, road: new Polyline(x, z, y, 24, ROOM * (this.branches.length + 1)) };

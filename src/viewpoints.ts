@@ -45,7 +45,8 @@ export class Viewpoints {
       return { name, s, side, x: x - tz * side * off, z: z + tx * side * off };
     };
     // (and those on the branches)
-    this.views = [...SPOTS.map(([name, km, side]) => view(name, L.sKm(km), side)), view('The Indus Narrows', L.upshi.branch.road.start + L.upshi.view, 1), view('Above the Indus Bridge', L.hemis.branch.road.start + L.hemis.view, -1)];
+    this.views = [...SPOTS.map(([name, km, side]) => view(name, L.sKm(km), side)), view('The Indus Narrows', L.upshi.branch.road.start + L.upshi.view, 1), view('Above the Indus Bridge', L.hemis.branch.road.start + L.hemis.view, -1),
+      view('High above Spangmik', L.trail.branch.road.start + L.trail.view, 1)];
   }
 
   /** the lay-by that something of this size (r) stands in, or its edge */
@@ -104,7 +105,9 @@ export class Viewpoints {
   /** gravel laid over the ground, from under the tar's worn edge outwards */
   private ground(v: View, T: Terrain, mat: THREE.Material) {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], lay: number[] = [], idx: number[] = [], cov: number[] = [], p = [0, 0, 0, 0, 0];
-    const across = [0, 0.4, 0.85, 1.5, 2.4, 3.4, 4.4, 5.4, 6.4, 7.6], W = across.length, STEP = 1.5, rows = Math.round((2 * LONG) / STEP) + 1;
+    // (on a rough trail in smaller pieces, as it lies round a bend there, and from further in, as that one's edge is worn more: road.ts)
+    const rough = this.L.roads.on(v.s)?.rough, across = rough ? Array.from({ length: 23 }, (_, k) => -0.95 + k * 0.39) : [0, 0.4, 0.85, 1.5, 2.4, 3.4, 4.4, 5.4, 6.4, 7.6];
+    const W = across.length, STEP = rough ? 0.5 : 1.5, rows = Math.round((2 * LONG) / STEP) + 1;
     for (let i = 0; i < rows; i++) for (let k = 0; k < W; k++) {
       const a = -LONG + i * STEP, off = INNER + across[k];
       this.point(v, a, off, p);
@@ -112,7 +115,8 @@ export class Viewpoints {
       // (over the shoulder, which slopes down from the road until it is under the ground: road.ts)
       const slope = off < ROAD_HALF + 1.7 ? y + ROAD_LIFT - 0.015 - Math.max(0, off - ROAD_HALF - 0.45) * 0.367 : -1e9;
       const gx = T.heightAt(x + 1, z) - T.heightAt(x - 1, z), gz = T.heightAt(x, z + 1) - T.heightAt(x, z - 1), l = Math.hypot(gx, 2, gz);
-      pos.push(x, Math.max(slope, T.heightAt(x, z)) + 0.02, z);
+      const h = rough ? Math.max(...[[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]].map(([u, w]) => T.heightAt(x + u, z + w))) : T.heightAt(x, z);
+      pos.push(x, Math.max(slope, h) + 0.02, z);
       nor.push(-gx / l, 2 / l, -gz / l);
       T.skin(x, z, col, cov);
       lay.push(a, off, outer(a));

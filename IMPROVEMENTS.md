@@ -43,6 +43,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 33 | The stream over the road before Pangong | Small | Built, waiting for your look |
 | 34 | Fewer stars | Small | Built, waiting for your look |
 | 35 | A new start screen | Medium | Built, waiting for your look |
+| 36 | New Year 2027 on a mountain above Pangong | Large | Doing (step 1 of 6 is built, waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -892,6 +893,32 @@ Four steps, agreed on 28 December 2026: the fall, the steering, the luggage, the
 **The lettering of the title** is Fira Sans Compressed Heavy (SIL Open Font License), kept as a drawing in the page, so no font is loaded.
 
 **Files:** new `src/title.ts` and `src/assets/pangong.webp`; changes in `index.html`, `src/main.ts`, `src/garage.ts` and `src/display.ts`.
+
+### 36. New Year 2027 on a mountain above Pangong
+
+The plan is in `NEWYEAR.md`. This is its step 1: the trail and the land. The party comes later.
+
+**Before** (28 December 2026)**:** the road ended in Spangmik, and there was no way up the mountain behind it.
+
+- [x] A rough trail turns off to the right just before the end of the road, between the tents. It goes up a dry stream bed, in long legs across the mountain, and along the ridge to the top: 1.7 km, or 42 km on the counter. It climbs 9% on average and 16% at most, and its bends are at least 11 m wide in radius (the first one 9 m).
+- [x] There are no painted blocks and no walls. Rocks lie along the edge where the ground falls away, all of different sizes, with gaps.
+- [x] A pull-over spot, "High above Spangmik", at about 5,980 m. It is on the outside of a bend, from where you see the whole lake and all of the village.
+- [x] A level yard at the top, 40 by 26 m, at 6,210 m, under snow. All four vehicles can camp there.
+- [x] A yellow board before the turn, one on the way up, and one at the bottom for those coming down. The top is on both maps and in the logbook.
+
+**What is not real:** the trail. No track up this mountain was found. The mountain was already in the game and keeps its shape: at the trail's middle the ground was cut 9 m deep at most, and filled 7 m high.
+
+**Tested without a browser** (the game's own code, old against new)**:**
+- All four vehicles drove up, and back down at up to 50 km/h, and never left the trail. Going down at nearly 100 km/h they slid off, as they should.
+- They can stop and set off again uphill in five places, the steepest among them.
+- The land is the same everywhere more than 33 m from the trail. The streams and the summits are the same too. 143 stones and plants close to the trail had to make room, and new stones lie up to 90 m from it. The main road moved by 5 cm at most, only at the turn.
+- Stopping at the brown sign and arriving at the top both work, and the top goes into the logbook.
+- The jeep and the motorcycle, driven hard from 60 places: exactly the same as before.
+- The view was checked in pictures from the game's own drawing code, by day and at night.
+
+**Speed:** not measured. There are about 4,400 more stones and plants on the map.
+
+**Files:** `src/layout.ts` (the trail), `src/props.ts` (rocks and boards), `src/road.ts`, `src/roads.ts`, `src/viewpoints.ts` and `src/hud.ts`.
 
 ---
 

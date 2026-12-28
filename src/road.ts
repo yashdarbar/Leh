@@ -103,7 +103,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
   };
   const tTar = { value: tarPicture(low ? 512 : 1024, low ? 4 : 8) }, tGrit = { value: gritPicture(low ? 512 : 1024, 4) };
   /** the tar; or its edges, for the road that begins and ends here (m) */
-  const surface = (edge: boolean, ends = new THREE.Vector2(), over = 0) => {
+  const surface = (edge: boolean, ends = new THREE.Vector3(), over = 0) => {
     const mat = new THREE.MeshLambertMaterial({ transparent: edge, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     if (edge) mat.defines = { EDGE: 1 };
     mat.onBeforeCompile = (sh) => {
@@ -142,7 +142,7 @@ if (wetK + gloss > 0.01) {
   const PIECE = 300, TIP = 5;
   for (const [n, R] of L.roads.lines.entries()) {
     // (a branch begins on another road's tar: it isn't worn there; and it goes under that one's edge, so it is drawn first)
-    const [geo, sGeo] = shapes(R), rows = R.n, rim = surface(true, new THREE.Vector2(n ? -1e6 : R.start - zeroOf(R), R.length - zeroOf(R)), n ? 0 : 1);
+    const [geo, sGeo] = shapes(R), rows = R.n, rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), R.length - zeroOf(R), L.roads.on(R.s[1])?.rough ? 0.25 : 1), n ? 0 : 1);
     const under = n ? geo.attributes.aMeet.array : undefined;
     for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
       const r1 = Math.min(rows - 1, r0 + PIECE);
@@ -186,8 +186,8 @@ if (wetK + gloss > 0.01) {
   const pt = [0, 0, 0, 0, 0];
   const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
   let blockN = 0;
-  // along the road to Pangong, then along the one to Khardung La, then along every branch
-  const ways = [{ R: L.line, from: 0, on: 1, long: L.line.length }, { R: L.line, from: 0, on: -1, long: -L.line.start }, ...L.roads.branches.map(({ road: R }) => ({ R, from: R.start, on: 1, long: R.length - R.start }))];
+  // along the road to Pangong, then along the one to Khardung La, then along every branch (but not a rough one: props.ts)
+  const ways = [{ R: L.line, from: 0, on: 1, long: L.line.length }, { R: L.line, from: 0, on: -1, long: -L.line.start }, ...L.roads.branches.filter((b) => !b.rough).map(({ road: R }) => ({ R, from: R.start, on: 1, long: R.length - R.start }))];
   for (const [w, { R, from, on, long }] of ways.entries()) for (let k = 0; 20 + k * 2.6 < long - 20; k++) {
     const s = from + on * (20 + k * 2.6);
     R.at(s, pt);
@@ -324,7 +324,7 @@ float wetK = 0.0; // how wet the road is, and how much of that lies as water
 float poolK = 0.0;
 float gloss = 0.0; // how the dry tar shines
 vec2 lean = vec2(0.0); // the slope of what lies here (x, z)
-uniform vec2 uEnds; // where this road begins and ends
+uniform vec3 uEnds; // where this road begins and ends, and how suddenly it ends (1: within a stride)
 const float HALF = ${ROAD_HALF.toFixed(1)};
 // snow melted beside the road runs across it in these places (m along the road)
 const float RUNS[8] = float[8](${[...[-118, -47, 36, 92, 171].map((d) => L.sChangLa + d), ...[31, 96, 158].map((d) => d - L.side.sTop)].map((s) => s.toFixed(1)).join(', ')});
@@ -353,7 +353,7 @@ const TAR_GLSL = /* glsl */ `
   float parted = step(off * vMeet.x, 0.0), both = max(1.6 - abs(ao - am), 0.0) * parted; // (parted: between the two)
   e = max(e, HALF - am) + both * both * 0.156;
 #ifdef EDGE
-  e = min(e, min(s - uEnds.x, uEnds.y - s) - 1.0);
+  e = min(e, min(s - uEnds.x, (uEnds.y - s) * uEnds.z) - 1.0);
 #endif
   vec4 tar = texture2D(tTar, P / ${TAR_M.toFixed(1)}), grit = texture2D(tGrit, P / ${GRIT_M.toFixed(1)});
   float n1 = texture2D(tNoise, P * 0.09).r, n2 = texture2D(tNoise, P * 0.37).r, nz = n1 * 0.65 + n2 * 0.35;

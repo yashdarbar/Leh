@@ -91,6 +91,9 @@ export interface Layout {
   /** the road over the Indus to Hemis: where the monastery comes in sight and the viewpoint above the river (m along it), and the
    *  two yards at its end, where you park and the court of the monastery itself */
   hemis: { branch: Branch; at: number; view: number; park: Yard; court: Yard };
+  /** the trail from Spangmik to the top of the mountain above it: where the top is and the viewpoint over the lake (m along it),
+   *  and the level yard up there */
+  trail: { branch: Branch; at: number; view: number; yard: Yard };
   valleyWidth: (s: number) => number;
   /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along any road) */
   dirt: (s: number) => number;
@@ -315,8 +318,10 @@ export function buildLayout(): Layout {
   const upshi = toUpshi(roads, river, sKaru - 28);
   const sUpshi = upshi.branch.road.start + upshi.at;
   const hemis = toHemis(roads, sKaru - 50);
+  const trail = aboveSpangmik(roads, 5441);
   places.splice(places.findIndex((p) => p.name === 'Karu') + 1, 0,
     P('Hemis', 'The great monastery, hidden in its gorge', hemis.branch.road.start + hemis.at), P('Upshi', `Where the road to Manali leaves the Indus`, sUpshi - 45));
+  places.push(P('Spangmik Top', `The end of the trail, high above the lake · ${fmt(Math.round(toRealAlt(trail.yard.y) / 10) * 10)} m`, trail.branch.road.start + trail.at - 45));
 
   // --- map bounds -----------------------------------------------------------
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -328,7 +333,7 @@ export function buildLayout(): Layout {
 
   return {
     road, side, line, roads, ford, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, upshi, hemis, valleyWidth, bounds,
+    sKm, sChangLa, upshi, hemis, trail, valleyWidth, bounds,
     dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
     surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },
   };
@@ -438,6 +443,64 @@ function toHemis(roads: Roads, from: number): Layout['hemis'] {
     // (a place to pull over above the river)
     (m, side) => 6 + (side < 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 0), { span, yards: [park, court] });
   return { branch, at: along(-1113, 591), view: VIEW, park, court };
+}
+
+/** Just before the end of the road in Spangmik a trail turns off between the tents: up a dry stream's gully, and in long legs with
+ *  tight bends between them to the top of the mountain behind the village. (There is no such trail in the real land; the
+ *  mountain is the one that stood there already.) */
+function aboveSpangmik(roads: Roads, from: number): Layout['trail'] {
+  //           (each corner: x, z, how wide its bend is, and the height there: from the road, up the gully;
+  const way = [[1640.3, 477.1, 9, 92.6], [1625, 484.3, 30, 92.5], [1600, 504, 40, 93.4], [1558, 537, 45, 101.7], [1492, 592, 30, 115], [1485, 627, 11, 120.1], [1505, 641, 11, 122.1],
+    // over the end of the spur;
+    [1513, 609, 18, 125], [1561, 587, 30, 129.1], [1596, 614, 30, 129.2], [1626, 635, 13, 129.1], [1596, 646, 11, 130.5], [1558, 613, 13, 136.6], [1532, 635, 14, 140.5], [1524, 670, 27, 145.1],
+    // across the shaded side of the mountain and back;
+    [1496, 703, 20, 149.6], [1417, 718, 11, 151.9], [1414, 740, 11, 153.4], [1478, 732, 39, 161.3], [1523, 730, 37, 167.6], [1567, 702, 20, 170.2], [1597, 714, 28, 170.3], [1647, 741, 22, 170.6], [1657, 765, 23, 172.9],
+    // and again, higher up;
+    [1648, 792, 13, 173.9], [1620, 794, 11, 175.2], [1637, 760, 15, 177.9], [1610, 749, 14, 181], [1569, 742, 17, 186.5], [1544, 758, 40, 189.6], [1488, 779, 41, 194.1], [1431, 796, 11, 194.1], [1429, 816, 11, 195.1],
+    // along the ridge, with the lake below; to the top)
+    [1447, 815, 21, 196.6], [1486, 804, 16, 202.1], [1522, 795, 21, 207.3], [1549, 793, 11, 210.1], [1545, 843, 45, 212.6], [1563, 877, 11, 217.4], [1550, 900, 11, 219], [1524, 855, 22, 225.2],
+    // (nearly level round the nose of the ridge, where one can stop)
+    [1520.3, 842.7, 9, 226.8], [1515, 825, 12, 227.4], [1500.3, 836.2, 9, 227.9], [1490, 844, 30, 229.7], [1452, 862, 34, 236.2], [1413, 874, 11, 241], [1423, 893, 11, 242.6], [1446, 890, 16, 245.3], [1456, 884, 30, 245.8], [1468, 884, 0, 246.1]];
+  const p = roads.main.at(from), line = roundCorners([[p[0], p[2], 0, p[1]], ...way]), y = smoothSeries(line.y, 5);
+  y[0] = p[1];
+  const road = new Polyline(line.x, line.z, y), nr = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 }, end = road.length;
+  road.nearest(1513, 834, 30, nr);
+  const VIEW = nr.s, yard: Yard = { x: 1476, z: 887.5, y: road.at(end)[1] - 0.14, ry: 0, w: 40, d: 26 };
+  const branch = roads.add('Spangmik Top', from, line.x, line.z, y,
+    (m) => smoothstep(1, 12, m),
+    () => ({ age: 0.8, broken: 0.75, mended: 0, centre: 0, edge: 0, yellow: 0 }),
+    // (a place to pull over, outside the bend from which one sees the whole lake and all of Spangmik)
+    (m, side) => 6 + (side > 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 0), { yards: [yard], rough: true });
+  return { branch, at: end, view: VIEW, yard };
+}
+
+/** Straight legs with round bends between them, a point every 2 m. Each corner: x, z, how wide its bend is, and the height there. */
+function roundCorners(way: number[][]) {
+  const x: number[] = [], z: number[] = [], y: number[] = [], n = way.length;
+  // (the line in small steps, and how far along each corner is)
+  const fx: number[] = [], fz: number[] = [], fs: number[] = [], at = [0];
+  const put = (px: number, pz: number) => { const k = fx.length; fs.push(k ? fs[k - 1] + Math.hypot(px - fx[k - 1], pz - fz[k - 1]) : 0); fx.push(px); fz.push(pz); };
+  put(way[0][0], way[0][1]);
+  for (let i = 1; i < n - 1; i++) {
+    const [ax, az] = way[i - 1], [bx, bz, r] = way[i], [cx, cz] = way[i + 1];
+    const h0 = Math.atan2(bz - az, bx - ax), h1 = Math.atan2(cz - bz, cx - bx), turn = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)), back = r * Math.tan(Math.abs(turn) / 2);
+    const steps = Math.max(1, Math.ceil((r * Math.abs(turn)) / 0.25)), step = (2 * r * Math.sin(Math.abs(turn) / steps / 2)), first = fs.length;
+    let px = bx - Math.cos(h0) * back, pz = bz - Math.sin(h0) * back;
+    put(px, pz);
+    for (let k = 0; k < steps; k++) { const h = h0 + (turn * (k + 0.5)) / steps; put((px += Math.cos(h) * step), (pz += Math.sin(h) * step)); }
+    at.push((fs[first] + fs[fs.length - 1]) / 2);
+  }
+  put(way[n - 1][0], way[n - 1][1]);
+  const long = fs[fs.length - 1], m = Math.round(long / 2);
+  at.push(long);
+  for (let i = 0, k = 0, c = 0; i <= m; i++) {
+    const s = (long * i) / m;
+    while (k < fs.length - 2 && fs[k + 1] < s) k++;
+    while (c < n - 2 && at[c + 1] < s) c++;
+    const t = (s - fs[k]) / (fs[k + 1] - fs[k] || 1);
+    x.push(lerp(fx[k], fx[k + 1], t)); z.push(lerp(fz[k], fz[k + 1], t)); y.push(lerp(way[c][3], way[c + 1][3], (s - at[c]) / (at[c + 1] - at[c])));
+  }
+  return { x, z, y };
 }
 
 /**
