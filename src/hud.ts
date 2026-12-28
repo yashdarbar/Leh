@@ -16,6 +16,7 @@ export class Hud {
   private countWas = '';
   private msg = $('msg');
   private gear = $('gear');
+  private gearRow = $('gears-row');
   private rpmBar = $('rpmbar').firstElementChild as HTMLElement;
   private rpmText = $('rpm');
   private pedal = $('pedal').firstElementChild as HTMLElement;
@@ -160,6 +161,16 @@ export class Hud {
     this.rpmBar.style.background = rpm > red ? '#ff5a3c' : 'var(--gold)';
     this.pedal.style.transform = `scaleY(${(brake > 0.02 ? brake : gas).toFixed(2)})`;
     this.pedal.style.background = brake > 0.02 ? '#ff5a3c' : 'var(--gold)';
+  }
+
+  /** all the gears it has, and how high it may go (gears.ts) */
+  gears(all: number, most: number) {
+    this.gearRow.replaceChildren(...Array.from({ length: all }, (_, i) => {
+      const g = document.createElement('i');
+      g.textContent = String(i + 1);
+      g.className = i + 1 === most ? 'most' : i + 1 > most ? 'over' : '';
+      return g;
+    }));
   }
 
   /** the page is only touched some ten times a second: every change to it costs the browser a layout and a repaint */

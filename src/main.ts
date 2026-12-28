@@ -14,6 +14,7 @@ import { Dust, LandDust } from './dust';
 import type { Ground, World, Controls } from './vehicle';
 import type { Ride } from './ride';
 import { Garage } from './garage';
+import { Gears } from './gears';
 import { ChaseCam } from './camera';
 import { Display } from './display';
 import { Hud } from './hud';
@@ -258,6 +259,9 @@ async function init() {
 
   const chase = new ChaseCam(camera, canvas);
   const hud = new Hud(L);
+  /** how high the gearbox may go (Q, Z and the numbers) */
+  const gears = new Gears(hud);
+  gears.take(jeep);
   // the buttons for the mouse and the whole screen (the logbook and the photo mode need the cursor back while they are open)
   const display = new Display(canvas, chase, (text, secs) => hud.message(text, secs));
   const gTmp: Ground = { h: 0, road: false, water: 0, dirt: 0 };
@@ -320,6 +324,7 @@ async function init() {
       if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
       return;
     }
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && started && !trip.arrived && !walker.on && !camp.on && !flat.on && gears.key(e.code)) return;
     if (e.code === 'KeyM' && !e.repeat) hud.message(sound.toggleMute());
     if (!e.ctrlKey && !e.metaKey) { // (with Ctrl they zoom the page)
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') hud.message(sound.louder(-0.1));
@@ -429,6 +434,7 @@ async function init() {
     lamps(post.lampOn);
     camp.jeep = jeep;
     flat.take(jeep);
+    gears.take(jeep);
     skids.reset();
     chase.cut();
     post.upscale.cut();
@@ -579,6 +585,7 @@ async function init() {
     jeep.syncObject();
     // out of its depth: it floats
     if (jeep.phys.afloat > 0.9) { if (!afloat) hud.message('Afloat! W and S paddle, A and D steer'); afloat = true; } else if (jeep.phys.afloat < 0.1) afloat = false;
+    gears.update(dt, ctl.throttle > 0);
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message('Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; }

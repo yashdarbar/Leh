@@ -72,6 +72,8 @@ export interface Spec {
   /** when the box changes, rpm: up (light foot, heavy foot), down, down for a kick (under this, if the gear below stays under that), into
    *  low range under, out of it over; and the rpm first gear's pull is judged by */
   up: [number, number]; down: number; kick: [number, number]; low: [number, number]; judge: number;
+  /** in the highest gear you let it use, if it has more (gears.ts), the engine turns so fast and no faster (rpm) */
+  held: number;
   /** the torque converter: how far it lets the engine run up over idle, and the rpm at which it has caught up */
   stall: [number, number];
   /** what the engine holds back with off the throttle: Nm, and more per rpm */
@@ -93,7 +95,7 @@ export const JEEP: Spec = {
   floor: 0.5, draft: 0.36, dampFloat: 2200, paddle: 9000, wade: 1500, keel: 2600,
   gears: [4.6, 3.0, 1.9, 1.35, 1.0, 0.78], reverse: 3.4, final: 6.6, eta: 0.85,
   idle: 850, limit: 4300, curve: [[0, 180], [1000, 230], [1500, 340], [2000, 380], [2800, 380], [3500, 340], [4000, 285], [4400, 200]], peak: 380,
-  up: [2400, 3650], down: 1250, kick: [1900, 3300], low: [3600, 1500], judge: 2400, stall: [1300, 2150], drag: [18, 0.012],
+  up: [2400, 3650], down: 1250, kick: [1900, 3300], low: [3600, 1500], judge: 2400, held: 3000, stall: [1300, 2150], drag: [18, 0.012],
   hull: [
     [0.9, 0.5, 2.05], [-0.9, 0.5, 2.05], [0.9, 0.5, -2.0], [-0.9, 0.5, -2.0],
     [0.86, 1.3, 2.05], [-0.86, 1.3, 2.05],
@@ -109,6 +111,8 @@ export const standing = (s: Spec) => s.rest - (s.mass * G) / 4 / s.spring;
 export const WHEELS = JEEP.wheels, WR = JEEP.wr, MOUNT_Y = JEEP.mount, STATIC_LEN = standing(JEEP);
 export const TRACK = 1.64;
 
+/** how hard it holds back in the highest gear it may use, at most, in parts of g (enough for the steepest road, and a little over) */
+const HOLD_BACK = 0.22;
 const ROLL_K = 0.12; // tyre forces act this far up from the ground towards the centre of mass (less roll moment)
 /** a flat tyre: how much lower its wheel rides (m) and how unevenly it rolls (m) */
 export const SAG = 0.09, LUMP = 0.012;
@@ -172,6 +176,8 @@ export class Vehicle {
   steer = 0;
   /** -1 reverse, 0 low range, 1..5 */
   gear = 1;
+  /** the highest gear it may use: all it has, unless you choose (gears.ts) */
+  most = Infinity;
   rpm: number;
   /** the two pedals: how far each is down, 0..1 */
   throttle = 0;
@@ -218,6 +224,12 @@ export class Vehicle {
       lx, lz, front: i < 2, len: this.stand, prevLen: this.stand, contact: true, load: 0, steer: 0,
       spin: 0, rate: 0, slip: 0, flat: 0, locked: false, g: { h: 0, road: true, water: 0, dirt: 0 }, hit: new THREE.Vector3(),
     }));
+  }
+
+  /** the speed it holds when `most` is as high as it may go (m/s): no end to it in its last gear */
+  get pace() {
+    const S = this.spec;
+    return this.most < S.gears.length - 1 ? ((S.held * Math.PI) / 30) * (S.wr / (S.gears[this.most] * S.final)) : Infinity;
   }
 
   get contacts() { let n = 0; for (const w of this.wheels) if (w.contact) n++; return n; }
@@ -343,12 +355,14 @@ export class Vehicle {
     const power = lowRange ? 1 : thin;
     const ratio = this.gear >= 0 ? S.gears[this.gear] : steep ? S.gears[0] : S.reverse;
     const coupled = (Math.max(0, vf * dirSign) / S.wr) * (30 / Math.PI) * ratio * S.final;
-    const top = S.gears.length - 1;
+    const top = Math.min(S.gears.length - 1, this.most), over = vf - this.pace;
     if (this.gear >= 0 && this.shiftT <= 0) {
       const next = S.gears[Math.min(top, this.gear + 1)], after = (coupled * next) / ratio;
       // (off the road it only changes up if the next gear can hold the slope)
       const holds = !offRoad || pull(next, after) > need * 1.1;
-      if (this.gear === 1 && steep && (coupled * S.gears[0]) / ratio < S.low[0]) { this.gear = 0; this.shiftT = 0.15; }
+      // (you chose a lower one: down to it one by one, each as soon as the engine can take it)
+      if (this.gear > top) { if ((coupled * S.gears[this.gear - 1]) / ratio < S.limit * 0.97) { this.gear--; this.shiftT = 0.2; } }
+      else if (this.gear === 1 && steep && (coupled * S.gears[0]) / ratio < S.low[0]) { this.gear = 0; this.shiftT = 0.15; }
       else if (this.gear === 0) { if (!steep && holds && coupled > S.low[1]) { this.gear = 1; this.shiftT = 0.15; } }
       else if (this.gear < top && holds && coupled > (this.throttle > 0.6 ? S.up[1] : S.up[0])) { this.gear++; this.shiftT = 0.22; }
       else if (this.gear > 1 && (coupled < S.down || (this.throttle > 0.95 && coupled < S.kick[0] && (coupled * S.gears[this.gear - 1]) / S.gears[this.gear] < S.kick[1]))) { this.gear--; this.shiftT = 0.2; }
@@ -364,7 +378,23 @@ export class Vehicle {
     if (this.shiftT > 0) crank *= 0.15;
     // off the throttle, the engine holds the jeep back (going down Chang La in gear)
     if (this.throttle < 0.05 && coupled > S.idle * 1.15) crank = -(S.drag[0] + coupled * S.drag[1]);
-    this.load = crank / S.peak;
+    // in the highest gear it may use: the engine pulls up to its pace and no further. Faster than that, down a slope or
+    // just out of a higher gear, it holds back as hard as it takes, but never with more than part of the tyres' grip, and
+    // with less in a bend. (Shared out as the brakes are: an engine's drag on all four wheels alike swings the tail out)
+    let hold = 0, drag = 0;
+    if (this.gear >= top && over > -0.1 * this.pace) {
+      if (crank > 0) crank *= clamp((-10 * over) / this.pace, 0, 1);
+      if (over > 0) {
+        const k = Math.min(1, over);
+        crank *= 1 - k;
+        drag = k * (S.drag[0] + Math.min(coupled, S.limit) * S.drag[1]);
+        let mu = 1;
+        for (const w of this.wheels) if (w.contact) mu = Math.min(mu, gripOf(w.g));
+        const side = vf * this.w.dot(up), spare = Math.sqrt(Math.max(0, (0.6 * mu * G) ** 2 - side * side));
+        hold = S.mass * Math.min(HOLD_BACK * G * Math.min(1, over / 1.6), spare);
+      }
+    }
+    this.load = (crank - drag) / S.peak;
     this.push = (crank * ratio * S.final * S.eta) / S.wr; // all four wheels together
     const wheelForce = this.push * dirSign;
 
@@ -501,6 +531,7 @@ export class Vehicle {
           if (brake > 0) { const most = lim * (w.front ? 0.97 : 0.84); fx = clamp(fx, -most, most); }
         } else {
           fx -= Math.sign(vl) * Math.min(crr * N, (M4 * vla) / dt);
+          if (hold > 0) fx -= hold * (w.front ? 0.34 : 0.16);
         }
         // the friction circle: grip spent driving or braking is grip not there for turning
         const tot = Math.hypot(fx, fy);

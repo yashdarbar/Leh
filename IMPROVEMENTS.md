@@ -47,6 +47,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 37 | Ice, mud, stones and snow on the trail | Large | Built (waiting for your look) |
 | 38 | The New Year party at the top | Large | Built (waiting for your look) |
 | 39 | Midnight at the party | Medium | Built (waiting for your look) |
+| 40 | Choosing the highest gear | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1005,6 +1006,38 @@ Step 4 of `NEWYEAR.md`.
 **Speed:** not measured. The fireworks are only drawn while they burn. No real lamp was added.
 
 **Files:** new `src/midnight.ts` and `src/fireworks.ts`. Changes in `src/camp.ts`, `src/clock.ts`, `src/hud.ts`, `src/light.ts`, `src/sound.ts`, `src/jeepsound.ts`, `src/main.ts` and `index.html`.
+
+### 40. Choosing the highest gear
+
+**Before** (29 December 2026)**:** holding `W` always ended at full speed, 108 to 137 km/h, which is too fast to look around.
+
+- [x] **You choose the highest gear.** The gearbox still changes by itself, but no higher than that, and in that gear it keeps its speed.
+- [x] **The keys:** `Q` is one gear up and `Z` one down. `1` to `5` go straight to a gear (`6` too on the motorcycle). `0` is all gears, as before.
+- [x] **On the screen:** a row of numbers under the gear, with the chosen one in gold. A short message says how fast it goes.
+- [x] **You start in gear 3.** Each vehicle remembers its own gear, also for the next time you play.
+- [x] **Downhill** the engine holds the speed too. On a steep slope or on ice, after a fast run, that takes a while: use the brake.
+- [x] **Climbing** is as before: it still goes down to the low range by itself.
+
+Speed on the flat with `W` held, in km/h:
+
+| Highest gear | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Jeep | 24 | 38 | 53 | 71 | 132 | |
+| Pickup | 22 | 35 | 50 | 69 | 137 | |
+| Camper van | 19 | 32 | 47 | 65 | 108 | |
+| Motorcycle | 33 | 48 | 64 | 79 | 93 | 129 |
+
+**Tested without a browser** (the game's own code)**:**
+- The keys with all four vehicles. They do nothing on foot, in camp, in the map, the logbook and photo mode, or with Ctrl.
+- With all gears, all four vehicles driven hard from 60 places: exactly the same as before.
+- In gear 3 down a 9% slope the speed stays within 3 km/h of the flat, and down 16% within 4.
+- A much lower gear at full speed, straight on and in a bend, on tarmac, gravel, snow and ice: nothing falls over, and the tail swings out no more than it did before when you let go of the pedal.
+- In gear 3 along the first 1.5 km of the main road, and on the roads to Upshi and Hemis, both ways: always on the road.
+- The trail above Spangmik: in gear 1 or 2 the test driver stays on it, but for the motorcycle, which leaves it at two bends in gear 2. In gear 3 it goes off on the way down, as it did before.
+
+**Speed of the picture:** not measured. Nothing new is drawn but the row of numbers.
+
+**Files:** new `src/gears.ts`. Changes in `src/vehicle.ts`, `src/balance.ts`, `src/pickup.ts`, `src/van.ts`, `src/hud.ts`, `src/main.ts` and `index.html`.
 
 ---
 
