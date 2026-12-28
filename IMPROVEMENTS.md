@@ -800,6 +800,7 @@ The plan, step by step, is number 22 in `NEXT.md`.
 - [x] A pickup with four doors and an open back full of camping things, in seven colours, with its own driver's view and engine sound.
 - [x] It drives differently from the jeep: steadier on bumps, slower to pull away, and wider in turns.
 - [x] In camp the tailgate is down, and the lantern stands on its roof.
+- [x] Fix: light came into the cab at night, as a thin bright line over the dashboard. The windscreen reaches a little lower than the back edge of the bonnet, so one looked in under the bonnet and out to the lit road. A black wall closes it. Smaller gaps are closed too: the two rear corners, the seam between the doors, and the edges of the floor. Checked all round from the driver's eye.
 
 **The same as before:** the other three vehicles. They drive the same test as with the old code, and every shape of theirs is the same.
 

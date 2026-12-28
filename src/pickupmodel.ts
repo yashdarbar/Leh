@@ -228,8 +228,10 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   two(m.trim, pipe(span(ZT - 0.01, S0 - 0.03, 14).map((s) => { const p = body(s, H0); return [p[0], p[1], p[2]]; }), 0.012, 28, false, 6));
   // the cowl, two wipers
   {
-    const under = [...span(S0 + 0.12, ZC, 6), ...turn(ZC, ZC + 1, 5), ...turn(ZC + 1, ZC + 2, 6)].map((s): P3 => { const p = bonnet(s, 1); return [p[0], p[1] + 0.002, p[2] + 0.01]; });
-    two(m.trim, pipe(under, 0.024, 40, false, 6));
+    const along = [...span(S0 + 0.12, ZC, 6), ...turn(ZC, ZC + 1, 5), ...turn(ZC + 1, ZC + 2, 6)], under = (s: number): P3 => { const p = bonnet(s, 1); return [p[0], p[1] + 0.002, p[2] + 0.01]; };
+    two(m.trim, pipe(along.map(under), 0.024, 40, false, 6));
+    // (the glass goes on down behind it: a wall there, or from the driver's seat one looks in under the bonnet and out to the lit road)
+    two(m.trim, sheet((s, t) => { const p = under(s), y = lerp(p[1], H0 - 0.01, t); return [p[0], y, p[2] + 1.216 * (p[1] - y) + 0.004]; }, along, [0, 0.5, 1], [0, 1, 2]));
     const on = raised(screen, 0.02, IN);
     for (const [u0, u1] of [[0.36, 0.49], [0.51, 0.66]]) {
       P.add(m.trim, straight(on(u0, 0.12), on((u0 + u1) / 2 + 0.03, 0.19), 0.008, 5));
@@ -509,6 +511,9 @@ function inside(P: Parts, m: PickupMats, cab: Put) {
       const g = tint(inward(sheet(lining, span(s0 + 0.004, s1 - 0.004, 8), [0, 0.4, 0.7, 1], IN)).toNonIndexed(), GREY);
       P.add(m.cab, sx > 0 ? g : mirrored(g));
     }
+    // (what closes it where two walls meet: behind the seam between the doors, and round the corner to the back)
+    cab(sheet((s, v) => { const p = lining(s, v); return [sx * (p[0] + 0.004), p[1], p[2]]; }, [BP - 0.02, BP + 0.02], [0, 0.4, 0.7, 1], IN), 0x161514);
+    cab(sheet((k, v) => { const y = lerp(FLOOR, H1, v), z = zt(y), x = body(z, y)[0]; return [sx * lerp(x - WALL - 0.004, x - 0.135, k * k), y, lerp(z + 0.035, z - RT + WALL + 0.006, 1 - (1 - k) ** 2)]; }, span(0, 1, 6), span(0, 1, 8), IN), GREY);
     for (const z of [0.38, -0.45]) {
       cab(rb(0.075, 0.05, 0.46, 0.02), 0x3a3835, sx * 0.825, 0.99, z);
       cab(rb(0.012, 0.16, 0.42, 0.005), SEAM, sx * 0.85, 1.085, z);
@@ -524,7 +529,7 @@ function inside(P: Parts, m: PickupMats, cab: Put) {
   }
   cab(rb(1.36, 0.17, 0.44, 0.06, 3), SEAT, 0, 0.79, -0.56, -0.06);
   cab(rb(1.36, 0.52, 0.12, 0.05, 3), SEAT, 0, 1.08, -0.79, -0.12);
-  cab(box(1.62, 0.02, 1.9), MAT, 0, FLOOR, 0.02);
+  cab(box(1.71, 0.02, 1.9), MAT, 0, FLOOR, 0.02); // (into the walls)
   cab(box(0.84, 0.02, 0.6), MAT, 0, FLOOR, 1.1);
   cab(box(1.66, 0.62, 0.02), MAT, 0, 0.86, 1.03);
   cab(box(1.66, 0.62, 0.02), MAT, 0, 0.86, ZT - 0.02);
