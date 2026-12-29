@@ -194,7 +194,7 @@ export class BigMap {
     c.drawImage(this.land, 0, 0, w, h);
     c.lineCap = c.lineJoin = 'round';
     const at = this.o.at(), to = goal.spot;
-    this.line(c, L.river, 0, L.river.length, WATER, 3.5);
+    this.line(c, L.indus, 0, L.indus.length, WATER, 3.5);
     const less = [...L.roads.branches.map((b) => b.road), L.side.road];
     for (const [colour, wide, narrow] of [['#5b2a1c', 5.5, 4.5], ['#fff6e4', 3, 2.2]] as const) {
       for (const r of less) this.line(c, r, r.start, r.length, colour, narrow);

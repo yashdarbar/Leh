@@ -55,20 +55,8 @@ export function buildTracks(L: Layout, T: Terrain, colliders: Colliders) {
     paths.push(path);
   }
 
-  // (none goes over the road to Khardung La or a branch, or up the steep new sides of the first)
-  for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.offCut(x, z) < 2 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.36))) paths.splice(i, 1);
-
-  // where the road ends: round in a loop, and back
-  {
-    const end: [number, number][] = [], n = L.road.length;
-    L.road.at(n, pt);
-    const [ex, , ez, tx, tz] = pt, R = 11.5;
-    const wet = (side: number) => { const x = ex + tx * 16 - tz * side * 16, z = ez + tz * 16 + tx * side * 16; return L.lake.nearest(x, z, L.lakeHalfWidth + 40, nl) ? nl.d : 999; };
-    const side = wet(1) > wet(-1) ? 1 : -1;
-    for (let d = -10; d < 9; d += STEP) end.push([ex + tx * d, ez + tz * d]);
-    for (let a = 0; a < Math.PI * 1.55; a += STEP / R) { const f = 9 + Math.sin(a) * R, o = (1 - Math.cos(a)) * R; end.push([ex + tx * f - tz * side * o, ez + tz * f + tx * side * o]); }
-    paths.push(end);
-  }
+  // (none goes over the road to Khardung La or a branch, or up the steep new sides of the first, or through the new valley)
+  for (let i = paths.length; i--;) if (paths[i].some(([x, z]) => T.offCut(x, z) < 2 || T.riverland.gone(x, z) || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.36))) paths.splice(i, 1);
 
   const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   mat.onBeforeCompile = (sh) => {

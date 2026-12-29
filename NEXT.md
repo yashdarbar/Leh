@@ -48,6 +48,8 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 33 | Brake lights that glow | Small | Built, waiting for your look | 47 |
 | 34 | A real flat tyre, changed with your own hands | Medium | Built, waiting for your look | 48 |
 | 35 | Better hands for the wheel change | Medium | Built, waiting for your look | 49 |
+| | **More road** | | | |
+| 36 | A second road to Pangong, along the Indus | Large | Doing: step 1 of 4 is built | 50 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -259,7 +261,7 @@ Nubra, beyond the pass, stays number 12.
 
 ### 19. Three roads from Karu
 
-A real crossroads: left to Chang La and Pangong, straight on along the Indus to Upshi (about 13 km on the counter), right over a bridge to Hemis Monastery (about 7 km). At Upshi and Hemis the road ends, and you come back the same way.
+A real crossroads: left to Chang La and Pangong, straight on along the Indus to Upshi (about 13 km on the counter), right over a bridge to Hemis Monastery (about 7 km). At Hemis the road ends, and you come back the same way. (At Upshi it ended too, until no. 36.)
 
 - [x] Part 1: the game can hold many roads. It went by one long line before. You see no change.
 - [x] Part 2: the crossroads and the road to Upshi, with a village and a viewpoint. (The maps show the road already.)
@@ -390,6 +392,19 @@ Asked for on 29 December 2026: improve the hands you see while you change the ty
 
 **Done when:** the hands look like hands close up, and hold what they work with.
 
+## More road
+
+### 36. A second road to Pangong, along the Indus
+
+Asked for on 29 December 2026: the side roads are short, and they lead nowhere. The whole plan is in `RIVERROAD.md`. One step at a time, one commit for each.
+
+- [x] Step 1: the whole road and its land, from Upshi to Spangmik.
+- [ ] Step 2: the gorge and the hot springs.
+- [ ] Step 3: Nyoma and the pass.
+- [ ] Step 4: the lake shore, signs, maps and logbook.
+
+**Done when:** at Karu you have two good ways to the lake, and each is worth the drive.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -452,6 +467,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The new look of the jeep (step 43): the same with `?vehicle=jeep`. Then change a tyre (`?flat=1`), and press `C` twice: the driver's view must be as it was
 - [ ] The new look of the van (step 44): the same with `?vehicle=van`, and once in camp (`&time=sunset`, then `E`)
 - [ ] The new look of the motorcycle and its rider (step 45): the same with `?vehicle=motorcycle`. Look at the luggage from behind, and press `C` twice for the view over the handlebar
+- [ ] The river road (step 50): `?place=upshi`, and drive straight on to the lake, with the river on your right. To jump ahead: `?place=chumathang`, `?place=nyoma`, `?place=tsaga la`, `?place=chushul`. Once at sunset as well (`&time=sunset`)
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

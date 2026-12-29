@@ -76,6 +76,10 @@ export interface Layout {
   /** the stream that runs over the road before Pangong */
   ford: Ford;
   river: Polyline;
+  /** The Indus itself. (`river` is the line it was first given, straight on past Upshi to the south; the land is made round that,
+   *  and what grows and lies by it is dealt out along it. From the bend on the river comes down its gorge instead, from the
+   *  high plains in the east, and the valley straight on is a dry one: riverland.ts.) */
+  indus: Polyline;
   lake: Polyline;
   lakeHalfWidth: number;
   lakeLevel: number;
@@ -95,6 +99,9 @@ export interface Layout {
   /** the trail from Spangmik to the top of the mountain above it: where the top is and the viewpoint over the lake (m along it),
    *  and the level yard up there */
   trail: { branch: Branch; at: number; view: number; yard: Yard };
+  /** the road on from Upshi, up the Indus and over the high plains to the lake, where it comes out at the end of the main road:
+   *  how far along the river it is by its side, the places on the way (m along it), and where the river's new line begins (s) */
+  plains: { branch: Branch; leaves: number; chumathang: number; nyoma: number; tsagaLa: number; chushul: number; shore: number; bend: number };
   valleyWidth: (s: number) => number;
   /** how much of the tar is gone, 0..1: what is left is gravel. The wheels feel it, and road.ts draws it (s: along any road) */
   dirt: (s: number) => number;
@@ -254,7 +261,7 @@ export function buildLayout(): Layout {
     P('Durbuk', `${fmt(altAt(sDurbuk))} m`, sDurbuk - 40),
     P('Tangtse', `${fmt(altAt(sTangtse))} m`, sTangtse - 40),
     P('Pangong Tso', `First sight of the lake · ${fmt(altAt(sLukung))} m`, sLukung - 20),
-    P('Spangmik', `End of the road · camps on the shore · ${fmt(altAt(road.length))} m`, road.length - 60),
+    P('Spangmik', `Where both roads to the lake meet · camps on the shore · ${fmt(altAt(road.length))} m`, road.length - 60),
   ];
 
   // --- valley width and road surface by stretch -----------------------------
@@ -320,8 +327,12 @@ export function buildLayout(): Layout {
   const sUpshi = upshi.branch.road.start + upshi.at;
   const hemis = toHemis(roads, sKaru - 50);
   const trail = aboveSpangmik(roads, 5441);
+  const { indus, plains } = upTheIndus(roads, river, lake, upshi.branch);
+  const up = (m: number) => plains.branch.road.start + m - 45, high = (m: number) => `${fmt(Math.round(toRealAlt(plains.branch.road.at(plains.branch.road.start + m)[1]) / 10) * 10)} m`;
   places.splice(places.findIndex((p) => p.name === 'Karu') + 1, 0,
-    P('Hemis', 'The great monastery, hidden in its gorge', hemis.branch.road.start + hemis.at), P('Upshi', `Where the road to Manali leaves the Indus`, sUpshi - 45));
+    P('Hemis', 'The great monastery, hidden in its gorge', hemis.branch.road.start + hemis.at), P('Upshi', `Where the road to Manali leaves the Indus`, sUpshi - 45),
+    P('Chumathang', 'In the gorge of the Indus', up(plains.chumathang)), P('Nyoma', `The high plains above the gorge · ${high(plains.nyoma)}`, up(plains.nyoma)),
+    P('Tsaga La', `${high(plains.tsagaLa)} · the low pass to Chushul`, up(plains.tsagaLa)), P('Chushul', `The wide plain behind the lake · ${high(plains.chushul)}`, up(plains.chushul)));
   places.push(P('Spangmik Top', `The end of the trail, high above the lake · ${fmt(Math.round(toRealAlt(trail.yard.y) / 10) * 10)} m`, trail.branch.road.start + trail.at - 45));
 
   // --- map bounds -----------------------------------------------------------
@@ -333,8 +344,8 @@ export function buildLayout(): Layout {
   const bounds = { x0: x0 - M, z0: z0 - M, x1: x1 + M, z1: z1 + M };
 
   return {
-    road, side, line, roads, ford, river, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, upshi, hemis, trail, valleyWidth, bounds,
+    road, side, line, roads, ford, river, indus, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
+    sKm, sChangLa, upshi, hemis, trail, plains, valleyWidth, bounds,
     dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
     surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },
   };
@@ -474,6 +485,79 @@ function aboveSpangmik(roads: Roads, from: number): Layout['trail'] {
     (m, side) => 6 + (side > 0 ? 6.5 * (1 - smoothstep(13, 24, Math.abs(m - VIEW))) : 0), { yards: [yard], rough: true });
   branch.lies = new TrailGround(branch.road, yard);
   return { branch, at: end, view: VIEW, yard };
+}
+
+/** On from Upshi the road stays with the Indus: up its gorge, past the hot springs of Chumathang, and out on the high plains at
+ *  Nyoma. There it leaves the river, goes over a low pass, Tsaga La, to Chushul, and along the shore of the lake to where the road
+ *  over Chang La comes to its end. The places come in their real order; the land between them is much shorter than the real one,
+ *  which would lie far outside the map. */
+function upTheIndus(roads: Roads, river: Polyline, lake: Polyline, upshi: Branch): Pick<Layout, 'indus' | 'plains'> {
+  const p = [0, 0, 0, 0, 0], nr = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 };
+  // the river's new line, upstream: round the bend, up the gorge, and over the plains
+  river.nearest(-497, 1322, 90, nr);
+  const bend = nr.s;
+  river.at(bend, p);
+  const bed = roundCorners([[p[0], p[2], 0, 0], [p[0] + p[3] * 104, p[2] + p[4] * 104, 92, 0], [-262, 1492, 80, 0], [-128, 1432, 70, 0], [10, 1512, 75, 0], [128, 1568, 80, 0], [262, 1482, 75, 0], [392, 1446, 80, 0], [520, 1524, 70, 0],
+    [660, 1592, 90, 0], [800, 1532, 90, 0], [930, 1498, 110, 0], [1080, 1562, 110, 0], [1240, 1604, 130, 0], [1390, 1584, 120, 0], [1530, 1628, 120, 0], [1640, 1712, 160, 0], [1760, 1960, 0, 0]]);
+  const n0 = river.s.findIndex((s) => s > bend), x = [...river.x.slice(0, n0)], z = [...river.z.slice(0, n0)], y = [...river.y.slice(0, n0)];
+  // (it falls fast in the gorge, and hardly at all on the plains)
+  for (let i = 2; i < bed.x.length; i += 2) { const m = i * 2; x.push(bed.x[i]); z.push(bed.z[i]); y.push(p[1] + 0.026 * Math.min(m, 1150) + 0.004 * Math.max(0, m - 1150)); }
+  const indus = new Polyline(x, z, smoothSeries(y, 8), 32);
+
+  // The road. Beside the river first, on its left as you go up: how far along that from the bend, how far from its middle, how
+  // high above it (m)
+  const start = upshi.road.length, main = roads.main, end = main.length, rx: number[] = [], rz: number[] = [], ry: number[] = [];
+  const put = (px: number, pz: number, py: number) => { rx.push(px); rz.push(pz); ry.push(py); };
+  const by: [number, number, number][] = [[-330, 45, 10.6], [-240, 38, 8.6], [-150, 50, 9.4], [-60, 40, 8], [40, 38, 8.4], [150, 44, 10.5], [260, 37, 9], [380, 46, 8.2], [500, 38, 10.5], [610, 40, 12], [720, 36, 8.6], [830, 48, 7.2], [940, 38, 9.4],
+    [1050, 38, 10.4], [1160, 46, 7.6], [1290, 40, 6.2], [1420, 58, 5], [1560, 74, 4.4], [1700, 80, 4], [1830, 84, 3.8]];
+  for (const m of [0, 6, 12, 18]) { upshi.road.at(start, p); put(p[0] + p[3] * m, p[2] + p[4] * m, p[1]); }
+  river.nearest(p[0], p[2], 120, nr);
+  for (let m = nr.s - bend + 40, k = 0; m <= by[by.length - 1][0]; m += 6) {
+    while (m > by[k + 1][0]) k++;
+    const [a, d0, h0] = by[k], [b, d1, h1] = by[k + 1], f = smoothstep(0, 1, (m - a) / (b - a)), d = lerp(d0, d1, f);
+    indus.at(bend + m, p);
+    put(p[0] + p[4] * d, p[2] - p[3] * d, p[1] + lerp(h0, h1, f));
+  }
+  // up to the pass and down to Chushul, and round the end of the lake
+  const over = roundCorners([[rx[rx.length - 1], rz[rz.length - 1], 0, ry[ry.length - 1]], [1590, 1510, 60, 88.4], [1655, 1452, 45, 92.5], [1735, 1470, 40, 98.5], [1792, 1406, 40, 105.5], [1872, 1420, 50, 112.5], [1938, 1456, 60, 118.6], [1996, 1440, 50, 119.4],
+    [2050, 1392, 50, 114], [2130, 1414, 70, 106], [2225, 1398, 45, 97.5], [2236, 1330, 45, 93.4], [2168, 1258, 90, 91.5], [2128, 1196, 0, 90.4]]);
+  for (let i = 4; i < over.x.length; i += 3) put(over.x[i], over.z[i], over.y[i]);
+  // along the shore: so far along the lake's middle line, how far from the water, how high the road
+  main.at(end, p);
+  const q = [...p];
+  lake.nearest(q[0], q[2], 400, nr);
+  const home = nr.s, away = nr.d - 150, side = nr.side;
+  lake.nearest(2128, 1196, 400, nr);
+  const from = nr.s - home;
+  const shore: [number, number, number][] = [[from - 30, nr.d - 150, 90.2], [from * 0.86, 44, 89.6], [from * 0.72, 28, 88.9], [from * 0.56, 47, 90.4], [from * 0.42, 30, 89.2], [from * 0.27, 42, 90.6], [from * 0.13, away + 3, 91], [24, away, q[1]]];
+  for (let m = shore[0][0], k = 0; m >= 24; m -= 6) {
+    while (m < shore[k + 1][0]) k++;
+    const [a, d0, h0] = shore[k], [b, d1, h1] = shore[k + 1], f = smoothstep(0, 1, (m - a) / (b - a)), d = (150 + lerp(d0, d1, f)) * side;
+    lake.at(home + m, p);
+    put(p[0] - p[4] * d, p[2] + p[3] * d, lerp(h0, h1, f));
+  }
+  for (const m of [12, 6, 0]) put(q[0] + q[3] * m, q[2] + q[4] * m, q[1]);
+  const fine = resampleSmooth(rx, rz, ry, 2), sx = smoothSeries(fine.x, 5), sz = smoothSeries(fine.z, 5), sy = smoothSeries(fine.y, 9), n = sx.length;
+  // (it begins and ends in the very places where the others do, in line with them)
+  upshi.road.at(start, p);
+  for (let i = 0; i < 24; i++) for (const [at, i0, out] of [[p, i, 1], [q, n - 1 - i, 1]] as const) {
+    const w = smoothstep(5, 23, i), m = i * 2 * out;
+    sx[i0] = lerp(at[0] + at[3] * m, sx[i0], w); sz[i0] = lerp(at[2] + at[4] * m, sz[i0], w); sy[i0] = lerp(at[1], sy[i0], w);
+  }
+  const line = new Polyline(sx, sz, sy), along = (px: number, pz: number) => { line.nearest(px, pz, 160, nr); return nr.s; };
+  const leaves = along(1590, 1510), tsagaLa = along(1968, 1450), chushul = along(2225, 1398), beach = along(2128, 1196);
+  // Good tar up the river and over the plains, always being mended in the gorge; then the pass, where it gives out; gravel to
+  // Chushul and on to the lake, with what is left of some old tar in it along the shore, and new tar from the first camps on
+  //                      from  age  broken gravel mended centre edge
+  const table: number[][] = [[0, 0.5, 0.3, 0, 0.55, 0.45, 0.25], [60, 0.42, 0.24, 0.1, 0.6, 0.7, 0.5], [along(930, 1450), 0.24, 0.08, 0, 0.2, 0.9, 0.8], [leaves + 120, 0.55, 0.4, 0.3, 0.6, 0.3, 0.1], [tsagaLa - 60, 0.85, 0.8, 1, 0.4, 0, 0],
+    [beach + 120, 0.82, 0.75, 0.9, 0.5, 0, 0], [line.length - 330, 0.6, 0.4, 0.35, 0.6, 0.2, 0], [line.length - 60, 0, 0, 0, 0, 1, 1]];
+  const column = (m: number, c: number, wide: number) => { let v = table[0][c]; for (let k = 1; k < table.length; k++) v = lerp(v, table[k][c], smoothstep(table[k][0] - wide, table[k][0] + wide, m)); return v; };
+  const patch = new Simplex2(4660);
+  const branch = roads.add('Pangong Tso', start, sx, sz, sy,
+    (m) => Math.max(0.92 * smoothstep(tsagaLa - 150, tsagaLa - 60, m) * (1 - smoothstep(beach - 40, beach + 60, m)), smoothstep(0.1, 0.45, patch.noise(m * 0.013, 5.3)) * 0.85 * column(m, 3, 20)),
+    (m) => ({ age: column(m, 1, 1), broken: column(m, 2, 14), mended: column(m, 4, 6), centre: column(m, 5, 4), edge: column(m, 6, 4), yellow: 1 - smoothstep(line.length - 62, line.length - 60, m) }),
+    undefined, { to: end });
+  return { indus, plains: { branch, leaves, chumathang: along(300, 1420), nyoma: along(1300, 1520), tsagaLa, chushul, shore: beach, bend } };
 }
 
 /** Straight legs with round bends between them, a point every 2 m. Each corner: x, z, how wide its bend is, and the height there. */

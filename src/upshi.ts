@@ -1,6 +1,6 @@
 // Upshi, where the road to Manali leaves the Indus: a bazaar along the foot of the rocks, with its shops, eating places and
 // houses round an open yard in the mouth of the side valley, chortens and a mani wall on the river's side, poplars, a police
-// check post. Beyond it a slope has come down over the road, and nobody goes on: a barrier, and the rocks.
+// check post. Beyond it the road goes on up the Indus, to Pangong the long way round (`upTheIndus` in layout.ts).
 import * as THREE from 'three';
 import type { Layout } from './layout';
 import { H_SCALE } from './layout';
@@ -18,7 +18,7 @@ type Part = (kind: Kind, col: number, lx: number, ly: number, lz: number, sx: nu
 interface Shop { name: string; sells: string; board: string; shutter: number; open: boolean }
 
 export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags,
-  stone: (m: THREE.Matrix4, shade: number) => void, tree: (x: number, z: number, kind: 'poplar' | 'willow', rnd: () => number) => void) {
+  tree: (x: number, z: number, kind: 'poplar' | 'willow', rnd: () => number) => void) {
   const group = new THREE.Group(), rnd = mulberry32(6137), M = new Merge(), { branch: { road }, at: HERE } = L.upshi, p = [0, 0, 0, 0, 0];
   const g = (x: number, z: number) => T.heightAt(x, z), H = Math.PI / 2;
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -178,14 +178,14 @@ export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boo
   for (const [ds, a] of [[-34, 10.4], [-29.5, 11], [-10.6, 11.4], [38.5, 10.8]]) { const s = at(ds, a); tree(s.x, s.z, 'willow', rnd); }
 
   // --- motorbikes by the tea stall, loaded for the road over the passes: across from the yard, which is
-  //     kept clear, as the road ends here and this is where you turn round ---------------------------------
+  //     kept clear, as this is where you turn round if you go back ---------------------------------
   [[14.6, 8.3, 0.5, 0x23262a], [16.3, 8.6, 0.62, 0x2c5a3a], [18, 8.4, 0.45, 0x7a1f1a]].forEach(([ds, a, turn, col], i) => {
     const b = at(ds, a);
     motorbike(M, b.x, g(b.x, b.z), b.z, b.yaw + H - turn, col, i);
     solid(b.x, b.z, 0.7);
   });
 
-  // --- the board before the village; the check post; the barrier, and what has come down behind it ---------
+  // --- the board before the village; the check post; and which way the road goes on ---------
   const sign = (ds: number, a: number, lines: Parameters<typeof signboard>[0], w: number, h: number) => {
     const s = at(ds, a), b = signboard(lines, '#f3c623', w, h);
     b.position.set(s.x, g(s.x, s.z) - 0.4, s.z);
@@ -210,29 +210,7 @@ export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const [x, , z] = [to(-0.4, 1.6)[0], 0, to(-0.4, 1.6)[1]];
     NIGHT_SPOTS.porch.push(x, hi + 2.05, z);
   }
-  {
-    const far = road.length - road.start - HERE, END = far - 6;
-    for (let k = 0; k < 13; k++) {
-      const a = -3.9 + k * 0.65, s = at(END, a);
-      M.base = s.y;
-      M.add('box', k % 2 ? 0xe9e4da : 0xb8281f, mat(s.x, s.y + 1.05, s.z, s.yaw, 0.652, 0.16, 0.07), 0, K.paint);
-      if (k % 4 === 0) { M.add('box', 0x3a3633, mat(s.x, s.y + 0.5, s.z, s.yaw, 0.1, 1.1, 0.1), 0, K.wood); M.add('box', 0x3a3633, mat(s.x, s.y + 0.06, s.z, s.yaw, 0.12, 0.08, 0.9), 0, K.wood); }
-      if (k % 2 === 0) solid(s.x, s.z, 0.45);
-    }
-    sign(END + 0.4, 6, [{ text: 'MANALI · TSO MORIRI', size: 42 }, { text: 'ROAD CLOSED · ROCKS AHEAD', size: 32, color: '#a3231b' }], 3, 1.3);
-    // the rocks that came down: biggest in the middle, where they came from the slope, smaller out to the edges
-    const past = (on: number, a: number) => { const e = at(far, a); return [e.x + Math.sin(e.yaw) * on, e.z + Math.cos(e.yaw) * on] as const; };
-    const rock = (on: number, a: number, sc: number, up: number) => {
-      const [x, z] = past(on, a);
-      stone(mat(x, g(x, z) + up, z, rnd() * 6.28, sc * (0.9 + rnd() * 0.45), sc * (0.75 + rnd() * 0.4), sc, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.7), rnd());
-    };
-    for (let a = -10.5; a <= 9.5; a += 2) { const sc = 1.15 + rnd() * 0.85 - Math.max(0, a + 2) * 0.06; rock(2.2 + rnd() * 1.6, a, sc, sc * 0.12); solid(...past(3, a), 1.25); }
-    for (let k = 0; k < (low ? 45 : 85); k++) {
-      const a = -14 + rnd() * 23.5, on = 0.8 + rnd() * rnd() * 11, sc = 0.22 + rnd() * rnd() * 1.1;
-      rock(on, a, sc, sc * 0.1 + (on > 2 && on < 5 && rnd() < 0.4 ? 0.6 : 0));
-    }
-    for (let k = 0; k < (low ? 14 : 28); k++) rock(-1.6 + rnd() * 2.8, -7 + rnd() * 13, 0.1 + rnd() * 0.18, 0.03);
-  }
+  sign(road.length - road.start - HERE - 5.6, 6.4, [{ text: 'CHUMATHANG · NYOMA', size: 46 }, { text: `PANGONG TSO BY THE RIVER · ${Math.round(((L.plains.branch.road.length - L.plains.branch.road.start) * H_SCALE) / 1000)} KM`, size: 30, color: '#3a3a3a' }], 3.4, 1.3);
 
   // --- all the boards together -----------------------------------------------------------------------
   {

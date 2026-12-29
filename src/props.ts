@@ -29,11 +29,12 @@ import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
 export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group(), { walls: onFoot } = colliders;
-  const rnd = mulberry32(2024);
+  let rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
   /** how steep it was before the mountains under Khardung La were raised (khardung.ts): what goes where is dealt out by that,
    *  so that it stays the same on all the rest of the map; what can't lie on them is then left out (`keepOff`, below) */
-  const leant = (x: number, z: number) => T.slopeAt(x, z, T.before);
+  let fresh = false; // (what is dealt out along the road up the Indus goes by the land as it is)
+  const leant = (x: number, z: number) => T.slopeAt(x, z, fresh ? undefined : T.before);
   setKitQuality(low);
   const material = buildingMaterial(low);
   const flags = new Flags();
@@ -43,7 +44,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const lakeDist = (x: number, z: number) => (L.lake.nearest(x, z, 400, nl) ? nl.d - L.lakeHalfWidth : 999);
   /** in the way of the road to Khardung La or of a branch, or on the steep sides the first has. (All that is dealt out by chance
    *  is dealt as if those roads weren't there, and what is in their way is then left out: so nothing else on the map shifts.) */
-  const inWay = (x: number, z: number, r: number) => T.offCut(x, z) < r || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.42);
+  const inWay = (x: number, z: number, r: number) => T.offCut(x, z) < r || T.riverland.gone(x, z) || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > 0.42);
   const gone: { x: number; z: number }[] = [];
   const facingRoad = (x: number, z: number) => {
     L.road.nearest(x, z, 600, nr);
@@ -344,13 +345,15 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       while (ends && r > 4.5 && drags()) r -= 0.4;
       const ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r;
       if (roadDist(ex, ez) < ROAD_HALF + 2 || lakeDist(ex, ez) < 2) continue;
+      // (nor over the road that goes on along the lake)
+      if (!ends && [0.25, 0.5, 0.75, 1].some((t) => T.offCut(x + Math.cos(a) * r * t, z + Math.sin(a) * r * t) < 1.5)) continue;
       flags.string(V(x, y + high - 0.1, z), V(ex, g(ex, ez) + 0.3, ez), sag);
       ends?.push({ x: ex, z: ez });
     }
     colliders.add(x, z, wide);
   };
   for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05, 1.25, tied);
-  // and where the road ends, by the lake
+  // and in Spangmik, where the two roads meet by the lake
   {
     L.road.at(L.road.length, pt);
     const side = -L.riverSide, x = pt[0] + pt[3] * 7 - pt[4] * side * 9, z = pt[2] + pt[4] * 7 + pt[3] * side * 9;
@@ -429,7 +432,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     // (nor in the stream that runs over the road)
     || L.ford.offEdge(x, z) < r * 0.8 + 0.2
     // (nor on the road to Khardung La, nor on its steep sides, where nothing would stay; nor on a branch)
-    || T.offCut(x, z) < r + 0.3 || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r));
+    || T.offCut(x, z) < r + 0.3 || (!fresh && T.riverland.gone(x, z)) || (T.khardung.near(x, z) && T.raised(x, z) > 0.5 && T.slopeAt(x, z) > Math.min(0.7, 0.75 / r));
   scatter.left.push(...gone);
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
   const C = (h: number) => new THREE.Color(h);
@@ -713,6 +716,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   along(L.hemis.branch.road, 0.55, (x, z, r) => L.river.nearest(x, z, 24 + r, nr) || (x < L.hemis.park.x + 40 && z > L.hemis.park.z - 58));
   // and beside the trail above Spangmik (not down among the tents)
   along(L.trail.branch.road, 1.6, (x, z, r) => roadDist(x, z) < 34 + r || lakeDist(x, z) < 30);
+  // and beside the road up the Indus and over the plains, from its own pack, so that nothing after it is dealt otherwise
+  {
+    const pack = rnd;
+    rnd = mulberry32(1962); fresh = true;
+    along(L.plains.branch.road, 4.6, (x, z, r) => T.riverland.wet(x, z) < 11 + r || roadDist(x, z) < 34 + r || lakeDist(x, z) < 5 || L.upshi.branch.road.nearest(x, z, 40, nr));
+    rnd = pack; fresh = false;
+  }
   const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
     const geo = snow ? stoneGeos[0] : rockGeos[Math.floor(shade * 2.999)];
     if (snow) scatter.add(geo, m, tint.setRGB(0.8, 0.84, 0.9), 90);
@@ -731,7 +741,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       scatter.add(geos[Math.floor(chance() * geos.length)], mat(x, g(x, z) - 0.1, z, chance() * 6.28, s, s * (0.9 + chance() * 0.25), s), cols[Math.floor(chance() * cols.length)]);
       colliders.later(x, z, 0.45);
     };
-    group.add(buildUpshi(L, T, colliders, low, material, flags, lying, plant));
+    group.add(buildUpshi(L, T, colliders, low, material, flags, plant));
     group.add(buildHemis(L, T, colliders, low, material, flags, plant));
     for (const b of L.roads.branches) if (b.rough) edgeStones(b);
     group.add(buildTrailMarks(L, T, colliders, low, material, flags, lying, (m, shade) => scatter.add(stoneGeos[shade < 0.5 ? 0 : 1], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).lerp(PALE, 0.65).multiplyScalar(0.8 + 0.4 * ((shade * 31) % 1)), 60)));

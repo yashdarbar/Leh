@@ -1,6 +1,6 @@
 # Places in the game
 
-All the places in the game today, Leh to Pangong Tso, up to Khardung La, and from Karu to Upshi and Hemis, in driving order. Taken from the game's own code, with no web research.
+All the places in the game today, Leh to Pangong Tso, up to Khardung La, from Karu to Upshi and Hemis, and the river road from Upshi to Pangong, in driving order. Taken from the game's own code, with no web research.
 
 - **Km** is the distance from Leh on the game's counter, 138 km in all. The side road to Khardung La counts down from Leh, so there it is below 0. To see a place, open the game with its number, for example `http://localhost:5173/?km=67`.
 - **Height** is what the game shows.
@@ -19,7 +19,7 @@ All the places in the game today, Leh to Pangong Tso, up to Khardung La, and fro
 | 7 | **Durbuk** | 91 | 4,010 m | Small village and fields | **0** |
 | 8 | **Tangtse** | 100 | 3,950 m | Village and fields | 1 |
 | 9 | **Pangong Tso** | 125 | 4,270 m | First sight of the lake (the code calls this spot Lukung) | 23 |
-| 10 | **Spangmik** | 138 | 4,290 m | End of the road: houses, tents on the shore, flags | 5 |
+| 10 | **Spangmik** | 138 | 4,290 m | Where both roads to the lake meet: houses, tents on the shore, flags | 5 |
 
 On the side road from Leh:
 
@@ -31,8 +31,17 @@ On the side roads from Karu:
 
 | Place | Km | Height | What the game has there now |
 |---|---|---|---|
-| **Upshi** | 45.7 | 3,730 m | Shops, a tea and fruit stall, houses, chortens, and a closed barrier where the road would go on to Manali |
+| **Upshi** | 45.7 | 3,730 m | Shops, a tea and fruit stall, houses and chortens. The river road goes on from here |
 | **Hemis** | 37.7 | 3,640 m | The monastery in its gorge: great hall, court, gate, museum, monks' houses and a shrine above. A steel bridge over the Indus on the way |
+
+On the river road, from Upshi to Pangong (km from Leh by the river; more in `RIVERROAD.md`):
+
+| Place | Km | Height | What the game has there now |
+|---|---|---|---|
+| **Chumathang** | 78 | 4,190 m | The gorge of the Indus. No houses or hot springs yet |
+| **Nyoma** | 105 | 4,250 m | A wide high plain. No village yet |
+| **Tsaga La** | 122 | 4,630 m | A low pass. No flags yet |
+| **Chushul** | 129 | 4,420 m | A wide plain behind the lake. No village yet |
 
 ## 2. Landmarks and water (no name on the screen)
 

@@ -13,6 +13,7 @@ import { Country } from './country';
 import { plotAt } from './fields';
 import { Khardung } from './khardung';
 import { Cutting } from './cutting';
+import { Riverland } from './riverland';
 import { Crown } from './crown';
 import { findTops, type Top } from './peaks';
 
@@ -129,6 +130,8 @@ export class Terrain implements Surface {
   /** the mountains under the road from Leh to Khardung La, set down on the finished land; and the land as it lay before that.
    *  What is dealt out over the whole map by chance goes by the latter, so that they change nothing anywhere else. */
   readonly khardung: Khardung;
+  /** and the valley of the road from Upshi to the lake, opened through the mountains the same way */
+  readonly riverland: Riverland;
   /** the roads cut into the finished land: that one, then every branch (roads.ts) */
   readonly cuttings: Cutting[];
   before!: Surface & { readonly beds: Float32Array };
@@ -173,6 +176,7 @@ export class Terrain implements Surface {
     this.heights = new Float32Array(this.nx * this.nz);
     setPass(L.road.at(L.sChangLa), L.side.road.at(L.side.sTop));
     this.khardung = new Khardung(L);
+    this.riverland = new Riverland(L);
     this.cuttings = [this.khardung.cutting, ...L.roads.branches.map((b) => new Cutting(b.road, b.bench && ((s, side) => b.bench!(s - b.road.start, side)), b.span && [b.road.start + b.span[0], b.road.start + b.span[1]], b.yards))];
     this.patchOf = new Int32Array(this.nx * this.nz).fill(-1);
     // (out to the horizon: the far ranges end 7.2 km past the map)
@@ -376,6 +380,8 @@ export class Terrain implements Surface {
     this.streams(dRoad, dRiver, dLake, ramp);
     this.refine();
     this.lift(ukAt, talusAt);
+    // (and so near to the river's new line as well)
+    for (let k = 0; k < N; k++) dRiver[k] = Math.min(dRiver[k], this.riverland.wet(this.x0 + (k % nx) * CELL, this.z0 + ((k / nx) | 0) * CELL, 260));
     this.wear();
     this.wash();
     const normals = this.computeNormals();
@@ -464,30 +470,85 @@ export class Terrain implements Surface {
   }
   private shoreK: (x: number, z: number) => number = () => 0;
 
+  /** a piece of a grid of heights (w by d, its first point at ox, oz), as erode.ts takes it; `back` puts it in again */
+  private piece(h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, box: Cutting['box']) {
+    const at = within(box, w, d, cell, ox, oz), { i0, j0 } = at, mx = at.i1 - i0 + 1, mz = at.j1 - j0 + 1, M = mx * mz;
+    const g: Relief = { nx: mx, nz: mz, cell, h: new Float32Array(M), fixed: new Uint8Array(M), uk: new Float32Array(M), talus: new Float32Array(M) };
+    for (let j = 0; j < mz; j++) g.h.set(h.subarray((j0 + j) * w + i0, (j0 + j) * w + i0 + mx), j * mx);
+    return { at, g, x: ox + i0 * cell, z: oz + j0 * cell, back: () => { for (let j = 0; j < mz; j++) h.set(g.h.subarray(j * mx, (j + 1) * mx), (j0 + j) * w + i0); } };
+  }
+
   /** Raise the mountains under the road to Khardung La, in the map and past its edge, and cut that road into them; then the
    *  branches into the land they cross. */
   private lift(high: (x: number, z: number) => number, steep: (x: number, z: number) => number) {
     const { nx, nz, khardung: K, heights: H, patchOf, far: F } = this;
     const before = (this.before = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH, beds: this.floors.filter((_, k) => k % 2 === 0) });
     K.measure((x, z) => (this.inBounds(x, z) ? this.heightAt(x, z, before) : F.surface(x, z)), 60);
-    /** a piece of such a grid of heights, lifted */
-    const piece = (h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, edge?: (x: number, z: number) => [number, number]) => {
-      const at = within(K.box, w, d, cell, ox, oz), { i0, j0 } = at, mx = at.i1 - i0 + 1, mz = at.j1 - j0 + 1, M = mx * mz;
-      const g: Relief = { nx: mx, nz: mz, cell, h: new Float32Array(M), fixed: new Uint8Array(M), uk: new Float32Array(M), talus: new Float32Array(M) };
-      for (let j = 0; j < mz; j++) g.h.set(h.subarray((j0 + j) * w + i0, (j0 + j) * w + i0 + mx), j * mx);
-      K.raise(g, ox + i0 * cell, oz + j0 * cell, high, steep, edge);
-      for (let j = 0; j < mz; j++) h.set(g.h.subarray(j * mx, (j + 1) * mx), (j0 + j) * w + i0);
-      return at;
+    const lifted = (h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, edge?: (x: number, z: number) => [number, number]) => {
+      const p = this.piece(h, w, d, cell, ox, oz, K.box);
+      K.raise(p.g, p.x, p.z, high, steep, edge);
+      p.back();
+      return p.at;
     };
-    piece(F.h, F.nx, F.nz, FAR_CELL, F.x0, F.z0);
-    const at = piece(H, nx, nz, CELL, this.x0, this.z0, (x, z) => (z <= this.z0 ? [F.linear(x, z), 1] : z < this.z0 + 140 ? [F.cubic(x, z), 1 - smoothstep(0, 140, z - this.z0)] : [0, 0]));
+    lifted(F.h, F.nx, F.nz, FAR_CELL, F.x0, F.z0);
+    const at = lifted(H, nx, nz, CELL, this.x0, this.z0, (x, z) => (z <= this.z0 ? [F.linear(x, z), 1] : z < this.z0 + 140 ? [F.cubic(x, z), 1 - smoothstep(0, 140, z - this.z0)] : [0, 0]));
 
     // (the water has taken some of it away again: under the road it goes back to where the road is)
     K.measure((x, z) => cubicAt(H, nx, nz, (x - this.x0) / CELL, (z - this.z0) / CELL), 14);
     for (let j = Math.max(1, at.j0); j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) H[j * nx + i] += K.mend(this.x0 + i * CELL, this.z0 + j * CELL);
 
-    this.cuttings.forEach((c, k) => (k ? this.carve(c, within(c.box, nx, nz, CELL, this.x0, this.z0), H.slice(), [this.L.line, ...this.cuttings.slice(1, k).map((q) => q.road)])
-      : this.carve(c, at, before.heights, [this.L.road])));
+    this.cuttings.forEach((c, k) => {
+      if (c.road === this.L.plains.branch.road) this.openValley(high, steep);
+      if (k) this.carve(c, within(c.box, nx, nz, CELL, this.x0, this.z0), H.slice(), [this.L.line, ...this.cuttings.slice(1, k).map((q) => q.road)]);
+      else this.carve(c, at, before.heights, [this.L.road]);
+    });
+  }
+
+  /** Open the valley up the Indus and over to the lake, in the map and past its south edge, and give the river its bed there. */
+  private openValley(high: (x: number, z: number) => number, steep: (x: number, z: number) => number) {
+    const { nx, nz, riverland: V, heights: H, patchOf, far: F } = this, S = SV * SV, was = H.slice(), z1 = this.z0 + this.depth;
+    const beyond = this.piece(F.h, F.nx, F.nz, FAR_CELL, F.x0, F.z0, V.box);
+    V.carve(beyond.g, beyond.x, beyond.z, high, steep);
+    beyond.back();
+    const { at, g, x, z, back } = this.piece(H, nx, nz, CELL, this.x0, this.z0, V.box);
+    V.carve(g, x, z, high, steep, (px, pz) => (pz >= z1 ? [F.linear(px, pz), 1] : pz > z1 - 140 ? [F.cubic(px, pz), 1 - smoothstep(0, 140, z1 - pz)] : [0, 0]));
+    back();
+    for (let j = at.j0; j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) {
+      const k = j * nx + i, px = this.x0 + i * CELL, pz = this.z0 + j * CELL, wet = V.wet(px, pz);
+      if (j < nz - 1) H[k] = V.bed(px, pz, H[k]);
+      // (the old streams are gone with the ground they ran on)
+      this.floors[k * 2] *= 1 - smoothstep(0.3, 2, Math.abs(H[k] - was[k]));
+      this.floors[k * 2 + 1] *= smoothstep(9, 16, wet);
+    }
+    // (by how much it moved the ground, at the corners of the map's cells)
+    const wide = at.i1 - at.i0 + 1, by = new Float32Array(wide * (at.j1 - at.j0 + 1));
+    for (let j = at.j0; j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) by[(j - at.j0) * wide + i - at.i0] = Math.abs(H[j * nx + i] - was[j * nx + i]);
+    V.moved = (px, pz) => {
+      const i = Math.round((px - this.x0) / CELL), j = Math.round((pz - this.z0) / CELL);
+      return i >= at.i0 && i <= at.i1 && j >= at.j0 && j <= at.j1 && by[(j - at.j0) * wide + i - at.i0] > 2.5;
+    };
+    // its banks in 2 m cells, like those further down; and those that were there already, where the ground has moved
+    const cells: number[] = [], S1 = this.patchH.length / S, old = this.shoreK, bank = (px: number, pz: number) => 1 - smoothstep(SHORE_IN, SHORE_OUT, Math.max(0, V.wet(px, pz) - 10));
+    let count = S1;
+    for (let j = at.j0; j < at.j1; j++) for (let i = at.i0; i < at.i1; i++) {
+      const k = j * nx + i, fine = V.wet(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL) - 10 < SHORE_OUT + CELL * 0.75;
+      if (patchOf[k] < 0 && fine) patchOf[k] = count++;
+      if (patchOf[k] >= 0 && (fine || [k, k + 1, k + nx, k + nx + 1].some((q) => H[q] !== was[q]))) cells.push(k);
+    }
+    const P = new Float32Array(count * S), R = new Float32Array(count * S).fill(99);
+    P.set(this.patchH); R.set(this.patchR);
+    for (const k of cells) {
+      const i = k % nx, j = (k / nx) | 0;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
+        const o = (patchOf[k] * SV + v) * SV + u, w = bank(this.x0 + (i + u / SUB) * CELL, this.z0 + (j + v / SUB) * CELL);
+        let h = this.triMix(H, 1, 0, i, j, u / SUB, v / SUB);
+        if (patchOf[k] < S1) h += P[o] - this.triMix(was, 1, 0, i, j, u / SUB, v / SUB);
+        P[o] = w > 0 ? lerp(h, this.smoothAt(i, j, u / SUB, v / SUB), w) : h;
+      }
+    }
+    this.patchH = P;
+    this.patchR = R;
+    this.shoreK = (px, pz) => Math.max(old(px, pz), bank(px, pz));
   }
 
   /** Cut one road into the land. at: the part of the grid that may have changed since its heights were `was`; others: the roads
