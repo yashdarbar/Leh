@@ -256,6 +256,8 @@ The first playable map, in this repo:
   - At night a lantern stands beside the wheel, and away from it you have a torch on your head. Both are again the jeep's own headlight.
   - It costs time and nothing else, and there is always a spare. `F` turns flat tyres off and on.
 
+- **On foot** (`src/walker.ts`): `X` gets you out and back in, always seen through your own eyes. Your head moves as a person's does (`src/gait.ts`): up over the leg that carries you and down onto the next, a little to each side, no two steps the same. You take a step to get going and to stop, slow down going sideways or backwards, and the knees take the stairs. Standing still, you breathe. If your computer is set to less movement, the head stays calm.
+
 - **Photo mode** (`src/photo.ts`): `K` stops the game and lets the camera fly, with sliders for the time of day, zoom, blur, brightness and tilt, and a frame with the place and its height. `Enter` saves the picture in the Downloads folder, 3840 dots on its long side: it is drawn anew at that size from many frames. Closing it puts everything back as it was.
 
 - **Pull-over spots** (`src/viewpoints.ts`): ten lay-bys at the best views, one for each page of the logbook, in a small table (name, km, side of the road). Each is a strip of gravel that follows the ground the wheels feel, a row of whitewashed stones, and a brown sign to be read from both ways. What would have grown or lain on the gravel is left out after everything else has been placed, so nothing else in the world moves.
