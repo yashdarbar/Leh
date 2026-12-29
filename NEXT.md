@@ -47,6 +47,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 32 | Light from all four lamps of a car | Medium | Built, waiting for your look | 46 |
 | 33 | Brake lights that glow | Small | Built, waiting for your look | 47 |
 | 34 | A real flat tyre, changed with your own hands | Medium | Built, waiting for your look | 48 |
+| 35 | Better hands for the wheel change | Medium | Built, waiting for your look | 49 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -379,6 +380,16 @@ Asked for on 29 December 2026: change the wheel in first person, and make the pu
 
 **Done when:** the tyre looks flat, not sunk into the road, and you feel that you change the wheel yourself.
 
+### 35. Better hands for the wheel change
+
+Asked for on 29 December 2026: improve the hands you see while you change the tyre.
+
+- [x] Leather gloves with real fingers, seams and creases.
+- [x] A grip of its own for each tool, and the nuts held in the palm.
+- [x] Arms and elbows that follow the hands.
+
+**Done when:** the hands look like hands close up, and hold what they work with.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -407,7 +418,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Photo mode (step 12): press `K`, then `Enter` to save a picture
 - [ ] Summits to climb, and wheel tracks (step 20)
 - [ ] One night in camp (part of step 15): `E` in the evening
-- [ ] Changing a flat tyre (steps 16 and 48): `?vehicle=jeep&flat=1` (to `4`, one for each wheel). Set off, let it go flat, drive on a little and look at the tyre. Then stop on level ground and hold `E`. Move the mouse while you are at it. Once at night too (`&time=night`)
+- [ ] Changing a flat tyre (steps 16, 48 and 49): `?vehicle=jeep&flat=1` (to `4`, one for each wheel). Set off, let it go flat, drive on a little and look at the tyre. Then stop on level ground and hold `E`. Move the mouse while you are at it, and look at your hands. Once at night too (`&time=night`)
 - [ ] The new crash sound: drive into a wall or a rock, slowly and then fast
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 - [ ] The mouse and fullscreen (step 22): click to drive, and the cursor should be gone. Then `Esc`, and a click in the game. The two buttons at the top right show while the mouse is free

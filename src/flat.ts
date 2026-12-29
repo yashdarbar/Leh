@@ -9,6 +9,7 @@ import type { Sound } from './sound';
 import { lanternGeometry } from './camp';
 import { clothes } from './clothes';
 import { eveningOf } from './daytime';
+import { HOLLOW, NUT_AT, NUT_TO, PALM, leather, prepare } from './hands';
 import { TAP } from './jeepsound';
 import { Mechanic } from './mechanic';
 import { Rider } from './rider';
@@ -47,8 +48,10 @@ const PUMPS = 5;
 const ORDER = [0, 2, 4, 1, 3];
 /** how far the brace is turned for each (rad, to either side of level) */
 const HEAVE = 0.65;
-/** a nut taken off, or put on, by hand (s) */
-const EACH = 0.5;
+/** a nut taken off, or put on, by hand (s); how far it comes along its bolt meanwhile (m), and how far the hand turns it (rad, from here to there) */
+const EACH = 0.5, OUT = 0.022, TWIST = [-0.55, 0.65];
+/** half as long as a nut is (m) */
+const HALF = 0.01;
 
 type Step = 'none' | 'set' | 'loosen' | 'jack' | 'off' | 'swap' | 'on' | 'lower' | 'tighten' | 'stow';
 /** what is done while the key is held: how long it takes, and how long until the hands are ready for it (s) */
@@ -161,7 +164,7 @@ export class Flat {
   private make() {
     if (this.me) return;
     const std = (p: THREE.MeshStandardMaterialParameters, env = 1) => { const m = this.jeep.adopt(new THREE.MeshStandardMaterial({ vertexColors: true, ...p }), env); this.mats.push(m); return m; };
-    const metal = std({ roughness: 0.42, metalness: 0.85 }), painted = std({ roughness: 0.55 }, 0.8), cloth = std({ ...clothes(), roughness: 0.92 });
+    const metal = std({ roughness: 0.42, metalness: 0.85 }), painted = std({ roughness: 0.55 }, 0.8), cloth = std({ ...clothes(), roughness: 0.92 }), hide = std({ ...leather(), roughness: 0.7 }, 0.8);
     const put = (g: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
     const j = jack(), l = lever(), p = plugger();
     put(this.jackG, j.body, painted); put(this.jackG, j.metal, metal);
@@ -174,8 +177,8 @@ export class Flat {
     put(this.tool, p.metal, metal); put(this.tool, p.grip, painted); this.plug = put(this.tool, p.plug, painted);
     const one = nut();
     for (let i = 0; i < NUTS; i++) this.nuts.push({ m: put(this.work, one, metal), at: 'stud', out: 0 });
-    this.rider = new Rider(cloth, cloth, cloth, [0x6b5236, 0x523f2b]); // (work gloves of leather)
-    this.me = new Mechanic(this.rider, this.work, (x, z) => this.floor(x, z), () => { const { eye } = this.me!; this.sound.tap(this.world.ground(eye.x, eye.z, this.g).road ? TAP.step : TAP.stone); });
+    this.rider = new Rider(cloth, cloth, cloth, false);
+    this.me = new Mechanic(this.rider, hide, this.work, (x, z) => this.floor(x, z), () => { const { eye } = this.me!; this.sound.tap(this.world.ground(eye.x, eye.z, this.g).road ? TAP.step : TAP.stone); });
     this.work.add(this.jackG, this.brace, this.bare, this.tool, this.me.group);
     this.ready?.();
   }
@@ -294,7 +297,11 @@ export class Flat {
     if (!this.here) return;
     if (!this.on) {
       if (this.which < 0) {
-        if (open && this.enabled) { if (jeep.speed > 1) this.calm -= dt; this.roll(); }
+        if (open && this.enabled) {
+          prepare(1.5); // (your gloves are made on the way, little by little: they are there before the first tyre is cut)
+          if (jeep.speed > 1) this.calm -= dt;
+          this.roll();
+        }
       } else {
         const w = jeep.phys.wheels[this.which];
         if (this.leaking) { w.flat = Math.min(1, w.flat + dt / LEAK); this.sound.leak = Math.sqrt(1 - w.flat); this.leaking = w.flat < 1; }
@@ -351,7 +358,7 @@ export class Flat {
     const a = 0.1 + 0.42 * this.handle, x = this.jackX + this.s * SOCKET.x, y = this.floor(this.jackX, this.jz) + SOCKET.y;
     for (const i of [0, 1]) {
       const r = LEVER - (i ? 0.07 : 0.19);
-      this.me!.bar(i, 'lever', _a.set(x + this.s * r * Math.cos(a), y + r * Math.sin(a), this.jz), _b.set(this.s * Math.cos(a), Math.sin(a), 0).multiplyScalar(i ? -1 : 1), 0.35);
+      this.me!.bar(i, 'lever', 'lever', _a.set(x + this.s * r * Math.cos(a), y + r * Math.sin(a), this.jz), _b.set(this.s * Math.cos(a), Math.sin(a), 0).multiplyScalar(i ? -1 : 1), 0.35);
     }
   }
   private get jackX() { return this.s * lerp(READY, RAIL.x, this.inK); }
@@ -360,7 +367,7 @@ export class Flat {
   /** both hands on the brace's cross bar */
   private onBrace(secs = 0.3) {
     const { wield: { at, up, phi }, s } = this, bar = _b.set(0, Math.sin(phi * up), s * Math.cos(phi * up));
-    for (const i of [0, 1]) this.me!.bar(i, 'brace', _a.copy(at).addScaledVector(_x, s * BRACE.bar).addScaledVector(bar, (i ? -1 : 1) * BRACE.grip), bar, secs);
+    for (const i of [0, 1]) this.me!.bar(i, 'brace', 'brace', _a.copy(at).addScaledVector(_x, s * BRACE.bar).addScaledVector(bar, (i ? -1 : 1) * BRACE.grip), bar, secs);
   }
   /** the brace is somewhere between its place on the ground (up = 0) and this one */
   private lift(up: number, to: THREE.Vector3 | null) {
@@ -430,15 +437,20 @@ export class Flat {
   private heap(to: THREE.Vector3) { const x = this.s * 1.2, z = this.z - this.d * 0.27; return to.set(x, this.floor(x, z), z); }
   private palm(up: boolean) {
     const s = this.s;
-    if (up) this.me!.flat(0, 'cup', this.cup(_a), _b.set(s * 0.25, -1, 0), _d.set(-s, 0, -s * 0.55), 0.32);
-    else this.me!.flat(0, 'heap', this.heap(_a).setY(_a.y + 0.014), _b.set(0, 1, 0), _d.set(-s, 0, -s * 0.3), 0.32);
+    if (up) this.me!.flat(0, 'cup', 'cup', this.cup(_a), _b.set(s * 0.25, -1, 0), _d.set(-s, 0, -s * 0.55), 0.32);
+    else this.me!.flat(0, 'heap', 'heap', this.heap(_a).setY(_a.y + 2 * HALF), _y, _d.set(-s, 0, -s * 0.3), 0.32);
   }
-  /** the right hand at nut j on its stud, so far out, and so far round */
+  /** the fingertips of the right hand round nut j on its bolt, so far out, and turned by so much */
   private pinch(name: string, j: number, out: number, round: number) {
-    this.stud(j, NUT_X + 0.003 + out + 0.044, _a);
-    this.me!.bar(1, name, _a, _b.set(-this.s, 0, 0), 0.13, round);
+    this.stud(j, NUT_X + 0.003 + out + HALF, _a);
+    this.me!.pinch(1, name, 'nut', _a, _b.set(this.s, 0, 0).applyQuaternion(this.tilt), _d.set(0, -0.55, -this.s), 0.13, round);
   }
-  private overPalm(name: string) { this.cup(_a).add(_b.set(this.s * 0.055, 0.05, 0)); this.me!.bar(1, name, _a, _b.set(-this.s * 0.85, -0.5, 0), 0.13, 0); }
+  /** the right hand over the left one, where nut j lies in it; let: its fingers open */
+  private overPalm(name: string, j: number, let_: boolean) {
+    this.me!.held(0, HOLLOW[j], _a, _q);
+    _a.y += 0.012;
+    this.me!.pinch(1, name, let_ ? 'let' : 'nut', _a, _b.set(this.s * 0.62, 0.78, 0), _d.set(this.s * 0.2, 0, -this.s), 0.13);
+  }
 
   /** jacked up: the nuts come off with the fingers, one after the other into the left hand, and on to the ground */
   private unscrew() {
@@ -448,8 +460,8 @@ export class Flat {
     this.palm(t < all + 0.05);
     if (t > 0 && i < NUTS) {
       const j = ORDER[i], n = this.nuts[j];
-      n.out = 0.022 * smoothstep(f, 0.3, 0.64);
-      if (f < 0.68) this.pinch(`off${i}`, j, n.out, lerp(-0.7, 0.6, smoothstep(f, 0.24, 0.64))); else { this.overPalm(`drop${i}`); n.at = f < 0.94 ? 'fist' : 'palm'; }
+      n.out = OUT * smoothstep(f, 0.3, 0.64);
+      if (f < 0.68) this.pinch(`off${i}`, j, n.out, lerp(TWIST[0], TWIST[1], n.out / OUT)); else { this.overPalm(`drop${i}`, j, f >= 0.94); n.at = f < 0.94 ? 'fist' : 'palm'; }
       this.tap(i + (f > 0.3 ? 1 : 0), TAP.nut);
     }
     if (t > all) for (const n of this.nuts) n.at = t > all + 0.36 ? 'ground' : 'palm';
@@ -465,8 +477,8 @@ export class Flat {
     if (t > 0 && i < NUTS) {
       const j = ORDER[i], n = this.nuts[j];
       if (i) this.nuts[ORDER[i - 1]].at = 'stud';
-      n.out = 0.022 * (1 - smoothstep(f, 0.5, 0.92));
-      if (f < 0.24) this.overPalm(`take${i}`); else { n.at = f < 0.46 ? 'fist' : 'stud'; this.pinch(`on${i}`, j, n.out, lerp(0.6, -0.7, smoothstep(f, 0.46, 0.92))); }
+      n.out = OUT * (1 - smoothstep(f, 0.5, 0.92));
+      if (f < 0.24) this.overPalm(`take${i}`, j, f < 0.08); else { n.at = f < 0.46 ? 'fist' : 'stud'; this.pinch(`on${i}`, j, n.out, lerp(TWIST[0], TWIST[1], n.out / OUT)); }
       this.tap(i + (f > 0.55 ? 1 : 0), TAP.nut);
     }
     if (t < NUTS * EACH + 0.1) return;
@@ -561,8 +573,8 @@ export class Flat {
       this.say('Plugging the old tyre…');
       me.stand('plug', l.p.x + s * 0.76, l.p.z - s * 0.03, 0.86, _a.copy(l.p).addScaledVector(to, CUT - 0.05), 0.75);
       const depth = n < 0 ? -0.07 : lerp(-0.055, 0.036, smoothstep(f, 0.12, 0.5)) - 0.091 * smoothstep(f, 0.66, 0.95), into = _d.set(-s * 0.2, -0.74, s * 0.64).normalize(); // (your hand comes from the right of the cut, so that you see it)
-      me.flat(0, 'steady', _a.set(l.p.x + s * 0.21, l.p.y + 0.122, l.p.z + s * 0.2), _b.set(0, 1, 0), _r3.set(-s, 0, -s * 0.1), 0.4);
-      me.bar(1, 'plug', _a.copy(hole).addScaledVector(into, depth - PLUGGER), _b.set(-s * 0.4, 0.6, s * 0.6).cross(into), 0.4, 0, into);
+      me.flat(0, 'steady', 'drape', _a.set(l.p.x + s * 0.21, l.p.y + 0.122, l.p.z + s * 0.2), _b.set(0, 1, 0), _r3.set(-s, 0, -s * 0.1), 0.4);
+      me.bar(1, 'plug', 'plug', _a.copy(hole).addScaledVector(into, depth - PLUGGER), _b.set(-s * 0.4, 0.6, s * 0.6).cross(into), 0.78, into); // (there when you are)
       this.tool.visible = true;
       this.plug.visible = f < 0.55 || n < 0;
       if (n > 0) { jeep.slack.plugs = i + (f > 0.45 ? 1 : 0); this.tap(i + (f > 0.3 ? 1 : 0), TAP.soft); }
@@ -660,7 +672,7 @@ export class Flat {
         const n = (Math.abs(c.roll) * 0.62 + i * 0.5) % 1, back = clamp((n - 0.62) / 0.38, 0, 1), a = n < 0.62 ? lerp(-0.85, 0.2, n / 0.62) : lerp(0.2, -0.85, back * back * (3 - 2 * back));
         const out = _c.copy(along).multiplyScalar(Math.sin(a)).setY(Math.cos(a));
         _d.copy(p).addScaledVector(out, WR + 0.004 + 0.06 * Math.sin(Math.PI * back)).addScaledVector(_r3.set(along.z, 0, -along.x), i ? -0.062 : 0.062);
-        me.flat(i, 'roll', _d, out, along, 0.25);
+        me.flat(i, 'roll', 'drape', _d, out, along, 0.25);
       }
       return;
     }
@@ -669,7 +681,7 @@ export class Flat {
     for (const i of [0, 1]) {
       const out = _c.copy(along).multiplyScalar((i ? -1 : 1) * side * Math.cos(low)); out.y -= Math.sin(low);
       _d.copy(p).addScaledVector(out, WR + 0.002).addScaledVector(face, 0.045);
-      me.flat(i, 'sides', _d, out, _r3.copy(face).negate(), 0.3);
+      me.flat(i, 'sides', 'flat', _d, out, _r3.copy(face).negate(), 0.3);
     }
   }
 
@@ -737,7 +749,7 @@ export class Flat {
   private inHand() {
     const me = this.me!, { s } = this;
     if (this.tool.visible) {
-      me.held(1, this.tool.position, _q);
+      me.held(1, HANDLE, this.tool.position, _q);
       // out between the fingers; the bar for the fist lies in it
       _a.set(0, 0, -1).applyQuaternion(_q); _b.set(1, 0, 0).applyQuaternion(_q);
       this.tool.quaternion.setFromRotationMatrix(_m.makeBasis(_a, _b, _c.crossVectors(_a, _b)));
@@ -748,18 +760,21 @@ export class Flat {
       if (!m.visible) continue;
       if (n.at === 'stud') {
         this.stud(j, NUT_X + 0.003 + n.out, m.position);
-        m.quaternion.copy(this.tilt).multiply(_q.setFromAxisAngle(_y, this.face)).multiply(_q.setFromAxisAngle(_x, s * (nutAngle(j) + this.turned) - n.out * 160));
+        m.quaternion.copy(this.tilt).multiply(_q.setFromAxisAngle(_y, this.face)).multiply(_q.setFromAxisAngle(_x, s * (nutAngle(j) + this.turned) + (n.out / OUT) * (TWIST[1] - TWIST[0])));
       } else if (n.at === 'fist') {
-        me.held(1, m.position, m.quaternion);
-        m.position.addScaledVector(_a.set(1, 0, 0).applyQuaternion(m.quaternion), 0.044);
-        m.quaternion.multiply(_q.setFromAxisAngle(_y, Math.PI));
+        me.held(1, NUT_AT, m.position, m.quaternion);
+        m.quaternion.multiply(IN_TIPS);
+        m.position.addScaledVector(_a.set(1, 0, 0).applyQuaternion(m.quaternion), -HALF);
       } else if (n.at === 'palm') {
-        me.held(0, m.position, m.quaternion);
-        m.position.add(_a.fromArray(PALM[j]).applyQuaternion(m.quaternion));
-        m.quaternion.multiply(_q.setFromAxisAngle(_z, j * 2.1)).multiply(_q.setFromAxisAngle(_y, j * 1.3));
+        // (on their ends, a little this way and that; they look the same way when the hand is turned over the ground)
+        me.held(0, HOLLOW[j], m.position, m.quaternion);
+        m.quaternion.multiply(_q.setFromAxisAngle(_z, 0.18 * Math.sin(j * 5) - Math.PI / 2)).multiply(_q.setFromAxisAngle(_x, j * 1.3));
+        m.position.addScaledVector(_a.set(1, 0, 0).applyQuaternion(m.quaternion), -HALF);
       } else {
-        this.heap(m.position).add(_a.set(PALM[j][2] * 1.3, 0.0095, PALM[j][0] * 1.5));
-        m.quaternion.setFromAxisAngle(_y, j * 2.4);
+        const [x, , z] = HOLLOW[j];
+        _d.set(-s, 0, -s * 0.3).normalize();
+        this.heap(m.position).add(_a.set(_d.z * x + _d.x * z, 2 * HALF - 0.0005, _d.z * z - _d.x * x));
+        m.quaternion.setFromAxisAngle(_z, -Math.PI / 2).multiply(_q.setFromAxisAngle(_x, j * 1.3));
       }
     }
   }
@@ -793,7 +808,7 @@ function glide(t: number, T: number, e: number) {
   return u === 1 ? 1 : (u < k ? (u * u) / (2 * k) : u > 1 - k ? 1 - k - ((1 - u) * (1 - u)) / (2 * k) : u - k / 2) / (1 - k);
 }
 
-/** the nuts in the hollow of the left hand (its own frame) */
-const PALM = [[-0.019, 0.002, -0.004], [0.006, 0.002, -0.011], [0.023, 0.003, 0.012], [-0.003, 0.001, 0.015], [-0.022, 0.003, 0.03]];
+/** the handle of the plug tool in the hand, and how a nut is turned in the tips of its fingers */
+const HANDLE = [0, PALM - 0.0115, 0], IN_TIPS = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(...NUT_TO).normalize().negate());
 const _a = V(), _b = V(), _c = V(), _d = V(), _r3 = V(), _s = V(), _x = V(1, 0, 0), _y = V(0, 1, 0), _z = V(0, 0, 1);
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();

@@ -1226,6 +1226,29 @@ The job takes about 45 seconds, before it was 24. You hold `E` where strength is
 
 **Files:** new are `src/slack.ts` (the tyre without air), `src/mechanic.ts` (your eyes, arms and hands) and `src/wheeltools.ts` (the tools). Changes in `src/flat.ts` (the job), `src/jeep.ts`, `src/realparts.ts`, `src/rider.ts`, `src/ride.ts` and `src/main.ts`.
 
+### 49. Better hands for the wheel change
+
+**Before:** the hands that change the wheel were the motorcycle rider's gloves in brown, made to be seen from outside. Close up they were smooth like clay, with a bar across the back. They had only two shapes, a fist and a flat hand, for every tool.
+
+**Now:**
+- [x] **Leather work gloves:** light tan, with real fingers and a thumb, seams, creases at the joints and worn places.
+- [x] **Every tool has its own grip:** the fingers close round the brace, the jack's lever, the plug tool and each nut. The nuts you took off lie in the hollow of your palm.
+- [x] **Flat hands where they are needed:** on the tyre when you roll it, and to hold it still while you plug it.
+- [x] **Arms that follow:** the elbow goes with the hand, so that the wrist need not bend so far.
+
+**The same as before:** what you do and how long it takes, the driver's view with the inside of the jeep, and the motorcycle rider with the gloves.
+
+**Tested without a browser:**
+- The whole job with the real key on all four wheels, without an error. Looked at in the game's own picture by day and at night.
+- How far the wrists bend, all the way through and on every wheel: 76° at most, on the jack's lever at the rear left wheel.
+- Started from the driver's seat, with the mouse, letting go of `E` half way, and the photo mode in the middle of the job. Afterwards the jeep drives on.
+- The motorcycle's rider next to the old one: every point is in the same place.
+- The jeep and the motorcycle drive exactly as before, the same to the last digit.
+
+**Speed:** not measured in the game. The gloves are made in small slices of at most 6.5 ms.
+
+**Files:** new is `src/hands.ts` (the gloves and how they grip). Changes in `src/mechanic.ts` (arms and elbows), `src/flat.ts` (which grip when) and `src/rider.ts`.
+
 ---
 
 ## Part 4: bigger
