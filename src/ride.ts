@@ -2,9 +2,11 @@
 // dust on it and the soft shade under it, all on top of the physics in vehicle.ts. The jeep (jeep.ts) is one; what makes
 // it a jeep and nothing else is in its Kind and its model. Which one you drive is picked in garage.ts.
 import * as THREE from 'three';
+import { Finish } from './finish';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { V } from './parts';
+import { contactTexture } from './realparts';
 import { wetOf } from './trail';
 import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
@@ -28,6 +30,8 @@ export interface Kind {
   };
   /** the soft shade under it: how wide and how long (m) */
   shade: [number, number];
+  /** half the width of a tyre (m): then the shade is darkest where the wheels stand */
+  tread?: number;
   /** the two cameras behind it: how far, how high, how high they look, and how far down the picture its wheels stand (camera.ts) */
   views: { dist: number; height: number; look: number; wheels: number }[];
   /** the driver's view: the eye, and a point far ahead that it looks at */
@@ -118,11 +122,16 @@ export abstract class Ride {
   protected revMat!: THREE.MeshStandardMaterial;
   /** all that reflects the sky */
   protected envMats: THREE.MeshStandardMaterial[] = [];
+  /** the look of its surfaces from outside (finish.ts) */
+  protected readonly finish: Finish;
   private lampK = 0;
+  /** how bright its lamps look while they are off: a real one is dark glass then */
+  protected lampOff = 0.6;
   protected lent: { pos: THREE.Vector3; to: THREE.Vector3; color: THREE.Color; angle: number; penumbra: number; decay: number } | null = null;
 
   constructor(readonly kind: Kind) {
     this.phys = new Vehicle(kind.spec);
+    this.finish = new Finish(this.dirt, kind.spec.wheels[0][1], kind.spec.wheels[2][1]);
     this.vel = this.phys.v;
     this.headlight.position.set(...kind.beam.from);
     this.headlight.target.position.set(...kind.beam.to);
@@ -139,7 +148,7 @@ export abstract class Ride {
     c.fillStyle = gr;
     c.fillRect(0, 0, 64, 64);
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(...kind.shade).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-      color: 0x000000, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.5, depthWrite: false,
+      color: 0x000000, alphaMap: kind.tread ? contactTexture(kind.spec.wheels.map(([x, z]) => [x, z]), kind.tread, kind.shade) : new THREE.CanvasTexture(cv), transparent: true, opacity: 0.5, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
     this.shade.renderOrder = 1;
@@ -163,7 +172,7 @@ export abstract class Ride {
   setLamps(k: number) {
     this.lampK = k;
     this.headlight.intensity = (this.kind.beam.power ?? 1300) * k;
-    this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(0.6 + 24 * k);
+    this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(this.lampOff + 24 * k);
   }
 
   /**
@@ -251,6 +260,7 @@ export abstract class Ride {
     const p = this.phys;
     this.group.position.copy(this.pos);
     this.group.quaternion.copy(p.q);
+    this.finish.follow(this.group);
     // brake lights in the day too, the tail lights at night, the reversing lamps
     // kept low: ACES (and the night exposure) turns a hot red orange, then white
     const k = this.lampK, brake = 1.3 - 0.5 * k;
@@ -262,7 +272,7 @@ export abstract class Ride {
     for (const w of p.wheels) gy += w.hit.y / 4;
     const lift = this.pos.y - gy;
     const sm = this.shade.material as THREE.MeshBasicMaterial;
-    sm.opacity = 0.55 * clamp(1 - lift / 1.6, 0, 1) * clamp((p.up.y - 0.3) / 0.4, 0, 1);
+    sm.opacity = (this.kind.tread ? 0.92 : 0.55) * clamp(1 - lift / 1.6, 0, 1) * clamp((p.up.y - 0.3) / 0.4, 0, 1);
     this.shade.visible = sm.opacity > 0.01;
     this.shade.position.set(this.pos.x, gy + 0.03, this.pos.z);
     this.shade.quaternion.setFromUnitVectors(V(0, 1, 0), p.ground);

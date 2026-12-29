@@ -76,7 +76,7 @@ From the bottom to the top:
 ## Step 3: the top
 
 **New Year**
-- [x] A big "2027" sign with light bulbs, "Happy New Year" and "Jullay"
+- [x] A big "2027" sign with light bulbs, "Happy New Year" and "Haven"
 - [x] Strings of lights between poles: white ones from a mast in the middle, coloured ones round the yard
 - [x] Wrapped gifts in heaps, and five that you can open
 

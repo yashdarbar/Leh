@@ -11,7 +11,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp } from './noise';
 import { Parts, V, box, castAsOne, cyl, rb } from './parts';
-import { exterior } from './jeepbody';
+import { exterior, pulled } from './jeepbody';
+import { finsTexture, sidewallTexture, steelWheel, tyre } from './realparts';
+import { plateTexture as realPlate } from './shapes';
 import { Ride, type Kind } from './ride';
 import { JEEP, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
 
@@ -21,7 +23,7 @@ const KIND: Kind = {
   id: 'jeep', word: 'jeep', spec: JEEP,
   // low beams: a little below level, so the road ahead is bright and the far ground falls off
   lamp: [0.6, 1.02, 2.1], beam: { from: [0, 1.05, 2.15], to: [0, -0.6, 26] },
-  shade: [2.7, 4.9],
+  shade: [2.7, 5.1], tread: 0.135,
   views: [{ dist: 9.1, height: 2.35, look: 1.4, wheels: 0.88 }, { dist: 16, height: 5, look: 1.2, wheels: 0.66 }],
   eye: { at: [-0.4, 1.78, -0.04], to: [-0.4, 1.62, 12] }, // (right-hand drive)
   whole: { mid: [0, 1.48, -0.12], half: [1.15, 1.43, 2.63] }, // (with the roof rack and the flags)
@@ -30,10 +32,10 @@ const KIND: Kind = {
 };
 
 /** body colours the P key steps through (the first is the default) */
-export const PAINTS = [
+export const PAINTS: { name: string; color: number; out?: number; rough: number; metal: number; coat: number }[] = [
   { name: 'Night black', color: 0x0e0f11, rough: 0.32, metal: 0.35, coat: 1 },
-  { name: 'Ladakh red', color: 0x8e1a16, rough: 0.38, metal: 0.15, coat: 1 },
-  { name: 'Army olive', color: 0x4a5330, rough: 0.72, metal: 0.0, coat: 0.15 },
+  { name: 'Ladakh red', color: 0x8e1a16, out: 0x6c140a, rough: 0.38, metal: 0.15, coat: 1 },
+  { name: 'Army olive', color: 0x4a5330, out: 0x31381f, rough: 0.72, metal: 0.0, coat: 0.15 },
   { name: 'Glacier white', color: 0xe6e4de, rough: 0.4, metal: 0.0, coat: 1 },
   { name: 'Pangong blue', color: 0x1b5486, rough: 0.33, metal: 0.4, coat: 1 },
   { name: 'Desert sand', color: 0xb99b72, rough: 0.55, metal: 0.1, coat: 0.6 },
@@ -41,7 +43,7 @@ export const PAINTS = [
 ];
 
 /** a little woven texture for the canvas top (used as a bump map) */
-function weaveTexture() {
+function weaveTexture(repeat = 30) {
   const N = 32, data = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const over = ((i >> 2) + (j >> 2)) & 1;
@@ -51,7 +53,7 @@ function weaveTexture() {
   }
   const t = new THREE.DataTexture(data, N, N);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(30, 30);
+  t.repeat.set(repeat, repeat);
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
@@ -76,30 +78,6 @@ function plateTexture(text: string) {
   return t;
 }
 
-/** A chunky all-terrain tyre: a lathe with its tread cut into two staggered rows of blocks and shoulder lugs. */
-function tyreGeometry(seg = 120) {
-  const prof: [number, number][] = [[0.255, -0.12], [0.33, -0.135], [0.375, -0.137], [0.402, -0.128], [0.415, -0.112], [0.42, -0.09], [0.42, -0.03], [0.42, 0.03], [0.42, 0.09], [0.415, 0.112], [0.402, 0.128], [0.375, 0.137], [0.33, 0.135], [0.255, 0.12]];
-  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-  const p = g.attributes.position;
-  const blocks = 22;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r < 0.39) continue;
-    const a = Math.atan2(z, x);
-    const row = y > 0 ? 0.5 : 0;
-    const ph = (((a / (Math.PI * 2)) * blocks + row) % 1 + 1) % 1;
-    const shoulder = Math.abs(y) > 0.1;
-    const groove = shoulder ? ph > 0.55 : ph > 0.66 || Math.abs(y) < 0.012;
-    if (!groove) continue;
-    const k = shoulder ? 0.985 : 0.955;
-    p.setXYZ(i, x * k, y, z * k);
-  }
-  g.computeVertexNormals();
-  g.rotateZ(Math.PI / 2);
-  return g;
-}
-
 export class Jeep extends Ride {
   private body = this.group;
   /** the body as the driver sees it, and as everybody else does: only one of them shows (seenFrom) */
@@ -116,7 +94,10 @@ export class Jeep extends Ride {
   private axles: THREE.Object3D[] = [];
   private shocks: THREE.Object3D[] = [];
   private steeringWheel = new THREE.Group();
+  /** its paint: as the driver sees it, and from outside; the bowls of its lamps */
   private paintMat!: THREE.MeshPhysicalMaterial;
+  private coatMat!: THREE.MeshPhysicalMaterial;
+  private mirrorMat!: THREE.MeshStandardMaterial;
 
   constructor() {
     super(KIND);
@@ -139,11 +120,14 @@ export class Jeep extends Ride {
   setPaint(i: number) {
     this.paintIndex = ((i % PAINTS.length) + PAINTS.length) % PAINTS.length;
     const p = PAINTS[this.paintIndex];
-    this.paintMat.color.set(p.color);
-    this.paintMat.roughness = p.rough;
-    this.paintMat.metalness = p.metal;
-    this.paintMat.clearcoat = p.coat;
+    for (const m of [this.paintMat, this.coatMat]) { m.color.set(p.color); m.roughness = p.rough; m.metalness = p.metal; m.clearcoat = p.coat; }
+    if (p.out !== undefined) this.coatMat.color.set(p.out);
     return p.name;
+  }
+
+  setLamps(k: number) {
+    super.setLamps(k);
+    this.mirrorMat.emissiveIntensity = 1.6 * k;
   }
 
   /** the eye is at p (world space): in the cabin the jeep shows the body made for the driver's view, else its real outside */
@@ -151,7 +135,7 @@ export class Jeep extends Ride {
     this.group.updateWorldMatrix(true, false);
     const { x, y, z } = this.group.worldToLocal(_eye.copy(p));
     this.fromSeat.visible = Math.abs(x) < 0.8 && y > 1.33 && y < 2.05 && z > -1.9 && z < 0.55;
-    this.fromOutside.visible = !this.fromSeat.visible;
+    this.finish.outside = this.fromOutside.visible = !this.fromSeat.visible;
   }
 
   private buildModel() {
@@ -168,8 +152,6 @@ export class Jeep extends Ride {
     const trim = dirty(std({ color: 0x17181a, roughness: 0.78 }, 0.6));
     const steel = dirty(std({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.65 }, 0.8));
     const chrome = std({ color: 0xdadada, roughness: 0.1, metalness: 1 }, 1.2);
-    const rim = dirty(std({ color: 0x2d2f33, roughness: 0.35, metalness: 0.8 }), 'all');
-    const tyreM = dirty(std({ color: 0x1b1a19, roughness: 0.93 }, 0.4), 'all');
     const glass = new THREE.MeshPhysicalMaterial({ color: 0x1c262c, roughness: 0.02, metalness: 0.0, transparent: true, opacity: 0.28, envMapIntensity: 2.2, depthWrite: false });
     glass.userData.env = 2.2; this.envMats.push(glass);
     const vinyl = std({ color: 0x0c0f12, roughness: 0.12, transparent: true, opacity: 0.8 }, 1.2);
@@ -183,13 +165,45 @@ export class Jeep extends Ride {
     const cabin = std({ color: 0x1f1e1c, roughness: 0.85 }, 0.3);
     const seat = std({ color: 0x3a2e25, roughness: 0.65 }, 0.4);
     const red = std({ color: 0xb01e16, roughness: 0.4, metalness: 0.2 });
-    const dark = std({ color: 0x3a3c40, roughness: 0.45, metalness: 0.6 });
     const olive = std({ color: 0x46502c, roughness: 0.8 }, 0.4);
     const orange = std({ color: 0xc8571d, roughness: 0.75 }, 0.4);
     const plate = std({ map: plateTexture('LA 02 J 4512'), roughness: 0.35, metalness: 0.2 }, 0.8);
+    // --- the surfaces of the outside (finish.ts)
+    const F = this.finish;
+    const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
+    this.lampOff = 0.05;
+    const P0 = PAINTS[0], coat = (this.coatMat = F.on(phy({ color: P0.color, roughness: P0.rough, metalness: P0.metal, clearcoat: P0.coat, clearcoatRoughness: 0.035, specularIntensity: 0.4 }), { dust: 0.06, wave: 0.04, worn: 0.08 }));
+    const mirror = (this.mirrorMat = std({ color: 0xa9acae, roughness: 0.1, metalness: 1, emissive: 0xfff2d6, emissiveIntensity: 0 }));
+    const out = {
+      paint: coat, mirror, lamp, tail, rev,
+      trim: F.on(std({ color: 0x1a1b1c, roughness: 0.7 }), { dust: 0.055, wave: 0.03, worn: 0.35 }),
+      steel: F.on(std({ color: 0x1c1e20, roughness: 0.5, metalness: 0.5 }), { dust: 0.06, wave: 0.02, worn: 0.35 }),
+      chrome: F.on(std({ color: 0xc4c6c8, roughness: 0.14, metalness: 1 }), { dust: 0.04, worn: 0.08 }),
+      gun: F.on(std({ color: 0x55585b, roughness: 0.42, metalness: 0.85 }), { dust: 0.12, worn: 0.3 }),
+      gloss: F.on(std({ color: 0x0a0b0c, roughness: 0.26 }), { dust: 0.08, worn: 0.12 }),
+      gap: new THREE.MeshBasicMaterial({ color: 0x030303 }),
+      fins: F.on(std({ map: finsTexture(), roughness: 0.6, metalness: 0.3 }, 0.6), { dust: 0.2 }),
+      glass: F.on(phy({ color: 0x05080a, roughness: 0.03, opacity: 0.4 }), { clear: true, wiped: true, dust: 0.1, wave: 0.01 }),
+      vinyl: F.on(phy({ color: 0x0c0d0b, roughness: 0.13, opacity: 0.66 }), { clear: true, dust: 0.14, fold: 0.1, wave: 0.08 }),
+      lens: F.on(phy({ color: 0x000000, roughness: 0.03, opacity: 0.08 }), { clear: true, dust: 0.03 }),
+      amber: F.on(phy({ color: 0x8f3d04, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.05, clearcoat: 1, clearcoatRoughness: 0.05 }), { dust: 0.03 }),
+      canvas: F.on(std({ color: 0x474743, roughness: 0.97, bumpMap: weaveTexture(110), bumpScale: 0.5, side: THREE.DoubleSide }, 0.8), { dust: 0.08, wave: 0.15, fold: 0.12, worn: 0.1, pulled: pulled() }),
+      binding: F.on(std({ color: 0x1b1b19, roughness: 0.92 }, 0.8), { dust: 0.14, fold: 0.1 }),
+      load: F.on(std({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }), { dust: 0.16, fold: 0.16 }),
+      red: F.on(std({ color: 0x6d1712, roughness: 0.55, metalness: 0.2 }), { dust: 0.15, worn: 0.4 }),
+      plate: F.on(std({ map: realPlate(['LA 02 J 4512']), roughness: 0.42 }, 0.7), { dust: 0.08 }),
+    };
+    const inOut = { cabin: F.on(std({ color: 0x232221, roughness: 0.85 }, 0.8)), seat: F.on(std({ color: 0x3a2e25, roughness: 0.7 }, 0.8), { fold: 0.1 }), chrome: out.chrome };
+    const wheelMats = {
+      rim: F.on(std({ color: 0x6b6d6e, roughness: 0.5, metalness: 0.45 }), { dust: 0.12, worn: 0.35, wheel: true }),
+      dark: F.on(std({ color: 0x141517, roughness: 0.65 }), { dust: 0.14, worn: 0.3, wheel: true }),
+      steel: F.on(std({ color: 0x7d8084, roughness: 0.42, metalness: 0.85 }), { dust: 0.14, worn: 0.4, wheel: true }),
+      nut: F.on(std({ color: 0x8b8e91, roughness: 0.4, metalness: 0.85 }), { dust: 0.12, worn: 0.3, wheel: true }),
+    };
+    const rubber = F.on(std({ color: 0x262626, map: sidewallTexture('MUD TERRAIN   235/75 R15'), roughness: 0.9 }, 0.8), { dust: 0.05, worn: 0.2, wheel: true });
     const P = new Parts();
     // dashboard, gauges, seats, a gear lever (right-hand drive, as in India): the same in both bodies
-    const cabinParts = (P: Parts) => {
+    const cabinParts = (P: Parts, { cabin, seat, chrome }: Record<'cabin' | 'seat' | 'chrome', THREE.Material>) => {
       P.add(cabin, rb(1.6, 0.2, 0.34, 0.05), 0, 1.36, 0.46, -0.15);
       P.add(cabin, rb(0.46, 0.1, 0.16, 0.04), -0.4, 1.48, 0.42);
       for (const gx of [-0.48, -0.32]) P.add(chrome, new THREE.TorusGeometry(0.045, 0.008, 6, 16), gx, 1.46, 0.335, 0.4);
@@ -202,7 +216,7 @@ export class Jeep extends Ride {
       P.add(seat, rb(1.3, 0.55, 0.12, 0.05), 0, 1.68, -1.58, -0.12);
       P.add(cabin, cyl(0.012, 0.012, 0.25, 6), 0, 1.45, 0.05, -0.3);
     };
-    // a string of prayer flags from the antenna to the rack, on both too
+    // a string of prayer flags from the antenna to the rack
     const flags = (P: Parts) => {
       const cols = [0x2f6fd0, 0xf1f0ea, 0xd2352c, 0x2f9a4a, 0xf0c02e];
       const a = V(SX - 0.05, 2.31, 0.64), b = V(0.8, 2.25, -1.85);
@@ -341,7 +355,7 @@ export class Jeep extends Ride {
       P.add(vinyl, box(0.01, 0.38, 0.68), sx * 0.885, 1.8, -1.2);
     }
     P.add(vinyl, box(1.3, 0.38, 0.01), 0, 1.8, -1.967);
-    cabinParts(P);
+    cabinParts(P, { cabin, seat, chrome });
     // steering wheel: its own object so it turns with the wheels
     this.steeringWheel.position.set(-0.4, 1.5, 0.22);
     this.steeringWheel.rotation.x = -0.45;
@@ -389,31 +403,16 @@ export class Jeep extends Ride {
     P.build(this.fromSeat);
     // --- and the outside, for every other view -----------------------------------------------------------
     const E = new Parts();
-    exterior(E, { paint, trim, steel, chrome, glass, vinyl, lens, lamp, tail, rev, amber, canvas: canvasM, seat, red, olive, orange, plate });
-    cabinParts(E);
-    flags(E);
+    exterior(E, out);
+    cabinParts(E, inOut);
     E.build(this.fromOutside);
-    this.fromSeat.visible = false;
+    this.fromSeat.visible = false; // (until seenFrom says so)
     this.body.add(this.fromSeat, this.fromOutside);
 
     // --- wheels -----------------------------------------------------------------------------------------
-    const tyre = tyreGeometry();
     const wheelParts = (side: number, Q: Parts) => {
-      Q.add(tyreM, tyre);
-      // the rim's barrel, a dark recess between the spokes, spokes, hub, nuts, centre cap, brake disc
-      Q.add(rim, new THREE.LatheGeometry([[0.255, -0.115], [0.24, -0.1], [0.235, 0.1], [0.255, 0.115]].map(([r, y]) => new THREE.Vector2(r, y)), 32), 0, 0, 0, 0, 0, Math.PI / 2);
-      Q.add(tyreM, cyl(0.236, 0.236, 0.01, 32), side * 0.02, 0, 0, 0, 0, Math.PI / 2);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        Q.add(rim, rb(0.035, 0.17, 0.065, 0.014), side * 0.075, Math.cos(a) * 0.15, Math.sin(a) * 0.15, a);
-      }
-      Q.add(rim, new THREE.TorusGeometry(0.236, 0.014, 6, 32), side * 0.1, 0, 0, 0, Math.PI / 2);
-      Q.add(rim, cyl(0.09, 0.1, 0.06, 18), side * 0.09, 0, 0, 0, 0, Math.PI / 2);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2 + 0.5;
-        Q.add(chrome, cyl(0.013, 0.013, 0.03, 6), side * 0.12, Math.cos(a) * 0.065, Math.sin(a) * 0.065, 0, 0, Math.PI / 2);
-      }
-      Q.add(chrome, new THREE.SphereGeometry(0.04, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), side * 0.12, 0, 0, 0, 0, -side * Math.PI / 2);
+      tyre(Q, rubber, { R: WR, half: 0.135, rim: 0.222, blocks: 24, deep: 0.015 });
+      steelWheel(Q, wheelMats, 0.222, 0.135, side);
     };
     for (const [x, z] of WHEELS) {
       const side = Math.sign(x);
@@ -425,14 +424,14 @@ export class Jeep extends Ride {
       wheelParts(side, Q);
       Q.build(sp);
       // the brake caliper stays put while the wheel turns past it
-      const cal = new THREE.Mesh(rb(0.05, 0.12, 0.1, 0.02), dark);
-      cal.position.set(side * 0.02, 0.13, -0.08);
+      const cal = new THREE.Mesh(rb(0.05, 0.12, 0.1, 0.02), out.gun);
+      cal.position.set(side * -0.02, 0.13, -0.08);
       cal.castShadow = true;
       pivot.add(cal);
       this.group.add(pivot);
       castAsOne(sp);
       const B = new Parts();
-      for (const s of [-1, 1]) B.add(tyreM, new THREE.SphereGeometry(1, 14, 8).scale(0.055, 0.075, 0.24), s * 0.122, -WR + SAG + 0.05, 0);
+      for (const s of [-1, 1]) B.add(rubber, new THREE.SphereGeometry(1, 14, 8).scale(0.055, 0.075, 0.24), s * 0.122, -WR + SAG + 0.05, 0);
       const bulge = new THREE.Group();
       B.build(bulge, false);
       this.bulges.push(bulge.children[0] as THREE.Mesh);
@@ -454,7 +453,7 @@ export class Jeep extends Ride {
     }
 
     // axles and shock absorbers: placed each frame from where the wheels are
-    const axleMat = steel;
+    const axleMat = out.steel;
     for (let a = 0; a < 2; a++) {
       const ax = new THREE.Group();
       const tube = new THREE.Mesh(cyl(0.05, 0.05, TRACK - 0.3, 10).rotateZ(Math.PI / 2), axleMat);
@@ -467,8 +466,8 @@ export class Jeep extends Ride {
     }
     for (let i = 0; i < 4; i++) {
       const s = new THREE.Group();
-      const outer = new THREE.Mesh(cyl(0.035, 0.035, 0.5, 8).translate(0, -0.25, 0), dark);
-      const rod = new THREE.Mesh(cyl(0.016, 0.016, 0.5, 6).translate(0, -0.25, 0), chrome);
+      const outer = new THREE.Mesh(cyl(0.035, 0.035, 0.5, 12).translate(0, -0.25, 0), out.trim);
+      const rod = new THREE.Mesh(cyl(0.013, 0.013, 0.5, 8).translate(0, -0.25, 0), out.gun);
       outer.scale.y = 0.55;
       s.add(outer, rod);
       s.userData.rod = rod;
@@ -479,6 +478,7 @@ export class Jeep extends Ride {
     castAsOne(this.fromSeat);
     castAsOne(this.fromOutside, THREE.DoubleSide);
     castAsOne(this.body);
+    F.bake(this.group, [-1.3, -0.05, -2.65], [1.3, 2.85, 2.45]);
   }
 
   syncObject() {
@@ -492,6 +492,7 @@ export class Jeep extends Ride {
       b = (0.3 * body) / x; c = (0.6 * body) / (z - WHEELS[(wheel + 2) % 4][1]); a = body - b * x - c * z;
       this.group.quaternion.multiply(_tilt.setFromUnitVectors(V(0, 1, 0), V(-b, 1, -c).normalize()));
       this.group.position.addScaledVector(p.up, a);
+      this.finish.follow(this.group);
     }
     const wy = [0, 0, 0, 0];
     for (let i = 0; i < 4; i++) {

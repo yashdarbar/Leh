@@ -3,7 +3,7 @@ import type { ChaseCam } from './camera';
 // The mouse and the screen. The game takes the mouse when you set off: the cursor goes away, so it can't leave the
 // window, and moving the mouse turns the camera with no button held. Esc lets it go; a click in the game, or "Mouse
 // look", takes it back. "Fullscreen" gives the game the whole screen. Browsers allow both only after a click or a key,
-// and Esc always ends them; the game can't change either.
+// and Esc always ends them; the game can't change either. (They also say so themselves.)
 
 /** after Esc a browser won't give the mouse away again for a little more than a second (ms) */
 const REST = 1400;
@@ -18,8 +18,6 @@ export class Display {
   /** the browser has been asked for the mouse and has not answered yet */
   private asked = false;
   private again = false;
-  /** how it works has been said */
-  private told = false;
   private fulls = [...document.querySelectorAll<HTMLButtonElement>('.do-full')];
 
   constructor(private canvas: HTMLCanvasElement, private chase: ChaseCam, private say: (text: string, secs?: number) => void) {
@@ -78,7 +76,6 @@ export class Display {
     document.body.classList.toggle('looking', on);
     if (!on) this.freed = performance.now();
     else if (this.held) this.hold(); // (the logbook was quicker)
-    else if (!this.told) { this.told = true; this.say('Move the mouse to look around. Esc lets it go, a click in the game takes it back', 6); }
   }
 
   /** too soon after Esc: once more when the browser is ready */

@@ -48,6 +48,9 @@ The scenery is the point of this game, so the steps that make the views better c
 | 38 | The New Year party at the top | Large | Built (waiting for your look) |
 | 39 | Midnight at the party | Medium | Built (waiting for your look) |
 | 40 | Choosing the highest gear | Medium | Built (waiting for your look) |
+| 41 | A calmer start | Small | Built (waiting for your look) |
+| 42 | A 4x4 pickup that looks real | Large | Built (waiting for your look) |
+| 43 | A jeep that looks real | Large | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -956,7 +959,7 @@ Step 3 of `NEWYEAR.md`.
 
 **Before** (28 December 2026)**:** the trail above Spangmik ended in an empty yard.
 
-- [x] **The sign:** "JULLAY", "2027" and "HAPPY NEW YEAR" in light bulbs on a wooden frame, 8 m high.
+- [x] **The sign:** "HAVEN" (until step 41 "JULLAY"), "2027" and "HAPPY NEW YEAR" in light bulbs on a wooden frame, 8 m high.
 - [x] **Strings of lights:** white ones from a mast in the middle, coloured ones from pole to pole round the yard. About 700 bulbs with those of the sign.
 - [x] **Gifts:** heaps of wrapped ones, and five that open with `E` when you stand beside them. In them are a khatak, dried apricots, woollen socks, a butter lamp and prayer flags.
 - [x] **The highest spot:** a pile of flat stones with twigs, horns and a banner on it, prayer flags out to all sides, and a way up between butter lamps.
@@ -1038,6 +1041,73 @@ Speed on the flat with `W` held, in km/h:
 **Speed of the picture:** not measured. Nothing new is drawn but the row of numbers.
 
 **Files:** new `src/gears.ts`. Changes in `src/vehicle.ts`, `src/balance.ts`, `src/pickup.ts`, `src/van.ts`, `src/hud.ts`, `src/main.ts` and `index.html`.
+
+---
+
+### 41. A calmer start
+
+**Before** (29 December 2026)**:** as soon as you pressed Drive, all the keys of the game stood over the view for 9 seconds: 14 lines, in front of the mountains and the name of the place. Two more messages came with it.
+
+- [x] **Three things only:** `W` `A` `S` `D` to drive, the mouse to look around, `H` for the controls. Small, at the foot of the screen, and gone once you have driven for a moment. If you just stand and look, they stay.
+- [x] **One list of keys.** `H` opens the same one as on the start screen, and the game waits. `H`, `Esc`, Close or a click beside it closes it. When the mouse is free, there is a Controls button at the top right as well.
+- [x] **The list is shorter:** the 12 keys that you need, each in a few words. The others are under "More keys".
+- [x] **Fewer messages:** the one about the mouse is gone (the browser itself says that `Esc` lets it go), and the one about the way, which the yellow board in front of you says. The one about the gears is shorter.
+- [x] **The start screen:** one short line under the title. Along the road only Leh, Chang La and Pangong Tso have their height.
+
+**The same as before:** what every key does. The game still tells you about a key when you can use it: `X` when you stop, `E` where you can camp, `K` at a viewpoint, `R` when you are stuck.
+
+**Tested without a browser** (the game's own code)**:**
+- Every key and button of the start screen. Then on the way: the first three things come and go, also after standing still for 25 seconds.
+- The list: every way to open and close it, that the game stands still meanwhile, and that no other key does anything. Also on foot, and with the logbook, the map and photo mode open.
+- How it looks at 1366, 880 and 420 wide, laid over a picture from the game.
+
+**Speed of the picture:** not measured. Nothing new is drawn.
+
+**Files:** new `src/keylist.ts`. Changes in `index.html`, `src/main.ts`, `src/title.ts`, `src/hud.ts`, `src/display.ts` and `src/gears.ts`.
+
+### 42. A 4x4 pickup that looks real
+
+**Before** (29 December 2026)**:** its size and stance were good, but it looked like a toy. The paint was even and pink where it shone, every part was lit as if it stood alone, the tyres were smooth, the lamps were white discs, and there was bright chrome everywhere.
+
+Made after photos of real double-cab trucks. No brand names or logos.
+
+- [x] **Light and shade:** how much of the sky each place on the body sees is worked out once, when the pickup is made. It is dark in the wheel arches, under the body, in the gaps and in the cab, and nothing shines there.
+- [x] **Paint:** it mirrors the dark road close by, as real paint does, and has a thin film of dust, more of it low down. The red and the olive are deeper.
+- [x] **Wheels:** tyres with separate blocks of rubber and raised letters on the side (their size, no make), dark wheels with a depth, nuts, and brakes behind them. They stand a little flat on the road.
+- [x] **Front:** dark lamps with lenses and a strip of light, a mesh grille, a bumper with a metal plate under it, small fog lamps and a tow hook.
+- [x] **The rest:** black mirrors, handles and rear bumper instead of chrome and red, an aerial, a crease along the side, better tail lamps, and glass that shows what it mirrors.
+
+**The same as before:** size, shape and stance, how it drives, the other vehicles, the camp. In the driver's view one thing is different: the door mirror is black, not red.
+
+**Tested without a browser:**
+- Driven hard from 60 places: all four vehicles do exactly the same as with the old code.
+- Looked at in the game's own picture, next to the old one: from all sides, by day, in the evening and at night, in all seven colours, from the driver's seat and in camp. The tyres touch the road to within 2 mm.
+
+**Speed:** the picture was not measured. The pickup has 250,000 triangles (208,000 before), and takes about half a second longer to make when you pick it.
+
+**Files:** new are `src/finish.ts` (how surfaces look) and `src/realparts.ts` (tyres, wheels, lamps). Changes in `src/pickup.ts`, `src/pickupmodel.ts` and `src/ride.ts`.
+
+### 43. A jeep that looks real
+
+The same work as step 42, for the jeep, after photos of the old and new jeeps one meets in Ladakh. No brand names or logos.
+
+- [x] **Light, shade, paint, tyres:** as on the pickup.
+- [x] **Front:** round headlamps with a mirror bowl, a bulb and a glass, open grille slots with the radiator behind them, smaller turn lamps, and fog lamps with a depth.
+- [x] **Wheels:** plain steel ones with holes, a hub and nuts. The spare is the same, and so are the wheels when you change a tyre.
+- [x] **Canvas top:** worn cloth with creases, faded patches, sewn window edges, and straps with buckles.
+- [x] **On the roof:** a soft bag, cans with a pressed cross, a tied cloth roll and a shovel with a wooden handle, in calmer colours. The prayer flags blow a little.
+- [x] **Small things:** door seams, black handles, a lock, shackles instead of red rings, and a permit sticker on the windscreen.
+
+**The same as before:** size, shape and stance, how it drives, and everything you see from the driver's seat.
+
+**Tested without a browser:**
+- Driven hard from 60 places: exactly the same as with the old code.
+- Looked at in the game's own picture, next to the old one: from all sides, by day, in the evening and at night, in all seven colours and in camp. The driver's view, by day and at night, is the same.
+- Two wheels changed with the real key, front left and rear right: every step works, and the new wheels fit the jack, the hub and the tailgate.
+
+**Speed:** the picture was not measured. The jeep has 332,000 triangles (256,000 before), and takes about half a second longer to make while the game loads.
+
+**Files:** changes in `src/jeep.ts` and `src/jeepbody.ts`.
 
 ---
 

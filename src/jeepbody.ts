@@ -12,12 +12,14 @@
 import * as THREE from 'three';
 import { Parts, box, cyl, rb as rounded } from './parts';
 import { WHEELS } from './vehicle';
+import { along, band, clothRoll, dome, facetBowl, planar, ring, rows, seam } from './realparts';
+import { loft, tint } from './shapes';
 
 export type P3 = [number, number, number];
 export type P2 = [number, number];
 /** a surface: a point for every u, v */
 export type Face = (u: number, v: number) => P3;
-export type Mats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'glass' | 'vinyl' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'canvas' | 'seat' | 'red' | 'olive' | 'orange' | 'plate', THREE.Material>;
+export type Mats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'gun' | 'gloss' | 'gap' | 'fins' | 'mirror' | 'glass' | 'vinyl' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'canvas' | 'binding' | 'load' | 'red' | 'plate', THREE.Material>;
 
 const { clamp, lerp, smoothstep, smootherstep } = THREE.MathUtils;
 const PI = Math.PI;
@@ -243,12 +245,26 @@ function outline<T extends THREE.Path>(shape: T, c: P3[]) {
   return shape;
 }
 
+/** a path with no step longer than d */
+const fine = (p: P2[], d: number): P2[] => p.flatMap((a, i): P2[] => { const b = p[i + 1]; if (!b) return [a]; const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / d)); return span(0, 1, n).slice(0, -1).map((t): P2 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]); });
+
+/** what lies on the rack, in the colours it has after some summers up here; the five colours of prayer flags, in their order */
+const CAN = 0x353a26, CAN_DARK = 0x23271a, BAG = 0x643420, TARP = 0x4b4c36, WEB = 0x1f1e1c, ROPE = 0x77715f, WOOD = 0x7a5c3a, BLADE = 0x3a3c3d;
+/** where straps pull the canvas down, along its side */
+const PULLED = [0.6, 0.75, 0.9];
+export const pulled = () => ({ y: H0, z: PULLED.map((k) => wall(k, H0 + 0.05)[2]) });
+const FLAGS = [0x3f5f8a, 0xd2ccbc, 0x96382e, 0x4f7a55, 0xb8923a];
+
 // --- putting it together --------------------------------------------------------------------------------------
 export function exterior(P: Parts, m: Mats) {
   const both = [-1, 1];
   const two = (mat: THREE.Material, g: THREE.BufferGeometry) => { P.add(mat, g); P.add(mat, flipX(g)); };
   const arch = (za: number) => span(A0, PI - A0, 24).map((a) => za - AR * Math.cos(a));
   const bolt = (mat: THREE.Material, p: P3, r = 0.009) => two(mat, new THREE.SphereGeometry(r, 5, 3).translate(...p));
+  const MID: P3 = [0, 1, 0];
+  /** where two panels meet: a dark slot between two rolled edges */
+  const slot = (f: Face, path: P2[], w: number, twice = true, off = 0.0022) => { const [s, l] = seam(f, path, w, MID, off); if (twice) { two(m.gap, s); two(m.paint, l); } else { P.add(m.gap, s); P.add(m.paint, l); } };
+  const load = (g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { P.add(m.load, tint(g.index ? g.toNonIndexed() : g, color), x, y, z, rx, ry, rz); };
 
   // --- the sheet metal: bonnet, wings and scuttle; the tub; the tail; dark inside the arches and underneath
   two(m.paint, sheet(front, [0, 0.15, 0.28, 0.36, 0.42, 0.48, 0.54, 0.7, 0.85, ...span(1, 2, 8), 2.4, 2.7, ...span(3, 4, 5), 4.15, 4.35, 4.6, 4.8, 5],
@@ -265,8 +281,8 @@ export function exterior(P: Parts, m: Mats) {
   for (const [a, b] of [[-2.0, AXLES[1] - DZ], [AXLES[1] + DZ, AXLES[0] - DZ], [AXLES[0] + DZ, 1.98]]) P.add(m.trim, box(1.62, 0.02, b - a), 0, BOT + 0.01, (a + b) / 2);
 
   // the bonnet's shut line, its vents, hinges and rubber latches; the grating under the windscreen
-  two(m.trim, line(lid, span(0.735, 1.99, 20).map((z): P2 => [edge(z) + 0.05, z]), 0.011));
-  P.add(m.trim, line(lid, span(-0.79, 0.79, 30).map((x): P2 => [x, 0.735]), 0.011));
+  slot(lid, span(0.735, 1.99, 60).map((z): P2 => [edge(z) + 0.05, z]), 0.007, true, 0.003);
+  slot(lid, span(-0.79, 0.79, 70).map((x): P2 => [x, 0.735]), 0.007, false, 0.003);
   P.add(m.trim, pad(lid, [0, 0.71], [0.52, 0.014], 0.003, 8));
   two(m.trim, pad(lid, [0.15, 1.24], [0.05, 0.15], 0.003));
   for (const sx of both) {
@@ -281,7 +297,7 @@ export function exterior(P: Parts, m: Mats) {
     const f = flare(za);
     two(m.trim, sheet(f, [0, 0.006, 0.03, 0.1].map((d) => FLARE[0] + d).concat(span(0.26, PI - 0.26, 20), [0.1, 0.03, 0.006, 0].map((d) => FLARE[1] - d)), [0, 1, 2, 2.6, 3.2, 3.8, 4.4, 5, 5.6, 6.2, 7], [0, AY, za]));
     for (const a of span(0.5, PI - 0.5, 7)) bolt(m.steel, f(a, 1.35), 0.01);
-    if (za > 0) two(m.amber, pad(f, [0.5, 2.3], [0.085, 0.8], 0.006, 4, [0, AY, za]));
+    if (za > 0) { two(m.gloss, pad(f, [0.5, 2.3], [0.092, 0.78], 0.004, 7, [0, AY, za])); two(m.amber, pad(f, [0.5, 2.3], [0.078, 0.62], 0.009, 7, [0, AY, za])); }
     for (const sx of both) {
       P.add(m.trim, rb(0.25, 0.36, 0.014, 0.006), sx * 0.8, 0.405, za - 0.63, 0.08);
       P.add(m.steel, rb(0.22, 0.02, 0.022, 0.006), sx * 0.8, 0.25, za - 0.643, 0.08);
@@ -295,10 +311,11 @@ export function exterior(P: Parts, m: Mats) {
 
   // --- the doors: shut lines, hinges, handles, mirrors; the fuel filler on the left, behind
   const cut = new THREE.Path().moveTo(0.5, 1.345).lineTo(0.5, 0.86).quadraticCurveTo(0.5, 0.745, 0.39, 0.745).lineTo(-0.34, 0.745).quadraticCurveTo(-0.52, 0.745, -0.52, 0.93).lineTo(-0.52, 1.345);
-  two(m.trim, line(flank, cut.getPoints(10).flatMap((p, i, all): P2[] => { const q = all[i + 1]; return q ? span(0, 1, Math.max(1, Math.ceil(p.distanceTo(q) / 0.06))).slice(0, -1).map((t): P2 => [lerp(p.x, q.x, t), lerp(p.y, q.y, t)]) : [[p.x, p.y]]; }), 0.012));
+  slot(flank, fine(cut.getPoints(10).map((p): P2 => [p.x, p.y]), 0.025), 0.007);
   two(m.trim, pad(flank, [-0.36, 1.23], [0.085, 0.032], 0.002));
   for (const sx of both) {
-    P.add(m.chrome, rb(0.018, 0.024, 0.14, 0.009), sx * (side(1.235, -0.36) + 0.019), 1.235, -0.36);
+    P.add(m.gloss, rb(0.016, 0.026, 0.13, 0.008), sx * (side(1.235, -0.36) + 0.017), 1.237, -0.36);
+    P.add(m.gun, cyl(0.011, 0.011, 0.006, 14), sx * (side(1.175, -0.4) + 0.002), 1.175, -0.4, 0, 0, PI / 2);
     for (const y of [0.88, 1.24]) {
       P.add(m.paint, rb(0.022, 0.05, 0.17, 0.01), sx * (side(y, 0.47) + 0.008), y, 0.47);
       P.add(m.steel, cyl(0.014, 0.014, 0.075, 10), sx * (side(y, 0.53) + 0.016), y, 0.535);
@@ -329,43 +346,55 @@ export function exterior(P: Parts, m: Mats) {
   for (const x of span(-0.6, 0.74, 9)) face.lineTo(x, 0.6);
   face.quadraticCurveTo(0.77, 0.6, 0.77, 0.63).lineTo(0.77, 1.03).absarc(0.61, 1.03, 0.16, 0, PI / 2, false).quadraticCurveTo(0, 1.21, -0.61, 1.19).absarc(-0.61, 1.03, 0.16, PI / 2, PI, false).lineTo(-0.77, 0.63).quadraticCurveTo(-0.77, 0.6, -0.74, 0.6);
   for (const sx of both) face.holes.push(new THREE.Path().absarc(sx * 0.6, 1.02, 0.15, 0, PI * 2, true));
-  for (let k = 0; k < 6; k++) face.holes.push(outline(new THREE.Path(), [[-0.036, 0.82, 0.034], [0.036, 0.82, 0.034], [0.036, 1.14, 0.034], [-0.036, 1.14, 0.034]].map(([x, y, r]): P3 => [x + (k - 2.5) * 0.12, y, r])));
-  P.add(m.paint, swept(new THREE.ExtrudeGeometry(face, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.016, bevelSegments: 2, curveSegments: 8 }).translate(0, 0, 2.016)));
-  P.add(m.trim, box(1.3, 0.56, 0.02), 0, 0.93, 1.99);
-  for (let k = 0; k < 7; k++) P.add(m.steel, box(0.7, 0.008, 0.012), 0, 0.866 + k * 0.038, 2.015);
-  const ring = (p: P2[], n = 28) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), n).rotateX(PI / 2);
+  for (let k = 0; k < 6; k++) face.holes.push(outline(new THREE.Path(), [[-0.046, 0.735, 0.044], [0.046, 0.735, 0.044], [0.046, 1.166, 0.044], [-0.046, 1.166, 0.044]].map(([x, y, r]): P3 => [x + (k - 2.5) * 0.12, y, r])));
+  P.add(m.paint, swept(new THREE.ExtrudeGeometry(face, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.016, bevelSegments: 3, curveSegments: 10 }).translate(0, 0, 2.016)));
+  // (behind it the radiator, a hand deeper, in its shroud)
+  P.add(m.gap, box(0.9, 0.5, 0.01), 0, 0.94, 1.925);
+  P.add(m.fins, planar(new THREE.PlaneGeometry(0.8, 0.5), 16), 0, 0.95, 1.945);
+  for (const y of [0.7, 1.19]) P.add(m.trim, box(0.86, 0.012, 0.1), 0, y, 1.975);
+  for (const sx of both) P.add(m.trim, box(0.012, 0.5, 0.1), sx * 0.425, 0.945, 1.975);
   for (const sx of both) {
-    // round headlamps: a painted collar, chrome bezel, reflector bowl, bulb, domed clear lens
-    const x = sx * 0.6, z = 2.055;
-    P.add(m.paint, ring([[0.18, -0.03], [0.176, 0.02], [0.168, 0.045], [0.155, 0.056], [0.14, 0.058]]), x, 1.02, z);
-    P.add(m.chrome, new THREE.TorusGeometry(0.143, 0.012, 6, 26), x, 1.02, z + 0.06);
-    P.add(m.chrome, ring([[0.135, 0.07], [0.1, 0.035], [0.06, 0.012], [0.02, 0]], 24), x, 1.02, z - 0.012);
-    P.add(m.lamp, new THREE.SphereGeometry(0.035, 12, 8), x, 1.02, z + 0.008);
-    P.add(m.lamp, new THREE.CircleGeometry(0.045, 16), x, 1.02, z + 0.028);
-    P.add(m.lens, new THREE.SphereGeometry(0.3, 24, 6, 0, PI * 2, 0, 0.45), x, 1.02, z + 0.058 - 0.3 * Math.cos(0.45), PI / 2);
+    // round headlamps: a painted collar, a black bezel, a thin bright ring; a deep bowl of small mirrors with the bulb in it
+    // behind a clear glass
+    const x = sx * 0.6, z = 2.056;
+    P.add(m.paint, ring([[0.19, -0.014], [0.187, 0.006], [0.179, 0.018], [0.17, 0.022], [0.16, 0.021]], 48), x, 1.02, z);
+    P.add(m.gloss, ring([[0.165, 0.01], [0.164, 0.036], [0.159, 0.044], [0.149, 0.045], [0.141, 0.037], [0.138, 0.018]], 48), x, 1.02, z);
+    P.add(m.chrome, ring([[0.14, 0.026], [0.138, 0.035], [0.133, 0.036], [0.129, 0.026]], 48), x, 1.02, z);
+    P.add(m.mirror, facetBowl(0.13, 0.082, 0.021), x, 1.02, z + 0.027);
+    P.add(m.chrome, cyl(0.011, 0.017, 0.04, 14), x, 1.02, z - 0.034, PI / 2);
+    P.add(m.lamp, new THREE.SphereGeometry(0.0155, 12, 8), x, 1.02, z - 0.006);
+    P.add(m.lens, dome(0.131, 0.022), x, 1.02, z + 0.029);
   }
 
+  /** a bow with a pin through it, to tow by: it hangs from a lug */
+  const shackle = (x: number, y: number, z: number, s: number) => {
+    P.add(m.red, pipe([[-0.021, 0.004, 0], [-0.03, -0.022, 0.004 * s], [-0.026, -0.052, 0.01 * s], [0, -0.066, 0.013 * s], [0.026, -0.052, 0.01 * s], [0.03, -0.022, 0.004 * s], [0.021, 0.004, 0]], 0.0085, 26, false, 8), x, y, z);
+    P.add(m.gun, cyl(0.007, 0.007, 0.075, 10), x, y, z, 0, 0, PI / 2);
+    for (const e of both) P.add(m.red, cyl(0.0135, 0.0135, 0.013, 12), x + e * 0.022, y, z, 0, 0, PI / 2);
+    P.add(m.gun, cyl(0.012, 0.012, 0.01, 6), x + 0.038, y, z, 0, 0, PI / 2);
+  };
   // --- the front bumper: swept back at its ends, with the winch, a low hoop, tow rings, fog lamps and the plate
   P.add(m.steel, beamGeo(beam(0.98, 2.1, 0.1, 0.54, 0.105, 0.115), 0.54, 2.1));
   P.add(m.steel, rb(0.6, 0.014, 0.17, 0.006), 0, 0.648, 2.13);
-  P.add(m.steel, ring(span(-0.16, 0.16, 16).map((x, i): P2 => [i % 2 ? 0.05 : 0.043, x]), 12).rotateY(PI / 2), 0, 0.708, 2.16);
+  load(ring(span(-0.16, 0.16, 30).map((x, i): P2 => [(i % 2 ? 0.0505 : 0.045) + 0.002 * Math.sin(i * 1.7), x]).reverse(), 14).rotateY(PI / 2), ROPE, 0, 0.708, 2.16);
   for (const sx of both) {
     P.add(m.trim, rb(0.1, 0.125, 0.14, 0.035, 3), sx * 0.215, 0.712, 2.155);
     P.add(m.chrome, cyl(0.013, 0.013, 0.07, 8), sx * 0.085, 0.688, 2.236);
     P.add(m.steel, rb(0.03, 0.09, 0.07, 0.01), sx * 0.5, 0.53, 2.225);
-    P.add(m.red, new THREE.TorusGeometry(0.036, 0.011, 8, 16), sx * 0.5, 0.505, 2.272, 0.35, PI / 2);
-    P.add(m.trim, cyl(0.062, 0.07, 0.06, 20), sx * 0.76, 0.555, 2.142, PI / 2);
-    P.add(m.chrome, new THREE.TorusGeometry(0.054, 0.008, 6, 20), sx * 0.76, 0.555, 2.172);
-    P.add(m.lamp, new THREE.CircleGeometry(0.048, 16), sx * 0.76, 0.555, 2.174);
+    shackle(sx * 0.5, 0.512, 2.262, 1);
+    P.add(m.gloss, ring([[0.071, -0.05], [0.069, 0.026], [0.064, 0.033], [0.057, 0.032], [0.054, 0.016]]), sx * 0.76, 0.555, 2.155);
+    P.add(m.mirror, facetBowl(0.054, 0.018, 0.012, 16, 4), sx * 0.76, 0.555, 2.172);
+    P.add(m.lamp, new THREE.SphereGeometry(0.0125, 10, 8), sx * 0.76, 0.555, 2.158);
+    P.add(m.lens, dome(0.055, 0.008, 24), sx * 0.76, 0.555, 2.173);
     P.add(m.trim, rb(0.3, 0.012, 0.11, 0.005), sx * 0.76, 0.65, 2.045, 0, sx * 0.13);
   }
   P.add(m.steel, rb(0.25, 0.075, 0.024, 0.01), 0, 0.688, 2.222);
-  P.add(m.red, new THREE.TorusGeometry(0.024, 0.008, 6, 12, PI * 1.5), 0, 0.663, 2.256, 0, PI / 2);
+  P.add(m.gun, new THREE.TorusGeometry(0.022, 0.007, 7, 14, PI * 1.5), 0, 0.655, 2.252, 0, PI / 2);
   P.add(m.steel, pipe([[-0.37, 0.6, 2.15], [-0.37, 0.76, 2.185], [-0.365, 0.86, 2.2], [-0.33, 0.915, 2.205], [-0.27, 0.93, 2.205], [0.27, 0.93, 2.205], [0.33, 0.915, 2.205], [0.365, 0.86, 2.2], [0.37, 0.76, 2.185], [0.37, 0.6, 2.15]], 0.019, 34));
   P.add(m.trim, rb(0.54, 0.135, 0.012, 0.005), 0, 0.53, 2.215);
   P.add(m.plate, new THREE.PlaneGeometry(0.5, 0.11), 0, 0.53, 2.2225);
-  P.add(m.steel, rb(0.84, 0.022, 0.6, 0.01), 0, 0.373, 1.83, -0.22);
-  for (const x of [-0.3, -0.1, 0.1, 0.3]) P.add(m.steel, rb(0.05, 0.02, 0.56, 0.008), x, 0.361, 1.827, -0.22);
+  P.add(m.gun, rb(0.8, 0.012, 0.56, 0.005), 0, 0.412, 1.85, -0.16);
+  for (const sx of both) P.add(m.gun, rb(0.012, 0.13, 0.56, 0.005), sx * 0.4, 0.472, 1.85, -0.16);
 
   // --- the snorkel, out of the right-hand wing and up beside the windscreen; the antenna on the left wing
   const breath: P3[] = [[-0.8, 1.15, 1.0], [-0.812, 1.26, 0.94], [-0.87, 1.42, 0.78], [-0.905, 1.62, 0.64], [-0.907, 1.85, 0.565], [-0.9, 2.08, 0.505]], way = curve(breath);
@@ -391,6 +420,10 @@ export function exterior(P: Parts, m: Mats) {
   const shape = outline(new THREE.Shape(), pane);
   ws(m.glass, new THREE.ExtrudeGeometry(shape, { depth: 0.01, bevelEnabled: false, curveSegments: 10 }), 0, 0, 0.002);
   ws(m.trim, pipe(shape.getPoints(6).slice(0, -1).map((p): P3 => [p.x * 0.985, lerp(0.38, p.y, 0.975), 0.014]), 0.009, 96, true, 6));
+  // (inside it: the mirror, and a permit stuck in a corner)
+  ws(m.trim, rb(0.22, 0.062, 0.03, 0.014, 3), 0, 0.6, -0.085);
+  ws(m.trim, cyl(0.007, 0.007, 0.07, 8).rotateX(PI / 2 - 0.5), 0, 0.64, -0.045);
+  P.addM(m.load, tint(new THREE.PlaneGeometry(0.085, 0.06).toNonIndexed(), 0xb9b7a6), lean.clone().multiply(new THREE.Matrix4().setPosition(0.62, 0.62, -0.004)));
   for (const x of [-0.42, 0.24]) {
     ws(m.trim, cyl(0.016, 0.02, 0.03, 10).rotateX(PI / 2), x, 0.128, 0.066);
     ws(m.trim, pipe([[x, 0.13, 0.08], [x + 0.1, 0.15, 0.065], [x + 0.22, 0.19, 0.04]], 0.006, 10, false, 5));
@@ -398,12 +431,15 @@ export function exterior(P: Parts, m: Mats) {
   }
 
   // --- the canvas top: door, rear and back panels with clear windows sewn in, the corners, the roof
+  const turn = [0, 1, 2, 3].flatMap((i) => span(0, 1, 14).slice(0, 14).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
   const hung = (f: Face, c: P2, h: P2, mirror: boolean) => {
     const put = (mat: THREE.Material, g: THREE.BufferGeometry) => (mirror ? two(mat, g) : P.add(mat, g));
     const at = (k: number, t: number): P3 => { const [p, q] = around(k, 5.5); return f(lerp(c[0] + h[0] * p[0], 0.5 + 0.5 * q[0], t), lerp(c[1] + h[1] * p[1], 0.5 + 0.5 * q[1], t)); };
-    put(m.canvas, weave(sheet(at, ROUND, [0, 0.12, 0.4, 0.7, 1], [0, 1.6, -0.75])));
-    put(m.vinyl, sheet((k, t) => { const [p] = around(k, 5.5); return f(c[0] + h[0] * p[0] * t, c[1] + h[1] * p[1] * t); }, ROUND, [0, 0.4, 0.75, 1], [0, 1.6, -0.75]));
-    put(m.trim, pipe(ROUND.slice(0, -1).map((k) => at(k, 0.02)), 0.0075, 48, true, 4));
+    put(m.canvas, weave(sheet(at, turn, [0, 0.12, 0.4, 0.7, 1], [0, 1.6, -0.75])));
+    put(m.vinyl, sheet((k, t) => { const [p] = around(k, 5.5); return f(c[0] + h[0] * p[0] * t, c[1] + h[1] * p[1] * t); }, turn, [0, 0.4, 0.75, 1], [0, 1.6, -0.75]));
+    // (a strip of webbing sewn round it)
+    const on = raised((a, b) => f(a, b), 0.0035, [0, 1.6, -0.75]);
+    put(m.binding, sheet((k, t) => { const [p] = around(k, 5.5), s = along([[0.955, -1], [0.958, 1], [1.075, 1], [1.08, -1]], t), q: P2 = [c[0] + h[0] * p[0] * (1 + (s[0] - 1) * 0.8), c[1] + h[1] * p[1] * s[0]]; return s[1] > 0 ? on(...q) : f(...q); }, turn, rows(3), [0, 1.6, -0.75]));
   };
   hung(doorPanel, [0.49, 0.56], [0.4, 0.33], true);
   hung(rearPanel, [0.5, 0.56], [0.41, 0.33], true);
@@ -411,23 +447,30 @@ export function exterior(P: Parts, m: Mats) {
   two(m.canvas, weave(sheet(wall, span(1, 2, 6), span(H0, H1, 6), [0, 1.6, -0.75])));
   two(m.canvas, weave(sheet(roof, [...span(0, 1, 28), ...span(1, 2, 5).slice(1), ...span(2, 3, 5).slice(1)], [...span(0, PI / 2, 6).map((a) => (0.12 * (1 - Math.cos(a))) / 0.806), 0.24, 0.36, 0.5, 0.66, 0.83, 1], [0, 1.6, -0.75])));
   // its hem on the body's rail, held by studs; the piping over the walls; the seals at the windscreen; the seam behind the doors; the lip on the windscreen
-  const along = [...span(0, 1, 12), ...span(1, 2, 5).slice(1), ...span(2, 3, 5).slice(1)];
-  two(m.trim, pipe(along.map((k) => wall(k, H0 + 0.006)), 0.013, 40, false, 5));
-  two(m.trim, pipe(along.map((k) => wall(k, H1)), 0.008, 40, false, 4));
+  const hem = [...span(0, 1, 12), ...span(1, 2, 5).slice(1), ...span(2, 3, 5).slice(1)];
+  two(m.binding, pipe(hem.map((k) => wall(k, H0 + 0.006)), 0.011, 60, false, 6));
+  two(m.binding, pipe(hem.map((k) => wall(k, H1)), 0.0055, 60, false, 5));
   two(m.trim, pipe(span(H0 - 0.02, H1, 5).map((y): P3 => [half(y, 0.55) - 0.011, y, fore(y) - 0.004]), 0.015, 10, false, 6));
-  two(m.trim, line(doorPanel, span(0, 1, 10).map((b): P2 => [0.985, b]), 0.02, 0.003));
+  two(m.binding, line(doorPanel, span(0, 1, 10).map((b): P2 => [0.985, b]), 0.026, 0.003));
   two(m.trim, pipe(span(0, 1, 14).map((e) => roof(0, e)), 0.011, 30, false, 6));
-  for (const k of [0.1, 0.22, 0.34, 0.6, 0.72, 0.84, 0.96, 1.5, 2.3, 2.7]) { const [x, , z] = wall(k, H0); bolt(m.chrome, [x + (k < 2 ? 0.014 : 0), H0 + 0.004, z - (k > 1.2 ? 0.014 : 0)], 0.0075); }
+  for (const k of [0.1, 0.22, 0.34, 0.6, 0.72, 0.84, 0.96, 1.5, 2.3, 2.7]) { const [x, , z] = wall(k, H0); bolt(m.gun, [x + (k < 2 ? 0.012 : 0), H0 + 0.004, z - (k > 1.2 ? 0.012 : 0)], 0.007); }
+  // short straps with a buckle each that pull the canvas down to hooks on the body
+  for (const k of PULLED) {
+    const [x, , z] = wall(k, H0 + 0.05);
+    two(m.binding, rb(0.005, 0.15, 0.026, 0.002).translate(x + 0.012, H0 - 0.004, z));
+    two(m.gun, rb(0.009, 0.026, 0.036, 0.003).translate(x + 0.015, H0 - 0.03, z));
+  }
 
   // --- the tail: gate, lamps, the carrier's arms, the plate; bumper, tow ball, tow rings, exhaust
   const gate: Face = (x, y) => [x, y, TAIL];
-  P.add(m.trim, line(gate, [[0.655, 1.34], [0.655, 0.78], [0.635, 0.73], [0.585, 0.71], [-0.585, 0.71], [-0.635, 0.73], [-0.655, 0.78], [-0.655, 1.34]], 0.012));
+  slot(gate, fine([[0.655, 1.34], [0.655, 0.78], [0.649, 0.75], [0.635, 0.73], [0.614, 0.716], [0.585, 0.71], [-0.585, 0.71], [-0.614, 0.716], [-0.635, 0.73], [-0.649, 0.75], [-0.655, 0.78], [-0.655, 1.34]], 0.05), 0.007, false);
   for (const sx of both) {
     P.add(m.trim, rb(0.15, 0.4, 0.1, 0.03, 3), sx * 0.752, 1.0, -2.032);
     P.add(m.tail, rb(0.114, 0.17, 0.03, 0.014, 2), sx * 0.752, 1.092, -2.08);
     P.add(m.amber, rb(0.114, 0.062, 0.03, 0.012), sx * 0.752, 0.967, -2.08);
     P.add(m.rev, rb(0.114, 0.075, 0.03, 0.012), sx * 0.752, 0.889, -2.08);
-    P.add(m.red, new THREE.TorusGeometry(0.034, 0.01, 8, 16), sx * 0.45, 0.47, -2.215, -0.35, PI / 2);
+    P.add(m.lens, rb(0.128, 0.31, 0.012, 0.006), sx * 0.752, 1.013, -2.098);
+    shackle(sx * 0.45, 0.478, -2.212, -1);
     P.add(m.steel, rb(0.03, 0.08, 0.06, 0.01), sx * 0.45, 0.495, -2.175);
     P.add(m.trim, rb(0.42, 0.012, 0.12, 0.005), sx * 0.6, 0.6, -2.07, 0, sx * 0.06);
   }
@@ -445,7 +488,8 @@ export function exterior(P: Parts, m: Mats) {
   P.add(m.chrome, new THREE.SphereGeometry(0.026, 12, 8), 0, 0.54, -2.265);
   P.add(m.steel, cyl(0.013, 0.016, 0.04, 8), 0, 0.51, -2.265);
   P.add(m.steel, pipe([[-0.5, 0.45, -1.5], [-0.54, 0.37, -1.75], [-0.56, 0.36, -1.98], [-0.565, 0.355, -2.14]], 0.03, 16));
-  P.add(m.chrome, cyl(0.036, 0.036, 0.09, 14), -0.566, 0.353, -2.17, PI / 2);
+  P.add(m.gun, ring([[0.037, -0.05], [0.037, 0.04], [0.034, 0.042], [0.031, 0.038], [0.03, -0.05]], 20), -0.566, 0.353, -2.17, 0, PI);
+  P.add(m.gap, new THREE.CircleGeometry(0.031, 16), -0.566, 0.353, -2.17, 0, PI);
 
   // --- underneath: the chassis rails, the fuel tank, the prop shafts' tunnel
   for (const sx of [-0.5, 0.5]) P.add(m.steel, box(0.1, 0.16, 3.7), sx, 0.5, 0.05);
@@ -468,22 +512,40 @@ export function exterior(P: Parts, m: Mats) {
     for (const sx of both) P.add(m.steel, rb(0.02, 0.1, 0.075, 0.008), sx * (side(1.255, z) + 0.008), 1.255, z);
   }
   two(m.steel, pipe([[0.772, 2.22, 0.372], [0.75, 2.15, 0.4], [0.735, 2.07, 0.42]], 0.015, 8));
+  // two cans of fuel, pressed steel with a cross in each side, tied down together
   for (const z of [-1.55, -1.27]) {
-    P.add(m.olive, rb(0.36, 0.46, 0.17, 0.045, 3), -0.48, 2.452, z);
-    for (const s of both) for (const a of [-0.62, 0.62]) P.add(m.olive, rb(0.035, 0.42, 0.012, 0.005), -0.48, 2.432, z + s * 0.086, 0, 0, a);
-    for (const s of [-0.045, 0, 0.045]) P.add(m.olive, pipe([[-0.6, 2.672, z + s], [-0.58, 2.717, z + s], [-0.46, 2.717, z + s], [-0.44, 2.672, z + s]], 0.009, 14, false, 5));
-    P.add(m.trim, cyl(0.032, 0.036, 0.05, 12), -0.35, 2.702, z, 0, 0, -0.3);
+    load(rb(0.36, 0.46, 0.17, 0.045, 3), CAN, -0.48, 2.452, z);
+    for (const s of both) for (const a of [-0.62, 0.62]) load(rb(0.028, 0.4, 0.01, 0.005), CAN, -0.48, 2.432, z + s * 0.085, 0, 0, a);
+    load(rb(0.364, 0.008, 0.05, 0.003), CAN_DARK, -0.48, 2.452, z);
+    for (const s of [-0.045, 0, 0.045]) load(pipe([[-0.6, 2.672, z + s], [-0.58, 2.712, z + s], [-0.46, 2.712, z + s], [-0.44, 2.672, z + s]], 0.008, 14, false, 6), CAN);
+    load(cyl(0.03, 0.034, 0.04, 14), CAN_DARK, -0.35, 2.695, z, 0, 0, -0.3);
+    load(rb(0.05, 0.012, 0.024, 0.004), CAN_DARK, -0.34, 2.722, z, 0, 0, -0.3);
   }
-  for (const y of [2.34, 2.56]) P.add(m.trim, rb(0.372, 0.03, 0.472, 0.012), -0.48, y, -1.41);
-  P.add(m.orange, new THREE.CapsuleGeometry(0.17, 0.5, 8, 18), 0.3, 2.386, -1.35, 0, 0, PI / 2);
-  for (const x of [0.12, 0.48]) P.add(m.trim, new THREE.TorusGeometry(0.17, 0.011, 5, 22), x, 2.386, -1.35, 0, PI / 2);
-  P.add(m.trim, pipe([[0.14, 2.546, -1.35], [0.2, 2.596, -1.35], [0.4, 2.596, -1.35], [0.46, 2.546, -1.35]], 0.011, 14, false, 5));
-  P.add(m.olive, cyl(0.15, 0.15, 1.3, 22), 0.05, 2.378, -0.3, 0, 0, PI / 2);
-  for (const s of both) for (const r of [0.115, 0.075, 0.035]) P.add(m.olive, new THREE.TorusGeometry(r, 0.013, 4, 14), 0.05 + s * 0.652, 2.378, -0.3, 0, PI / 2);
-  for (const x of [-0.35, 0.05, 0.45]) P.add(m.trim, new THREE.TorusGeometry(0.153, 0.011, 4, 20), x, 2.378, -0.3, 0, PI / 2);
+  for (const y of [2.34, 2.56]) load(rb(0.368, 0.026, 0.466, 0.012), WEB, -0.48, y, -1.41);
+  // a soft bag, sunk a little into itself, with its zip along the top, two straps round it and handles
+  const sack: [number, number, number, number, number][] = [[-0.345, 0.05, 0.03, 0.05, 2.4], [-0.335, 0.125, 0.09, 0.115, 2.8], [-0.29, 0.168, 0.13, 0.148, 3], [-0.18, 0.166, 0.128, 0.15, 3], [-0.08, 0.178, 0.143, 0.15, 3], [0.06, 0.18, 0.14, 0.15, 3], [0.18, 0.163, 0.122, 0.15, 3], [0.28, 0.17, 0.128, 0.148, 3], [0.33, 0.125, 0.088, 0.115, 2.8], [0.342, 0.05, 0.03, 0.05, 2.4]];
+  load(loft(sack.map(([z, w, up, down, sq]) => [z, 0, 0, w, up, down, sq]), 28, 4).rotateY(PI / 2), BAG, 0.3, 2.378, -1.35);
+  for (const x of [-0.18, 0.18]) load(band(x, 0.03, (a) => { const c = Math.cos(a), d = Math.sin(a), e = 2 / 3; return [(d > 0 ? 0.129 : 0.151) * Math.sign(d) * Math.abs(d) ** e, 0.168 * Math.sign(c) * Math.abs(c) ** e]; }, [x, 0, 0]), WEB, 0.3, 2.378, -1.35);
+  load(rb(0.5, 0.006, 0.016, 0.003), WEB, 0.3, 2.518, -1.35);
+  for (const s of both) load(pipe([[0.12, 2.5, -1.35 + s * 0.07], [0.17, 2.545, -1.35 + s * 0.05], [0.3, 2.553, -1.35 + s * 0.035], [0.43, 2.545, -1.35 + s * 0.05], [0.48, 2.5, -1.35 + s * 0.07]], 0.009, 18, false, 6), WEB);
+  // the tent and its sheet, rolled and tied
+  const ties = [-0.4, 0, 0.4];
+  load(clothRoll(0.152, 1.3, ties), TARP, 0.05, 2.378, -0.3);
+  for (const x of ties) load(cyl(0.1445, 0.1445, 0.028, 30), WEB, 0.05 + x, 2.378, -0.3, 0, 0, PI / 2);
+  // prayer flags from the aerial back along the rack, blown about by the wind of the drive
+  const p0: P3 = [0.84, 2.29, 0.64], p1: P3 = [0.812, 2.24, -1.85], hang = (t: number): P3 => { const k = t * 2; return [lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t) - 0.07 * Math.sin((k % 1) * PI), lerp(p0[2], p1[2], t)]; };
+  load(pipe(span(0, 1, 24).map(hang), 0.003, 50, false, 4), 0xb9b19c);
+  for (let k = 0; k < 15; k++) {
+    const [x, y, z] = hang((k + 0.5) / 15), blow = 0.02 + 0.035 * Math.abs(Math.sin(k * 2.7)), lift = 0.03 + 0.03 * Math.sin(k * 1.9), shade = new THREE.Color(FLAGS[k % 5]);
+    const flag = sheet((a, b) => [x + 0.004 + blow * b * b + 0.012 * b * Math.sin(a * 3 + k * 1.7 + b * 2), y - 0.004 * (1 - a * a) - b * (0.128 - 0.02 * lift * b), z + a * (0.056 - 0.006 * b * (1 + Math.sin(k * 3.1))) - lift * b], span(-1, 1, 8), span(0, 1, 7), [0, y, z]).toNonIndexed(), q = flag.attributes.position, c = new Float32Array(q.count * 3);
+    // (printed: darker in the middle, in lines)
+    for (let i = 0; i < q.count; i++) { const v = clamp((y - q.getY(i)) / 0.128, 0, 1), u = Math.abs((q.getZ(i) - z + lift * v) / 0.056), ink = u < 0.7 && v > 0.15 && v < 0.85 ? 0.72 + 0.16 * Math.sin(i * 2.3) : 1; c.set([shade.r * ink, shade.g * ink, shade.b * ink], i * 3); }
+    flag.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    P.add(m.load, flag);
+  }
   // a shovel, strapped along the right-hand rail
-  P.add(m.seat, straight([-0.845, 2.285, -0.1], [-0.845, 2.285, -1.1], 0.015));
-  P.add(m.trim, new THREE.TorusGeometry(0.042, 0.011, 6, 14), -0.845, 2.285, -0.055, PI / 2, 0, PI / 2);
-  for (const from of [-0.7, -1]) P.add(m.steel, sheet((x, t) => [-0.845 - 0.018 * (1 - x * x), 2.285 + x * 0.095 * (1 - 0.75 * t ** 4), lerp(-1.1, -1.4, t)], span(-1, 1, 6), span(0, 1, 6), [from, 2.285, -1.25]));
+  load(straight([-0.845, 2.285, -0.1], [-0.845, 2.285, -1.1], 0.015), WOOD);
+  load(new THREE.TorusGeometry(0.042, 0.011, 6, 14), BLADE, -0.845, 2.285, -0.055, PI / 2, 0, PI / 2);
+  for (const from of [-0.7, -1]) load(sheet((x, t) => [-0.845 - 0.018 * (1 - x * x), 2.285 + x * 0.095 * (1 - 0.75 * t ** 4), lerp(-1.1, -1.4, t)], span(-1, 1, 6), span(0, 1, 6), [from, 2.285, -1.25]), BLADE);
   for (const z of [-0.35, -0.95]) P.add(m.trim, rb(0.075, 0.05, 0.03, 0.012), -0.825, 2.28, z);
 }

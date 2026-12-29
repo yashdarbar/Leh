@@ -136,7 +136,8 @@ We copy the shapes only. No brand names and no logos.
 - [x] At night: the tailgate comes down, and the rolled tent and the kitchen box are gone from the back, because they stand beside it. The lantern stands on the roof, on the side of the tent.
 - [x] Its own engine sound: a diesel like the jeep's, a little smoother and deeper.
 - [x] Test: the jeep, the motorcycle and the van drive as before, and their shapes are the same.
-- [x] It is a file of its own (12 kB), fetched only when you pick it.
+- [x] It is a file of its own, fetched only when you pick it.
+- [x] A look that is closer to a real one (29 December 2026): step 42 of `IMPROVEMENTS.md`.
 
 **How it drives, next to the jeep** (from the tests):
 

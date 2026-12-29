@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { clamp } from './noise';
 import { ARM, AXLES, TYRE, buildArm, buildAxle, buildPickup, buildWheel, type PickupMats, type PickupParts } from './pickupmodel';
 import { Ride, type Kind } from './ride';
+import { decalTexture, netTexture, sidewallTexture } from './realparts';
 import { dialsTexture, plateTexture, swing } from './shapes';
 import type { Controls, Spec, World } from './vehicle';
 
@@ -33,7 +34,7 @@ export const PICKUP: Spec = {
 const KIND: Kind = {
   id: 'pickup', word: 'pickup', spec: PICKUP,
   lamp: [0.62, 0.95, 2.42], beam: { from: [0, 0.98, 2.5], to: [0, -0.6, 26] },
-  shade: [2.7, 5.9],
+  shade: [2.7, 6.1], tread: 0.125,
   views: [{ dist: 10.2, height: 2.5, look: 1.4, wheels: 0.88 }, { dist: 17.5, height: 5.3, look: 1.25, wheels: 0.66 }],
   eye: { at: [-0.4, 1.47, 0.17], to: [-0.4, 1.3, 12] }, // (right-hand drive)
   whole: { mid: [0, 0.98, -0.35], half: [1.15, 0.95, 2.87] }, // (with the tailgate down)
@@ -46,10 +47,10 @@ const KIND: Kind = {
 
 /** its colours by the P key (the first is the one it comes in) */
 const PAINTS = [
-  { name: 'Ladakh red', color: 0x8e1a16, rough: 0.34, metal: 0.25, coat: 1 },
+  { name: 'Ladakh red', color: 0x76100d, rough: 0.42, metal: 0.3, coat: 1 },
   { name: 'Glacier white', color: 0xe6e4de, rough: 0.4, metal: 0, coat: 1 },
   { name: 'Desert sand', color: 0xb99b72, rough: 0.55, metal: 0.1, coat: 0.6 },
-  { name: 'Army olive', color: 0x4a5330, rough: 0.72, metal: 0, coat: 0.15 },
+  { name: 'Army olive', color: 0x31381f, rough: 0.72, metal: 0, coat: 0.15 },
   { name: 'Pangong blue', color: 0x1b5486, rough: 0.33, metal: 0.4, coat: 1 },
   { name: 'Night black', color: 0x0e0f11, rough: 0.32, metal: 0.35, coat: 1 },
   { name: 'Prayer-flag yellow', color: 0xd4920f, rough: 0.4, metal: 0.05, coat: 1 },
@@ -61,6 +62,7 @@ const FULL = 160, DOWN = 1.52;
 export class Pickup extends Ride {
   private paintMat!: THREE.MeshPhysicalMaterial;
   private faceMat!: THREE.MeshStandardMaterial;
+  private stripMat!: THREE.MeshBasicMaterial;
   private parts!: PickupParts;
   private pivots: THREE.Group[] = [];
   private spins: THREE.Group[] = [];
@@ -88,6 +90,7 @@ export class Pickup extends Ride {
   setLamps(k: number) {
     super.setLamps(k);
     this.faceMat.emissiveIntensity = 0.8 * k;
+    this.stripMat.color.setRGB(1, 0.98, 0.94).multiplyScalar(0.75 + 9 * k);
   }
 
   // --- the night: the tailgate comes down, and the tent and the kitchen are taken out over it ------------------
@@ -111,7 +114,7 @@ export class Pickup extends Ride {
     if (!this.parts) return; // (the first time, from the constructor)
     const p = this.phys, S = PICKUP, y = p.wheels.map((w) => S.mount - clamp(w.len, S.bump * 0.5, S.maxLen));
     this.pivots.forEach((pv, i) => {
-      pv.position.y = y[i];
+      pv.position.y = y[i] - SAG;
       pv.rotation.y = p.wheels[i].steer;
       this.spins[i].rotation.x = p.wheels[i].spin;
     });
@@ -128,30 +131,49 @@ export class Pickup extends Ride {
     needles[1].rotation.z = swing((this.speed * 3.6) / FULL);
   }
 
+  seenFrom(p: THREE.Vector3) {
+    this.group.updateWorldMatrix(true, false);
+    const { x, y, z } = this.group.worldToLocal(_eye.copy(p));
+    this.finish.outside = !(Math.abs(x) < 0.8 && y > 1 && y < 1.75 && z > -0.95 && z < 0.9);
+  }
+
   private buildModel() {
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => { const m = new THREE.MeshStandardMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const P0 = PAINTS[0], face = dialsTexture(...KIND.dial, FULL);
-    this.paintMat = this.dirty(phy({ color: P0.color, roughness: P0.rough, metalness: P0.metal, clearcoat: 1, clearcoatRoughness: 0.06 }));
+    const F = this.finish;
+    this.paintMat = F.on(phy({ color: P0.color, roughness: P0.rough, metalness: P0.metal, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 0.35 }), { dust: 0.07, wave: 0.03, worn: 0.08 });
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 });
+    this.lampOff = 0.05;
+    this.stripMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 });
     this.revMat = std({ color: 0x9a9a9a, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 });
     this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.4);
     const mats: PickupMats = {
       paint: this.paintMat,
-      trim: this.dirty(std({ color: 0x17181a, roughness: 0.74 }, 0.6)),
-      steel: this.dirty(std({ color: 0x26282b, roughness: 0.45, metalness: 0.65 }, 0.8)),
-      chrome: std({ color: 0xd6d6d6, roughness: 0.14, metalness: 1 }, 1.1),
-      rim: this.dirty(std({ color: 0x8d9094, roughness: 0.34, metalness: 0.75 }, 1), 'all'),
-      glass: phy({ color: 0x1a2328, roughness: 0.03, transparent: true, opacity: 0.3, depthWrite: false }, 2),
-      lens: phy({ color: 0xffffff, roughness: 0.03, transparent: true, opacity: 0.18, depthWrite: false }, 1.6),
+      trim: F.on(std({ color: 0x1b1c1e, roughness: 0.68 }, 1), { dust: 0.055, wave: 0.02, worn: 0.35 }),
+      steel: F.on(std({ color: 0x26282b, roughness: 0.5, metalness: 0.65 }, 1), { dust: 0.13, worn: 0.4 }),
+      chrome: F.on(std({ color: 0xc4c6c8, roughness: 0.12, metalness: 1 }, 1), { dust: 0.04, worn: 0.08 }),
+      gun: F.on(std({ color: 0x4a4d50, roughness: 0.3, metalness: 0.9 }, 1), { dust: 0.06, worn: 0.15 }),
+      gloss: F.on(std({ color: 0x08090a, roughness: 0.2 }, 1), { dust: 0.06, worn: 0.1 }),
+      net: F.on(std({ map: netTexture(), roughness: 0.6 }, 0.6), { dust: 0.08 }),
+      strip: this.stripMat,
+      gap: new THREE.MeshBasicMaterial({ color: 0x030303 }),
+      decal: F.on(std({ map: decalTexture('4x4', '#b9bcbf', '#17181a'), roughness: 0.45, transparent: true }, 0.8), { dust: 0.06 }),
+      rim: F.on(std({ color: 0x33363a, roughness: 0.42, metalness: 0.7 }, 1), { dust: 0.08, worn: 0.3, wheel: true }),
+      hub: F.on(std({ color: 0x141517, roughness: 0.6 }, 1), { dust: 0.12, worn: 0.3, wheel: true }),
+      disc: F.on(std({ color: 0x84878b, roughness: 0.38, metalness: 0.9 }, 1), { dust: 0.12, worn: 0.4, wheel: true }),
+      bright: F.on(std({ color: 0x8b8f93, roughness: 0.3, metalness: 0.9 }, 1), { dust: 0.06, worn: 0.25, wheel: true }),
+      alloy: F.on(std({ color: 0x8d9094, roughness: 0.4, metalness: 0.75 }, 1), { dust: 0.1, worn: 0.3 }),
+      glass: F.on(phy({ color: 0x05080a, roughness: 0.03, opacity: 0.55 }, 1), { clear: true, dust: 0.05 }),
+      lens: F.on(phy({ color: 0x000000, roughness: 0.03, opacity: 0.08 }, 1), { clear: true, dust: 0.03 }),
       lamp: this.lampMat, tail: this.tailMat, rev: this.revMat, face: this.faceMat,
-      amber: std({ color: 0xc2700c, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.15 }),
+      amber: std({ color: 0x9a4a08, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.05 }),
       plate: std({ map: plateTexture(['LA 02 B 2758']), roughness: 0.4 }, 0.6),
-      tyre: this.dirty(std({ color: 0x1b1a19, roughness: 0.93 }, 0.4), 'all'),
+      tyre: F.on(std({ color: 0x262626, map: sidewallTexture('ALL TERRAIN   245/70 R16'), roughness: 0.9 }, 0.8), { dust: 0.055, worn: 0.2, wheel: true }),
       dash: std({ color: 0x232222, roughness: 0.78 }, 0.35),
       cab: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-      load: std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.72 }, 0.5),
+      load: F.on(std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }, 1), { dust: 0.14, fold: 0.12 }),
     };
     this.parts = buildPickup(this.group, mats);
     PICKUP.wheels.forEach(([x, z], i) => {
@@ -174,5 +196,10 @@ export class Pickup extends Ride {
     this.axle = buildAxle(PICKUP.wheels[0][0] - 0.1, mats);
     this.axle.position.z = AXLES[1];
     this.group.add(this.axle);
+    this.finish.bake(this.group, [-1.3, -0.05, -3.1], [1.3, 1.95, 2.75]);
   }
 }
+
+const _eye = new THREE.Vector3();
+/** how far the weight on it presses a tyre flat (m) */
+const SAG = 0.012;
