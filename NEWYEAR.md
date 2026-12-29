@@ -170,7 +170,7 @@ The trail is `aboveSpangmik` in `src/layout.ts`: a list of corners, each with it
 - Grip and drag are set in `src/vehicle.ts` (`gripOf`): gravel 0.72, stones 0.66, mud 0.5, snow 0.42, ice 0.2.
 - The flags, lanterns and piles of stones are in `src/trailmarks.ts`. The lanterns glow by way of `src/nightlights.ts`.
 - The party is in `src/party.ts`. Its places are counted from the middle of the yard. `found` holds the gifts that were opened, for the logbook page in step 5.
-- Midnight is in `src/midnight.ts` (who sees it, the countdown, the clock that waits) and `src/fireworks.ts` (the fireworks themselves). Which one goes up when is the list in `programme`. Their light on the land is `flash` in `src/light.ts`: no real lamp.
+- Midnight is in `src/midnight.ts` (who sees it, the countdown, the clock that waits) and `src/fireworks.ts` (the fireworks themselves). Which one goes up when is the list in `programme`. Their light on the land is `flash` in `src/light.ts`: no real lamp. Their sound is in `src/bangs.ts`.
 - Its lights are not real lamps. The light on the snow and on the stones is worked out once, when the game loads. The fire uses the one glow the tea stall at Chang La has (`uStall`), while you are within 260 m of it.
 
 ## Where the facts come from

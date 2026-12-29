@@ -15,6 +15,7 @@
 //
 // This file knows nothing of the browser: sound.worklet.ts runs it on the browser's audio thread, so a slow frame
 // never makes it stutter, and it can be run and measured on its own.
+import { Bangs } from './bangs';
 
 /** what the game tells it, every frame */
 export const SIG = {
@@ -43,15 +44,13 @@ export const SIG = {
   /** what lies on the trail above Spangmik (trail.ts), and how much of the vehicle stands on it, 0..1 */
   ice: 28, mud: 29, snow: 30, stones: 31,
   /** the fireworks at midnight: a number that changes with every noise of theirs (what is left of it after TAPS says which:
-   *  BANG), how loud it still is where you are (1: a hundred metres off), and from which side it comes */
+   *  bangs.ts, BANG), how loud it still is where you are (1: a hundred metres off), and from which side it comes */
   bang: 32, bangLoud: 33, bangPan: 34,
 } as const;
 export const SIGNALS = 35;
 /** the sounds of changing a wheel; and a step on foot, on gravel, on stone or in water */
 export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8, soft: 9, snow: 10, mud: 11 } as const;
 export const TAPS = 16;
-/** a shell leaving its tube, one bursting, and the crackling sparks at the end of some */
-export const BANG = { lift: 1, burst: 2, sparks: 3 } as const;
 
 const LEVEL = 0.8; // the whole mix
 /** a four-cylinder diesel, by its numbers */
@@ -194,41 +193,6 @@ class Crash {
   }
 }
 
-/** One noise of a firework, from its beginning until it has died away. A burst is a short, hard crack and a boom under it, with
- *  the air going on for a moment; the further off, the duller. */
-class Bang {
-  on = false;
-  left = 0; right = 0;
-  private seed = 7001;
-  private kind = 0; private t = 0; private k = 0; private fc = 0; private lp = 0; private lp2 = 0; private ph = 0; private tick1 = 0; private spark: Band;
-  constructor(private sr: number) { this.spark = new Band(sr, 2600, 0.8); }
-  private rnd() { return (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0) * 4.656612873077393e-10; }
-  go(kind: number, loud: number, pan: number) {
-    this.on = true; this.kind = kind; this.t = this.ph = this.tick1 = 0; this.k = loud;
-    this.fc = lerp(420, 3400, clamp(loud, 0, 1));
-    this.left = 1 - 0.6 * Math.max(0, pan); this.right = 1 + 0.6 * Math.min(0, pan);
-  }
-  tick() {
-    const { sr, k, kind } = this, t = (this.t += 1 / sr), w = this.rnd();
-    if (kind === BANG.sparks) {
-      if (t > 1.5) { this.on = false; return 0; }
-      // (many small cracks, thick at first and then fewer)
-      const many = Math.min(1, t / 0.15) * (1 - t / 1.5);
-      if (this.rnd() * 0.5 + 0.5 < (75 * many) / sr) this.tick1 = 0.3 + 0.7 * Math.abs(this.rnd());
-      this.tick1 *= Math.exp(-1 / (0.0035 * sr));
-      return 0.34 * k * k * this.spark.tick(w * this.tick1);
-    }
-    const lift = kind === BANG.lift;
-    if (t > (lift ? 0.5 : 2)) { this.on = false; return 0; }
-    const rise = Math.min(1, t / 0.0015), f = lift ? 300 : this.fc * (0.22 + 0.78 * Math.exp(-t / 0.045)), a = 1 - Math.exp((-TAU * f) / sr);
-    const x = w * (lift ? Math.exp(-t / 0.05) : 1.5 * Math.exp(-t / 0.028) + 0.6 * Math.exp(-t / 0.15) + 0.1 * Math.exp(-t / 0.5));
-    this.lp += (x - this.lp) * a; this.lp2 += (this.lp - this.lp2) * a;
-    this.ph += (lift ? 52 + 40 * Math.exp(-t / 0.04) : 58 + 95 * Math.exp(-t / 0.035)) / sr;
-    const deep = Math.sin(TAU * this.ph) * Math.exp(-t / (lift ? 0.06 : 0.12));
-    return rise * k * (lift ? 0.13 * deep + 0.3 * this.lp2 : 0.52 * soft(0.75 * deep + 3 * this.lp2));
-  }
-}
-
 /** The motorcycle's engine: one cylinder of nearly half a litre, which fires once in every two turns. At idle you hear each
  *  bang by itself, with the pipe ringing after it; pulled hard up a pass they run together into a flat, hoarse bark. Round
  *  it the air it gulps, the valves ticking, the chain; and off the throttle a few bangs that come late, in the pipe. */
@@ -334,7 +298,7 @@ export class JeepSound {
   private thumpA = 0; private thumpPh = 0; private thumpF = 60; private bumpWait = 0; private crashEnv = 0; private crash: Crash; private crashLp = 0; private crashWait = 0; private busy = 0;
   private lastGear = 1; private lastHand = 0; private ratchet = 0; private ratchetT = 0; private clunkIn = 0;
   private hornA = 0; private h1 = 0; private h2 = 0;
-  private lastBang = 0; private bangs: Bang[];
+  private lastBang = 0; private bangs: Bangs;
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
   private footT = 9; private footA = 0; private stone = false; /** 1 in snow, 2 in mud */ private wetFoot = 0; private sole: Band;
@@ -359,7 +323,7 @@ export class JeepSound {
     // how fast each reading is followed (seconds)
     const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
     for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
-    this.bangs = Array.from({ length: 10 }, () => new Bang(sr));
+    this.bangs = new Bangs(sr);
     this.crash = new Crash(sr);
     this.sole = band(1900, 0.6);
     this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
@@ -414,12 +378,10 @@ export class JeepSound {
     if (w[SIG.gear] !== this.lastGear) { this.clunkIn = w[SIG.gear] === 0 || this.lastGear === 0 ? 0.9 : w[SIG.gear] < 0 || this.lastGear < 0 ? 0.8 : 0.42; this.lastGear = w[SIG.gear]; }
     // the handbrake's ratchet, and the lever dropping again
     if (w[SIG.handbrake] !== this.lastHand) { this.lastHand = w[SIG.handbrake]; if (this.lastHand) { this.ratchet = 5; this.ratchetT = 0; } else this.clunkIn = Math.max(this.clunkIn, 0.35); }
-    // the fireworks: each noise on a voice of its own (all of them busy: the one that began first)
+    // the fireworks
     if (w[SIG.bang] !== this.lastBang) {
       this.lastBang = w[SIG.bang];
-      const v = this.bangs.find((b) => !b.on) ?? this.bangs[0];
-      v.go(this.lastBang % TAPS, w[SIG.bangLoud], w[SIG.bangPan]);
-      this.bangs.push(this.bangs.splice(this.bangs.indexOf(v), 1)[0]);
+      this.bangs.go(this.lastBang % TAPS, w[SIG.bangLoud], w[SIG.bangPan]);
     }
     // the tools
     if (w[SIG.tool] !== this.lastTool) {
@@ -472,7 +434,8 @@ export class JeepSound {
     this.water(n, dt);
     this.knocks(n, dt);
     this.feet(n);
-    this.fireworks(n);
+    // (the fireworks are out there and not where the jeep stands: they come the way the wind does, and the mountains answer)
+    this.bangs.run(n, this.wl, this.wr, this.far);
     this.smash(n);
     this.horn(n);
     this.mix(L, R, o, n);
@@ -837,15 +800,6 @@ export class JeepSound {
       const y = sole.tick(this.rnd() * grain * e * a);
       const x = y + 0.6 * sole.low;
       wl[i] += x; wr[i] += x;
-    }
-  }
-
-  /** they are out there and not where the jeep stands: they come the way the wind does, and the mountains answer */
-  private fireworks(n: number) {
-    const { wl, wr, far } = this;
-    for (const b of this.bangs) if (b.on) for (let i = 0; i < n && b.on; i++) {
-      const y = b.tick();
-      wl[i] += y * b.left; wr[i] += y * b.right; far[i] += y * 0.6;
     }
   }
 

@@ -276,6 +276,7 @@ Every sound is worked out in code as you drive (`src/jeepsound.ts`), so there ar
 - **Tyres:** a roar on tar, stones ticking and pinging on gravel, a rougher crunch on open ground, a squeal when they slide.
 - **The rest:** wind that blows in the gusts you see and grows with speed and height, splashes and bubbles, springs, scraping, the handbrake, and a horn that comes back off the mountains.
 - **Crashes:** a heavy low blow, then steel folding up in many small crunches, then a few bits settling. It grows with how hard you hit, from a dull knock at walking pace to a long crunch at 80 km/h, and no two are the same. No clean notes anywhere: the first version had them, and it sounded like dropped crockery.
+- **Fireworks** (`src/bangs.ts`): a thud and a hiss as a shell goes up, and some whistle. A burst is a sharp crack that is there at once, then the ground and the slopes throwing it back from all sides, duller and duller; no two are the same. Gold hisses as it sinks, and the last sparks crackle all over that part of the sky. Checked against recordings of real ones.
 - **Where you listen from:** muffled and boomy in the driver's seat, more exhaust from behind, more engine from in front.
 - **How it runs:** `src/sound.ts` reads the physics once a frame and `src/sound.worklet.ts` makes the sound on the browser's audio thread, so a slow frame can't make it stutter. It takes about 3-4% of one processor core.
 - **Keys:** `B` horn, `M` sound on or off, `-` and `+` volume. The setting is remembered.

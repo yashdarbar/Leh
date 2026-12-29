@@ -3,6 +3,7 @@ import type { Layout } from './layout';
 import type { Terrain } from './terrain';
 import { mulberry32 } from './noise';
 import { flash, flashAt } from './light';
+import { BANG } from './bangs';
 
 // The fireworks at midnight (midnight.ts says when). Small ones, as a few friends would bring them along: they go up from
 // three places on the open slope under the yard, on the side of the lake, and burst a hundred metres off, a little above you,
@@ -36,11 +37,9 @@ const BLUE = [0.12, 0.3, 1.25], WHITE = [0.95, 0.92, 0.85], RED = [1.15, 0.07, 0
 const FIVE = [BLUE, WHITE, RED, GREEN, YELLOW];
 
 interface Shell { at: number; x: number; y: number; z: number; r: number; kind: number; col: number[]; up: number; from: [number, number, number] }
-/** something to hear: when it sounds where it is, and what (jeepsound.ts, BANG) */
+/** something to hear: when it sounds where it is, and what (bangs.ts) */
 interface Noise { at: number; x: number; y: number; z: number; kind: number; loud: number; gone: boolean }
 export interface Bang { kind: number; loud: number; pan: number }
-/** as in jeepsound.ts */
-const LIFT = 1, BURST = 2, SPARKS = 3;
 
 /** the shells, by when they burst (s after midnight) */
 function programme(L: Layout, T: Terrain): Shell[] {
@@ -198,7 +197,7 @@ export class Fireworks {
     this.shells = programme(L, T);
     const rnd = mulberry32(31), list = () => ({ from: [] as number[], way: [] as number[], fire: [] as number[], col: [] as number[] }), dots = list(), tails = list();
     const put = (to: typeof dots, s: Shell, way: number[], when: number, life: number, id: number, kind: number, col = s.col) => { to.from.push(s.x, s.y, s.z); to.way.push(...way); to.fire.push(when, life, id, kind); to.col.push(...col); };
-    for (const s of this.shells) {
+    for (const [i, s] of this.shells.entries()) {
       const K = KINDS[s.kind], n = Math.round(K.stars * (low ? 0.7 : 1)), lit = s.at - s.up, turn = rnd() * 6.28;
       const up = [s.from[0] - s.x, s.from[1] - s.y, s.from[2] - s.z], trace = low ? 12 : 22;
       for (let i = 0; i < trace; i++) put(dots, s, up, lit + (i * 0.4) / trace, s.up - (i * 0.4) / trace, (i * 0.4) / trace, RISE, GOLD);
@@ -212,8 +211,8 @@ export class Fireworks {
       }
       this.span.push({ on: lit, off: s.at + K.life * 1.12 + K.tail });
       const sound = (at: number, kind: number, loud: number, [x, y, z]: number[]) => this.noises.push({ at, x, y, z, kind, loud, gone: false });
-      sound(lit, LIFT, 1, s.from); sound(s.at, BURST, s.r / 13, [s.x, s.y, s.z]);
-      if (s.kind === CRACKLE) sound(s.at + K.life * 0.55, SPARKS, s.r / 13, [s.x, s.y, s.z]);
+      sound(lit, i % 6 === 3 ? BANG.whistle : BANG.lift, 1, s.from); sound(s.at, s.kind >= WILLOW ? BANG.gold : BANG.burst, s.r / 13, [s.x, s.y, s.z]);
+      if (s.kind === CRACKLE) sound(s.at + K.life * 0.55, BANG.sparks, s.r / 13, [s.x, s.y, s.z]);
     }
     this.ahead = -this.span[0].on;
     this.lasts = Math.max(...this.span.map((s) => s.off));

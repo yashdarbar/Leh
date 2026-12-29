@@ -78,7 +78,7 @@ export class Sound {
     return `Sound: ${Math.round(this.volume * 100)}%`;
   }
 
-  /** a noise of the fireworks (jeepsound.ts, BANG): not more than one a frame */
+  /** a noise of the fireworks (bangs.ts, BANG): not more than one a frame */
   bang({ kind, loud, pan }: { kind: number; loud: number; pan: number }) {
     const { p } = this;
     p[SIG.bang] = ((Math.floor(p[SIG.bang] / TAPS) + 1) % 1000) * TAPS + kind; p[SIG.bangLoud] = loud; p[SIG.bangPan] = pan;

@@ -473,6 +473,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The river road (step 50): `?place=upshi`, and drive straight on to the lake, with the river on your right. To jump ahead: `?place=chumathang`, `?place=nyoma`, `?place=tsaga la`, `?place=chushul`. Once at sunset as well (`&time=sunset`)
 - [ ] The tents at the lake (step 51): `?place=spangmik`, and once with `&time=night`. Get out with `X`, walk up the steps and into an open tent
 - [ ] The more natural walk (step 53): get out with `X` anywhere. Walk, stop, run with `Shift`, and go up some steps (Hemis, or the tents at the lake)
+- [ ] The sound of the fireworks (step 54): `?km=134&time=sunset`, up the trail into the yard, then `N`. Best with headphones
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date
