@@ -26,6 +26,7 @@ const KIND: Kind = {
   // (one lamp, down on the road: from the front wheel to some 50 m ahead, with its upper edge just over the horizon)
   lamp: [0.02, 0.93, 0.64],
   beam: { from: [0, 0.96, 0.7], to: [0, -7.25, 23.25], cone: [0.436, 0.35], power: 170, fade: 1, air: [0.906, 0.96, 1] },
+  tail: { bulbs: [[0, 0.868, -1.055]], reach: 0.09 },
   shade: [1.15, 2.7],
   views: [{ dist: 5.7, height: 1.6, look: 1.05, wheels: 0.88 }, { dist: 11, height: 3.6, look: 0.95, wheels: 0.66 }],
   eye: { at: [0, 0, 0], to: [0, -1.6, 12] }, // (from the rider's own head, which moves: see `head`)
@@ -371,7 +372,7 @@ export class Motorcycle extends Ride {
     this.stripeMat = F.on(phy({ color: P0.stripe, roughness: P0.rough, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.35 }), { dust: 0.1, wave: 0.02, worn: 0.08 });
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 });
     this.lampOff = 0.05;
-    this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 });
+    this.tailMat = this.stop.glass(std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }));
     this.revMat = new THREE.MeshStandardMaterial(); // (it has no reversing lamp)
     const face = dialTexture(...KIND.dial);
     this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.5);

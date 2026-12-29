@@ -172,7 +172,7 @@ The first playable map, in this repo:
   - **Roof and inside:** a worn canvas top stretched over its hoops, with clear windows, a dashboard, seats and a steering wheel that turns. The roof rack, a basket of tube, carries jerry cans, a bag, a bedroll, a shovel and a string of prayer flags.
   - **Wheels and axles:** treaded tyres on plain steel wheels with brake calipers. Axles and shocks move with the suspension.
   - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
-  - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.
+  - **Lamps:** the brake lamps light when you brake, with a red glow round them and, at night, red light on the road behind (`src/stoplamp.ts`). The reversing lamps light in reverse.
 - **What makes them look real** (`src/finish.ts`, `src/realparts.ts`): how the surfaces look from outside, for all four vehicles.
   - **Shade:** how much of the sky each place on it sees is worked out once, when it is made, in a box of small cells (`nooks()`). Wheel arches, gaps and the underside are dark, and nothing shines there.
   - **Paint and glass:** they mirror the dark road close by, not only the bright land. A thin film of dust is always there.

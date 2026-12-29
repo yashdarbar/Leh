@@ -54,6 +54,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 44 | A camper van that looks real | Large | Built (waiting for your look) |
 | 45 | A motorcycle and rider that look real | Large | Built (waiting for your look) |
 | 46 | Four lamps that each light the road | Medium | Built (waiting for your look) |
+| 47 | Brake lights that glow | Small | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1176,6 +1177,27 @@ It is still one real light, because each real light costs speed. The game works 
 **Speed:** not measured.
 
 **Files:** `src/light.ts` (the lamps), `src/ride.ts`, `src/post.ts` (the beams in the air), and the fog lamps' places in `src/jeep.ts`, `src/van.ts` and `src/pickup.ts`.
+
+### 47. Brake lights that glow
+
+**Before:** when you braked, the red glass at the back got a little lighter. At night you could hardly tell it from the tail light.
+
+**Now, on all four vehicles:**
+- [x] **The lamp:** a second, strong bulb comes on behind the red glass, as in a real one. Its middle is hot and bright.
+- [x] **The glow:** a soft red shine in the air round each lamp, bigger at night than by day.
+- [x] **The road:** at night red light falls on the road and on anything else close behind.
+- [x] **At once:** it is fully on after a tenth of a second, however softly you brake, and goes out when you let go.
+
+The tail lights at night look as they did, but now they too throw a very faint red light on the road.
+
+**Tested without a browser:**
+- The game's own picture next to the old one, for all four vehicles, by day and at night. At sunset and dusk too.
+- With the real keys, on the jeep and the motorcycle: on with `S` and with `Space`, off when you let go, off in reverse and off when you get out.
+- Those two drive exactly as before (40 minutes of hard driving, the same to the last digit).
+
+**Speed:** not measured.
+
+**Files:** `src/stoplamp.ts` (new), `src/light.ts` (the red light), `src/ride.ts`, and the lamps' places in the four vehicles.
 
 ---
 

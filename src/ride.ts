@@ -8,6 +8,7 @@ import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { V } from './parts';
 import { contactTexture } from './realparts';
+import { StopLamps, type Tail } from './stoplamp';
 import { wetOf } from './trail';
 import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
@@ -32,6 +33,8 @@ export interface Kind {
     /** as it shows in the air (post.ts): the cosines at its edge and where it is full, and how many lamps it comes from */
     air?: XYZ;
   };
+  /** its tail lamps (stoplamp.ts) */
+  tail: Tail;
   /** the soft shade under it: how wide and how long (m) */
   shade: [number, number];
   /** half the width of a tyre (m): then the shade is darkest where the wheels stand */
@@ -128,6 +131,8 @@ export abstract class Ride {
   protected envMats: THREE.MeshStandardMaterial[] = [];
   /** the look of its surfaces from outside (finish.ts) */
   protected readonly finish: Finish;
+  /** what pressing the brake adds to the tail lamps (the model passes its red glass through `glass`) */
+  protected readonly stop: StopLamps;
   private lampK = 0;
   /** how bright its lamps look while they are off: a real one is dark glass then */
   protected lampOff = 0.6;
@@ -137,6 +142,8 @@ export abstract class Ride {
     this.phys = new Vehicle(kind.spec);
     this.finish = new Finish(this.dirt, kind.spec.wheels[0][1], kind.spec.wheels[2][1]);
     this.vel = this.phys.v;
+    this.stop = new StopLamps(kind.tail);
+    this.group.add(this.stop.glow);
     this.headlight.position.set(...kind.beam.from);
     this.headlight.target.position.set(...kind.beam.to);
     if (kind.beam.cone) [this.headlight.angle, this.headlight.penumbra] = kind.beam.cone;
@@ -273,10 +280,10 @@ export abstract class Ride {
     this.group.position.copy(this.pos);
     this.group.quaternion.copy(p.q);
     this.finish.follow(this.group);
-    // brake lights in the day too, the tail lights at night, the reversing lamps
-    // kept low: ACES (and the night exposure) turns a hot red orange, then white
-    const k = this.lampK, brake = 1.3 - 0.5 * k;
-    this.tailMat.emissiveIntensity = 0.4 * k + (brake - 0.4 * k) * p.braking;
+    // the tail lights at night, the brake lights by day too, the reversing lamps
+    // (the red kept low: ACES, and the night exposure, turns a hot red orange, then white. Only the bulb itself is that hot)
+    this.tailMat.emissiveIntensity = 0.4 * this.lampK;
+    this.stop.update(this.group, p.braking, this.lampK);
     this.revMat.emissiveIntensity = p.gear < 0 && (p.throttle > 0.05 || this.speed > 0.3) ? 4 : 0;
 
     // the shade under it, flat on the ground, fading as the vehicle leaves it

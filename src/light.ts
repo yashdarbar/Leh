@@ -7,7 +7,7 @@ import { noiseTexture } from './noisetex';
 //     over it (sunshade.ts). Land, houses, trees, the jeep and the water all go into the shade together.
 //   - the clouds' shadows, sliding over all of it.
 //   - the air: height fog that turns the ranges blue with distance and glows toward the sun.
-//   - a car's four lamps, worked out from the one real light there is (Ride.headlight).
+//   - a car's four lamps, worked out from the one real light there is (Ride.headlight); and the red light of its tail lamps.
 // These uniforms have to be the same objects in every material. three.js clones a material's uniforms, so these
 // clone to themselves.
 const share = <T extends { clone(): unknown }>(o: T): T => { (o as { clone(): unknown }).clone = () => o; return o; };
@@ -23,6 +23,9 @@ export const flashAt = share(new THREE.Vector4()), flash = share(new THREE.Color
 /** a car's lamps (ride.ts): the way to its left, and how far each headlamp is from the middle (w: 0 when a single lamp is lit);
  *  and for its fog lamps, how far each is from the middle, how far below the headlamps, and how far ahead of them */
 export const lampSide = share(new THREE.Vector4(1, 0, 0, 0)), fogLamp = share(new THREE.Vector3());
+/** the tail and brake lights' red light on what is behind (stoplamp.ts): the middle between the two (w: how strong, 0 when out), from
+ *  there to the left one, and which way is ahead */
+export const tailAt = share(new THREE.Vector4()), tailOut = share(new THREE.Vector3()), tailWay = share(new THREE.Vector3(0, 0, 1));
 const cloudMove = share(new THREE.Vector4()); // how far the clouds' shadows have drifted (x, z), how grey the day is, more cloud or less
 /** the shade maps' places in the world: x0, z0, 1/width, 1/depth */
 export const boxNear = share(new THREE.Vector4(0, 0, 1, 1)), boxFar = share(new THREE.Vector4(0, 0, 1, 1));
@@ -49,6 +52,9 @@ const uniforms = {
   uFlash: { value: flash },
   uLampSide: { value: lampSide },
   uFogLamp: { value: fogLamp },
+  uTailAt: { value: tailAt },
+  uTailOut: { value: tailOut },
+  uTailWay: { value: tailWay },
   tCloud: { value: share(noiseTexture()) },
 };
 Object.assign(THREE.UniformsLib.fog, uniforms);
@@ -97,8 +103,8 @@ THREE.ShaderChunk.fog_vertex = /* glsl */ `
 #endif`;
 THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
 #ifdef USE_FOG
-  uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir, uFlash;
-  uniform vec4 uSunSky, uShadeA, uShadeB, uFlashAt;
+  uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir, uFlash, uTailOut, uTailWay;
+  uniform vec4 uSunSky, uShadeA, uShadeB, uFlashAt, uTailAt;
   uniform highp sampler2D tShade[2];
   uniform sampler2D tCloud;
   uniform vec4 uCloudMove;
@@ -154,6 +160,24 @@ if ( uFlashAt.w > 0.0 ) {
 	directLight.color = uFlash * ( 9000.0 / ( flashFar + 900.0 ) );
 	directLight.visible = true;
 	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+}
+// the red of the tail lamps, a few metres behind them: each from its own place, added up to one light from one side
+if ( uTailAt.w > 0.0 ) {
+	vec3 toTail = uTailAt.xyz - fogWorld();
+	float tailFar = 1.0 - dot( toTail, toTail ) / 150.0;
+	if ( tailFar > 0.0 ) {
+		vec3 toL = toTail + uTailOut, toR = toTail - uTailOut;
+		float l2 = dot( toL, toL ), r2 = dot( toR, toR );
+		// (little of it goes down to the ground right under the bumper)
+		vec3 red = toL * smoothstep( - 0.05, 2.2, dot( toL, uTailWay ) ) / ( sqrt( l2 ) * ( l2 + 0.05 ) ) + toR * smoothstep( - 0.05, 2.2, dot( toR, uTailWay ) ) / ( sqrt( r2 ) * ( r2 + 0.05 ) );
+		float redness = length( red );
+		if ( redness > 1e-5 ) {
+			directLight.direction = ( viewMatrix * vec4( red / redness, 0.0 ) ).xyz;
+			directLight.color = vec3( 1.0, 0.02, 0.01 ) * uTailAt.w * redness * tailFar * tailFar;
+			directLight.visible = true;
+			RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		}
+	}
 }
 #endif`);
 

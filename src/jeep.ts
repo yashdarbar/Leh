@@ -23,6 +23,7 @@ const KIND: Kind = {
   id: 'jeep', word: 'jeep', spec: JEEP,
   // low beams: a little below level, so the road ahead is bright and the far ground falls off
   lamp: [0.6, 1.02, 2.1], beam: { from: [0, 1.05, 2.15], to: [0, -0.6, 26], fog: [0.76, 0.555, 2.2] },
+  tail: { bulbs: [[0.76, 1.07, -2.09]], reach: 0.16 },
   shade: [2.7, 5.1], tread: 0.135,
   views: [{ dist: 9.1, height: 2.35, look: 1.4, wheels: 0.88 }, { dist: 16, height: 5, look: 1.2, wheels: 0.66 }],
   eye: { at: [-0.4, 1.78, -0.04], to: [-0.4, 1.62, 12] }, // (right-hand drive)
@@ -158,7 +159,7 @@ export class Jeep extends Ride {
     const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.22 });
     lens.userData.env = 1.4; this.envMats.push(lens);
     const lamp = (this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 }));
-    const tail = (this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }, 1));
+    const tail = (this.tailMat = this.stop.glass(std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }, 1)));
     const rev = (this.revMat = std({ color: 0x9a9a9a, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 }, 1));
     const amber = std({ color: 0xc2700c, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.15 }, 1);
     const canvasM = std({ color: 0x222321, roughness: 0.96, bumpMap: weaveTexture(), bumpScale: 1.2, side: THREE.DoubleSide }, 0.35);
