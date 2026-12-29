@@ -25,7 +25,7 @@ import { Post } from './post';
 import { GroundCover } from './cover';
 import { PangongAir, pangongZone } from './pangong';
 import { bakeGalaxy, nightU } from './night';
-import { eveningOf, numAtNight, numAtTimes, setTime, STAGES, SUN_POS } from './daytime';
+import { LIGHT_DIR, eveningOf, numAtNight, numAtTimes, setTime, STAGES, SUN_POS } from './daytime';
 import { Clock } from './clock';
 import { findPeaks } from './peaks';
 import { Trip } from './trip';
@@ -397,8 +397,11 @@ async function init() {
   scene.add(midnight.fireworks.group);
   camp.midnight = midnight;
   // flat tyres (flat.ts); ?flat=1..4 cuts that one as soon as you are on your way, to try it
-  const flat = new Flat(world, colliders, props.scatter, jeep, day, chase, hud, sound);
+  const flat = new Flat(world, colliders, props.scatter, jeep, day, hud, sound);
   scene.add(flat.work);
+  // (its tools and hands are got ready while the air goes out, not when you bend down to it)
+  flat.ready = () => { renderer.setRenderTarget(post.target); renderer.compile(flat.work, camera, scene); renderer.setRenderTarget(null); };
+  let changing = false;
   let cutFirst = +(params.get('flat') ?? 0) - 1;
   const rn = makeNearest();
   const floor = (x: number, z: number) => { const g = world.ground(x, z, gTmp); return g.h + Math.max(0, g.water); };
@@ -575,6 +578,7 @@ async function init() {
       frameNo++;
       if (photo.update(dt)) { applyTime(); reflect(9); reflect(9); shade.update(); } else reflect(dt);
       if (!camp.on && !flat.on) shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * (walker.on ? 1 : photo.lamps)); // (else the lamp is the lantern)
+      flat.shown = false;
       picture(dt, real, photo.middle(mid));
       photo.after();
       return;
@@ -651,6 +655,12 @@ async function init() {
     camp.update(dt, open && !flat.busy, t);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyE'));
+    if (flat.on !== changing) { // (from the wheel to your own eyes, and back)
+      changing = flat.on;
+      chase.look = changing ? (right, down) => flat.peer(right, down) : null;
+      chase.cut();
+      post.upscale.cut();
+    }
 
     const at = me();
     if (fell) hud.prompt('Pick the bike up', 'R'); else if (lying) hud.prompt(null);
@@ -659,7 +669,8 @@ async function init() {
       walker.see(camera);
       const gift = !fell && props.party.reach(walker.pos);
       if (gift) hud.prompt('Open the gift', 'E'); else if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
-    } else {
+    } else if (flat.on) flat.see(camera);
+    else {
       title.look(chase, jeep, t);
       chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
       // (the first time you have stood still for a moment on the way: that you can get out)
@@ -672,7 +683,7 @@ async function init() {
     sound.engine = !camp.quiet && !flat.on && !walker.on;
     const bang = midnight.fireworks.heard(t, camera);
     if (bang) sound.bang(bang);
-    sound.update(jeep, ctl, toRealAlt(at.y), camera, walker.on ? !!halls.inside : chase.mode === 2 && !jeep.kind.open);
+    sound.update(jeep, ctl, toRealAlt(at.y), camera, walker.on ? !!halls.inside : chase.mode === 2 && !jeep.kind.open && !flat.on);
 
     // where are we on the road: place banners and the HUD
     if (L.roads.nearest(at.x, at.z, 400, sNear)) {
@@ -690,7 +701,7 @@ async function init() {
     hud.clock(day.watch, day.stopped);
     picture(dt, real, at);
     // (no pin in the driver's seat: it would hang over the dash)
-    const there = goal.spot && goal.update(dt, here(), camera, (chase.mode !== 2 || walker.on) && !camp.on && !trip.arrived, landAt);
+    const there = goal.spot && goal.update(dt, here(), camera, (chase.mode !== 2 || walker.on) && !camp.on && !flat.on && !trip.arrived, landAt);
     if (there) { hud.mark(null); hud.message(there.kind === 'mine' ? 'You are at your marker' : `You have reached your marker: ${there.name}`, 4); }
   };
 
@@ -724,7 +735,7 @@ async function init() {
     post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
     const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);
     post.sunOpen += (sun - post.sunOpen) * Math.min(1, dt * 8);
-    eye += (1 + eyeGain * (1 - sun) - eye) * Math.min(1, dt * 1.5);
+    eye += (1 + eyeGain * (1 - sun) + 0.45 * flat.shade(LIGHT_DIR) - eye) * Math.min(1, dt * 1.5);
     post.exposure = exposure * eye * (photo.on ? photo.bright : 1) * (1 + 0.2 * post.indoors); // (and what is seen out of the door is bright)
     post.upscale.blur = photo.on ? photo.lens : 0;
     post.upscale.fine = photo.last;

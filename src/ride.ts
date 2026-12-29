@@ -3,14 +3,17 @@
 // it a jeep and nothing else is in its Kind and its model. Which one you drive is picked in garage.ts.
 import * as THREE from 'three';
 import { Finish } from './finish';
+import { fogLamp, lampSide } from './light';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { V } from './parts';
 import { contactTexture } from './realparts';
+import { StopLamps, type Tail } from './stoplamp';
 import { wetOf } from './trail';
 import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
 type XYZ = [number, number, number];
+const _side = new THREE.Vector3();
 
 /** what the rest of the game has to know about a vehicle. Places are in the body's own frame: x to its left, y up, z ahead */
 export interface Kind {
@@ -25,9 +28,13 @@ export interface Kind {
     /** if not the jeep's: half its width (rad) and how soft its edge is, 0..1; how strong it is; and how it thins out with the
      *  distance: 2 as from a bare bulb, less from a mirror that throws more of it far ahead */
     cone?: [number, number]; power?: number; fade?: number;
+    /** a car: one of its two fog lamps. Then each of its four lamps lights the ground from its own place (light.ts) */
+    fog?: XYZ;
     /** as it shows in the air (post.ts): the cosines at its edge and where it is full, and how many lamps it comes from */
     air?: XYZ;
   };
+  /** its tail lamps (stoplamp.ts) */
+  tail: Tail;
   /** the soft shade under it: how wide and how long (m) */
   shade: [number, number];
   /** half the width of a tyre (m): then the shade is darkest where the wheels stand */
@@ -114,8 +121,8 @@ export abstract class Ride {
   /** how dusty it is, 0..1 */
   private dirt: Dirt = { uDirt: { value: 0 }, uDustCol: { value: new THREE.Color(0xb59a76) } };
 
-  /** the headlamps' light on the ground (one spot between the two lamps: at any distance they light the same
-   *  ground), and the lamps' and tail lights' own glow (the model makes these three) */
+  /** the headlamps' light on the ground (one spot between the two lamps; light.ts takes it apart into the four of a car),
+   *  and the lamps' and tail lights' own glow (the model makes these three) */
   readonly headlight = new THREE.SpotLight(0xfff0d8, 0, 200, 0.5, 0.55, 2);
   protected lampMat!: THREE.MeshBasicMaterial;
   protected tailMat!: THREE.MeshStandardMaterial;
@@ -124,6 +131,8 @@ export abstract class Ride {
   protected envMats: THREE.MeshStandardMaterial[] = [];
   /** the look of its surfaces from outside (finish.ts) */
   protected readonly finish: Finish;
+  /** what pressing the brake adds to the tail lamps (the model passes its red glass through `glass`) */
+  protected readonly stop: StopLamps;
   private lampK = 0;
   /** how bright its lamps look while they are off: a real one is dark glass then */
   protected lampOff = 0.6;
@@ -133,6 +142,8 @@ export abstract class Ride {
     this.phys = new Vehicle(kind.spec);
     this.finish = new Finish(this.dirt, kind.spec.wheels[0][1], kind.spec.wheels[2][1]);
     this.vel = this.phys.v;
+    this.stop = new StopLamps(kind.tail);
+    this.group.add(this.stop.glow);
     this.headlight.position.set(...kind.beam.from);
     this.headlight.target.position.set(...kind.beam.to);
     if (kind.beam.cone) [this.headlight.angle, this.headlight.penumbra] = kind.beam.cone;
@@ -165,14 +176,28 @@ export abstract class Ride {
   setPaint(_i: number): string | null { return null; }
 
   /** the sky the paint, glass and chrome reflect; k scales it (the night) */
-  setEnv(tex: THREE.Texture) { for (const m of this.envMats) { m.envMap = tex; m.needsUpdate = true; } }
-  setEnvIntensity(k: number) { for (const m of this.envMats) m.envMapIntensity = (m.userData.env ?? 1) * k; }
+  setEnv(tex: THREE.Texture) { this.sky.tex = tex; for (const m of this.envMats) { m.envMap = tex; m.needsUpdate = true; } }
+  setEnvIntensity(k: number) { this.sky.k = k; for (const m of this.envMats) m.envMapIntensity = (m.userData.env ?? 1) * k; }
+  private sky: { tex: THREE.Texture | null; k: number } = { tex: null, k: 1 };
+  /** a material of something else that is used beside it (tools, the hands that hold them) reflects the same sky from now on */
+  adopt<T extends THREE.MeshStandardMaterial>(m: T, env = 1): T {
+    m.userData.env = env; m.envMap = this.sky.tex; m.envMapIntensity = env * this.sky.k;
+    this.envMats.push(m);
+    return m;
+  }
 
   /** k: 0 off, 1 on (night). Lit lamps run hot so they bloom; the tail lights a deep red. */
   setLamps(k: number) {
     this.lampK = k;
     this.headlight.intensity = (this.kind.beam.power ?? 1300) * k;
     this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(this.lampOff + 24 * k);
+    const { fog, from } = this.kind.beam;
+    lampSide.w = 0;
+    if (!fog || k <= 0) return;
+    this.group.updateWorldMatrix(true, false);
+    _side.set(1, 0, 0).transformDirection(this.group.matrixWorld);
+    lampSide.set(_side.x, _side.y, _side.z, this.kind.lamp[0]);
+    fogLamp.set(fog[0], from[1] - fog[1], fog[2] - from[2]);
   }
 
   /**
@@ -185,6 +210,7 @@ export abstract class Ride {
     h.position.fromArray(from); h.target.position.fromArray(to);
     h.color.set(color);
     h.angle = angle; h.penumbra = 0.85; h.decay = fade; h.intensity = intensity;
+    lampSide.w = 0;
   }
   giveBack() {
     const h = this.headlight, o = this.lent;
@@ -261,10 +287,10 @@ export abstract class Ride {
     this.group.position.copy(this.pos);
     this.group.quaternion.copy(p.q);
     this.finish.follow(this.group);
-    // brake lights in the day too, the tail lights at night, the reversing lamps
-    // kept low: ACES (and the night exposure) turns a hot red orange, then white
-    const k = this.lampK, brake = 1.3 - 0.5 * k;
-    this.tailMat.emissiveIntensity = 0.4 * k + (brake - 0.4 * k) * p.braking;
+    // the tail lights at night, the brake lights by day too, the reversing lamps
+    // (the red kept low: ACES, and the night exposure, turns a hot red orange, then white. Only the bulb itself is that hot)
+    this.tailMat.emissiveIntensity = 0.4 * this.lampK;
+    this.stop.update(this.group, p.braking, this.lampK);
     this.revMat.emissiveIntensity = p.gear < 0 && (p.throttle > 0.05 || this.speed > 0.3) ? 4 : 0;
 
     // the shade under it, flat on the ground, fading as the vehicle leaves it

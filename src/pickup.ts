@@ -33,7 +33,8 @@ export const PICKUP: Spec = {
 
 const KIND: Kind = {
   id: 'pickup', word: 'pickup', spec: PICKUP,
-  lamp: [0.62, 0.95, 2.42], beam: { from: [0, 0.98, 2.5], to: [0, -0.6, 26] },
+  lamp: [0.62, 0.95, 2.42], beam: { from: [0, 0.98, 2.5], to: [0, -0.6, 26], fog: [0.66, 0.59, 2.46] },
+  tail: { bulbs: [[0.84, 1.03, -2.72], [0.84, 0.885, -2.72]], reach: 0.2 },
   shade: [2.7, 6.1], tread: 0.125,
   views: [{ dist: 10.2, height: 2.5, look: 1.4, wheels: 0.88 }, { dist: 17.5, height: 5.3, look: 1.25, wheels: 0.66 }],
   eye: { at: [-0.4, 1.47, 0.17], to: [-0.4, 1.3, 12] }, // (right-hand drive)
@@ -146,7 +147,7 @@ export class Pickup extends Ride {
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 });
     this.lampOff = 0.05;
     this.stripMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 });
+    this.tailMat = this.stop.glass(std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }));
     this.revMat = std({ color: 0x9a9a9a, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 });
     this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.4);
     const mats: PickupMats = {

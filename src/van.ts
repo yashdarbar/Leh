@@ -38,7 +38,8 @@ export const VAN: Spec = {
 
 const KIND: Kind = {
   id: 'van', word: 'van', spec: VAN,
-  lamp: [0.545, 0.9, 2.6], beam: { from: [0, 0.95, 2.7], to: [0, -0.6, 26] },
+  lamp: [0.545, 0.9, 2.6], beam: { from: [0, 0.95, 2.7], to: [0, -0.6, 26], fog: [0.47, 0.53, 2.65] },
+  tail: { bulbs: [[0.775, 1.077, -3.02]], reach: 0.16 },
   shade: [2.7, 6.2], tread: 0.115,
   views: [{ dist: 11.6, height: 2.9, look: 1.75, wheels: 0.88 }, { dist: 20, height: 6, look: 1.6, wheels: 0.66 }],
   eye: { at: [-0.45, 1.9, 0.95], to: [-0.45, 1.2, 12] }, // (right-hand drive)
@@ -184,7 +185,7 @@ export class Van extends Ride {
     this.paintMat = F.on(phy({ color: P0.color, roughness: P0.rough, metalness: P0.metal, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.35 }), { dust: 0.14, wave: 0.045, worn: 0.08 });
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 });
     this.lampOff = 0.05;
-    this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 });
+    this.tailMat = this.stop.glass(std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }));
     this.revMat = std({ color: 0x9a9a9a, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 });
     this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.4);
     this.bulb = new THREE.MeshBasicMaterial({ color: 0xffb866 });

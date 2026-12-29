@@ -44,6 +44,10 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 29 | A calmer start | Small | Built, waiting for your look | 41 |
 | 30 | A 4x4 and a jeep that look real | Large | Built, waiting for your look | 42, 43 |
 | 31 | A van and a motorcycle that look real | Large | Built, waiting for your look | 44, 45 |
+| 32 | Light from all four lamps of a car | Medium | Built, waiting for your look | 46 |
+| 33 | Brake lights that glow | Small | Built, waiting for your look | 47 |
+| 34 | A real flat tyre, changed with your own hands | Medium | Built, waiting for your look | 48 |
+| 35 | Better hands for the wheel change | Medium | Built, waiting for your look | 49 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -348,6 +352,44 @@ The same work for the other two.
 
 **Done when:** all four look as if they belong together.
 
+### 32. Light from all four lamps of a car
+
+Asked for on 29 December 2026: the light should fall from the corners, as from a real car's lamps, not from one point in the middle.
+
+- [x] Two headlamps and two fog lamps for the jeep, the van and the 4x4.
+- [x] Two beams in the air.
+
+**Done when:** at night you can see that the light comes from both sides of the bumper.
+
+### 33. Brake lights that glow
+
+Asked for on 29 December 2026: the brake light should glow more when you press the brake.
+
+- [x] A hot bulb behind the red glass, and a red glow round it, on all four vehicles.
+- [x] Red light on the road behind, at night.
+
+**Done when:** you can see at once, by day and at night, that the vehicle is braking.
+
+### 34. A real flat tyre, changed with your own hands
+
+Asked for on 29 December 2026: change the wheel in first person, and make the punctured tyre look real.
+
+- [x] A tyre without air: flat at the foot, its sides folded and squeezed out, with the cut in it.
+- [x] The whole wheel change through your own eyes, with your own hands and real tools.
+- [x] A lantern and a head torch at night.
+
+**Done when:** the tyre looks flat, not sunk into the road, and you feel that you change the wheel yourself.
+
+### 35. Better hands for the wheel change
+
+Asked for on 29 December 2026: improve the hands you see while you change the tyre.
+
+- [x] Leather gloves with real fingers, seams and creases.
+- [x] A grip of its own for each tool, and the nuts held in the palm.
+- [x] Arms and elbows that follow the hands.
+
+**Done when:** the hands look like hands close up, and hold what they work with.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -376,7 +418,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Photo mode (step 12): press `K`, then `Enter` to save a picture
 - [ ] Summits to climb, and wheel tracks (step 20)
 - [ ] One night in camp (part of step 15): `E` in the evening
-- [ ] Changing a flat tyre (part of step 16): `?flat=1`
+- [ ] Changing a flat tyre (steps 16, 48 and 49): `?vehicle=jeep&flat=1` (to `4`, one for each wheel). Set off, let it go flat, drive on a little and look at the tyre. Then stop on level ground and hold `E`. Move the mouse while you are at it, and look at your hands. Once at night too (`&time=night`)
 - [ ] The new crash sound: drive into a wall or a rock, slowly and then fast
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 - [ ] The mouse and fullscreen (step 22): click to drive, and the cursor should be gone. Then `Esc`, and a click in the game. The two buttons at the top right show while the mouse is free
@@ -391,6 +433,8 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
 - [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
+- [ ] The four lamps (step 46): `?vehicle=jeep&time=night`, then `van` and `pickup`. Drive straight, through some bends and up to a house, and look with `C` from the seat too
+- [ ] The brake lights (step 47): any vehicle, by day and with `&time=night`. Drive, then press `S`, and `Space`
 - [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides. The holes in the jacket, at the shoulders and round the gloves, must be gone too, also with `C` over the handlebar when you look to the side
 - [ ] Getting out and walking (step 31): stop anywhere and press `X`. Best at Hemis (`?km=29`, then right at the yellow board): walk up through the gate into the court. Then once at night, for the head torch, and once with the motorcycle
 - [ ] Inside Hemis (step 31): walk up to either of the two doors on the court and in. Look at the Buddha's face, the paintings and the gold, turn round and look out at the mountains, and see whether the game stutters when you come near. Then once in the evening

@@ -135,8 +135,8 @@ const FINISH = /* glsl */ `
     return (atan((t1 + b) / h) - atan(b / h)) / h;
   }
   // the jeep's headlight beams in the night air: a few steps along the view ray, packed toward the eye, each
-  // taking the light of the cone there (1/d², a soft edge). A metre or two out the two lamps' cones are one, so
-  // the march uses one lamp between them. Dust and the thin air are what shows them.
+  // taking the light of the cones there (1/d², a soft edge): one from each headlamp, turned a little outward, as
+  // on the ground (light.ts). Dust and the thin air are what shows them.
   vec3 beams(vec2 uv) {
     float w = viewW(texture(tDepth, uv).r);
     vec3 P = vec3((uv * 2.0 - 1.0) / uProj * w, -w);
@@ -144,14 +144,14 @@ const FINISH = /* glsl */ `
     vec3 rd = normalize(P);
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uTime * 0.618);
     float acc = 0.0, tPrev = 0.0;
-    vec3 M = (uLampA + uLampB) * 0.5;
+    vec3 out1 = (uLampB - uLampA) * 0.06, DA = normalize(uLampD - out1), DB = normalize(uLampD + out1);
     for (int i = 0; i < BEAM_STEPS; i++) {
       float u = (float(i) + j) / float(BEAM_STEPS);
       float t = tmax * u * u;
       float dt = t - tPrev; tPrev = t;
-      vec3 v = rd * t - M;
-      float d2 = dot(v, v);
-      acc += smoothstep(uLampAir.x, uLampAir.y, dot(v, uLampD) * inversesqrt(d2)) / (d2 + 0.8) * dt;
+      vec3 va = rd * t - uLampA, vb = rd * t - uLampB;
+      vec2 d2 = vec2(dot(va, va), dot(vb, vb));
+      acc += dot(smoothstep(vec2(uLampAir.x), vec2(uLampAir.y), vec2(dot(va, DA), dot(vb, DB)) * inversesqrt(d2)) / (d2 + 0.8), vec2(0.5)) * dt;
     }
     acc *= uLampAir.z;
     // and the glow round the lamps themselves, when they face the eye

@@ -16,7 +16,8 @@ const { lerp, clamp } = THREE.MathUtils;
 
 const STRIPE = 0xa8431a, BOOT = 0x211c17, GLOVE = 0x17181a, PAD = 0x232629;
 /** how long the bones are (m) */
-const SPINE = 0.5, UPPER = 0.29, FORE = 0.265, THIGH = 0.44, SHIN = 0.43;
+const SPINE = 0.5, THIGH = 0.44, SHIN = 0.43;
+export const UPPER = 0.29, FORE = 0.265;
 
 /** [0] is the left one, [1] the right */
 type Two<T> = [T, T];
@@ -112,15 +113,18 @@ export class Rider {
   private nor: Float32Array;
   private idx: Uint16Array;
   private cloths: Record<'armL' | 'armR' | 'legL' | 'legR' | 'torso', Cloth>;
-  /** boots and gloves, which keep their shape: their points in the skin, and as they were made */
+  /** gloves and boots, which keep their shape: their points in the skin, and as they were made */
   private solids: { first: number; p: Float32Array; n: Float32Array }[] = [];
   /** how much of the skin is only arms and gloves (they come first): all that is drawn for the rider's own eyes */
   private armsOnly = 0;
   private headGroup = new THREE.Group();
   private heads: THREE.Mesh[] = [];
   private own = false;
+  /** which way each forearm goes from its wrist */
+  readonly fore = two(() => V(0, 0, -1));
 
-  constructor(cloth: THREE.Material, shell: THREE.Material, visor: THREE.Material) {
+  /** gloves: false if somebody else draws the hands (hands.ts) */
+  constructor(cloth: THREE.Material, shell: THREE.Material, visor: THREE.Material, private gloves = true) {
     const colors: number[] = [], uv: number[] = [], idx: number[] = [];
     let n = 0;
     const lay = (rings: Ring[], piece: typeof ARM, seed: number, turn = 2.3, square = 2.1): Cloth => {
@@ -151,7 +155,7 @@ export class Rider {
       n += p.length / 3;
     };
     const armL = lay(ARM_R, ARM, -2.3), armR = lay(ARM_R, ARM, 1.7 - 2.3);
-    solid(glove(1)); solid(glove(-1));
+    if (gloves) { solid(glove(1)); solid(glove(-1)); }
     this.armsOnly = idx.length;
     const torso = lay(TORSO_R, TORSO, 0, 1.9, 2.5), legL = lay(LEG_R, LEG, 3), legR = lay(LEG_R, LEG, 3 + 1.3);
     solid(boot()); solid(boot());
@@ -232,10 +236,11 @@ export class Rider {
       const far = root.distanceTo(wrist) - (UPPER + FORE - 0.012);
       if (far > 0) root.addScaledVector(_c.subVectors(wrist, root).normalize(), Math.min(far, 0.09));
       this.limb(i ? this.cloths.armR : this.cloths.armL, root, wrist, UPPER, FORE, p.elbow[i], -1);
-      this.stiff(i, p.palm[i], p.hand[i]);
+      this.fore[i].copy(_d2).negate();
+      if (this.gloves) this.stiff(i, p.palm[i], p.hand[i]);
       const hipJ = _a.set(s * 0.086, -0.025, 0.005).applyQuaternion(p.back).add(p.hip);
       this.limb(i ? this.cloths.legR : this.cloths.legL, hipJ, p.foot[i], THIGH, SHIN, p.knee[i], 1);
-      this.stiff(2 + i, p.sole[i], p.foot[i]);
+      this.stiff(this.solids.length - 2 + i, p.sole[i], p.foot[i]);
     }
     this.normals();
     this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true;

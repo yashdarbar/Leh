@@ -53,6 +53,9 @@ The scenery is the point of this game, so the steps that make the views better c
 | 43 | A jeep that looks real | Large | Built (waiting for your look) |
 | 44 | A camper van that looks real | Large | Built (waiting for your look) |
 | 45 | A motorcycle and rider that look real | Large | Built (waiting for your look) |
+| 46 | Four lamps that each light the road | Medium | Built (waiting for your look) |
+| 47 | Brake lights that glow | Small | Built (waiting for your look) |
+| 48 | A real flat tyre, changed with your own hands | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -418,11 +421,11 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 - [ ] Fuel, with a can on the roof and pumps in a few towns.
 - [x] A switch to turn all of it off, for people who only want the views. (`F`, remembered between visits. With a tyre flat it also mends it.)
 
-**Chosen for now:** a breakdown costs only time, about 23 seconds of holding `E`. The old tyre is plugged and becomes the spare.
+**Chosen for now:** a breakdown costs only time: about 45 seconds since step 48, before that 24. The old tyre is plugged and becomes the spare.
 
 **Tested without a browser** (the game's own code on its own map): with whole tyres the jeep drives and sounds exactly as before, to the last digit; a tyre going flat at up to 80 km/h never throws it off the road; it still gets over Chang La on a flat; the wheel changed at 79 of 89 places, all four corners, by day and by night (the others were too steep, wet or tight, and say so); about one flat in 7 minutes of fast driving over stones, none on the road.
 
-**Still to look at in the game:** how the jeep feels with a flat, the hiss, the slap and the tools to the ear, the lantern at night, the camera's swing to the wheel, and the speed. `?flat=1` (to `4`) cuts a tyre as soon as you set off.
+**Still to look at in the game:** how the jeep feels with a flat, the hiss, the slap and the tools to the ear, the lantern at night, and the speed. How the job looks has changed since: see step 48. `?flat=1` (to `4`) cuts a tyre as soon as you set off.
 
 **Files:** `src/flat.ts`, with small parts in `src/vehicle.ts` (what a flat does to the wheel), `src/jeep.ts` (the jack, the spare), `src/scatter.ts` (which stone is under a wheel), `src/jeepsound.ts`, `src/sound.ts`, `src/camera.ts`, `src/main.ts`
 
@@ -1152,6 +1155,99 @@ The same work for the motorcycle, after photos of the touring bikes one meets in
 **Speed:** the picture was not measured. The motorcycle has 344,000 triangles (134,000 before), and takes about a third of a second longer to make while the game loads. Its smallest parts throw no shadow of their own.
 
 **Files:** new is `src/clothes.ts` (what the rider wears). Changes in `src/bikemodel.ts`, `src/motorcycle.ts`, `src/rider.ts` and `src/parts.ts`.
+
+### 46. Four lamps that each light the road
+
+At night the light of the jeep, the van and the 4x4 seemed to come from one lamp in the middle of the bumper. A real car lights the road from its corners.
+
+- [x] **Two headlamps:** each has its own long pool of light, starting at its own corner. The two run side by side and join further ahead.
+- [x] **Two fog lamps:** a wide, low light on the ground close by, out to both sides of the road.
+- [x] **In the air:** two beams, one from each headlamp, in place of one.
+
+It is still one real light, because each real light costs speed. The game works out from it what each of the four lamps would bring to every point.
+
+**The same as before:** the motorcycle's single lamp, the lantern in camp and at a wheel change, the head torch, and everything by day. The driver sees the new light on the road, but nothing inside the vehicles has changed.
+
+**Left as it was:** flags, spray and falling snow are still lit by one wide beam from the middle.
+
+**Tested without a browser:**
+- Looked at in the game's own picture, next to the old one: all three from above, behind and in front at night. The jeep also at dusk, by day, from the driver's seat, in low quality, in front of a house, and in two mountain bends.
+- The four lamps go off when the light is lent to the head torch or the camp lantern, and come back when you get in again.
+- The motorcycle's light is the same as before.
+
+**Speed:** not measured.
+
+**Files:** `src/light.ts` (the lamps), `src/ride.ts`, `src/post.ts` (the beams in the air), and the fog lamps' places in `src/jeep.ts`, `src/van.ts` and `src/pickup.ts`.
+
+### 47. Brake lights that glow
+
+**Before:** when you braked, the red glass at the back got a little lighter. At night you could hardly tell it from the tail light.
+
+**Now, on all four vehicles:**
+- [x] **The lamp:** a second, strong bulb comes on behind the red glass, as in a real one. Its middle is hot and bright.
+- [x] **The glow:** a soft red shine in the air round each lamp, bigger at night than by day.
+- [x] **The road:** at night red light falls on the road and on anything else close behind.
+- [x] **At once:** it is fully on after a tenth of a second, however softly you brake, and goes out when you let go.
+
+The tail lights at night look as they did, but now they too throw a very faint red light on the road.
+
+**Tested without a browser:**
+- The game's own picture next to the old one, for all four vehicles, by day and at night. At sunset and dusk too.
+- With the real keys, on the jeep and the motorcycle: on with `S` and with `Space`, off when you let go, off in reverse and off when you get out.
+- Those two drive exactly as before (40 minutes of hard driving, the same to the last digit).
+
+**Speed:** not measured.
+
+**Files:** `src/stoplamp.ts` (new), `src/light.ts` (the red light), `src/ride.ts`, and the lamps' places in the four vehicles.
+
+### 48. A real flat tyre, changed with your own hands
+
+**Before:** a flat tyre was a round one sunk into the road, with an egg-shaped bump at its foot. You watched the wheel change from outside, while the tools worked by themselves.
+
+**Now, on the jeep:**
+- [x] **The tyre:** its tread lies flat on the ground, and its sides fold and squeeze out at the foot. The cut is there to see. If you drive on, a grey ring is rubbed into its side.
+- [x] **Through your own eyes:** hold `E` and you are down beside the wheel, with your own gloved hands at work. The mouse looks about a little.
+- [x] **The whole job:** you loosen the nuts with the cross brace, pump the jack, turn the nuts off by hand and keep them in your palm, lift the wheel off, walk round for the spare, roll it back, put it on, let the jeep down and tighten the nuts.
+- [x] **The old tyre:** you push plugs into the cut and hang the wheel on the tailgate as the new spare.
+- [x] **At night:** a lantern stands beside the wheel. Away from it, or with the wheel in your hands, you have a torch on your head. It is still the one real light of the game.
+
+The job takes about 45 seconds, before it was 24. You hold `E` where strength is needed, and let go to rest. The rest goes on by itself.
+
+**The same as before:** the driver's seat and the inside of the jeep, how it drives with whole tyres and with a flat one, and when a tyre is cut. The van, the 4x4 and the motorcycle have no flat tyres, as before.
+
+**Tested without a browser:**
+- The whole job with the real key on all four wheels, looked at in the game's own picture: two by day and two at night.
+- Started from the driver's seat: afterwards that view is back as it was, and the jeep drives on.
+- Looking about with the mouse, letting go of `E` half way, and the photo mode in the middle of the job. The photo shows the jeep on its jack, without you.
+- The flat tyre next to the old one, by day and at golden hour.
+- The jeep and the motorcycle drive exactly as before (over an hour of hard driving, the same to the last digit).
+
+**Speed:** not measured.
+
+**Files:** new are `src/slack.ts` (the tyre without air), `src/mechanic.ts` (your eyes, arms and hands) and `src/wheeltools.ts` (the tools). Changes in `src/flat.ts` (the job), `src/jeep.ts`, `src/realparts.ts`, `src/rider.ts`, `src/ride.ts` and `src/main.ts`.
+
+### 49. Better hands for the wheel change
+
+**Before:** the hands that change the wheel were the motorcycle rider's gloves in brown, made to be seen from outside. Close up they were smooth like clay, with a bar across the back. They had only two shapes, a fist and a flat hand, for every tool.
+
+**Now:**
+- [x] **Leather work gloves:** light tan, with real fingers and a thumb, seams, creases at the joints and worn places.
+- [x] **Every tool has its own grip:** the fingers close round the brace, the jack's lever, the plug tool and each nut. The nuts you took off lie in the hollow of your palm.
+- [x] **Flat hands where they are needed:** on the tyre when you roll it, and to hold it still while you plug it.
+- [x] **Arms that follow:** the elbow goes with the hand, so that the wrist need not bend so far.
+
+**The same as before:** what you do and how long it takes, the driver's view with the inside of the jeep, and the motorcycle rider with the gloves.
+
+**Tested without a browser:**
+- The whole job with the real key on all four wheels, without an error. Looked at in the game's own picture by day and at night.
+- How far the wrists bend, all the way through and on every wheel: 76° at most, on the jack's lever at the rear left wheel.
+- Started from the driver's seat, with the mouse, letting go of `E` half way, and the photo mode in the middle of the job. Afterwards the jeep drives on.
+- The motorcycle's rider next to the old one: every point is in the same place.
+- The jeep and the motorcycle drive exactly as before, the same to the last digit.
+
+**Speed:** not measured in the game. The gloves are made in small slices of at most 6.5 ms.
+
+**Files:** new is `src/hands.ts` (the gloves and how they grip). Changes in `src/mechanic.ts` (arms and elbows), `src/flat.ts` (which grip when) and `src/rider.ts`.
 
 ---
 

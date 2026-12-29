@@ -79,7 +79,7 @@ Short, hands-on tasks. The world pauses around you; it is not a menu.
 
 | Problem | Trigger | Fix |
 |---|---|---|
-| Flat tyre (built) | fast over sharp stones off the road | stop, undo the nuts, jack up, swap the spare, tighten, let down. The old tyre is plugged and becomes the spare. |
+| Flat tyre (built) | fast over sharp stones off the road | stop, get out and change it with your own hands, seen through your own eyes: undo the nuts, jack up, swap the spare, let down, tighten. The old tyre is plugged and becomes the spare. |
 | Overheating | long climbs in low gear | idle with the bonnet open, top up coolant from the jerry can |
 | Fuel | distance and climbing | jerry can on the roof; real fuel stops only in a few towns |
 | Stuck | sand, mud, a stream crossing | low range, reverse and rock it, recovery boards, winch later |
@@ -172,7 +172,7 @@ The first playable map, in this repo:
   - **Roof and inside:** a worn canvas top stretched over its hoops, with clear windows, a dashboard, seats and a steering wheel that turns. The roof rack, a basket of tube, carries jerry cans, a bag, a bedroll, a shovel and a string of prayer flags.
   - **Wheels and axles:** treaded tyres on plain steel wheels with brake calipers. Axles and shocks move with the suspension.
   - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
-  - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.
+  - **Lamps:** the brake lamps light when you brake, with a red glow round them and, at night, red light on the road behind (`src/stoplamp.ts`). The reversing lamps light in reverse.
 - **What makes them look real** (`src/finish.ts`, `src/realparts.ts`): how the surfaces look from outside, for all four vehicles.
   - **Shade:** how much of the sky each place on it sees is worked out once, when it is made, in a box of small cells (`nooks()`). Wheel arches, gaps and the underside are dark, and nothing shines there.
   - **Paint and glass:** they mirror the dark road close by, not only the bright land. A thin film of dust is always there.
@@ -234,7 +234,7 @@ The first playable map, in this repo:
   - **In a ridge's shade:** the picture opens up a little, as your eyes would, so you can still see the road.
 - **Night** (`src/night.ts`, `src/nightlights.ts`): the last stage, a clear full-moon night.
   - **Sky:** the Milky Way, about as many stars as you would see from a really dark place, twinkling more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
-  - **Jeep:** its headlamps light the road and show as beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
+  - **Jeep, van and 4x4:** two headlamps and two fog lamps, each lighting the road from its own corner (`getLampsInfo` in `src/light.ts` works all four out from the one real light). The headlamps show as two beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Motorcycle:** its one lamp points down at the road, with almost no light above the horizon. The beam stays level when the bike leans, and turns a little into the bend.
   - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
 
@@ -248,8 +248,9 @@ The first playable map, in this repo:
   - The camera looks to the sunset as the evening runs on, then turns to the Milky Way. The clock waits there until `E` lets the night go by to sunrise. A third `E` packs up and starts the engine.
 
 - **Flat tyres** (`src/flat.ts`): the stones off the road that you see are the ones that count. Each one taken fast wears at the tyres, the bigger the more, until one is cut. On the road, or slowly over the stones, nothing happens.
-  - The air hisses out, that wheel sags, drags to its side and slaps the ground. The jeep limps on for as long as you like.
-  - Stopped on level ground, `E` changes the wheel: hold it to undo the nuts, work the jack, tighten the nuts and let the jack down. At night a lantern stands by, again the jeep's own headlight.
+  - The air hisses out, and the tyre goes flat as a real one does (`src/slack.ts`): its tread lies on the ground, its sides fold and squeeze out at the foot. It shows the cut, and the grey ring rubbed on it if you drive on. The wheel drags to its side and slaps the ground. The jeep limps on for as long as you like.
+  - Stopped on level ground, `E` changes the wheel. You see it through your own eyes, down beside the wheel, with your own hands at work in leather gloves (`src/mechanic.ts`; the gloves and their grips are in `src/hands.ts`, the tools in `src/wheeltools.ts`). Hold `E` to undo the nuts, work the jack, let it down and tighten the nuts. The rest goes on by itself: the nuts come off by hand, the wheel too, you walk round for the spare, roll it back and put it on, plug the old tyre and hang it on the tailgate. The mouse looks about a little.
+  - At night a lantern stands beside the wheel, and away from it you have a torch on your head. Both are again the jeep's own headlight.
   - It costs time and nothing else, and there is always a spare. `F` turns flat tyres off and on.
 
 - **Photo mode** (`src/photo.ts`): `K` stops the game and lets the camera fly, with sliders for the time of day, zoom, blur, brightness and tilt, and a frame with the place and its height. `Enter` saves the picture in the Downloads folder, 3840 dots on its long side: it is drawn anew at that size from many frames. Closing it puts everything back as it was.
