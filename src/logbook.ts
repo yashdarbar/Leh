@@ -298,7 +298,7 @@ export class Logbook {
       ...(trips.length ? [el('div', 'trips', ...[...trips].reverse().map((t) => el('div', '',
         el('b', '', shortDay.format(t.on)),
         el('span', '', `You reached the lake at ${t.watch}${t.light}. ${num(t.km)} km in ${lasted(t.secs)}, up to ${num(t.high)} m, and ${num(t.top)} km/h at the most.`))))]
-        : [el('p', 'hint', 'None yet. The first is written down here when you reach Spangmik, at the end of the road.')]),
+        : [el('p', 'hint', 'None yet. The first is written down here when you reach Spangmik, by the lake.')]),
     );
   }
 

@@ -15,7 +15,7 @@ import type { TripNote } from './logbook';
 // key, and you drive on: over the water, if you like.
 
 const $ = (id: string) => document.getElementById(id)!;
-const ARRIVE = 42; // m before the end of the road
+const ARRIVE = 42; // m before Spangmik, where both roads to the lake end
 /** keys that do something else than end the arrival */
 const OTHER = new Set(['KeyK', 'KeyN', 'KeyT', 'KeyM', 'KeyV', 'KeyP', 'KeyB', 'KeyH', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'PrintScreen']);
 
@@ -28,7 +28,7 @@ export class Trip {
   private high = 0;
   /** the same since the last arrival that went into the logbook, and the furthest back along the road since then (m) */
   private leg = { secs: 0, metres: 0, top: 0, high: 0, back: 0 };
-  /** far enough from the end of the road for the next arrival to count */
+  /** far enough from there for the next arrival to count */
   private armed = true;
   private since = 0;
   private card = $('trip');
@@ -47,7 +47,7 @@ export class Trip {
     if (this.arrived) { this.since += dt; this.look(jeep); return; }
     const g = this.leg, at = foot ?? jeep.pos;
     if (jeep.speed > 0.5) { this.secs += dt; this.metres += jeep.speed * dt; g.secs += dt; g.metres += jeep.speed * dt; }
-    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(at.y)); g.back = Math.min(g.back, L.roads.trunk(s));
+    g.top = Math.max(g.top, jeep.speed); g.high = Math.max(g.high, toRealAlt(at.y)); g.back = Math.min(g.back, L.roads.abreast(s));
     this.top = Math.max(this.top, jeep.speed);
     this.high = Math.max(this.high, toRealAlt(at.y));
     for (const p of this.peaks) {
@@ -80,7 +80,7 @@ export class Trip {
     $('trip-sub').textContent = `You reached the lake at ${this.day.watch}${light}.`;
     const grid = $('trip-rows');
     grid.replaceChildren(...rows.flatMap(([k, v]) => [k, v].map((t, i) => { const d = document.createElement('div'); d.className = i ? 'val' : 'unit'; d.textContent = t; return d; })));
-    // into the logbook, as a trip: not when you have only turned round at the end of the road
+    // into the logbook, as a trip: not when you have only turned round at Spangmik
     const g = this.leg;
     if (g.back < this.L.sChangLa) {
       this.note({ on: Date.now(), watch: this.day.watch, light, km: (g.metres * H_SCALE) / 1000, secs: g.secs, high: g.high, top: g.top * 3.6 });
@@ -105,6 +105,6 @@ export class Trip {
     this.chase.stage(null);
     this.card.classList.remove('on');
     document.body.classList.remove('arrived');
-    this.hud.message('The road ends here. The lake doesn\'t: drive on over the water, or climb a summit', 6);
+    this.hud.message('The road goes on along the lake. Or drive on over the water, or climb a summit', 6);
   }
 }

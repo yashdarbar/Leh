@@ -145,7 +145,7 @@ if (wetK + gloss > 0.01) {
   const PIECE = 300, TIP = 5;
   for (const [n, R] of L.roads.lines.entries()) {
     // (a branch begins on another road's tar: it isn't worn there; and it goes under that one's edge, so it is drawn first)
-    const [geo, sGeo] = shapes(R), rows = R.n, branch = L.roads.on(R.s[1]), rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), R.length - zeroOf(R), branch?.rough ? 0.25 : 1), n ? 0 : 1, branch?.lies);
+    const [geo, sGeo] = shapes(R), rows = R.n, branch = L.roads.on(R.s[1]), rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), L.roads.goesOn(R.length) ? 1e6 : R.length - zeroOf(R), branch?.rough ? 0.25 : 1), n ? 0 : 1, branch?.lies);
     const middle = branch?.lies ? surface(false, undefined, 0, branch.lies) : mid;
     const under = n ? geo.attributes.aMeet.array : undefined;
     for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
@@ -165,8 +165,8 @@ if (wetK + gloss > 0.01) {
         m.matrixAutoUpdate = false;
         group.add(m);
       };
-      // (the first and last few metres are worn away all across)
-      const a0 = n ? r0 : Math.max(r0, TIP), a1 = Math.min(r1, rows - 1 - TIP);
+      // (the first and last few metres are worn away all across, unless another road goes on from there)
+      const a0 = n ? r0 : Math.max(r0, TIP), a1 = L.roads.goesOn(R.length) ? r1 : Math.min(r1, rows - 1 - TIP);
       piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2], under), middle, 0);
       piece(sGeo, (L.roads.on(R.s[r0])?.span ? banks(R, r0, r1, [0, 1, 3, 4]) : strip(r0, r1, V, [0, 1, 3, 4])).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
       piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3], under).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1 - n * 0.01); // (after everything solid, before the skid marks)

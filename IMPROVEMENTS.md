@@ -56,6 +56,9 @@ The scenery is the point of this game, so the steps that make the views better c
 | 46 | Four lamps that each light the road | Medium | Built (waiting for your look) |
 | 47 | Brake lights that glow | Small | Built (waiting for your look) |
 | 48 | A real flat tyre, changed with your own hands | Medium | Built (waiting for your look) |
+| 49 | Better hands for the wheel change | Medium | Built (waiting for your look) |
+| 50 | A second road to Pangong, along the Indus | Large | Built (waiting for your look) |
+| 51 | Real tents at the lake | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1248,6 +1251,67 @@ The job takes about 45 seconds, before it was 24. You hold `E` where strength is
 **Speed:** not measured in the game. The gloves are made in small slices of at most 6.5 ms.
 
 **Files:** new is `src/hands.ts` (the gloves and how they grip). Changes in `src/mechanic.ts` (arms and elbows), `src/flat.ts` (which grip when) and `src/rider.ts`.
+
+### 50. A second road to Pangong, along the Indus
+
+This is step 1 of the plan in `RIVERROAD.md`.
+
+**Before:** the road to Upshi ended at a barrier and a rock slide after 16 km, and you had to come back the same way.
+
+**Now:**
+- [x] **The road goes on:** 109 km more on the counter, up the Indus and round to Spangmik. By the river it is 156 km from Leh to the lake, over Chang La it is 138.
+- [x] **Its own land:** the river on the right and the mountain on the left. First a narrow gorge, past Chumathang, then the wide high plain at Nyoma, a low pass (Tsaga La, 4,630 m), the plain of Chushul and the lake shore.
+- [x] **The two roads meet at Spangmik.** You can arrive at the lake from either side, and drive on along the shore.
+- [x] **The way is known everywhere:** the maps, the marker and the distances use the shorter of the two ways.
+- [x] **Four new places** with a name on the screen, on the map and in the logbook: Chumathang, Nyoma, Tsaga La and Chushul. The rows of the logbook's list are a little closer together, so that all 18 fit.
+- [x] **To look at a place quickly:** `?place=nyoma` in the game's address starts there. It works for every place in the logbook.
+
+**Not there yet:** the hot springs, the villages, the monastery at Nyoma, signs and places to pull over. For now the road has only stones and shrubs beside it. The shape of the road is drawn to fit the game's map, not taken from a GPS track.
+
+**Gone for the new road:** the barrier, the "ROAD CLOSED" board and the fallen rocks behind Upshi, and 52 of the map's 2,086 trees, by the river south of Upshi, where the new valley begins.
+
+**The same as before:** all other land on the map, checked at 322,028 points. It changed only where the new valley lies. Away from it, stones and shrubs stand where they stood, but for a few single ones.
+
+**Tested without a browser:**
+- The jeep, the motorcycle and the van drove the new road by themselves, both ways. They never left it and were never put back. The jeep did it at 45 and at 70 km/h.
+- The main road and the roads to Upshi and Hemis as well, both ways, without leaving them.
+- Over both joints with the real keys, both ways: the hardest jolt is 0.02 m/s. You arrive at the lake from both sides.
+- Nothing solid stands on the road, and nothing stands in the river.
+- Looked at in the game's own picture by day, at dusk and at night: the gorge, the plain, the pass, the shore and both joints.
+
+**Seen on the way, not new:** on the way down from the New Year party, the test's own driver leaves the trail once or twice. It does the same in the old code, at the same places.
+
+**Speed:** loading takes about 2 s longer in the test tool (19.7 s instead of 17.5, average of four runs each). Pictures per second in the game were not measured.
+
+**Files:** new is `src/riverland.ts` (the valley). The road is in `src/layout.ts` (`upTheIndus`), and how roads meet at both ends in `src/roads.ts` and `src/cutting.ts`. Changes in `src/terrain.ts`, `src/props.ts`, `src/upshi.ts`, `src/road.ts`, `src/tracks.ts`, `src/trip.ts`, `src/main.ts`, `src/logbook.ts`, `src/hud.ts`, `src/bigmap.ts`, `src/water.ts` and `index.html`.
+
+### 51. Real tents at the lake
+
+**Before:** the 21 tents at Spangmik were plain coloured boxes with a pointed top, and half balls.
+
+**Now:** a camp like the real ones on the shore of Pangong, 25 tents in all:
+- [x] **17 cottage tents in rows, facing the lake:** a canvas room under a white outer roof on steel bows, with a porch in front. The cloth has folds, seams and a little dust, and the sun shines through it.
+- [x] **Each on a stone terrace with steps,** as the ground slopes there. Ropes and pegs hold the roof.
+- [x] **You can go in:** about half of them are open, with a bed, a rug and a trunk inside. Two chairs and a small table with a jug and cups stand on the porches. The other tents are zipped shut.
+- [x] **A dining tent** with three long tables, and the cook's white round tent.
+- [x] **6 small coloured dome tents** beside them, with the same shape as your own tent.
+- [x] **Coloured flags** on bamboo poles along the road.
+- [x] **At night** most tents glow warm from inside, and a lantern hangs over the porch.
+
+**The same as before:** your own tent, the road, the lake, the mountains, the trail to the New Year party and all other lights at night.
+
+**What is not real:** no one camp was copied. The tents follow photos and descriptions of the camps there, and their number and places are ours.
+
+**Tested without a browser:**
+- On foot up to every cottage tent and the dining tent, in and out of the open ones: never inside a wall, never under the ground, and every step can be climbed.
+- The jeep and the motorcycle can't drive onto a terrace.
+- The jeep drove the last part of the road by itself from both sides, and spent a night in camp by the lake, without an error.
+- The rest of the map next to the old one: windows, lamps and your own tent are the same.
+- Looked at in the game's own picture by day, at sunset and at night, and on Low graphics by day and at night.
+
+**Speed:** not measured. There are 3% more triangles on High graphics and 2% more on Low, and 6 more things to draw.
+
+**Files:** new is `src/lakecamp.ts` (the whole camp). Changes in `src/props.ts` (the old tents are gone) and `src/camp.ts` (your tent's shape can be made in other colours).
 
 ---
 

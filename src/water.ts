@@ -553,7 +553,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     const mat = (river = waterMaterial(INDUS, { RIVER: 1 }, {
       tWaves: waves.tex, tCaust: waves.caust, tHeight: T.heightTex, tPatch: T.patchTex, tPatchH: T.patchHTex,
     }, new THREE.Vector4(T.x0, T.z0, T.nx, T.nz)));
-    const R = L.river;
+    const R = L.indus;
     const across = [-15, -8, 0, 8, 15];
     const pos: number[] = [], fl: number[] = [], idx: number[] = [];
     const step = 4;

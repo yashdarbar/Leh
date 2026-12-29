@@ -63,7 +63,7 @@ export class Hud {
     line(L.lake.x, L.lake.z, L.lake.n, 4);
     ctx.strokeStyle = 'rgba(120,160,170,0.8)';
     ctx.lineWidth = 2 * dpr;
-    line(L.river.x, L.river.z, L.river.n, 4);
+    line(L.indus.x, L.indus.z, L.indus.n, 4);
     ctx.strokeStyle = 'rgba(255,248,235,0.95)';
     ctx.lineWidth = 2.6 * dpr;
     line(L.road.x, L.road.z, L.road.n, 6);

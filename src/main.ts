@@ -188,7 +188,7 @@ async function init() {
     let w = 0;
     if (!T.inBounds(x, z)) { out.water = 0; return out; }
     if (L.lake.nearest(x, z, L.lakeHalfWidth + 30, nl) && nl.d < L.lakeHalfWidth + 20 && water.lakeAt(x, z)) w = Math.max(w, L.lakeLevel - th);
-    if (L.river.nearest(x, z, 16, nv)) w = Math.max(w, nv.y - 0.7 - th);
+    if (L.indus.nearest(x, z, 16, nv)) w = Math.max(w, nv.y - 0.7 - th);
     if (L.ford.near(x, z)) w = Math.max(w, (L.ford.face(x, z, ROAD_LIFT) ?? -99) - out.h);
     out.water = w;
     return out;
@@ -252,8 +252,9 @@ async function init() {
   const skids = new Skids();
   scene.add(skids.mesh);
   const params = new URLSearchParams(location.search);
-  // (?km= below 0 starts on the road to Khardung La, looking up it)
-  const startS = params.has('km') ? L.sKm(+params.get('km')!) : 14;
+  // (?km= below 0 starts on the road to Khardung La, looking up it; ?place=nyoma starts at the place of that name, on any road)
+  const startAt = L.places.find((p) => p.name.toLowerCase() === params.get('place')?.trim().toLowerCase());
+  const startS = startAt ? startAt.s : params.has('km') ? L.sKm(+params.get('km')!) : 14;
   const placeOnRoad = (s: number, dirHint?: number) => {
     const p = L.roads.at(s);
     let yaw = Math.atan2(p[3], p[4]);
@@ -358,7 +359,7 @@ async function init() {
   // ?time=sunset starts there (day, golden, sunset, dusk, night, sunrise, morning); ?night=1 is the old way to say night
   const timeParam = params.get('time');
   const day = new Clock(params.get('night') === '1' ? 4 : timeParam ? Math.max(0, STAGES.findIndex((n) => n && n.toLowerCase().startsWith(timeParam.toLowerCase()))) : 0,
-    !timeParam && !params.has('night') && !params.has('km'));
+    !timeParam && !params.has('night') && !params.has('km') && !startAt);
   /** what kind of day it is (weather.ts); ?weather=grey, fair or clear picks one (clear: always the same plain day) */
   const weather = new Weather(params.get('weather'));
   let saidGrey = false;
@@ -638,7 +639,7 @@ async function init() {
     // the time of day: the sun and every registered colour slide along; the lamps come on in the dusk
     frameNo++;
     const quick = day.sliding;
-    if (started && day.tick(dt, Math.max(0, L.roads.trunk(lastS || 0)) / L.road.length)) {
+    if (started && day.tick(dt, Math.max(0, L.roads.abreast(lastS || 0)) / L.road.length)) {
       applyTime();
       // (its shade: redrawn every other frame while N hurries the sun along, else bit by bit)
       if (!quick) shade.creep(); else if (frameNo % 2 === 0) shade.update();
@@ -711,7 +712,7 @@ async function init() {
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
     const at = camera.position;
     sky.update(t, middle, weather, weather.grey * passSnow(at.x, at.y, at.z));
-    water.update(t, frameNo < 4 || L.river.nearest(camera.position.x, camera.position.z, 450, wNear) || ford.near(camera.position) || zoneAt(camera.position.x, camera.position.z) > 0);
+    water.update(t, frameNo < 4 || L.indus.nearest(camera.position.x, camera.position.z, 450, wNear) || ford.near(camera.position) || zoneAt(camera.position.x, camera.position.z) > 0);
     driftClouds(t, weather);
     blow(t, weather.wind);
     uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();

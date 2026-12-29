@@ -3,7 +3,7 @@ import { NIGHT_SPOTS, NIGHT_LATE } from './kit';
 import { mulberry32 } from './noise';
 
 // The lights people put on at night: about half the windows lit (warm bulbs, a few cooler tubes, some dim) and a
-// bulb over some doors. (The Spangmik tents glow from inside: props.ts.) All of it is unlit HDR colour, bright enough for the
+// bulb over some doors. (The Spangmik tents glow from inside: lakecamp.ts.) All of it is unlit HDR colour, bright enough for the
 // bloom to round it into a glow, and fogged like everything else, so far villages are a scatter of points in the
 // dark valley. Drawn only at night; nothing here casts light on the ground (the headlamps are the one real light).
 
@@ -32,7 +32,7 @@ export function buildNightLights() {
     }
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
-  // the glass of the lanterns beside the trail: a pane on each side
+  // the glass of the lanterns beside the trail and on the tents' porches: a pane on each side
   const N = NIGHT_SPOTS.lanterns, wick = mulberry32(4244);
   for (let i = 0; i < N.length; i += 4) for (let k = 0; k < 4; k++) {
     const a = N[i + 3] + (k * Math.PI) / 2, nx = Math.sin(a) * 0.069, nz = Math.cos(a) * 0.069, b = pos.length / 3;
@@ -67,7 +67,7 @@ export function buildNightLights() {
     if (rnd() < 0.3) gc.push(0.8 * k, 0.9 * k, 1.0 * k); else gc.push(1.0 * k, 0.66 * k, 0.34 * k);
     gs.push(0.9);
   }
-  // the lanterns beside the trail: all of them warm, and soft, round their glass (a size below 0 says so)
+  // the lanterns beside the trail and on the porches: all of them warm, and soft, round their glass (a size below 0 says so)
   for (let i = 0; i < N.length; i += 4) { const k = 1 + wick() * 0.35; gp.push(N[i], N[i + 1], N[i + 2]); gc.push(1.0 * k, 0.56 * k, 0.22 * k); gs.push(-1.15); }
   if (gp.length) {
     const geo = new THREE.BufferGeometry();

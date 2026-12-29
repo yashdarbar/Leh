@@ -19,7 +19,7 @@ Everything that stands in the game today, place by place. The numbers were count
 | Monks' houses at Hemis | 12 |
 | Bridges | 1 |
 | Chortens (small white shrines) | 27 |
-| Tents at the Spangmik camp | 21 (19 on Low graphics) |
+| Tents at the Spangmik camp | 25 |
 | Road boards | 25 |
 
 ## The main road, Leh to Pangong
@@ -120,7 +120,7 @@ This one has no name on the screen. It stands on its hill between Karu and Sakti
 
 *On the screen: "End of the road · camps on the shore"*
 
-- **The camp**: 21 coloured tents along the last 4 km of the shore, 13 pointed and 8 round. They glow at night.
+- **The camp**: 25 tents along the last 4 km of the shore: 17 white cottage tents on stone terraces, a dining tent, the cook's round tent and 6 small coloured domes. About half of the cottage tents are open, and you can walk in. Most glow at night.
 - **A tall mast** with strings of prayer flags where the road ends.
 - **No houses** (see "Gaps" below).
 - **Viewpoint:** The Lake Shore, km 135.9.
@@ -153,7 +153,7 @@ It leaves the main road at km 31.3, just after Karu, where the road to Chang La 
 - **A mani wall** (a low wall of carved prayer stones).
 - Prayer flags over the road in two places, tall banners, poplars and willows.
 - **Police check post**: a small white and blue hut.
-- **A red and white barrier** where the road ends, and a rock slide behind it.
+- **A yellow sign** behind the houses, where the river road to Pangong goes on (`RIVERROAD.md`).
 - **Viewpoint:** The Indus Narrows, km 40.4.
 
 ## The side road, Karu to Hemis
@@ -237,7 +237,7 @@ Each has a heap of stones, a wooden mast and prayer flags on top. Reaching one g
 | 33.6, to Upshi | (for those coming back) ↑ LEH / PANGONG TSO → |
 | 36.6, to Upshi | THE RIVER IS IN NO HURRY / WHY ARE YOU? |
 | 44.7, to Upshi | UPSHI / LEH 46 KM BEHIND YOU |
-| 47.0, to Upshi | MANALI · TSO MORIRI / ROAD CLOSED · ROCKS AHEAD |
+| 47.0, to Upshi | CHUMATHANG · NYOMA / PANGONG TSO BY THE RIVER · 109 KM |
 | 30.3 | HEMIS MONASTERY → / 7 KM · OVER THE INDUS |
 | 31.3, to Hemis | (for those coming back) ← LEH / PANGONG · UPSHI → |
 | 32.3, to Hemis | INDUS BRIDGE / DRIVE SLOWLY · ONE AT A TIME |

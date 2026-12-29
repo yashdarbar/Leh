@@ -21,12 +21,15 @@ export class Cutting {
   private nr = makeNearest();
   /** the widest the bed gets */
   private most = BENCH;
+  /** the furthest any two neighbouring points of the road lie apart (m) */
+  private stride = 0.5;
 
   /** bench: how wide the bed is, so far along the road, on this side of it (Nearest.side); span: from where to where there is a bridge
    *  under it (s); yards: the level places beside it */
   constructor(readonly road: Polyline, private bench: (s: number, side: number) => number = () => BENCH, private span: [number, number] | null = null, private yards: Yard[] = []) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < road.n; i++) { x0 = Math.min(x0, road.x[i]); x1 = Math.max(x1, road.x[i]); z0 = Math.min(z0, road.z[i]); z1 = Math.max(z1, road.z[i]); }
+    for (let i = 1; i < road.n; i++) this.stride = Math.max(this.stride, Math.hypot(road.x[i] - road.x[i - 1], road.z[i] - road.z[i - 1]));
     for (let i = 0; i < road.n; i++) for (const side of [-1, 1]) this.most = Math.max(this.most, bench(road.s[i], side));
     const m = Math.max(40, this.reach(this.most));
     this.box = { x0: x0 - m, z0: z0 - m, x1: x1 + m, z1: z1 + m };
@@ -75,7 +78,8 @@ export class Cutting {
     let w = 0, sum = 0;
     for (let i = 0; i < R.n; i++) {
       const dx = R.x[i] - x, dz = R.z[i] - z, q = dx * dx + dz * dz;
-      if (q > reach * reach) continue;
+      // (from so far off, the next few points can't be in reach either)
+      if (q > reach * reach) { i += Math.floor((Math.sqrt(q) - reach) / (this.stride * 1.001)); continue; }
       const k = 1 / ((q + 1) * (q + 1));
       w += k; sum += k * R.y[i];
     }
