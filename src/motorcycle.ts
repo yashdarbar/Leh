@@ -90,6 +90,7 @@ export class Motorcycle extends Ride {
   get tyres() { return this.pair; }
   rise(world: World) { return standingRoom(world, this.pos.x, this.pos.z, this.yaw); }
 
+  get paints() { return PAINTS; }
   setPaint(i: number) {
     this.paintIndex = ((i % PAINTS.length) + PAINTS.length) % PAINTS.length;
     const p = PAINTS[this.paintIndex];

@@ -1,7 +1,8 @@
-// Choosing what to drive: the tiles on the start screen, and the same ones when you stop and press J. Only the vehicle
+// Choosing what to drive: their names on the start screen, and a picture of each when you stop and press J. Only the vehicle
 // you pick is made (and, but for the jeep, only then is its code fetched); the ones you have driven are kept, so going
 // back to one takes no time. The game remembers the last one. A new vehicle is a Ride (ride.ts) and a line in RIDES.
 import { Jeep } from './jeep';
+import { lettered } from './letters';
 import type { Ride } from './ride';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -101,10 +102,16 @@ export class Garage {
   private lay(row: HTMLElement, panel: boolean) {
     for (const c of RIDES) {
       const b = document.createElement('button'), pic = document.createElement('i'), name = document.createElement('b'), note = document.createElement('span');
-      const [w, h, d] = c.shape;
-      pic.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMax" aria-hidden="true">${d.map((p) => `<path d="${p}"/>`).join('')}</svg>`;
-      name.textContent = c.name;
-      b.append(pic, name, note);
+      if (panel) {
+        const [w, h, d] = c.shape;
+        pic.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMax" aria-hidden="true">${d.map((p) => `<path d="${p}"/>`).join('')}</svg>`;
+        name.textContent = c.name;
+        b.append(pic, name, note);
+      } else {
+        name.innerHTML = lettered(c.name);
+        b.ariaLabel = c.name;
+        b.append(name, note);
+      }
       b.disabled = !c.make;
       b.addEventListener('click', () => this.pick(c));
       row.append(b);
@@ -113,10 +120,10 @@ export class Garage {
   }
 
   private show() {
-    for (const { c, b, note } of this.tiles) {
+    for (const { c, b, note, panel } of this.tiles) {
       b.classList.toggle('now', c.id === this.now);
       b.setAttribute('aria-pressed', String(c.id === this.now));
-      note.textContent = !c.make ? 'Not built yet' : c.id === this.waiting ? 'Getting it ready…' : c.note;
+      note.textContent = !c.make ? 'Not built yet' : c.id === this.waiting ? 'Getting it ready…' : panel ? c.note : '';
     }
   }
 

@@ -51,6 +51,8 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | | **More road** | | | |
 | 36 | A second road to Pangong, along the Indus | Large | Doing: step 1 of 4 is built | 50 |
 | 37 | Real tents at the lake | Medium | Built, waiting for your look | 51 |
+| | **The opening** | | | |
+| 38 | A new opening: the car, then a morning in the tent (`OPENING.md`) | Medium | Doing: step 1 of 3 is built | 52 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -446,7 +448,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The gradual throttle (step 26): hold `W`, tap `W`, brake with `S`, and pull away on a slope (`?km=60`). Watch the bar beside the speed
 - [ ] The flatter summits (step 28): drive up one, look at the stones and stop beside the cairn. Then look at the same mountain from the road
 - [ ] The pages that turn (step 29): press `L`, then the arrow keys or Next and Back
-- [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
+- [ ] Choosing a vehicle (step 30): the four names on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
 - [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
 - [ ] The four lamps (step 46): `?vehicle=jeep&time=night`, then `van` and `pickup`. Drive straight, through some bends and up to a house, and look with `C` from the seat too
@@ -457,13 +459,13 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
 - [ ] The stream over the road (step 33): `?km=121`, and drive on for about 90 m. Go through it slowly and fast, look back at it, and once at sunset (`&time=sunset`) and with the motorcycle
 - [ ] Fewer stars (step 34): `?time=night`, and once from the camp
-- [ ] The new start screen (step 35): open the game and watch it load. Then try the four vehicles, the colour and Controls, and press Drive. Once at night too (`?time=night`), and once in a small window
+- [ ] The start screen (steps 35 and 52): open the game and watch it load. Then try the four names, the colours and the arrow keys, and press Start. Once at night too (`?time=night`), and once in a small window
 - [ ] The trail above Spangmik (step 36): `?km=134`, and drive on to the yellow board on the right. Up to the top, back down, and once at sunset (`&time=sunset`). Stop at the brown sign near the top
 - [ ] Its ice, mud, stones and snow (step 37): the same drive, and listen as well. Brake once on the ice at the first level stretch, and once in the snow. Then at night (`&time=night`) for the lanterns, and once with the motorcycle (`&vehicle=motorcycle`)
 - [ ] The New Year party at the top (step 38): `?km=134&time=sunset`, up the trail to the yard. Get out with `X`, open the five gifts with `E`, look into the tea tent, and go up to the pile of stones. Then at night (`&time=night`), and look up at the lights from the road in Spangmik
 - [ ] Midnight at the party (step 39): `?km=134&time=sunset`, up to the yard, press `N` and look out over the lake. Then the same once in a camp up there (`E`), and listen as well
 - [ ] Choosing the highest gear (step 40): hold `W` and look around, then press `Q`, `Z`, `1` to `5` and `0`. Once down a long slope (`?km=67`, on from Chang La), and once with the motorcycle
-- [ ] The calmer start (step 41): press Drive and look at the foot of the screen. Then `H`, and More keys. Then `Esc`, and look at the top right
+- [ ] The calmer start (step 41): press Start and look at the foot of the screen. Then `H`, and More keys. Then `Esc`, and look at the top right
 - [ ] The new look of the 4x4 (step 42): `?vehicle=pickup`. Stop, press `K` for photo mode, and look at it from close by, from all sides. Then `P` for its colours, and once at night
 - [ ] The new look of the jeep (step 43): the same with `?vehicle=jeep`. Then change a tyre (`?flat=1`), and press `C` twice: the driver's view must be as it was
 - [ ] The new look of the van (step 44): the same with `?vehicle=van`, and once in camp (`&time=sunset`, then `E`)

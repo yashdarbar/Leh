@@ -78,6 +78,7 @@ export class Pickup extends Ride {
     this.buildModel();
   }
 
+  get paints() { return PAINTS; }
   setPaint(i: number) {
     this.paintIndex = ((i % PAINTS.length) + PAINTS.length) % PAINTS.length;
     const p = PAINTS[this.paintIndex];

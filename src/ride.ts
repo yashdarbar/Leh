@@ -13,6 +13,8 @@ import { wetOf } from './trail';
 import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
 type XYZ = [number, number, number];
+/** one of a vehicle's colours */
+export interface Paint { name: string; color: number }
 const _side = new THREE.Vector3();
 
 /** what the rest of the game has to know about a vehicle. Places are in the body's own frame: x to its left, y up, z ahead */
@@ -171,7 +173,8 @@ export abstract class Ride {
     return dirty(m, how, this.dirt, [w[0][1], w[2][1]]);
   }
 
-  /** which of its colours it wears (P), and the next one on it: its name, or null if it has only the one */
+  /** its colours, which of them it wears, and another one on it: that one's name, or null if it has only the one */
+  get paints(): readonly Paint[] { return []; }
   paintIndex = 0;
   setPaint(_i: number): string | null { return null; }
 

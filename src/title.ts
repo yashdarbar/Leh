@@ -3,13 +3,13 @@ import { placeSpot, toRealAlt, type Layout } from './layout';
 import type { ChaseCam } from './camera';
 import type { Garage } from './garage';
 import type { KeyList } from './keylist';
-import type { Logbook } from './logbook';
+import { placesBeen, type Logbook } from './logbook';
 import type { Ride } from './ride';
 
 // The start screen (index.html has how it looks). While the land is being made it shows the lake, and along its foot how the
-// road climbs and falls from Leh to Spangmik, as it really does; that fills with gold as the loading goes on. Then you see
-// what you are going to drive, standing in Leh: pick another, or its colour, and set off. The places you have been to are
-// gold on the road from then on.
+// road climbs and falls from Leh to Spangmik, as it really does; that fills with gold as the loading goes on, and the places
+// you have been to are gold on it. Then there is only what you are going to drive, standing in Leh: pick another, or its
+// colour, and start.
 
 const $ = (id: string) => document.getElementById(id)!;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -50,7 +50,7 @@ export class Loading {
 
 /** The road from the side: how far along it goes across, its height up. Drawn as soon as the road is known. */
 export function drawWay(L: Layout) {
-  const road = L.road, N = 260, up = (y: number) => 1 - (toRealAlt(y) - LOW) / (HIGH - LOW), over = (s: number) => 5 + (90 * s) / road.length;
+  const road = L.road, been = placesBeen(), N = 260, up = (y: number) => 1 - (toRealAlt(y) - LOW) / (HIGH - LOW), over = (s: number) => 5 + (90 * s) / road.length;
   let line = '';
   for (let i = 0; i <= N; i++) { const s = (road.length * i) / N; line += `${i ? 'L' : 'M0 ' + (up(road.at(0)[1]) * 100).toFixed(1) + 'L'}${(over(s) * 10).toFixed(1)} ${(up(road.at(s)[1]) * 100).toFixed(1)}`; }
   line += 'H1000';
@@ -59,7 +59,7 @@ export function drawWay(L: Layout) {
   $('start-lit-in').innerHTML = svg;
   $('start-stops').replaceChildren(...L.places.filter((p) => p.s >= 0 && !L.roads.on(p.s)).map((p) => {
     const s = p.s && placeSpot(p), y = road.at(s)[1], e = document.createElement('div'), name = document.createElement('b'), alt = document.createElement('span');
-    e.className = MAIN.has(p.name) ? 'main' : p.name === CLOSE ? 'close' : '';
+    e.className = (MAIN.has(p.name) ? 'main' : p.name === CLOSE ? 'close' : '') + (been.has(p.name) ? ' been' : '');
     e.style.cssText = `left: ${over(s).toFixed(2)}%; --up: ${up(y).toFixed(3)}`;
     name.textContent = p.name;
     alt.textContent = `${(Math.round(toRealAlt(y) / 10) * 10).toLocaleString('en-IN')} m`;
@@ -76,8 +76,8 @@ interface Host {
   keys: KeyList;
   /** set off */
   go: (e: Event) => void;
-  /** the next colour */
-  repaint: () => void;
+  /** another colour: which one of them, or the next */
+  repaint: (to?: number) => void;
 }
 
 export class Title {
@@ -86,25 +86,31 @@ export class Title {
   private box = $('start');
   private pos = new THREE.Vector3();
   private at = new THREE.Vector3();
+  /** whose colours are on show */
+  private ride: Ride | null = null;
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(private o: Host) {
     addEventListener('keydown', (e) => this.key(e), true);
     $('go').addEventListener('click', (e) => o.go(e));
-    // (each gives up the focus, so that Enter sets off again)
-    const act = (id: string, what: () => void) => $(id).addEventListener('click', () => { $(id).blur(); what(); });
-    act('start-paint', o.repaint);
-    act('start-book', () => o.book.open());
-    const been = o.L.places.filter((p) => o.book.been(p.name));
-    $('start-book').hidden = !o.book.begun;
-    $('start-been').textContent = `${been.length} of ${o.L.places.length} places`;
-    for (const e of $('start-stops').children) if (been.some((p) => p.name === e.children[1].textContent)) e.classList.add('been');
   }
 
-  /** its colour now (null: it has only the one) */
-  paint(name: string | null) {
-    $('start-paint').hidden = !name;
-    $('start-colour').textContent = name ?? '';
+  /** what it can be painted, and what it is now */
+  paint(ride: Ride) {
+    const row = $('start-paints'), { paints, paintIndex: now } = ride;
+    if (this.ride !== ride) {
+      this.ride = ride;
+      row.replaceChildren(...paints.map((p, i) => {
+        const b = document.createElement('button');
+        b.title = b.ariaLabel = p.name;
+        b.style.background = `#${p.color.toString(16).padStart(6, '0')}`;
+        // (it gives up the focus, so that Enter starts the game again)
+        b.addEventListener('click', () => { b.blur(); this.o.repaint(i); });
+        return b;
+      }));
+    }
+    for (let i = 0; i < paints.length; i++) { row.children[i].classList.toggle('now', i === now); row.children[i].setAttribute('aria-pressed', String(i === now)); }
+    $('start-colour').textContent = paints[now]?.name ?? '';
   }
 
   /** The camera meanwhile: low, before it and to its right, where the road to Khardung La climbs away behind it. It sways a
@@ -134,7 +140,12 @@ export class Title {
   private key(e: KeyboardEvent) {
     if (!this.on || this.o.book.on || this.o.keys.on || e.ctrlKey || e.metaKey || e.altKey) return;
     const button = (e.target as HTMLElement | null)?.tagName === 'BUTTON', press = e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space';
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); if (!e.repeat) this.o.garage.next(e.code === 'ArrowLeft' ? -1 : 1); }
+    const down = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0, along = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
+    if (down || along) {
+      e.preventDefault();
+      if (e.repeat || this.o.garage.waiting) return;
+      if (down) this.o.garage.next(down); else this.o.repaint(this.ride!.paintIndex + along);
+    }
     else if (e.code === 'KeyW' || (press && !button && !e.repeat)) this.o.go(e); // (on a button they press that)
   }
 }
