@@ -101,6 +101,7 @@ We copy the shapes only. No brand names and no logos.
 - [x] Its own engine sound: a slow, deep diesel.
 - [x] Test: the jeep is exactly as before, and so is its sound.
 - [x] Measure: loading takes as long as with the jeep. The van is a file of its own (13 kB), fetched only when you pick it.
+- [x] A look that is closer to a real one (29 December 2026): step 44 of `IMPROVEMENTS.md`.
 
 **How it drives, next to the jeep** (from the tests):
 

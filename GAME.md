@@ -173,7 +173,7 @@ The first playable map, in this repo:
   - **Wheels and axles:** treaded tyres on plain steel wheels with brake calipers. Axles and shocks move with the suspension.
   - **Dirt:** dust builds up on the lower body on loose ground, and a crossing deeper than about 35 cm washes it off.
   - **Lamps:** the brake lamps light when you brake, the reversing lamps in reverse.
-- **What makes them look real** (`src/finish.ts`, `src/realparts.ts`): how the surfaces look from outside, for the jeep and the pickup.
+- **What makes them look real** (`src/finish.ts`, `src/realparts.ts`): how the surfaces look from outside, for the jeep, the pickup and the van.
   - **Shade:** how much of the sky each place on it sees is worked out once, when it is made, in a box of small cells (`nooks()`). Wheel arches, gaps and the underside are dark, and nothing shines there.
   - **Paint and glass:** they mirror the dark road close by, not only the bright land. A thin film of dust is always there.
   - **Parts:** tyres with separate blocks, wheels with a depth, lamps with a mirror or a lens behind the glass.

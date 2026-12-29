@@ -51,6 +51,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 41 | A calmer start | Small | Built (waiting for your look) |
 | 42 | A 4x4 pickup that looks real | Large | Built (waiting for your look) |
 | 43 | A jeep that looks real | Large | Built (waiting for your look) |
+| 44 | A camper van that looks real | Large | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1108,6 +1109,27 @@ The same work as step 42, for the jeep, after photos of the old and new jeeps on
 **Speed:** the picture was not measured. The jeep has 332,000 triangles (256,000 before), and takes about half a second longer to make while the game loads.
 
 **Files:** changes in `src/jeep.ts` and `src/jeepbody.ts`.
+
+### 44. A camper van that looks real
+
+The same work as steps 42 and 43, for the van, after photos of the vans on the road to Leh. No brand names or logos.
+
+- [x] **Light, shade, paint, tyres:** as on the pickup and the jeep, with road dust low down and in the corners.
+- [x] **Front:** one dark panel with a wire grille, round headlamps with a mirror bowl and a glass, turn lamps at the corners, and a ribbed bumper with fog lamps in it.
+- [x] **Wheels:** worn steel ones with a depth, in place of the shiny white ones, and tyres with blocks.
+- [x] **Sides and back:** sliding windows in rubber frames, tinted glass, rub strips, an air vent, better handles and a ladder with feet.
+- [x] **Windscreen:** the wipers keep two arcs clean in the dust.
+
+**The same as before:** size, shape and stance, how it drives, its night in camp, and the view from the driver's seat (nearly: two small things at the edge of the windscreen look different).
+
+**Tested without a browser:**
+- Driven hard from 60 places: exactly the same as with the old code.
+- Looked at in the game's own picture, next to the old one: from all sides, by day, at night, in camp, in two of its colours, and from the driver's seat.
+- A whole night in camp beside the road, and driving on in the morning.
+
+**Speed:** the picture was not measured. The van has 293,000 triangles (177,000 before), and takes about half a second longer to make while the game loads. Working out the shade is now nearly twice as fast, with the same result to the last digit, so the jeep and the pickup are made a little faster than before.
+
+**Files:** changes in `src/van.ts`, `src/vanmodel.ts` and `src/finish.ts`.
 
 ---
 
