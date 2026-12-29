@@ -42,6 +42,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
 | 28 | Choosing the highest gear | Medium | Built, waiting for your look | 40 |
 | 29 | A calmer start | Small | Built, waiting for your look | 41 |
+| 30 | A 4x4 and a jeep that look real | Large | Doing: the 4x4 is built | 42 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -328,6 +329,15 @@ The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 **Done when:** you can hold `W` and look at the mountains.
 
+### 30. A 4x4 and a jeep that look real
+
+The same size, shape and stance, but no longer like toys.
+
+- [x] The 4x4 pickup.
+- [ ] The jeep.
+
+**Done when:** a picture of either could almost be a photo.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -384,6 +394,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Midnight at the party (step 39): `?km=134&time=sunset`, up to the yard, press `N` and look out over the lake. Then the same once in a camp up there (`E`), and listen as well
 - [ ] Choosing the highest gear (step 40): hold `W` and look around, then press `Q`, `Z`, `1` to `5` and `0`. Once down a long slope (`?km=67`, on from Chang La), and once with the motorcycle
 - [ ] The calmer start (step 41): press Drive and look at the foot of the screen. Then `H`, and More keys. Then `Esc`, and look at the top right
+- [ ] The new look of the 4x4 (step 42): `?vehicle=pickup`. Stop, press `K` for photo mode, and look at it from close by, from all sides. Then `P` for its colours, and once at night
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

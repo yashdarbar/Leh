@@ -10,11 +10,12 @@
 //
 // Body frame as in vehicle.ts: +x left, +y up, +z forward. Only the +x half is worked out; `two` adds its mirror image.
 import * as THREE from 'three';
-import { ROUND, around, line, pad, pipe, raised, sheet, span, straight, through, type Face, type P2, type P3 } from './jeepbody';
+import { ROUND, around, pad, pipe, raised, sheet, span, straight, through, type Face, type P2, type P3 } from './jeepbody';
 import { Parts, box, castAsOne, cyl, rb as rounded } from './parts';
+import { along, bowl, castWheel, dome, frame, planar, ring, rows, seam, tyre } from './realparts';
 import { inward, loft, mirrored, solid, tint } from './shapes';
 
-export type PickupMats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'rim' | 'glass' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'dash' | 'face' | 'cab' | 'load', THREE.Material>;
+export type PickupMats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'rim' | 'alloy' | 'glass' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'dash' | 'face' | 'cab' | 'load' | 'gun' | 'gloss' | 'net' | 'strip' | 'gap' | 'decal' | 'hub' | 'disc' | 'bright', THREE.Material>;
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const PI = Math.PI;
@@ -39,12 +40,20 @@ const IN: P3 = [0, 1.15, 0], IN_B: P3 = [0, 0.95, -1.8], FLOOR = 0.56;
 const belt = (z: number) => 0.915 - 0.06 * clamp((z - 0.9) / 1.3, 0, 1) ** 2;
 /** the sides are tucked in below, and lean in above the waist; the nose leans back above the lamps */
 const inset = (y: number) => (y < 0.95 ? 0.045 * ((0.95 - y) / 0.45) ** 2 : y < H0 ? 0.03 * ((y - 0.95) / 0.22) ** 2 : 0.03 + 0.27 * (y - H0) + 0.045 * ((y - H0) / 0.51) ** 2);
+/** two lines pressed along its side, sharp enough to catch the light: under the door handles, and above the sill */
+const LINE = 1.0, SILL = 0.665;
+const pressed = (s: number, y: number) => {
+  const a = LINE - y, b = SILL - y;
+  const up = 0.013 * (a > 0 ? Math.max(0, 1 - a / 0.2) ** 2.2 : Math.max(0, 1 + a / 0.08) ** 1.5) * smoothstep(s, ZB + 0.12, ZB + 0.45) * (1 - smoothstep(s, ZC - 0.35, ZC + 0.2));
+  const low = 0.016 * (b > 0 ? smoothstep(b, 0, 0.035) : 0) * (1 - smoothstep(Math.abs(s - 0.04), 0.74, 0.95));
+  return up + low;
+};
 const lean = (y: number) => 0.08 * (Math.max(0, y - 0.85) / 0.3) ** 2;
 const XN = belt(NOSE) - RN;
 /** round it at a height. s: along the side it is z; past ZC round the corner (+1) and to the middle of the nose (+2); before
  *  ZB round the corner of the open back (-1) and along the post beside the tailgate (-2) */
 const body: Face = (s, y) => {
-  const i = inset(y);
+  const i = inset(y) - pressed(s, y);
   if (s > ZC) {
     const a = (Math.min(s - ZC, 1) * PI) / 2, t = Math.max(0, s - ZC - 1), z = ZC + RN * Math.sin(a) - lean(y) * Math.sin(a);
     return t > 0 ? [XN * (1 - t), y, z + 0.05 * (1 - (1 - t) ** 2) ** 2] : [belt(ZC + RN * Math.sin(a)) - RN * (1 - Math.cos(a)) - i * Math.cos(a), y, z];
@@ -94,8 +103,13 @@ const bonnet: Face = (s, t) => {
   const u = 1 - f, qx = W0 * u, qz = wz(lerp(lid(qx, 1.06), H0, u ** 8)) - bend(u), x = lerp(p[0], qx, t), z = lerp(p[2], qz, t);
   return [x, lid(x, z) - drop(bent(s) + Math.max(0, within(x, z) - within(p[0], p[2])) / 0.075), z];
 };
-/** the lower body: s as in `body`, v from its foot to its top edge (the bonnet, the windows, the rail of the open back) */
-const skirt: Face = (s, v) => body(s, lerp(foot(s), s < BED[0] + 0.02 ? RAIL : rim(s), v));
+/** the lower body: s as in `body`, v from its foot (0) past the top of the arches (1) to its top edge (2: the bonnet, the windows, the rail of the open back) */
+const OVER = 0.94, UP2 = 1.03;
+const skirt: Face = (s, v) => {
+  if (v <= 1) return body(s, lerp(foot(s), OVER, v));
+  const top = s < BED[0] + 0.02 ? RAIL : rim(s), q = v - 1, k = smoothstep(s, ZC - 0.1, ZC + 0.6);
+  return body(s, lerp(q < 0.7 ? lerp(OVER, UP2, q / 0.7) : lerp(UP2, top, (q - 0.7) / 0.3), lerp(OVER, top, q), k));
+};
 
 /** the roof: k from the middle of the windscreen's top (0) to the pillar (1), along the side (2), round the corner (3) to the
  *  middle of the back (4); e from that edge (0) in to the middle (1) */
@@ -116,9 +130,9 @@ const WALL = 0.045;
 const lining: Face = (s, v) => { const [x, y, z] = body(s, lerp(Math.max(FLOOR, foot(s) + 0.02), H0, v)); return [x - WALL, y, z]; };
 /** a bar along the outline (a bumper): s along it, k round it. y: its height, h, d: half its height and depth, out: how far off */
 const bar = (y: number, h: number, d: number, out: number, s0: number): Face => (k, s) => {
-  const a = body(s - 0.004, y), b = body(s + 0.004, y), p = body(s, y), l = Math.hypot(b[0] - a[0], b[2] - a[2]), nx = (b[2] - a[2]) / l, nz = -(b[0] - a[0]) / l, [[c, n]] = around(k, 5);
+  const a = body(s - 0.004, y), b = body(s + 0.004, y), p = body(s, y), l = Math.hypot(b[0] - a[0], b[2] - a[2]), nx = (b[2] - a[2]) / l, nz = -(b[0] - a[0]) / l, [[c, n]] = around(k, 9);
   // (it closes to a round end)
-  const e = Math.sqrt(1 - (1 - clamp((s - s0) / 0.06, 0, 1)) ** 2), o = out + c * d * e;
+  const e = Math.sqrt(1 - (1 - clamp((s - s0) / 0.03, 0, 1)) ** 2), o = lerp(0.014 * c, out + c * d, smoothstep(s - s0, 0, 0.62)) * (c > 0 ? 0.3 + 0.7 * e : 1);
   return [p[0] + nx * o, y + n * h * e, p[2] + nz * o];
 };
 /** f, lifted off itself by as much as `off` says: a lamp that stands out of the sheet and sinks into it at its edges */
@@ -126,9 +140,9 @@ const puffed = (f: Face, off: (u: number, v: number) => number, from: P3): Face 
 
 // --- colours ---------------------------------------------------------------------------------------------------
 const GREY = 0x2d2c2b, CEIL = 0x8f8a80, SEAT = 0x3b3530, SEAM = 0x6b3a24, MAT = 0x1d1c1b;
-const ORANGE = 0xc85a1c, TIN = 0xa9adb0, OLIVE = 0x4a5236, WATER = 0x2464a4, RED = 0xa82a1e, STRAP = 0xd8a024;
+const ORANGE = 0x9c4a22, TIN = 0x8f9294, OLIVE = 0x4a5038, WATER = 0x2b4d74, RED = 0x86281e, STRAP = 0x8f7434;
 /** the five colours of prayer flags, in their order */
-const FLAGS = [0x2f5fa8, 0xe8e4d8, 0xb8322a, 0x3f8a4a, 0xd9a62e];
+const FLAGS = [0x3f5f8a, 0xd2ccbc, 0x96382e, 0x4f7a55, 0xb8923a];
 
 /** what moves, besides the wheels */
 export interface PickupParts {
@@ -148,24 +162,31 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   const cab: Put = (g, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { P.add(m.cab, own(g, color), x, y, z, rx, ry, rz); };
   const arch = (za: number) => span(A0, PI - A0, 20).map((a) => za - AR * Math.cos(a));
   const turn = (a: number, b: number, n = 6) => span(a, b, n).slice(1);
+  /** a gap between two panels, on both sides of it */
+  const slot = (f: Face, path: P2[], w: number, from: P3, twice = true, off = 0.0022) => { const [s, l] = seam(f, path, w, from, off); if (twice) { two(m.gap, s); two(m.paint, l); } else { P.add(m.gap, s); P.add(m.paint, l); } };
+  const fine = (path: P2[], step = 0.024) => path.flatMap((p, i): P2[] => { const q = path[i + 1]; return q ? span(0, 1, Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / step))).slice(0, -1).map((t): P2 => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)]) : [p]; });
 
   // --- the cab's lower half and the wings; its back; the bonnet; the roof
-  const UP = [0, 0.05, 0.14, 0.3, 0.48, 0.64, 0.78, 0.9, 1];
-  two(m.paint, sheet(skirt, [ZT, -0.5, BP, 0.3, 0.7, 0.9, ...arch(AXLES[0]), ZC, ...turn(ZC, ZC + 1, 8), ...turn(ZC + 1, ZC + 2, 5)], UP, IN));
+  // (rows close together at the two pressed lines)
+  const UP = [0, 0.05, 0.14, 0.22, 0.29, 0.33, 0.365, 0.374, 0.383, 0.41, 0.46, 0.55, 0.68, 0.82, 1, 1.2, 1.34, 1.42, 1.455, 1.466, 1.477, 1.5, 1.56, 1.63, 1.7, 1.78, 1.86, 1.93, 1.975, 2];
+  two(m.paint, sheet(skirt, [ZT, -0.8, -0.7, -0.6, -0.45, BP, 0.3, 0.6, 0.7, 0.8, 0.9, ...arch(AXLES[0]), ZC, ...turn(ZC, ZC + 1, 8), ...turn(ZC + 1, ZC + 2, 5)], UP, IN));
   two(m.paint, sheet(rear, [...span(0, 1, 5), 2], [BOT, 0.7, 0.95, H0], IN));
   two(m.paint, sheet(rear, span(0, 1, 5), [H0, 1.34, 1.51, H1], IN));
-  two(m.paint, sheet(bonnet, [S0, 1.05, 1.15, 1.35, 1.55, 1.75, 1.93, ZC, ...turn(ZC, ZC + 1, 8), ...[0.03, 0.055, 0.08, 0.105, 0.13, 0.155, 0.18, 0.24, 0.4, 0.6, 0.8, 1].map((j) => ZC + 1 + j)], [0, 0.004, 0.01, 0.018, 0.03, 0.045, 0.065, 0.1, 0.16, 0.25, 0.36, 0.5, 0.65, 0.8, 0.92, 1], IN));
+  two(m.paint, sheet(bonnet, [S0, 1.05, 1.15, 1.25, 1.35, 1.45, 1.55, 1.65, 1.75, 1.84, 1.93, 2, ZC, ...turn(ZC, ZC + 1, 12), ...[0.03, 0.055, 0.08, 0.105, 0.13, 0.155, 0.18, 0.24, 0.4, 0.6, 0.8, 1].map((j) => ZC + 1 + j)], [0, 0.004, 0.01, 0.018, 0.03, 0.045, 0.065, 0.08, 0.1, 0.13, 0.16, 0.25, 0.36, 0.5, 0.65, 0.8, 0.92, 1], IN));
   // (where it opens: along its shoulders and across above the lamps)
-  two(m.trim, pipe([...span(S0 + 0.08, ZC, 9), ...turn(ZC, ZC + 1, 8), ...turn(ZC + 1, ZC + 2, 6)].map((s): P3 => {
-    let a = 0, b = 1; const p = bonnet(s, 0), in0 = within(p[0], p[2]);
-    for (let i = 0; i < 18; i++) { const t = (a + b) / 2, q = bonnet(s, t); if (within(q[0], q[2]) - in0 < 0.07) a = t; else b = t; }
-    const q = bonnet(s, a); return [q[0], q[1] - 0.001, q[2]];
-  }), 0.0045, 60, false, 5));
+  {
+    const at = [...span(S0 + 0.08, ZC, 26), ...turn(ZC, ZC + 1, 12), ...turn(ZC + 1, ZC + 2, 10)].map((s): P2 => {
+      let a = 0, b = 1; const p = bonnet(s, 0), in0 = within(p[0], p[2]);
+      for (let i = 0; i < 18; i++) { const t = (a + b) / 2, q = bonnet(s, t); if (within(q[0], q[2]) - in0 < 0.07) a = t; else b = t; }
+      return [s, a];
+    });
+    slot(bonnet, at, 0.007, IN, true, 0.0035);
+  }
   two(m.paint, sheet(roof, [...span(0, 1, 12), ...span(1, 2, 6).slice(1), ...span(2, 3, 5).slice(1), 3.5, 4], [0, 0.006, 0.02, 0.05, 0.09, 0.13, 0.18, 0.3, 0.55, 0.8, 1], IN));
   two(m.trim, sheet((k, e) => { const p = eaves(k); return [p[0] + 0.002, p[1] + lerp(-0.006, 0.008, e), p[2]]; }, span(1, 2, 8), [0, 1], IN));
 
   // --- the open back: its sides and posts, the liner in it (black, with ribs), boxes over the wheels, a cap along each rail
-  two(m.paint, sheet(skirt, [ZB - 2, ZB - 1.5, ...span(ZB - 1, ZB, 5), ZB + 0.12, -2.25, ...arch(AXLES[1]), BED[0]], UP, IN_B));
+  two(m.paint, sheet(skirt, [ZB - 2, ZB - 1.5, ...span(ZB - 1, ZB, 5), ZB + 0.12, ZB + 0.2, ZB + 0.28, ZB + 0.36, -2.1, ...arch(AXLES[1]), BED[0]], UP, IN_B));
   const long = BED[0] - BED[1], half = (BED[0] + BED[1]) / 2;
   for (const sx of both) {
     P.add(m.trim, box(0.02, RAIL - FLOOR_B, long - 0.004), sx * IN_X, (RAIL + FLOOR_B) / 2, half);
@@ -184,7 +205,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
     const as = span(A0, PI - A0, 24), D = za > 0 ? 0.42 : 0.5, from: P3 = [0.6, 0.45, za];
     const lip = (a: number, r = AR): P2 => [za - r * Math.cos(a), AY + r * Math.sin(a)];
     const edge = (a: number, r: number, off: number): P3 => { const [z, y] = lip(a, r), p = beside(z, y); return [p[0] + off, y, p[2]]; };
-    two(m.trim, sheet((a, t) => { const p = edge(a, AR, OUT); return [lerp(p[0], D, t), p[1], p[2]]; }, as, [0, 0.12, 1], from));
+    two(m.trim, inward(sheet((a, t) => { const p = edge(a, AR - 0.007 * Math.min(t / 0.05, 1), OUT); return [lerp(p[0], D, t), p[1], p[2]]; }, as, [0, 0.05, 0.12, 1], from)));
     two(m.trim, sheet((a, t) => { const [z, y] = lip(a); return [D, lerp(y, BOT - 0.06, t), z]; }, as, [0, 1], [0, 0.6, za]));
     // (round over its outer edge, and so far down into the sheet that no gap shows)
     two(m.trim, sheet((a, t) => edge(a, AR + WIDE * t, OUT * Math.sqrt(1 - Math.max(0, (t - 0.45) / 0.55) ** 2) - 0.004), as, [0, 0.25, 0.45, 0.65, 0.8, 0.9, 0.96, 1], from));
@@ -193,7 +214,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   }
 
   // --- underneath: the frame, the engine's pan, the tank, the exhaust, the back springs, the spare
-  for (const [a, b] of [[ZT - 0.05, AXLES[0] - DZ], [AXLES[0] + DZ, NOSE - 0.08]]) P.add(m.trim, box(1.66, 0.02, b - a), 0, BOT + 0.012, (a + b) / 2);
+  for (const [a, b] of [[ZT - 0.05, AXLES[0] - DZ], [AXLES[0] + DZ, NOSE - 0.08]]) P.add(m.trim, box(a > 0 ? 1.36 : 1.66, 0.02, b - a), 0, BOT + 0.012, (a + b) / 2);
   P.add(m.trim, box(0.86, 0.02, 1.4), 0, BOT, AXLES[0]);
   for (const sx of both) P.add(m.steel, box(0.09, 0.15, 5), sx * 0.43, 0.46, -0.25);
   for (const z of [-0.9, -2, -2.6]) P.add(m.steel, box(0.86, 0.1, 0.09), 0, 0.46, z);
@@ -207,8 +228,8 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
 
   // --- the windows. A panel with a hole in it, the inner skin with the same hole, a rubber seal round it, and the glass
   const loop = (n: number) => [0, 1, 2, 3].flatMap((i) => span(0, 1, n).slice(0, n).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
-  const window = (f: Face, c: P2, h: P2, o: { one?: boolean; n?: number; sq?: number; ts?: number[]; seal?: number }) => {
-    const { one = false, n = 8, sq = 6, ts = [0, 0.3, 0.65, 1], seal = 0.012 } = o, ks = loop(n), inner = raised(f, -WALL, IN);
+  const window = (f: Face, c: P2, h: P2, o: { one?: boolean; n?: number; sq?: number; ts?: number[]; seal?: number; border?: number }) => {
+    const { one = false, n = 8, sq = 11, ts = [0, 0.3, 0.65, 1], seal = 0.007, border = 0.018 } = o, ks = loop(n), inner = raised(f, -WALL, IN);
     const put = (mat: THREE.Material, g: THREE.BufferGeometry) => { if (one) P.add(mat, g); else two(mat, g); };
     const edge = (k: number, g = 1): P2 => { const [p] = around(k, sq); return [c[0] + h[0] * p[0] * g, c[1] + h[1] * p[1] * g]; };
     const at = (k: number, t: number): P2 => { const [, q] = around(k, sq), [a, b] = edge(k); return [lerp(a, 0.5 + 0.5 * q[0], t), lerp(b, 0.5 + 0.5 * q[1], t)]; };
@@ -218,14 +239,16 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
     put(m.trim, pipe(ks.slice(0, -1).map((k) => f(...edge(k))), seal, ks.length * 2, true, 5));
     const pane = raised(f, -0.01, IN);
     put(m.glass, sheet((k, t) => pane(...edge(k, t)), ks, [0, 0.35, 0.7, 1], IN));
+    const over = raised(f, -0.008, IN), inn = (k: number, t: number): P2 => { const [x, y] = edge(k), dx = x - c[0], dy = y - c[1]; return [c[0] + dx * (1 - (border * t) / h[0]), c[1] + dy * (1 - (border * 1.4 * t) / h[1])]; };
+    put(m.gloss, sheet((k, t) => over(...inn(k, t)), ks, [0, 1], IN));
   };
-  window(frontPanel, [0.51, 0.475], [0.44, 0.41], {});
-  window(rearPanel, [0.46, 0.475], [0.41, 0.41], {});
+  window(frontPanel, [0.515, 0.475], [0.455, 0.43], {});
+  window(rearPanel, [0.47, 0.475], [0.425, 0.43], {});
   window(backScreen, [0.5, 0.46], [0.44, 0.36], { one: true, n: 10 });
-  window(screen, [0.5, 0.505], [0.35, 0.45], { one: true, n: 14, sq: 8, ts: [0, 0.12, 0.3, 0.5, 0.7, 0.85, 1], seal: 0.014 });
+  window(screen, [0.5, 0.505], [0.35, 0.45], { one: true, n: 14, sq: 8, ts: [0, 0.12, 0.3, 0.5, 0.7, 0.85, 1], seal: 0.009, border: 0.03 });
   // the black post between the doors; a moulding along the foot of the windows
-  two(m.trim, sheet(raised(body, 0.004, IN), [BP - 0.05, BP, BP + 0.05], span(H0 + 0.005, H1 - 0.012, 5), IN));
-  two(m.trim, pipe(span(ZT - 0.01, S0 - 0.03, 14).map((s) => { const p = body(s, H0); return [p[0], p[1], p[2]]; }), 0.012, 28, false, 6));
+  two(m.gloss, sheet(raised(body, 0.004, IN), [BP - 0.05, BP, BP + 0.05], span(H0 + 0.005, H1 - 0.012, 5), IN));
+  two(m.trim, pipe(span(ZT - 0.01, S0 - 0.03, 14).map((s) => { const p = body(s, H0); return [p[0], p[1], p[2]]; }), 0.009, 28, false, 6));
   // the cowl, two wipers
   {
     const along = [...span(S0 + 0.12, ZC, 6), ...turn(ZC, ZC + 1, 5), ...turn(ZC + 1, ZC + 2, 6)], under = (s: number): P3 => { const p = bonnet(s, 1); return [p[0], p[1] + 0.002, p[2] + 0.01]; };
@@ -240,68 +263,103 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   }
 
   // --- the doors: shut lines, handles; mirrors; the filler; side lamps; a step along each side
-  const cut = (path: P2[]) => line(body, path.flatMap((p, i): P2[] => { const q = path[i + 1]; return q ? span(0, 1, Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.1))).slice(0, -1).map((t): P2 => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)]) : [p]; }), 0.011, 0.002, IN);
-  two(m.trim, cut([[0.93, H0 - 0.012], [0.94, 1.02], [0.93, 0.8], [0.885, 0.66], [0.8, 0.585], [0.7, 0.56], [0.3, 0.555], [BP, 0.555], [-0.6, 0.555], [-0.72, 0.565], [-0.8, 0.61], [-0.835, 0.7], [-0.845, 0.95], [-0.845, H0 - 0.012]]));
-  two(m.trim, cut([[BP, 0.555], [BP, 0.85], [BP, H0 - 0.01]]));
+  const cut = (path: P2[]) => slot(body, fine(path), 0.0075, IN);
+  cut([[0.93, H0 - 0.012], [0.94, 1.02], [0.935, 0.8], [0.925, 0.66], [0.9, 0.59], [0.85, 0.562], [0.3, 0.555], [BP, 0.555], [-0.6, 0.555], [-0.72, 0.565], [-0.8, 0.61], [-0.835, 0.7], [-0.845, 0.95], [-0.845, H0 - 0.012]]);
+  cut([[BP, 0.555], [BP, 0.85], [BP, H0 - 0.01]]);
   for (const z of [BP + 0.15, -0.7]) {
-    two(m.trim, pad(body, [z, 1.075], [0.085, 0.03], 0.003, 5, IN));
-    two(m.chrome, rb(0.02, 0.026, 0.14, 0.01).translate(body(z, 1.08)[0] + 0.02, 1.08, z));
+    // (a hollow for the fingers, and over it the handle, thicker at its foot)
+    two(m.gloss, pad(body, [z, 1.082], [0.07, 0.027], 0.003, 4, IN));
+    two(m.trim, rb(0.018, 0.03, 0.185, 0.009, 3).translate(body(z, 1.085)[0] + 0.028, 1.085, z));
+    for (const e of [-0.075, 0.075]) two(m.trim, rb(0.034, 0.028, 0.03, 0.008).translate(body(z, 1.085)[0] + 0.014, 1.085, z + e));
   }
-  two(m.trim, straight([0.86, 1.2, 0.83], [1, 1.245, 0.8], 0.018, 7));
-  two(m.paint, rb(0.2, 0.155, 0.09, 0.04, 3).rotateY(-0.1).translate(1.035, 1.27, 0.81));
-  two(m.trim, rb(0.19, 0.145, 0.03, 0.012).rotateY(-0.1).translate(1.031, 1.27, 0.768));
-  two(m.chrome, rb(0.168, 0.124, 0.006, 0.002).rotateY(-0.1).translate(1.029, 1.27, 0.752));
-  two(m.amber, rb(0.05, 0.016, 0.012, 0.005).rotateY(-0.5).translate(1.105, 1.27, 0.84));
-  P.add(m.paint, pad(body, [-2.33, 0.925], [0.075, 0.075], 0.005, 5, IN_B));
-  P.add(m.trim, line(body, span(0, 4, 32).map((k): P2 => { const [p] = around(k, 5); return [-2.33 + 0.077 * p[0], 0.925 + 0.077 * p[1]]; }), 0.008, 0.006, IN_B));
+  // (the mirrors: a black shell, blunt to the wind, its glass behind)
+  two(m.trim, straight([0.86, 1.195, 0.83], [0.985, 1.225, 0.815], 0.021, 8));
+  two(m.trim, loft([[0.755, 1.032, 1.272, 0.1, 0.078, 0.074, 4.5], [0.772, 1.032, 1.272, 0.104, 0.082, 0.077, 4.5], [0.83, 1.03, 1.27, 0.101, 0.079, 0.073, 4], [0.862, 1.024, 1.266, 0.088, 0.064, 0.058, 3.4], [0.878, 1.016, 1.262, 0.055, 0.036, 0.034, 3]], 28, 3));
+  two(m.gloss, rb(0.19, 0.14, 0.006, 0.002).translate(1.032, 1.274, 0.754));
+  two(m.chrome, rb(0.172, 0.124, 0.006, 0.002).translate(1.032, 1.274, 0.7515));
+  two(m.amber, rb(0.045, 0.01, 0.012, 0.004).rotateY(-0.75).translate(1.098, 1.258, 0.853));
+  slot(body, span(0, 4, 40).map((k): P2 => { const [p] = around(k, 5); return [-2.33 + 0.077 * p[0], 0.86 + 0.077 * p[1]]; }), 0.005, IN_B, false);
+  // (what it is, on both sides of the back)
+  for (const sx of both) {
+    const f = raised(body, 0.003, IN_B), g = sheet((a, b) => f(-2.33 + (a - 0.5) * 0.27, 1.1 + (b - 0.5) * 0.085), span(0, 1, 6), span(0, 1, 5), IN_B), uv = new Float32Array(42 * 2);
+    for (let i = 0; i < 42; i++) { const a = (i % 7) / 6; uv[2 * i] = sx > 0 ? 1 - a : a; uv[2 * i + 1] = Math.floor(i / 7) / 5; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    P.add(m.decal, sx > 0 ? g : mirrored(g));
+  }
+  // (a thin aerial on the wing)
+  P.add(m.trim, cyl(0.009, 0.013, 0.03, 10), 0.74, 1.2, 1.08);
+  P.add(m.trim, straight([0.74, 1.2, 1.08], [0.75, 1.86, 0.86], 0.0028, 5));
   two(m.trim, rb(0.17, 0.045, 1.86, 0.018).translate(0.94, 0.43, 0.02));
   for (const x of [0.89, 0.93, 0.97]) two(m.steel, box(0.016, 0.006, 1.6).translate(x, 0.455, 0.02));
   for (const z of [-0.7, 0, 0.7]) two(m.steel, straight([0.92, 0.42, z], [0.5, 0.46, z], 0.016, 6));
-  // (what it is, on both sides of the back, to be read from the left to the right on each)
-  for (const sx of both) for (const path of fourByFour()) {
-    const g = line(body, path.map(([u, v]): P2 => [-2.33 - sx * (u - 0.5) * 0.26, 1.105 + v * 0.05]), 0.011, 0.003, IN_B);
-    P.add(m.chrome, sx > 0 ? g : mirrored(g));
-  }
 
   // --- the nose: a dark grille between lamps that run round the corners; the bumper, painted above and black below
-  P.add(m.trim, pad(nose, [0, 0.925], [0.41, 0.09], 0.004, 7, IN));
-  for (const y of [0.88, 0.925, 0.97]) P.add(y === 0.925 ? m.rim : m.steel, pipe(span(-0.385, 0.385, 8).map((x) => { const p = nose(x, y); return [p[0], p[1], p[2] + 0.014]; }), y === 0.925 ? 0.015 : 0.009, 16, false, 6));
-  P.add(m.rim, pipe(ROUND.slice(0, -1).map((k) => { const [p] = around(k, 7), q = nose(0.41 * p[0], 0.925 + 0.09 * p[1]); return [q[0], q[1], q[2] + 0.007]; }), 0.011, 70, true, 6));
   {
-    const L0 = ZC + 0.34, L1 = ZC + 1.25;
+    const c: P2 = [0, 0.92], h: P2 = [0.425, 0.094], wide = (y: number) => 1 + 0.04 * y;
+    P.add(m.net, planar(pad((x, y) => nose(x * wide((y - c[1]) / h[1]), y), c, h, 0.004, 9, IN), 7));
+    // (three bars across, each with a sharp upper edge, and a frame round it all)
+    for (const [y, r0, r1] of [[0.965, 0.0105, 0.026], [0.92, 0.0145, 0.032], [0.875, 0.0105, 0.026]]) {
+      const sec: P2[] = [[-r0, 0], [-r0, r1 * 0.75], [-r0 * 0.4, r1], [r0 * 0.75, r1 * 0.94], [r0, r1 * 0.6], [r0, 0]];
+      P.add(y === 0.92 ? m.gun : m.gloss, solid(sheet((x, k) => { const [dy, d] = along(sec, k), p = nose(x, y + dy); return [x, y + dy, p[2] + 0.002 + d]; }, span(-0.415, 0.415, 10), rows(5), [0, y, 0])));
+    }
+    P.add(m.gun, frame(nose, c, h, [[0.02, 0], [0.018, 0.022], [0.012, 0.03], [0.001, 0.028], [-0.004, 0.02], [-0.004, 0]], IN, 9, wide));
+  }
+  {
+    const L0 = ZC + 0.34, L1 = ZC + 1.22;
     /** a from the wing (0) to the grille (1), b up */
-    const at = (a: number, b: number): P2 => [lerp(L0, L1, a), lerp(lerp(0.935, 0.845, smoothstep(a, 0, 0.7)), lerp(1.005, 1.0, a), b)];
-    const lamp: Face = (a, b) => body(...at(a, b)), side = (a: number, b: number) => Math.min(1, Math.min(a, 1 - a) / 0.06, Math.min(b, 1 - b) / 0.16), as = [0, 0.03, 0.06, ...span(0.12, 0.88, 14), 0.94, 0.97, 1], bs = [0, 0.08, 0.16, 0.5, 0.84, 0.92, 1];
-    two(m.trim, sheet(puffed(lamp, (a, b) => 0.006 * side(a, b) - 0.002, IN), as, bs, IN));
-    two(m.lens, sheet(puffed(lamp, (a, b) => 0.03 * Math.sqrt(side(a, b)) - 0.002, IN), as, bs, IN));
-    two(m.chrome, sheet(puffed(lamp, () => 0.009, IN), span(0.1, 0.9, 12), [0.16, 0.24], IN));
-    two(m.lamp, pipe(span(0.08, 0.94, 14).map((a) => raised(lamp, 0.012, IN)(a, 0.2)), 0.006, 28, false, 5));
-    const ring = (p: P2[], n = 24) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), n).rotateX(PI / 2);
-    for (const [a, r] of [[0.6, 0.046], [0.82, 0.036]]) {
-      const [x, y, z] = lamp(a, 0.56), k = r / 0.046;
+    const at = (a: number, b: number): P2 => [lerp(L0, L1, a), lerp(lerp(0.94, 0.842, smoothstep(a, 0, 0.7)), lerp(1.0, 1.006, a), b)];
+    const lamp: Face = (a, b) => body(...at(a, b)), side = (a: number, b: number) => Math.min(1, Math.min(a, 1 - a) / 0.045, Math.min(b, 1 - b) / 0.12), as = [0, 0.022, 0.045, ...span(0.12, 0.88, 14), 0.955, 0.978, 1], bs = [0, 0.06, 0.12, 0.5, 0.88, 0.94, 1];
+    two(m.gloss, sheet(puffed(lamp, (a, b) => 0.007 * side(a, b) - 0.002, IN), as, bs, IN));
+    two(m.lens, sheet(puffed(lamp, (a, b) => 0.032 * Math.sqrt(side(a, b)) - 0.002, IN), as, bs, IN));
+    // (inside: a lip of dull metal under the lamps, the strip of light along it and up its inner end, and two lamps with a thick
+    // glass each: dark by day)
+    two(m.gun, sheet(puffed(lamp, (_a, b) => 0.008 + 0.012 * smoothstep(0.3 - b, 0, 0.12), IN), span(0.07, 0.95, 14), [0.12, 0.18, 0.24, 0.3], IN));
+    two(m.strip, pipe([...span(0.08, 0.93, 14).map((a) => raised(lamp, 0.0205, IN)(a, 0.16)), raised(lamp, 0.02, IN)(0.952, 0.24), raised(lamp, 0.019, IN)(0.955, 0.75)], 0.0045, 40, false, 5));
+    for (const [a, k] of [[0.52, 1], [0.8, 0.94]]) {
+      const [x, y, z] = lamp(a, 0.61), n = raised(lamp, 1, IN)(a, 0.61), turnY = Math.atan2(n[0] - x, n[2] - z) * 0.55;
       for (const sx of both) {
-        P.add(m.chrome, ring([[0.056 * k, 0], [0.05 * k, 0.014], [0.044 * k, 0.012], [0.04 * k, 0.002]]), sx * x, y, z + 0.004);
-        P.add(m.lamp, new THREE.CircleGeometry(0.041 * k, 20), sx * x, y, z + 0.012);
+        const put = (mat: THREE.Material, g: THREE.BufferGeometry, d: number) => P.add(mat, g, sx * (x + Math.sin(turnY) * d), y, z + Math.cos(turnY) * d, 0, sx * turnY);
+        put(m.gun, ring([[0.05 * k, 0], [0.05 * k, 0.012], [0.046 * k, 0.016], [0.041 * k, 0.014], [0.036 * k, 0.004]]), 0.004);
+        put(m.lamp, new THREE.CircleGeometry(0.037 * k, 22), 0.009);
+        put(m.lens, dome(0.036 * k, 0.013), 0.009);
       }
     }
-    two(m.amber, sheet(puffed(lamp, () => 0.012, IN), span(0.07, 0.24, 5), [0.36, 0.74], IN));
+    two(m.amber, sheet(puffed(lamp, () => 0.012, IN), span(0.07, 0.19, 4), [0.45, 0.8], IN));
   }
   const ENDS = [0, 0.008, 0.02, 0.04, 0.06], S1 = ZC + 0.02;
   const bumper = (mat: THREE.Material, f: Face, s0: number) => two(mat, solid(sheet(f, ROUND, [...ENDS.map((d) => s0 + d), ...span(s0 + 0.16, ZC + 1, 7), ...turn(ZC + 1, ZC + 2, 4)], [0, 0.55, 0])));
   bumper(m.paint, bar(0.735, 0.085, 0.055, 0.038, S1), S1);
   bumper(m.trim, bar(0.55, 0.11, 0.06, 0.03, S1), S1);
-  // (the air intake, the plate, the fog lamps, a silver plate below, two red hooks to be pulled out by)
-  P.add(m.trim, rb(0.92, 0.075, 0.04, 0.02), 0, 0.655, 2.47);
-  P.add(m.trim, rb(0.54, 0.135, 0.02, 0.006), 0, 0.715, 2.5);
-  P.add(m.plate, new THREE.PlaneGeometry(0.5, 0.11), 0, 0.715, 2.5115);
-  P.add(m.rim, rb(0.86, 0.02, 0.4, 0.008), 0, 0.425, 2.24, -0.14);
-  for (const sx of both) {
-    const [x, , z] = body(ZC + 0.88, 0.57);
-    P.add(m.rim, rb(0.24, 0.12, 0.05, 0.022), sx * x, 0.565, z + 0.08, 0, sx * 0.3);
-    P.add(m.trim, rb(0.215, 0.096, 0.05, 0.018), sx * x, 0.565, z + 0.085, 0, sx * 0.3);
-    P.add(m.chrome, new THREE.TorusGeometry(0.039, 0.005, 6, 22), sx * x, 0.565, z + 0.11, 0, sx * 0.3);
-    P.add(m.lamp, new THREE.CircleGeometry(0.037, 18), sx * x, 0.565, z + 0.1125, 0, sx * 0.3);
-    P.add(m.load, own(new THREE.TorusGeometry(0.034, 0.011, 6, 16), RED), sx * 0.4, 0.475, 2.45, 0, PI / 2);
+  // (its middle: the lower half of the grille, black, with the plate on it)
+  {
+    const low: Face = (x, y) => { const p = nose(x, y); return [x, y, p[2] + 0.097]; }, c: P2 = [0, 0.7], h: P2 = [0.5, 0.088], wide = (y: number) => 1 - 0.1 * y;
+    P.add(m.net, planar(pad((x, y) => low(x * wide((y - c[1]) / h[1]), y), c, h, 0.004, 9, IN), 7));
+    P.add(m.trim, frame(low, c, h, [[0.03, 0], [0.028, 0.012], [0.018, 0.024], [0.002, 0.022], [-0.004, 0.012], [-0.004, 0]], IN, 9, wide));
+    for (const y of [0.655, 0.745]) P.add(m.trim, solid(sheet((x, k) => { const [dy, d] = along([[-0.009, 0], [-0.007, 0.018], [0.006, 0.02], [0.009, 0]], k), p = low(x, y + dy); return [x, y + dy, p[2] + d]; }, span(-0.5, 0.5, 8), rows(3), [0, y, 0])));
+  }
+  P.add(m.trim, rb(0.53, 0.13, 0.024, 0.006), 0, 0.7, 2.53);
+  P.add(m.plate, new THREE.PlaneGeometry(0.5, 0.11), 0, 0.7, 2.5425);
+  // (below it a plate of dull metal that takes the stones, with slots in it, and one hook to be pulled out by)
+  {
+    const skid: Face = (x, t) => { const y = lerp(0.612, 0.425, t), w = lerp(0.44, 0.33, t); return [x * w, y, nose(x * w, 0.6)[2] + 0.1 - 0.07 * Math.max(0, t - 0.8)]; };
+    P.add(m.alloy, sheet(skid, [-1, -0.985, -0.6, 0, 0.6, 0.985, 1], [0, 0.03, 0.4, 0.78, 0.82, 1], IN));
+    P.add(m.alloy, rb(0.7, 0.012, 0.42, 0.005), 0, 0.422, 2.24, -0.1);
+    for (const x of [-0.5, -0.17, 0.17, 0.5]) P.add(m.gap, pad(raised(skid, 0.002, IN), [x, 0.4], [0.11, 0.09], 0.001, 5, IN));
+    P.add(m.steel, new THREE.TorusGeometry(0.03, 0.01, 7, 18), 0.4, 0.44, 2.45, 0, PI / 2);
+  }
+  // (the fog lamps, deep in a black hollow at each corner)
+  {
+    const off = raised(body, 0.09, IN), c: P2 = [ZC + 0.84, 0.59], h: P2 = [0.23, 0.058];
+    two(m.gloss, pad(off, c, h, 0.003, 7, IN));
+    two(m.trim, frame(off, c, h, [[0.03, 0], [0.024, 0.012], [0.004, 0.018], [-0.006, 0.004]], IN, 7));
+    const [x, y, z] = off(ZC + 0.82, 0.59);
+    for (const sx of both) {
+      const put = (mat: THREE.Material, g: THREE.BufferGeometry, d: number) => P.add(mat, g, sx * (x + 0.45 * d), y, z + 0.89 * d, 0, sx * 0.42);
+      put(m.trim, ring([[0.044, 0], [0.042, 0.018], [0.036, 0.021], [0.034, 0.019]]), 0.002);
+      put(m.gun, bowl(0.035, 0.014, 0.018), 0.018);
+      put(m.lamp, new THREE.CircleGeometry(0.019, 14), 0.0075);
+      put(m.lens, dome(0.035, 0.007), 0.019);
+    }
   }
 
   // --- the tail: lamps round the corners, a bumper you can step on with the plate in it
@@ -310,24 +368,26 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
     const side = (a: number, b: number) => Math.sqrt(Math.min(1, Math.min(a, 1 - a) / 0.05, Math.min(b, 1 - b) / 0.06)), g = (off: number) => puffed(f, (a, b) => off * side(a, b) - 0.002, IN_B);
     const as = [0, 0.012, 0.028, 0.05, ...span(0.12, 0.5, 6), 0.7, 0.9, 0.95, 0.975, 1];
     two(m.trim, sheet(g(0.012), as, [0, 0.02, 0.06, 0.94, 0.98, 1], IN_B));
-    // (a red band down the outside and over the top; the turn lamp and the white one in the middle)
-    const glow = (mat: THREE.Material, a0: number, a1: number, b0: number, b1: number) => two(mat, sheet(puffed(f, (a, b) => 0.02 * Math.sqrt(Math.min(1, Math.min(a - a0, a1 - a) / 0.03 + 0.1, Math.min(b - b0, b1 - b) / 0.04 + 0.1)), IN_B), [a0, a0 + 0.012, ...span(a0 + 0.03, a1 - 0.03, 8), a1 - 0.012, a1], [b0, b0 + 0.015, b0 + 0.04, b1 - 0.04, b1 - 0.015, b1], IN_B));
-    glow(m.tail, 0.05, 0.94, 0.66, 0.95);
-    glow(m.tail, 0.05, 0.94, 0.05, 0.22);
-    glow(m.amber, 0.05, 0.94, 0.45, 0.63);
-    glow(m.rev, 0.05, 0.94, 0.25, 0.42);
+    // (red above and below, between them the turn lamp at the corner and the white one beside it; one clear glass over all)
+    const glow = (mat: THREE.Material, a0: number, a1: number, b0: number, b1: number) => two(mat, sheet(puffed(f, (a, b) => 0.004 + 0.012 * Math.sqrt(Math.min(1, Math.min(a - a0, a1 - a) / 0.02 + 0.1, Math.min(b - b0, b1 - b) / 0.025 + 0.1)), IN_B), [a0, a0 + 0.01, a0 + 0.02, ...span(a0 + 0.06, a1 - 0.06, 7), a1 - 0.02, a1 - 0.01, a1], [b0, b0 + 0.012, b0 + 0.025, (b0 + b1) / 2, b1 - 0.025, b1 - 0.012, b1], IN_B));
+    glow(m.tail, 0.05, 0.95, 0.6, 0.95);
+    glow(m.tail, 0.05, 0.95, 0.05, 0.33);
+    glow(m.amber, 0.05, 0.47, 0.365, 0.565);
+    glow(m.rev, 0.51, 0.95, 0.365, 0.565);
+    two(m.lens, sheet(g(0.024), as, [0, 0.02, 0.06, 0.94, 0.98, 1], IN_B));
   }
-  P.add(m.rim, rb(1.5, 0.05, 0.13, 0.02), 0, 0.625, -2.785);
+  P.add(m.trim, rb(1.5, 0.05, 0.13, 0.014), 0, 0.625, -2.785);
   P.add(m.trim, rb(1.1, 0.012, 0.09, 0.004), 0, 0.652, -2.79);
   P.add(m.trim, rb(1.3, 0.13, 0.1, 0.03), 0, 0.54, -2.78);
-  for (const sx of both) P.add(m.rim, rb(0.3, 0.17, 0.14, 0.05, 3), sx * 0.74, 0.56, -2.775, 0, sx * 0.1);
+  for (const sx of both) P.add(m.trim, rb(0.3, 0.165, 0.14, 0.03, 3), sx * 0.74, 0.56, -2.775, 0, sx * 0.1);
+  P.add(m.gun, rb(1.1, 0.02, 0.012, 0.005), 0, 0.625, -2.853);
   P.add(m.trim, rb(0.54, 0.128, 0.02, 0.006), 0, 0.54, -2.83);
   P.add(m.plate, new THREE.PlaneGeometry(0.5, 0.11), 0, 0.54, -2.8415, 0, PI);
   P.add(m.trim, box(1.42, 0.17, 0.02), 0, 0.68, BED[1] + 0.03);
 
   // --- on top: two rails along the roof; the hoop behind the cab, its stays, and prayer flags along it
   for (const sx of both) {
-    P.add(m.rim, pipe([[sx * 0.6, 1.735, 0.16], [sx * 0.602, 1.79, 0.08], [sx * 0.605, 1.805, -0.1], [sx * 0.605, 1.805, -0.5], [sx * 0.602, 1.785, -0.68], [sx * 0.6, 1.725, -0.76]], 0.015, 34, false, 7));
+    P.add(m.trim, pipe([[sx * 0.6, 1.735, 0.16], [sx * 0.602, 1.79, 0.08], [sx * 0.605, 1.805, -0.1], [sx * 0.605, 1.805, -0.5], [sx * 0.602, 1.785, -0.68], [sx * 0.6, 1.725, -0.76]], 0.015, 34, false, 7));
   }
   const ZR = BED[0] - 0.17;
   P.add(m.trim, pipe([[0.8, RAIL + 0.01, ZR], [0.79, 1.4, ZR], [0.755, 1.6, ZR], [0.68, 1.715, ZR], [0.5, 1.75, ZR], [0, 1.755, ZR], [-0.5, 1.75, ZR], [-0.68, 1.715, ZR], [-0.755, 1.6, ZR], [-0.79, 1.4, ZR], [-0.8, RAIL + 0.01, ZR]], 0.034, 70, false, 9));
@@ -343,7 +403,8 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   for (let k = 0; k < 12; k++) {
     const [x, y, z] = hang((k + 0.5) / 12);
     // (a little blown back, each its own way)
-    load(sheet((a, b) => [x + a * 0.046, y - b * 0.125, z - 0.035 * b * b - 0.012 * b * Math.sin(a * 2.2 + k * 1.7)], [-1, -0.3, 0.3, 1], [0, 0.35, 0.7, 1], [x, y, 0]), FLAGS[k % 5]);
+    const blow = 0.03 + 0.04 * Math.abs(Math.sin(k * 2.7)), lift = 0.016 * Math.sin(k * 1.9);
+    load(sheet((a, b) => [x + a * (0.047 - 0.007 * b * (1 + Math.sin(k * 3.1))) + lift * b, y - 0.005 * (1 - a * a) - b * (0.122 - blow * 0.35 * b), z - blow * b * b - 0.011 * b * Math.sin(a * 3 + k * 1.7 + b * 2)], span(-1, 1, 7), span(0, 1, 6), [x, y, 0]), FLAGS[k % 5]);
   }
 
   gear(load);
@@ -365,8 +426,8 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   G.add(m.trim, rb(gw * 2 + 0.004, 0.026, 0.062, 0.01), 0, gh + 0.006, 0);
   G.add(m.trim, rb(gw * 2 - 0.05, gh - 0.05, 0.012, 0.005), 0, gh / 2, 0.026);
   for (const y of [0.1, 0.2, 0.3]) G.add(m.trim, rb(gw * 2 - 0.12, 0.03, 0.012, 0.005), 0, y, 0.034);
-  G.add(m.trim, rb(0.2, 0.05, 0.014, 0.006), 0, gh - 0.072, -0.034);
-  G.add(m.chrome, rb(0.16, 0.022, 0.014, 0.005), 0, gh - 0.066, -0.042);
+  G.add(m.gloss, rb(0.22, 0.055, 0.014, 0.006), 0, gh - 0.072, -0.03);
+  G.add(m.trim, rb(0.19, 0.026, 0.02, 0.008), 0, gh - 0.062, -0.04);
   G.build(gate);
   gate.position.set(...HINGE);
   castAsOne(gate);
@@ -400,12 +461,6 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
 export const HINGE: P3 = [0, 0.745, -2.692];
 
 type Put = (g: THREE.BufferGeometry, color: number, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number) => void;
-
-/** "4x4" as strokes: across 0..1, up -1..1 */
-function fourByFour(): P2[][] {
-  const four = (x: number): P2[][] => [[[x + 0.2, 1], [x, -0.35], [x + 0.29, -0.35]], [[x + 0.2, 0.25], [x + 0.2, -1]]];
-  return [...four(0), [[0.4, 0.35], [0.6, -0.85]], [[0.4, -0.85], [0.6, 0.35]], ...four(0.71)];
-}
 
 // --- what lies in the back ------------------------------------------------------------------------------------
 function gear(load: Put) {
@@ -487,23 +542,23 @@ function inside(P: Parts, m: PickupMats, cab: Put) {
   P.add(m.dash, straight([-0.4, 1.12, 0.6], [-0.4, 1.02, 0.86], 0.04, 12));
   P.add(m.dash, straight([-0.4, 1.1, 0.63], [-0.57, 1.125, 0.6], 0.008, 6));
   P.add(m.dash, straight([-0.4, 1.1, 0.63], [-0.23, 1.125, 0.6], 0.008, 6));
-  for (const x of [-0.74, 0.74]) P.add(m.rim, new THREE.TorusGeometry(0.046, 0.006, 6, 22), x, 1.09, 0.735);
+  for (const x of [-0.74, 0.74]) P.add(m.alloy, new THREE.TorusGeometry(0.046, 0.006, 6, 22), x, 1.09, 0.735);
   for (const x of [-0.74, 0.74]) for (const y of [-0.02, 0, 0.02]) P.add(m.steel, box(0.075, 0.004, 0.012), x, 1.09 + y, 0.735);
-  P.add(m.rim, rb(0.285, 0.17, 0.02, 0.014), 0, 1.075, 0.737, 0.08);
+  P.add(m.alloy, rb(0.285, 0.17, 0.02, 0.014), 0, 1.075, 0.737, 0.08);
   P.add(m.steel, rb(0.265, 0.15, 0.02, 0.01), 0, 1.075, 0.731, 0.08);
-  for (const x of [-0.085, 0, 0.085]) P.add(m.rim, cyl(0.022, 0.024, 0.03, 18), x, 0.945, 0.735, PI / 2);
+  for (const x of [-0.085, 0, 0.085]) P.add(m.alloy, cyl(0.022, 0.024, 0.03, 18), x, 0.945, 0.735, PI / 2);
   P.add(m.trim, rb(0.4, 0.008, 0.012, 0.004), 0.47, 1.0, 0.738);
-  P.add(m.rim, rb(0.1, 0.012, 0.012, 0.004), 0.47, 0.965, 0.742);
+  P.add(m.alloy, rb(0.1, 0.012, 0.012, 0.004), 0.47, 0.965, 0.742);
   P.add(m.dash, pipe([[0.3, 1.1, 0.745], [0.32, 1.105, 0.71], [0.62, 1.105, 0.71], [0.64, 1.1, 0.745]], 0.012, 20, false, 7));
   // between the seats: the gear lever and the short one for the four wheels, an arm rest, two steel cups
   P.add(m.dash, rb(0.24, 0.2, 0.9, 0.04, 3), 0, 0.7, 0.36);
   P.add(m.dash, rb(0.22, 0.12, 0.36, 0.05, 3), 0, 0.84, 0.0);
   for (const [x, z, h] of [[-0.035, 0.5, 0.17], [0.05, 0.42, 0.1]]) {
     P.add(m.dash, new THREE.ConeGeometry(0.045, 0.06, 14), x, 0.82, z);
-    P.add(m.rim, straight([x, 0.82, z], [x, 0.82 + h, z - 0.02], 0.007, 6));
+    P.add(m.alloy, straight([x, 0.82, z], [x, 0.82 + h, z - 0.02], 0.007, 6));
     P.add(m.dash, new THREE.SphereGeometry(0.024, 12, 8), x, 0.83 + h, z - 0.021);
   }
-  for (const x of [-0.045, 0.045]) P.add(m.rim, cyl(0.034, 0.028, 0.07, 16), x, 0.82, 0.27);
+  for (const x of [-0.045, 0.045]) P.add(m.alloy, cyl(0.034, 0.028, 0.07, 16), x, 0.82, 0.27);
   // the walls below the windows, arm rests, pockets; the pillars; the seats: cushion, back, head rest, and the bench behind
   for (const sx of both) {
     cab(pipe(span(H0 - 0.02, H1, 6).map((y): P3 => [sx * (body(pillar(y), y)[0] - 0.05), y, pillar(y) - 0.03]), 0.024, 16, false, 7), GREY);
@@ -517,7 +572,7 @@ function inside(P: Parts, m: PickupMats, cab: Put) {
     for (const z of [0.38, -0.45]) {
       cab(rb(0.075, 0.05, 0.46, 0.02), 0x3a3835, sx * 0.825, 0.99, z);
       cab(rb(0.012, 0.16, 0.42, 0.005), SEAM, sx * 0.85, 1.085, z);
-      P.add(m.rim, rb(0.012, 0.022, 0.09, 0.005), sx * 0.838, 1.1, z + 0.1);
+      P.add(m.alloy, rb(0.012, 0.022, 0.09, 0.005), sx * 0.838, 1.1, z + 0.1);
     }
     cab(rb(0.32, 0.018, 0.14, 0.008), CEIL, sx * 0.38, 1.675, 0.36, 0.42);
     cab(rb(0.46, 0.2, 0.46, 0.03), MAT, sx * 0.4, 0.66, 0.04);
@@ -548,29 +603,11 @@ function inside(P: Parts, m: PickupMats, cab: Put) {
 }
 
 // --- a wheel ------------------------------------------------------------------------------------------------------------
-/** a tyre for loose ground, its blocks cut into it, on a light metal wheel of six double spokes; side: which way is out */
+/** a tyre for loose ground on a cast wheel of six double spokes; side: which way is out */
 export function buildWheel(parent: THREE.Object3D, side: number, m: PickupMats) {
-  const Q = new Parts(), turned = (p: P2[], n = 40) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), n).rotateZ(-side * (PI / 2));
-  const tyre = new THREE.LatheGeometry([[0.236, -0.105], [0.25, -0.122], [0.31, -0.132], [0.35, -0.13], [0.374, -0.12], [0.387, -0.103], [TYRE, -0.08], [TYRE, -0.03], [TYRE, 0.03], [TYRE, 0.08], [0.387, 0.103], [0.374, 0.12], [0.35, 0.13], [0.31, 0.132], [0.25, 0.122], [0.236, 0.105]].map(([r, y]) => new THREE.Vector2(r, y)), 128), p = tyre.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
-    if (r < 0.365) continue;
-    // (blocks, set half a step apart on either side)
-    const h = (((Math.atan2(z, x) / (2 * PI)) * 26 + (y > 0 ? 0.5 : 0)) % 1 + 1) % 1, edge = Math.abs(y) > 0.09;
-    if (h > (edge ? 0.6 : 0.72)) p.setXYZ(i, x * (edge ? 0.982 : 0.968), y, z * (edge ? 0.982 : 0.968));
-  }
-  tyre.computeVertexNormals();
-  Q.add(m.tyre, tyre.rotateZ(PI / 2));
-  Q.add(m.rim, turned([[0.236, -0.1], [0.222, -0.09], [0.214, -0.05], [0.214, 0.05], [0.224, 0.092], [0.238, 0.104], [0.244, 0.112], [0.23, 0.112], [0.216, 0.098], [0.206, 0.06]]));
-  Q.add(m.trim, cyl(0.212, 0.212, 0.012, 36), side * 0.03, 0, 0, 0, 0, PI / 2);
-  Q.add(m.steel, cyl(0.15, 0.15, 0.02, 30), side * 0.045, 0, 0, 0, 0, PI / 2);
-  for (let k = 0; k < 6; k++) for (const s of [-1, 1]) {
-    // (each a little off to its side at the rim, and dished in to the hub)
-    const a = (k / 6) * 2 * PI + s * 0.13, b = (k / 6) * 2 * PI + s * 0.2, x = side * 0.078;
-    Q.add(m.rim, solid(sheet((q, t) => { const [[c, n]] = around(q, 5), r = lerp(0.05, 0.218, t), w = lerp(a, b, t) + (n * lerp(0.019, 0.0165, t)) / r; return [x + side * (c * 0.016 + 0.014 * t * t), Math.cos(w) * r, Math.sin(w) * r]; }, ROUND, [0, 0.3, 0.6, 0.85, 1], [x, 0, 0])));
-  }
-  Q.add(m.rim, turned([[0.075, 0.06], [0.074, 0.088], [0.066, 0.096], [0.04, 0.098], [0.038, 0.106], [0.03, 0.11], [0, 0.111]], 24));
-  for (let k = 0; k < 6; k++) { const a = ((k + 0.5) / 6) * 2 * PI; Q.add(m.chrome, cyl(0.011, 0.011, 0.026, 6), side * 0.098, Math.cos(a) * 0.056, Math.sin(a) * 0.056, 0, 0, PI / 2); }
+  const Q = new Parts();
+  tyre(Q, m.tyre, { R: TYRE, half: 0.127, rim: 0.226, blocks: 30 });
+  castWheel(Q, { rim: m.rim, dark: m.hub, steel: m.disc, nut: m.disc, bright: m.bright }, 0.226, 0.127, side);
   Q.build(parent);
   castAsOne(parent);
 }

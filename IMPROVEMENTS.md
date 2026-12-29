@@ -49,6 +49,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 39 | Midnight at the party | Medium | Built (waiting for your look) |
 | 40 | Choosing the highest gear | Medium | Built (waiting for your look) |
 | 41 | A calmer start | Small | Built (waiting for your look) |
+| 42 | A 4x4 pickup that looks real | Large | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1062,6 +1063,28 @@ Speed on the flat with `W` held, in km/h:
 **Speed of the picture:** not measured. Nothing new is drawn.
 
 **Files:** new `src/keylist.ts`. Changes in `index.html`, `src/main.ts`, `src/title.ts`, `src/hud.ts`, `src/display.ts` and `src/gears.ts`.
+
+### 42. A 4x4 pickup that looks real
+
+**Before** (29 December 2026)**:** its size and stance were good, but it looked like a toy. The paint was even and pink where it shone, every part was lit as if it stood alone, the tyres were smooth, the lamps were white discs, and there was bright chrome everywhere.
+
+Made after photos of real double-cab trucks. No brand names or logos.
+
+- [x] **Light and shade:** how much of the sky each place on the body sees is worked out once, when the pickup is made. It is dark in the wheel arches, under the body, in the gaps and in the cab, and nothing shines there.
+- [x] **Paint:** it mirrors the dark road close by, as real paint does, and has a thin film of dust, more of it low down. The red and the olive are deeper.
+- [x] **Wheels:** tyres with separate blocks of rubber and raised letters on the side (their size, no make), dark wheels with a depth, nuts, and brakes behind them. They stand a little flat on the road.
+- [x] **Front:** dark lamps with lenses and a strip of light, a mesh grille, a bumper with a metal plate under it, small fog lamps and a tow hook.
+- [x] **The rest:** black mirrors, handles and rear bumper instead of chrome and red, an aerial, a crease along the side, better tail lamps, and glass that shows what it mirrors.
+
+**The same as before:** size, shape and stance, how it drives, the other vehicles, the camp. In the driver's view one thing is different: the door mirror is black, not red.
+
+**Tested without a browser:**
+- Driven hard from 60 places: all four vehicles do exactly the same as with the old code.
+- Looked at in the game's own picture, next to the old one: from all sides, by day, in the evening and at night, in all seven colours, from the driver's seat and in camp. The tyres touch the road to within 2 mm.
+
+**Speed:** the picture was not measured. The pickup has 250,000 triangles (208,000 before), and takes about half a second longer to make when you pick it.
+
+**Files:** new are `src/finish.ts` (how surfaces look) and `src/realparts.ts` (tyres, wheels, lamps). Changes in `src/pickup.ts`, `src/pickupmodel.ts` and `src/ride.ts`.
 
 ---
 
