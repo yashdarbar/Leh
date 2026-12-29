@@ -50,6 +50,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 40 | Choosing the highest gear | Medium | Built (waiting for your look) |
 | 41 | A calmer start | Small | Built (waiting for your look) |
 | 42 | A 4x4 pickup that looks real | Large | Built (waiting for your look) |
+| 43 | A jeep that looks real | Large | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1085,6 +1086,28 @@ Made after photos of real double-cab trucks. No brand names or logos.
 **Speed:** the picture was not measured. The pickup has 250,000 triangles (208,000 before), and takes about half a second longer to make when you pick it.
 
 **Files:** new are `src/finish.ts` (how surfaces look) and `src/realparts.ts` (tyres, wheels, lamps). Changes in `src/pickup.ts`, `src/pickupmodel.ts` and `src/ride.ts`.
+
+### 43. A jeep that looks real
+
+The same work as step 42, for the jeep, after photos of the old and new jeeps one meets in Ladakh. No brand names or logos.
+
+- [x] **Light, shade, paint, tyres:** as on the pickup.
+- [x] **Front:** round headlamps with a mirror bowl, a bulb and a glass, open grille slots with the radiator behind them, smaller turn lamps, and fog lamps with a depth.
+- [x] **Wheels:** plain steel ones with holes, a hub and nuts. The spare is the same, and so are the wheels when you change a tyre.
+- [x] **Canvas top:** worn cloth with creases, faded patches, sewn window edges, and straps with buckles.
+- [x] **On the roof:** a soft bag, cans with a pressed cross, a tied cloth roll and a shovel with a wooden handle, in calmer colours. The prayer flags blow a little.
+- [x] **Small things:** door seams, black handles, a lock, shackles instead of red rings, and a permit sticker on the windscreen.
+
+**The same as before:** size, shape and stance, how it drives, and everything you see from the driver's seat.
+
+**Tested without a browser:**
+- Driven hard from 60 places: exactly the same as with the old code.
+- Looked at in the game's own picture, next to the old one: from all sides, by day, in the evening and at night, in all seven colours and in camp. The driver's view, by day and at night, is the same.
+- Two wheels changed with the real key, front left and rear right: every step works, and the new wheels fit the jack, the hub and the tailgate.
+
+**Speed:** the picture was not measured. The jeep has 332,000 triangles (256,000 before), and takes about half a second longer to make while the game loads.
+
+**Files:** changes in `src/jeep.ts` and `src/jeepbody.ts`.
 
 ---
 
