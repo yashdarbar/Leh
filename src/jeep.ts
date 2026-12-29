@@ -22,7 +22,7 @@ export type { Ground, World, Controls };
 const KIND: Kind = {
   id: 'jeep', word: 'jeep', spec: JEEP,
   // low beams: a little below level, so the road ahead is bright and the far ground falls off
-  lamp: [0.6, 1.02, 2.1], beam: { from: [0, 1.05, 2.15], to: [0, -0.6, 26] },
+  lamp: [0.6, 1.02, 2.1], beam: { from: [0, 1.05, 2.15], to: [0, -0.6, 26], fog: [0.76, 0.555, 2.2] },
   shade: [2.7, 5.1], tread: 0.135,
   views: [{ dist: 9.1, height: 2.35, look: 1.4, wheels: 0.88 }, { dist: 16, height: 5, look: 1.2, wheels: 0.66 }],
   eye: { at: [-0.4, 1.78, -0.04], to: [-0.4, 1.62, 12] }, // (right-hand drive)

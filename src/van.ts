@@ -38,7 +38,7 @@ export const VAN: Spec = {
 
 const KIND: Kind = {
   id: 'van', word: 'van', spec: VAN,
-  lamp: [0.545, 0.9, 2.6], beam: { from: [0, 0.95, 2.7], to: [0, -0.6, 26] },
+  lamp: [0.545, 0.9, 2.6], beam: { from: [0, 0.95, 2.7], to: [0, -0.6, 26], fog: [0.47, 0.53, 2.65] },
   shade: [2.7, 6.2], tread: 0.115,
   views: [{ dist: 11.6, height: 2.9, look: 1.75, wheels: 0.88 }, { dist: 20, height: 6, look: 1.6, wheels: 0.66 }],
   eye: { at: [-0.45, 1.9, 0.95], to: [-0.45, 1.2, 12] }, // (right-hand drive)

@@ -3,6 +3,7 @@
 // it a jeep and nothing else is in its Kind and its model. Which one you drive is picked in garage.ts.
 import * as THREE from 'three';
 import { Finish } from './finish';
+import { fogLamp, lampSide } from './light';
 import { clamp } from './noise';
 import { noiseTexture } from './noisetex';
 import { V } from './parts';
@@ -11,6 +12,7 @@ import { wetOf } from './trail';
 import { Vehicle, type Spec, type Ground, type World, type Controls, type WheelState } from './vehicle';
 
 type XYZ = [number, number, number];
+const _side = new THREE.Vector3();
 
 /** what the rest of the game has to know about a vehicle. Places are in the body's own frame: x to its left, y up, z ahead */
 export interface Kind {
@@ -25,6 +27,8 @@ export interface Kind {
     /** if not the jeep's: half its width (rad) and how soft its edge is, 0..1; how strong it is; and how it thins out with the
      *  distance: 2 as from a bare bulb, less from a mirror that throws more of it far ahead */
     cone?: [number, number]; power?: number; fade?: number;
+    /** a car: one of its two fog lamps. Then each of its four lamps lights the ground from its own place (light.ts) */
+    fog?: XYZ;
     /** as it shows in the air (post.ts): the cosines at its edge and where it is full, and how many lamps it comes from */
     air?: XYZ;
   };
@@ -114,8 +118,8 @@ export abstract class Ride {
   /** how dusty it is, 0..1 */
   private dirt: Dirt = { uDirt: { value: 0 }, uDustCol: { value: new THREE.Color(0xb59a76) } };
 
-  /** the headlamps' light on the ground (one spot between the two lamps: at any distance they light the same
-   *  ground), and the lamps' and tail lights' own glow (the model makes these three) */
+  /** the headlamps' light on the ground (one spot between the two lamps; light.ts takes it apart into the four of a car),
+   *  and the lamps' and tail lights' own glow (the model makes these three) */
   readonly headlight = new THREE.SpotLight(0xfff0d8, 0, 200, 0.5, 0.55, 2);
   protected lampMat!: THREE.MeshBasicMaterial;
   protected tailMat!: THREE.MeshStandardMaterial;
@@ -173,6 +177,13 @@ export abstract class Ride {
     this.lampK = k;
     this.headlight.intensity = (this.kind.beam.power ?? 1300) * k;
     this.lampMat.color.setRGB(1.0, 0.96, 0.85).multiplyScalar(this.lampOff + 24 * k);
+    const { fog, from } = this.kind.beam;
+    lampSide.w = 0;
+    if (!fog || k <= 0) return;
+    this.group.updateWorldMatrix(true, false);
+    _side.set(1, 0, 0).transformDirection(this.group.matrixWorld);
+    lampSide.set(_side.x, _side.y, _side.z, this.kind.lamp[0]);
+    fogLamp.set(fog[0], from[1] - fog[1], fog[2] - from[2]);
   }
 
   /**
@@ -185,6 +196,7 @@ export abstract class Ride {
     h.position.fromArray(from); h.target.position.fromArray(to);
     h.color.set(color);
     h.angle = angle; h.penumbra = 0.85; h.decay = fade; h.intensity = intensity;
+    lampSide.w = 0;
   }
   giveBack() {
     const h = this.headlight, o = this.lent;

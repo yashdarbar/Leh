@@ -33,7 +33,7 @@ export const PICKUP: Spec = {
 
 const KIND: Kind = {
   id: 'pickup', word: 'pickup', spec: PICKUP,
-  lamp: [0.62, 0.95, 2.42], beam: { from: [0, 0.98, 2.5], to: [0, -0.6, 26] },
+  lamp: [0.62, 0.95, 2.42], beam: { from: [0, 0.98, 2.5], to: [0, -0.6, 26], fog: [0.66, 0.59, 2.46] },
   shade: [2.7, 6.1], tread: 0.125,
   views: [{ dist: 10.2, height: 2.5, look: 1.4, wheels: 0.88 }, { dist: 17.5, height: 5.3, look: 1.25, wheels: 0.66 }],
   eye: { at: [-0.4, 1.47, 0.17], to: [-0.4, 1.3, 12] }, // (right-hand drive)

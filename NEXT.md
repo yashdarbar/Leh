@@ -44,6 +44,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | 29 | A calmer start | Small | Built, waiting for your look | 41 |
 | 30 | A 4x4 and a jeep that look real | Large | Built, waiting for your look | 42, 43 |
 | 31 | A van and a motorcycle that look real | Large | Built, waiting for your look | 44, 45 |
+| 32 | Light from all four lamps of a car | Medium | Built, waiting for your look | 46 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -348,6 +349,15 @@ The same work for the other two.
 
 **Done when:** all four look as if they belong together.
 
+### 32. Light from all four lamps of a car
+
+Asked for on 29 December 2026: the light should fall from the corners, as from a real car's lamps, not from one point in the middle.
+
+- [x] Two headlamps and two fog lamps for the jeep, the van and the 4x4.
+- [x] Two beams in the air.
+
+**Done when:** at night you can see that the light comes from both sides of the bumper.
+
 ## On foot
 
 ### 22. Out of the vehicle, and into the temples
@@ -391,6 +401,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] Choosing a vehicle (step 30): the four pictures on the start screen, then stop on the way and press `J`
 - [ ] The motorcycle (step 30): `?vehicle=motorcycle`. What to look at is listed in `VEHICLES.md`
 - [ ] The motorcycle's headlight (step 31): `?vehicle=motorcycle&time=night`. Ride straight, then through some bends, and look with `C` over the handlebar too
+- [ ] The four lamps (step 46): `?vehicle=jeep&time=night`, then `van` and `pickup`. Drive straight, through some bends and up to a house, and look with `C` from the seat too
 - [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides. The holes in the jacket, at the shoulders and round the gloves, must be gone too, also with `C` over the handlebar when you look to the side
 - [ ] Getting out and walking (step 31): stop anywhere and press `X`. Best at Hemis (`?km=29`, then right at the yellow board): walk up through the gate into the court. Then once at night, for the head torch, and once with the motorcycle
 - [ ] Inside Hemis (step 31): walk up to either of the two doors on the court and in. Look at the Buddha's face, the paintings and the gold, turn round and look out at the mountains, and see whether the game stutters when you come near. Then once in the evening

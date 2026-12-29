@@ -53,6 +53,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 43 | A jeep that looks real | Large | Built (waiting for your look) |
 | 44 | A camper van that looks real | Large | Built (waiting for your look) |
 | 45 | A motorcycle and rider that look real | Large | Built (waiting for your look) |
+| 46 | Four lamps that each light the road | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1152,6 +1153,29 @@ The same work for the motorcycle, after photos of the touring bikes one meets in
 **Speed:** the picture was not measured. The motorcycle has 344,000 triangles (134,000 before), and takes about a third of a second longer to make while the game loads. Its smallest parts throw no shadow of their own.
 
 **Files:** new is `src/clothes.ts` (what the rider wears). Changes in `src/bikemodel.ts`, `src/motorcycle.ts`, `src/rider.ts` and `src/parts.ts`.
+
+### 46. Four lamps that each light the road
+
+At night the light of the jeep, the van and the 4x4 seemed to come from one lamp in the middle of the bumper. A real car lights the road from its corners.
+
+- [x] **Two headlamps:** each has its own long pool of light, starting at its own corner. The two run side by side and join further ahead.
+- [x] **Two fog lamps:** a wide, low light on the ground close by, out to both sides of the road.
+- [x] **In the air:** two beams, one from each headlamp, in place of one.
+
+It is still one real light, because each real light costs speed. The game works out from it what each of the four lamps would bring to every point.
+
+**The same as before:** the motorcycle's single lamp, the lantern in camp and at a wheel change, the head torch, and everything by day. The driver sees the new light on the road, but nothing inside the vehicles has changed.
+
+**Left as it was:** flags, spray and falling snow are still lit by one wide beam from the middle.
+
+**Tested without a browser:**
+- Looked at in the game's own picture, next to the old one: all three from above, behind and in front at night. The jeep also at dusk, by day, from the driver's seat, in low quality, in front of a house, and in two mountain bends.
+- The four lamps go off when the light is lent to the head torch or the camp lantern, and come back when you get in again.
+- The motorcycle's light is the same as before.
+
+**Speed:** not measured.
+
+**Files:** `src/light.ts` (the lamps), `src/ride.ts`, `src/post.ts` (the beams in the air), and the fog lamps' places in `src/jeep.ts`, `src/van.ts` and `src/pickup.ts`.
 
 ---
 
