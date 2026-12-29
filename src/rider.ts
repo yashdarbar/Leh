@@ -113,14 +113,17 @@ export class Rider {
   private idx: Uint16Array;
   private cloths: Record<'armL' | 'armR' | 'legL' | 'legR' | 'torso', Cloth>;
   /** boots and gloves, which keep their shape: their points in the skin, and as they were made */
-  private solids: { first: number; p: Float32Array; n: Float32Array }[] = [];
+  private solids: { first: number; p: Float32Array; n: Float32Array; open?: { p: Float32Array; n: Float32Array } }[] = [];
+  /** each hand: 0 closed round a bar, 1 open, laid flat on something */
+  readonly open: Two<number> = [0, 0];
   /** how much of the skin is only arms and gloves (they come first): all that is drawn for the rider's own eyes */
   private armsOnly = 0;
   private headGroup = new THREE.Group();
   private heads: THREE.Mesh[] = [];
   private own = false;
 
-  constructor(cloth: THREE.Material, shell: THREE.Material, visor: THREE.Material) {
+  /** hands: what the gloves are made of, and what is sewn on their backs (colours) */
+  constructor(cloth: THREE.Material, shell: THREE.Material, visor: THREE.Material, hands: [number, number] = [GLOVE, PAD]) {
     const colors: number[] = [], uv: number[] = [], idx: number[] = [];
     let n = 0;
     const lay = (rings: Ring[], piece: typeof ARM, seed: number, turn = 2.3, square = 2.1): Cloth => {
@@ -151,7 +154,8 @@ export class Rider {
       n += p.length / 3;
     };
     const armL = lay(ARM_R, ARM, -2.3), armR = lay(ARM_R, ARM, 1.7 - 2.3);
-    solid(glove(1)); solid(glove(-1));
+    solid(glove(1, false, hands)); solid(glove(-1, false, hands));
+    for (const [i, s] of [[0, 1], [1, -1]] as const) { const { position: p, normal: n } = glove(s, true, hands).attributes; this.solids[i].open = { p: new Float32Array(p.array), n: new Float32Array(n.array) }; }
     this.armsOnly = idx.length;
     const torso = lay(TORSO_R, TORSO, 0, 1.9, 2.5), legL = lay(LEG_R, LEG, 3), legR = lay(LEG_R, LEG, 3 + 1.3);
     solid(boot()); solid(boot());
@@ -282,9 +286,14 @@ export class Rider {
 
   /** a boot or a glove, put where it belongs */
   private stiff(i: number, q: THREE.Quaternion, at: THREE.Vector3) {
-    const { first, p, n } = this.solids[i], [a, b, c, , d, e, f, , g, h, j, , x, y, z] = _mat.compose(at, q, ONE).elements, P = this.pos, N = this.nor;
+    const { first, p, n, open } = this.solids[i], [a, b, c, , d, e, f, , g, h, j, , x, y, z] = _mat.compose(at, q, ONE).elements, P = this.pos, N = this.nor;
+    const w = open ? this.open[i] : 0;
     for (let k = 0, o = first * 3; k < p.length; k += 3, o += 3) {
-      const px = p[k], py = p[k + 1], pz = p[k + 2], nx = n[k], ny = n[k + 1], nz = n[k + 2];
+      let px = p[k], py = p[k + 1], pz = p[k + 2], nx = n[k], ny = n[k + 1], nz = n[k + 2];
+      if (w) {
+        const u = open!.p, v = open!.n;
+        px += (u[k] - px) * w; py += (u[k + 1] - py) * w; pz += (u[k + 2] - pz) * w; nx += (v[k] - nx) * w; ny += (v[k + 1] - ny) * w; nz += (v[k + 2] - nz) * w;
+      }
       P[o] = a * px + d * py + g * pz + x; P[o + 1] = b * px + e * py + h * pz + y; P[o + 2] = c * px + f * py + j * pz + z;
       N[o] = a * nx + d * ny + g * nz; N[o + 1] = b * nx + e * ny + h * nz; N[o + 2] = c * nx + f * ny + j * nz;
     }
@@ -325,19 +334,21 @@ const one = (list: THREE.BufferGeometry[]) => {
   return g;
 };
 
-/** a glove round a bar: the bar is x, the wrist behind and above it. s: 1 the left hand, -1 the right (where the thumb is) */
-function glove(s: number) {
+/** a glove round a bar: the bar is x, the wrist behind and above it. s: 1 the left hand, -1 the right (where the thumb is).
+ *  open: the same hand (point for point) with its fingers out, its palm down on something at y = 0.008 */
+function glove(s: number, open: boolean, [skin, pad]: [number, number]) {
   const list: THREE.BufferGeometry[] = [];
   // the back of the hand, from the cuff to the knuckles
-  list.push(tint(loft([[-0.1, 0, 0.034, 0.034, 0.026, 0.026, 2.4], [-0.075, 0, 0.034, 0.041, 0.031, 0.03, 2.4], [-0.05, 0, 0.034, 0.037, 0.023, 0.024, 2.6], [-0.018, 0, 0.034, 0.045, 0.018, 0.022, 3], [0.012, 0, 0.032, 0.047, 0.014, 0.02, 3], [0.026, 0, 0.026, 0.044, 0.01, 0.014, 3]], 16, 3), GLOVE));
-  list.push(tint(rb(0.074, 0.012, 0.022, 0.005).rotateX(0.35).translate(0, 0.047, 0.012), PAD));
+  list.push(tint(loft([[-0.1, 0, 0.034, 0.034, 0.026, 0.026, 2.4], [-0.075, 0, 0.034, 0.041, 0.031, 0.03, 2.4], [-0.05, 0, 0.034, 0.037, 0.023, 0.024, 2.6], [-0.018, 0, 0.034, 0.045, 0.018, 0.022, 3], [0.012, 0, 0.032, 0.047, 0.014, 0.02, 3], [0.026, 0, 0.026, 0.044, 0.01, 0.014, 3]], 16, 3), skin));
+  list.push(tint(rb(0.074, 0.012, 0.022, 0.005).rotateX(0.35).translate(0, 0.047, 0.012), pad));
   // four fingers over it and back
   for (let i = 0; i < 4; i++) {
     const x = -0.034 + i * 0.0225, pts: [number, number, number][] = [];
-    for (let k = 0; k <= 5; k++) { const a = 1.15 - k * 0.72; pts.push([x, 0.0295 * Math.sin(a), 0.0295 * Math.cos(a) + 0.002]); }
-    list.push(tint(tube(pts, 0.0112, 7, 2), GLOVE));
+    if (open) for (let k = 0, y = 0.0269, z = 0.014; k <= 5; k++) { pts.push([x * (1 + 0.05 * k), y, z]); const a = 0.06 + 0.1 * k; y -= 0.021 * Math.sin(a); z += 0.021 * Math.cos(a); }
+    else for (let k = 0; k <= 5; k++) { const a = 1.15 - k * 0.72; pts.push([x, 0.0295 * Math.sin(a), 0.0295 * Math.cos(a) + 0.002]); }
+    list.push(tint(tube(pts, 0.0112, 7, 2), skin));
   }
-  list.push(tint(tube([[-s * 0.03, 0.03, -0.03], [-s * 0.045, 0.006, -0.03], [-s * 0.042, -0.018, -0.012], [-s * 0.03, -0.026, 0.008]], 0.0125, 7, 3), GLOVE));
+  list.push(tint(tube(open ? [[-s * 0.03, 0.03, -0.035], [-s * 0.052, 0.024, -0.022], [-s * 0.068, 0.018, 0], [-s * 0.074, 0.013, 0.024]] : [[-s * 0.03, 0.03, -0.03], [-s * 0.045, 0.006, -0.03], [-s * 0.042, -0.018, -0.012], [-s * 0.03, -0.026, 0.008]], 0.0125, 7, 3), skin));
   return one(list);
 }
 

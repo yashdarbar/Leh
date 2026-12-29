@@ -79,7 +79,7 @@ Short, hands-on tasks. The world pauses around you; it is not a menu.
 
 | Problem | Trigger | Fix |
 |---|---|---|
-| Flat tyre (built) | fast over sharp stones off the road | stop, undo the nuts, jack up, swap the spare, tighten, let down. The old tyre is plugged and becomes the spare. |
+| Flat tyre (built) | fast over sharp stones off the road | stop, get out and change it with your own hands, seen through your own eyes: undo the nuts, jack up, swap the spare, let down, tighten. The old tyre is plugged and becomes the spare. |
 | Overheating | long climbs in low gear | idle with the bonnet open, top up coolant from the jerry can |
 | Fuel | distance and climbing | jerry can on the roof; real fuel stops only in a few towns |
 | Stuck | sand, mud, a stream crossing | low range, reverse and rock it, recovery boards, winch later |
@@ -248,8 +248,9 @@ The first playable map, in this repo:
   - The camera looks to the sunset as the evening runs on, then turns to the Milky Way. The clock waits there until `E` lets the night go by to sunrise. A third `E` packs up and starts the engine.
 
 - **Flat tyres** (`src/flat.ts`): the stones off the road that you see are the ones that count. Each one taken fast wears at the tyres, the bigger the more, until one is cut. On the road, or slowly over the stones, nothing happens.
-  - The air hisses out, that wheel sags, drags to its side and slaps the ground. The jeep limps on for as long as you like.
-  - Stopped on level ground, `E` changes the wheel: hold it to undo the nuts, work the jack, tighten the nuts and let the jack down. At night a lantern stands by, again the jeep's own headlight.
+  - The air hisses out, and the tyre goes flat as a real one does (`src/slack.ts`): its tread lies on the ground, its sides fold and squeeze out at the foot. It shows the cut, and the grey ring rubbed on it if you drive on. The wheel drags to its side and slaps the ground. The jeep limps on for as long as you like.
+  - Stopped on level ground, `E` changes the wheel. You see it through your own eyes, down beside the wheel, with your own gloved hands at work (`src/mechanic.ts`; the tools are in `src/wheeltools.ts`). Hold `E` to undo the nuts, work the jack, let it down and tighten the nuts. The rest goes on by itself: the nuts come off by hand, the wheel too, you walk round for the spare, roll it back and put it on, plug the old tyre and hang it on the tailgate. The mouse looks about a little.
+  - At night a lantern stands beside the wheel, and away from it you have a torch on your head. Both are again the jeep's own headlight.
   - It costs time and nothing else, and there is always a spare. `F` turns flat tyres off and on.
 
 - **Photo mode** (`src/photo.ts`): `K` stops the game and lets the camera fly, with sliders for the time of day, zoom, blur, brightness and tilt, and a frame with the place and its height. `Enter` saves the picture in the Downloads folder, 3840 dots on its long side: it is drawn anew at that size from many frames. Closing it puts everything back as it was.

@@ -14,8 +14,9 @@ import { Parts, V, box, castAsOne, cyl, rb } from './parts';
 import { exterior, pulled } from './jeepbody';
 import { finsTexture, sidewallTexture, steelWheel, tyre } from './realparts';
 import { plateTexture as realPlate } from './shapes';
+import { LIMP, Slack } from './slack';
 import { Ride, type Kind } from './ride';
-import { JEEP, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, type Ground, type World, type Controls } from './vehicle';
+import { JEEP, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, SAG, LUMP, type Ground, type World, type Controls } from './vehicle';
 
 export type { Ground, World, Controls };
 
@@ -88,8 +89,11 @@ export class Jeep extends Ride {
   /** the four wheels as they turn, and the spare on the tailgate */
   readonly wheelSpins: THREE.Group[] = [];
   readonly spare = new THREE.Group();
-  /** the sides of a flat tyre, squeezed out at its foot */
-  private bulges: THREE.Mesh[] = [];
+  /** the rubber of a flat tyre (slack.ts), its shape, and the rubber of all the others */
+  slack!: Slack;
+  private softTyre!: THREE.BufferGeometry;
+  private rubber!: THREE.Material;
+  private nutMat!: THREE.Material;
   /** a wheel up on the jack: which one, how far (m) it stands off the ground, and how far the body is raised there */
   readonly jack = { wheel: 0, lift: 0, body: 0 };
   private axles: THREE.Object3D[] = [];
@@ -116,6 +120,16 @@ export class Jeep extends Ride {
     }
     return g;
   }
+
+  /** this wheel (one of the four, the spare or a copy) has no air in its tyre, or has it again */
+  limp(wheel: THREE.Object3D, yes: boolean) {
+    const m = wheel.children.find((c) => (c as THREE.Mesh).material === (yes ? this.rubber : this.slack.mat)) as THREE.Mesh | undefined;
+    if (!m) return;
+    if (yes) { m.userData.firm = m.geometry; m.geometry = this.softTyre; m.material = this.slack.mat; } else { m.geometry = m.userData.firm; m.material = this.rubber; }
+  }
+
+  /** the nuts on this wheel (one of the four, the spare or a copy) are there, or not: somebody has them in hand */
+  nuts(wheel: THREE.Object3D, yes: boolean) { for (const m of wheel.children as THREE.Mesh[]) if (m.material === this.nutMat) m.visible = yes; }
 
   /** repaint the body with PAINTS[i] (wraps around); returns the paint's name */
   setPaint(i: number) {
@@ -201,7 +215,10 @@ export class Jeep extends Ride {
       steel: F.on(std({ color: 0x7d8084, roughness: 0.42, metalness: 0.85 }), { dust: 0.14, worn: 0.4, wheel: true }),
       nut: F.on(std({ color: 0x8b8e91, roughness: 0.4, metalness: 0.85 }), { dust: 0.12, worn: 0.3, wheel: true }),
     };
-    const rubber = F.on(std({ color: 0x262626, map: sidewallTexture('MUD TERRAIN   235/75 R15'), roughness: 0.9 }, 0.8), { dust: 0.05, worn: 0.2, wheel: true });
+    this.nutMat = wheelMats.nut;
+    const letters = sidewallTexture('MUD TERRAIN   235/75 R15'), RUBBER = () => F.on(std({ color: 0x262626, map: letters, roughness: 0.9 }, 0.8), { dust: 0.05, worn: 0.2, wheel: true });
+    const rubber = (this.rubber = RUBBER()), TYRE = { R: WR, half: 0.135, rim: 0.222, blocks: 24, deep: 0.015 };
+    this.slack = new Slack(RUBBER(), TYRE);
     const P = new Parts();
     // dashboard, gauges, seats, a gear lever (right-hand drive, as in India): the same in both bodies
     const cabinParts = (P: Parts, { cabin, seat, chrome }: Record<'cabin' | 'seat' | 'chrome', THREE.Material>) => {
@@ -412,7 +429,7 @@ export class Jeep extends Ride {
 
     // --- wheels -----------------------------------------------------------------------------------------
     const wheelParts = (side: number, Q: Parts) => {
-      tyre(Q, rubber, { R: WR, half: 0.135, rim: 0.222, blocks: 24, deep: 0.015 });
+      tyre(Q, rubber, TYRE);
       steelWheel(Q, wheelMats, 0.222, 0.135, side);
     };
     for (const [x, z] of WHEELS) {
@@ -431,15 +448,14 @@ export class Jeep extends Ride {
       pivot.add(cal);
       this.group.add(pivot);
       castAsOne(sp);
-      const B = new Parts();
-      for (const s of [-1, 1]) B.add(rubber, new THREE.SphereGeometry(1, 14, 8).scale(0.055, 0.075, 0.24), s * 0.122, -WR + SAG + 0.05, 0);
-      const bulge = new THREE.Group();
-      B.build(bulge, false);
-      this.bulges.push(bulge.children[0] as THREE.Mesh);
-      this.bulges[this.bulges.length - 1].visible = false;
-      pivot.add(bulge);
       this.wheelPivots.push(pivot);
       this.wheelSpins.push(sp);
+    }
+    {
+      const Q = new Parts(), g = new THREE.Group();
+      tyre(Q, this.slack.mat, { ...TYRE, soft: true });
+      Q.build(g);
+      this.softTyre = (g.children[0] as THREE.Mesh).geometry;
     }
     // the spare, on the tailgate
     {
@@ -503,9 +519,9 @@ export class Jeep extends Ride {
       // (the other wheels stay on the ground: their springs let them down)
       if (body > 0) wy[i] += (i === wheel ? off : 0) - (a + b * w.lx + c * w.lz);
       pv.position.y = wy[i];
-      const bulge = this.bulges[i], sat = w.flat * (body > 0 && i === wheel ? clamp(1 - off / 0.05, 0, 1) : 1);
-      bulge.visible = sat > 0.05 && w.contact;
-      if (bulge.visible) bulge.scale.set(0.8 + 0.2 * sat, 1, 0.5 + 0.5 * sat);
+      // (without air it is pressed as far into itself as the axle has come down)
+      this.limp(this.wheelSpins[i], w.flat > 0);
+      if (w.flat > 0) this.slack.stand(w.spin, Math.max(LIMP * w.flat, w.contact ? w.flat * (SAG + LUMP * Math.cos(w.spin)) - (body > 0 && i === wheel ? off : 0) : 0));
       pv.rotation.y = w.steer;
       this.wheelSpins[i].rotation.x = w.spin;
     }

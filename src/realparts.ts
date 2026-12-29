@@ -44,12 +44,17 @@ export function sidewallTexture(words: string) {
   return t;
 }
 
-export interface TyreShape { R: number; half: number; rim: number; blocks: number; deep?: number }
+export interface TyreShape {
+  R: number; half: number; rim: number; blocks: number; deep?: number;
+  /** its sides in many small pieces, for one that has to bend (slack.ts) */
+  soft?: boolean;
+}
 /** an all-terrain tyre: the carcass, two rows of blocks down the middle, and lugs over each shoulder and down its side */
-export function tyre(Q: Parts, mat: THREE.Material, { R, half, rim, blocks, deep = 0.013 }: TyreShape) {
-  const h = half, wall: P2[] = [[rim - 0.004, h - 0.03], [rim + 0.006, h - 0.014], [rim + 0.018, h - 0.006], [rim + 0.022, h - 0.007], [lerp(rim, R, 0.45), h], [lerp(rim, R, 0.62), h + 0.001], [R - 0.045, h - 0.004], [R - 0.028, h - 0.012], [R - deep - 0.006, h - 0.026], [R - deep, h - 0.045], [R - deep + 0.002, h * 0.4]];
+export function tyre(Q: Parts, mat: THREE.Material, { R, half, rim, blocks, deep = 0.013, soft = false }: TyreShape) {
+  const h = half, line: P2[] = [[rim - 0.004, h - 0.03], [rim + 0.006, h - 0.014], [rim + 0.018, h - 0.006], [rim + 0.022, h - 0.007], [lerp(rim, R, 0.45), h], [lerp(rim, R, 0.62), h + 0.001], [R - 0.045, h - 0.004], [R - 0.028, h - 0.012], [R - deep - 0.006, h - 0.026], [R - deep, h - 0.045], [R - deep + 0.002, h * 0.4]];
+  const wall = soft ? line.flatMap((a, i): P2[] => { const b = line[i + 1] ?? a, n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.012)); return i === line.length - 1 ? [a] : span(0, 1, n).slice(0, -1).map((t): P2 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]); }) : line;
   const prof = [...wall.map(([r, x]): P2 => [r, -x]), ...[...wall].reverse()];
-  const g = new THREE.LatheGeometry(prof.map(([r, x]) => new THREE.Vector2(r, x)), 72), uv = g.attributes.uv, p = g.attributes.position;
+  const g = new THREE.LatheGeometry(prof.map(([r, x]) => new THREE.Vector2(r, x)), soft ? 192 : 72), uv = g.attributes.uv, p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const r = Math.hypot(p.getX(i), p.getZ(i)), x = p.getY(i);
     uv.setXY(i, x > 0 ? -uv.getX(i) : uv.getX(i), clamp((r - rim - 0.01) / (R - 0.05 - rim), 0, 1));

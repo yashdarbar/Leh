@@ -176,8 +176,15 @@ export abstract class Ride {
   setPaint(_i: number): string | null { return null; }
 
   /** the sky the paint, glass and chrome reflect; k scales it (the night) */
-  setEnv(tex: THREE.Texture) { for (const m of this.envMats) { m.envMap = tex; m.needsUpdate = true; } }
-  setEnvIntensity(k: number) { for (const m of this.envMats) m.envMapIntensity = (m.userData.env ?? 1) * k; }
+  setEnv(tex: THREE.Texture) { this.sky.tex = tex; for (const m of this.envMats) { m.envMap = tex; m.needsUpdate = true; } }
+  setEnvIntensity(k: number) { this.sky.k = k; for (const m of this.envMats) m.envMapIntensity = (m.userData.env ?? 1) * k; }
+  private sky: { tex: THREE.Texture | null; k: number } = { tex: null, k: 1 };
+  /** a material of something else that is used beside it (tools, the hands that hold them) reflects the same sky from now on */
+  adopt<T extends THREE.MeshStandardMaterial>(m: T, env = 1): T {
+    m.userData.env = env; m.envMap = this.sky.tex; m.envMapIntensity = env * this.sky.k;
+    this.envMats.push(m);
+    return m;
+  }
 
   /** k: 0 off, 1 on (night). Lit lamps run hot so they bloom; the tail lights a deep red. */
   setLamps(k: number) {
