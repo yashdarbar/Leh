@@ -30,13 +30,16 @@ export class Parts {
     list.push(g);
     return g;
   }
-  build(parent: THREE.Object3D, shadows = true) {
-    for (const [mat, list] of this.map) {
+  /** least: parts smaller than this (radius, m) throw no shadow; it is too coarse to show them */
+  build(parent: THREE.Object3D, shadows = true, least = 0) {
+    for (const [mat, all] of this.map) {
+      const big = (g: THREE.BufferGeometry) => { g.computeBoundingSphere(); return g.boundingSphere!.radius >= least; }, casts = least ? all.filter(big) : all, list = least ? [...casts, ...all.filter((g) => !big(g))] : all;
       const mesh = new THREE.Mesh(mergeGeometries(list, false)!, mat);
-      list.forEach((g) => g.dispose());
       mesh.castShadow = shadows && !(mat as THREE.MeshStandardMaterial).transparent;
       mesh.receiveShadow = shadows;
+      if (least) { mesh.userData.casts = casts.reduce((n, g) => n + g.attributes.position.count, 0); mesh.castShadow &&= casts.length > 0; }
       parent.add(mesh);
+      list.forEach((g) => g.dispose());
     }
     this.map.clear();
   }
@@ -54,7 +57,8 @@ export function castAsOne(o: THREE.Object3D, side: THREE.Side = THREE.FrontSide)
     if (!(m instanceof THREE.Mesh) || !m.castShadow || m.userData.forSun) return;
     m.castShadow = false;
     const g = new THREE.BufferGeometry(), from = m.geometry as THREE.BufferGeometry;
-    g.setAttribute('position', (from.index ? from.toNonIndexed() : from).attributes.position.clone());
+    const p = (from.index ? from.toNonIndexed() : from).attributes.position, n = m.userData.casts;
+    g.setAttribute('position', n === undefined ? p.clone() : new THREE.BufferAttribute((p.array as Float32Array).slice(0, n * 3), 3));
     list.push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
   });
   const geo = mergeGeometries(list, false)!;

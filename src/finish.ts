@@ -21,8 +21,9 @@ export interface Look {
   worn?: number;
   /** it turns with a wheel, whose middle is at 0 in its own frame */
   wheel?: boolean;
-  /** clear: it mirrors at full strength over what is behind it. wiped: the windscreen, where the wipers keep two arcs clean */
-  clear?: boolean; wiped?: boolean;
+  /** clear: it mirrors at full strength over what is behind it. wiped: the windscreen, where the wipers keep two arcs clean
+   *  (the jeep's, or: where they turn, how long they are, how much longer the glass is than it is high) */
+  clear?: boolean; wiped?: boolean | { at: [number, number][]; r: number; up: number };
 }
 
 const CELL = 0.055, RAYS = 40;
@@ -59,12 +60,14 @@ export function nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3
       if (X >= 0 && Y >= 0 && Z >= 0 && X < nx && Y < ny && Z < nz) near[at(X, Y, Z)] = 1;
     }
   const dirs = Array.from({ length: RAYS }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / RAYS, r = Math.sqrt(1 - y * y), f = i * 2.399963; return [Math.cos(f) * r, y, Math.sin(f) * r]; });
+  const ways = new Float64Array(dirs.flat());
   const out = new Float32Array(n * 4), done = new Uint8Array(n), ground = -lo.y / CELL;
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = at(x, y, z);
     if (!near[i] || full[i]) continue;
     let open = 0, ox = 0, oy = 0, oz = 0;
-    for (const [dx, dy, dz] of dirs) {
+    for (let d = 0; d < RAYS; d++) {
+      const dx = ways[d * 3], dy = ways[d * 3 + 1], dz = ways[d * 3 + 2];
       let X = x + 0.5 + dx * 0.6, Y = y + 0.5 + dy * 0.6, Z = z + 0.5 + dz * 0.6, v = 1;
       for (let s = 0; s < 70; s++) {
         X += dx; Y += dy; Z += dz;
@@ -74,7 +77,7 @@ export function nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3
           v = 0.12 + 0.88 * THREE.MathUtils.smoothstep(Math.max(fx, fz), 0.7, 1.05); break;
         }
         if (X < 0 || Z < 0 || cx >= nx || cy >= ny || cz >= nz) break;
-        if (full[at(cx, cy, cz)]) { v = 0; break; }
+        if (full[(cz * ny + cy) * nx + cx]) { v = 0; break; }
       }
       open += v; ox += v * dx; oy += v * dy; oz += v * dz;
     }
@@ -196,7 +199,8 @@ ${wheel ? `  float r = length(p.yz);
 ${wiped ? `  {
     vec2 q = vec2(vB.x, vB.y);
     float w = 0.0;
-    for (int i = 0; i < 2; i++) { vec2 o = q - vec2(i == 0 ? -0.42 : 0.24, 1.47); float d = length(o); w = max(w, smoothstep(0.47, 0.455, d) * smoothstep(0.1, 0.12, d) * smoothstep(-0.05, 0.02, o.y)); }
+${wiped === true ? '    for (int i = 0; i < 2; i++) { vec2 o = q - vec2(i == 0 ? -0.42 : 0.24, 1.47); float d = length(o); w = max(w, smoothstep(0.47, 0.455, d) * smoothstep(0.1, 0.12, d) * smoothstep(-0.05, 0.02, o.y)); }'
+    : wiped.at.map(([x, y]) => `    { vec2 o = (q - vec2(${gl(x)}, ${gl(y)})) * vec2(1.0, ${gl(wiped.up)}); float d = length(o); w = max(w, smoothstep(${gl(wiped.r)}, ${gl(wiped.r - 0.02)}, d) * smoothstep(0.1, 0.13, d) * smoothstep(-0.02, 0.05, o.y)); }`).join('\n')}
     dustK = mix(dustK * 1.5 + 0.03, dustK * 0.1, w);
   }` : ''}
   dustK = clamp(dustK, 0.0, 0.92);
@@ -238,7 +242,7 @@ clearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.8));
   iblIrradiance *= open;
 }`);
     };
-    m.customProgramCacheKey = () => `finish ${wheel} ${clear} ${wiped} ${JSON.stringify(pulled)} ${front} ${rear}`;
+    m.customProgramCacheKey = () => `finish ${wheel} ${clear} ${JSON.stringify(wiped)} ${JSON.stringify(pulled)} ${front} ${rear}`;
     return m;
   }
 }
