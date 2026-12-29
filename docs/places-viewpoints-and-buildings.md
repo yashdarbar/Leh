@@ -19,7 +19,7 @@ Everything that stands in the game today, place by place. The numbers were count
 | Monks' houses at Hemis | 12 |
 | Bridges | 1 |
 | Chortens (small white shrines) | 27 |
-| Tents at the Spangmik camp | 21 (19 on Low graphics) |
+| Tents at the Spangmik camp | 25 |
 | Road boards | 25 |
 
 ## The main road, Leh to Pangong
@@ -120,7 +120,7 @@ This one has no name on the screen. It stands on its hill between Karu and Sakti
 
 *On the screen: "End of the road · camps on the shore"*
 
-- **The camp**: 21 coloured tents along the last 4 km of the shore, 13 pointed and 8 round. They glow at night.
+- **The camp**: 25 tents along the last 4 km of the shore: 17 white cottage tents on stone terraces, a dining tent, the cook's round tent and 6 small coloured domes. About half of the cottage tents are open, and you can walk in. Most glow at night.
 - **A tall mast** with strings of prayer flags where the road ends.
 - **No houses** (see "Gaps" below).
 - **Viewpoint:** The Lake Shore, km 135.9.

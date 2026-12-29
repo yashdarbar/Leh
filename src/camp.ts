@@ -84,11 +84,12 @@ export const can = (r: number, h: number, x: number, y: number, z: number, hex: 
 /**
  * A mountain tent: two long poles crossed over it, the fly stretched tight between them, and in front a porch with one
  * side rolled back. x across, z along it with the door at +z, y = 0 on the ground (the cloth goes a little under it, as
- * the ground is never quite flat). The cloth, and what holds it up.
+ * the ground is never quite flat). The cloth, and what holds it up. The colours of its cloth can be others (the tents by the
+ * lake), and fine below 1 makes it of fewer pieces.
  */
-export function tentGeometry() {
+export function tentGeometry(look = { fly: 0xd9633a, hem: 0xa8452a, sleeve: 0x6e3020 }, fine = 1) {
   const cloth: THREE.BufferGeometry[] = [], gear: THREE.BufferGeometry[] = [];
-  const FLY = 0xd9633a, HEM = 0xa8452a, SLEEVE = 0x6e3020, INNER = 0xf0e2c4, NET = 0x9c9282, DARK = 0x4a4038, ALLOY = 0x9aa0a6, CORD = 0xe8dfc8, PEG = 0xc9b24a;
+  const FLY = look.fly, HEM = look.hem, SLEEVE = look.sleeve, INNER = 0xf0e2c4, NET = 0x9c9282, DARK = 0x4a4038, ALLOY = 0x9aa0a6, CORD = 0xe8dfc8, PEG = 0xc9b24a;
   /** the dome itself: half its length, and its middle (the porch is in front of it) */
   const B = 1.15, MID = B - TL;
   /** how the poles bend: x how far out (1 at the ground), y how high */
@@ -103,7 +104,8 @@ export function tentGeometry() {
   };
   /** a piece of cloth: dusty at its foot */
   const c = new THREE.Color(), dust = new THREE.Color(0xb39a7a);
-  const piece = (f: (u: number, v: number) => THREE.Vector3, [u0, u1, nu]: number[], [v0, v1, nv]: number[], hex: number) => {
+  const piece = (f: (u: number, v: number) => THREE.Vector3, [u0, u1, mu]: number[], [v0, v1, mv]: number[], hex: number) => {
+    const nu = Math.max(2, Math.round(mu * fine)), nv = Math.max(1, Math.round(mv * fine));
     const pos: number[] = [], col: number[] = [], idx: number[] = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const p = f(lerp(u0, u1, i / nu), lerp(v0, v1, j / nv));
@@ -118,7 +120,7 @@ export function tentGeometry() {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     cloth.push(g.toNonIndexed());
   };
-  const tube = (to: THREE.BufferGeometry[], p: THREE.Vector3[], r: number, hex: number, seg = p.length * 2) => to.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), seg, r, 6), hex));
+  const tube = (to: THREE.BufferGeometry[], p: THREE.Vector3[], r: number, hex: number, seg = p.length * 2) => to.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), Math.round(seg * fine), r, fine < 1 ? 4 : 6), hex));
   const steps = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
   for (let k = 0; k < 4; k++) {

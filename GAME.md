@@ -239,7 +239,7 @@ The first playable map, in this repo:
   - **Sky:** the Milky Way, about as many stars as you would see from a really dark place, twinkling more near the horizon, now and then a falling star, and the moon where the afternoon's sun stood. The ridges throw shadows by its light too.
   - **Jeep, van and 4x4:** two headlamps and two fog lamps, each lighting the road from its own corner (`getLampsInfo` in `src/light.ts` works all four out from the one real light). The headlamps show as two beams in the air. The tail lights glow red and brighten when you brake. The paint's reflection of the sky fades with the light.
   - **Motorcycle:** its one lamp points down at the road, with almost no light above the horizon. The beam stays level when the bike leans, and turns a little into the bend.
-  - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The Spangmik tents glow in their fabric's colour, and Pangong mirrors the moonlit ranges.
+  - **Villages and camps:** about half the windows are lit, with a bulb over some doors. The tents of the camp at Spangmik (`src/lakecamp.ts`) glow warm from inside, with a lantern over the porch, and Pangong mirrors the moonlit ranges.
 
 - **Chang La** (`src/pass.ts`, `src/passair.ts`): the top of the pass has its own cold, which fades out some way down on both sides.
   - Snow lies lower here than anywhere else on the road, and the plough has left dirty, melting banks along it. The tar is wet, with slush, standing water and small streams across it. Dry snow blows over it all. Light snow falls in flurries, thicker on a grey day, and the headlamps light it up at night. None falls inside the jeep.

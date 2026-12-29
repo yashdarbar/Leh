@@ -58,6 +58,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 48 | A real flat tyre, changed with your own hands | Medium | Built (waiting for your look) |
 | 49 | Better hands for the wheel change | Medium | Built (waiting for your look) |
 | 50 | A second road to Pangong, along the Indus | Large | Built (waiting for your look) |
+| 51 | Real tents at the lake | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1283,6 +1284,34 @@ This is step 1 of the plan in `RIVERROAD.md`.
 **Speed:** loading takes about 2 s longer in the test tool (19.7 s instead of 17.5, average of four runs each). Pictures per second in the game were not measured.
 
 **Files:** new is `src/riverland.ts` (the valley). The road is in `src/layout.ts` (`upTheIndus`), and how roads meet at both ends in `src/roads.ts` and `src/cutting.ts`. Changes in `src/terrain.ts`, `src/props.ts`, `src/upshi.ts`, `src/road.ts`, `src/tracks.ts`, `src/trip.ts`, `src/main.ts`, `src/logbook.ts`, `src/hud.ts`, `src/bigmap.ts`, `src/water.ts` and `index.html`.
+
+### 51. Real tents at the lake
+
+**Before:** the 21 tents at Spangmik were plain coloured boxes with a pointed top, and half balls.
+
+**Now:** a camp like the real ones on the shore of Pangong, 25 tents in all:
+- [x] **17 cottage tents in rows, facing the lake:** a canvas room under a white outer roof on steel bows, with a porch in front. The cloth has folds, seams and a little dust, and the sun shines through it.
+- [x] **Each on a stone terrace with steps,** as the ground slopes there. Ropes and pegs hold the roof.
+- [x] **You can go in:** about half of them are open, with a bed, a rug and a trunk inside. Two chairs and a small table with a jug and cups stand on the porches. The other tents are zipped shut.
+- [x] **A dining tent** with three long tables, and the cook's white round tent.
+- [x] **6 small coloured dome tents** beside them, with the same shape as your own tent.
+- [x] **Coloured flags** on bamboo poles along the road.
+- [x] **At night** most tents glow warm from inside, and a lantern hangs over the porch.
+
+**The same as before:** your own tent, the road, the lake, the mountains, the trail to the New Year party and all other lights at night.
+
+**What is not real:** no one camp was copied. The tents follow photos and descriptions of the camps there, and their number and places are ours.
+
+**Tested without a browser:**
+- On foot up to every cottage tent and the dining tent, in and out of the open ones: never inside a wall, never under the ground, and every step can be climbed.
+- The jeep and the motorcycle can't drive onto a terrace.
+- The jeep drove the last part of the road by itself from both sides, and spent a night in camp by the lake, without an error.
+- The rest of the map next to the old one: windows, lamps and your own tent are the same.
+- Looked at in the game's own picture by day, at sunset and at night, and on Low graphics by day and at night.
+
+**Speed:** not measured. There are 3% more triangles on High graphics and 2% more on Low, and 6 more things to draw.
+
+**Files:** new is `src/lakecamp.ts` (the whole camp). Changes in `src/props.ts` (the old tents are gone) and `src/camp.ts` (your tent's shape can be made in other colours).
 
 ---
 

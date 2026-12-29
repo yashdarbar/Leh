@@ -17,8 +17,7 @@ import { Scatter } from './scatter';
 import type { Peak } from './peaks';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture, noiseAt } from './noisetex';
-import { atNight } from './daytime';
-import { tentCloth } from './camp';
+import { planLakeCamps, buildLakeCamps } from './lakecamp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
 import { buildTrailMarks } from './trailmarks';
@@ -390,36 +389,22 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   }
 
   // --- Spangmik camps on the lake shore ------------------------------------------
-  {
-    const M = new Merge();
-    const tentCols = [0xf0ebe0, 0xe6dccb, 0xd9633a, 0x3f78c4, 0xf2c14b, 0xeee6d6];
-    let n = 0;
-    for (let tries = 0; tries < 400 && n < 22; tries++) {
-      const s = L.road.length - L.sKm(4) * rnd() - 10;
-      L.road.at(s, pt);
-      const side = rnd() < 0.7 ? -L.riverSide : L.riverSide;
-      const off = 12 + rnd() * 26;
-      const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
-      if (lakeDist(x, z) < 5 || roadDist(x, z) < ROAD_HALF + 7 || leant(x, z) > 0.25 || !colliders.free(x, z, 3)) continue;
-      const y = g(x, z);
-      const yaw = Math.atan2(pt[3], pt[4]) + (rnd() - 0.5) * 0.4;
-      const c = tentCols[Math.floor(rnd() * tentCols.length)];
-      const ridge = rnd() < 0.6;
-      n++;
-      if (lakeDist(x, z) < 14 && y < L.lakeLevel + 0.6) continue; // (that one would stand in the water)
-      if (ridge) {
-        // ridge tent: a three-sided prism lying on its side
-        M.add('cylLo', c, mat(x, y + 0.75, z, yaw, 1.6, 3.4, 1.6, 0, Math.PI / 2));
-      } else {
-        M.add('hemi', c, mat(x, y - 0.1, z, yaw, 1.6, 1.4, 1.6));
-      }
-      colliders.add(x, z, 2);
-    }
-    // at night the tents glow from the lamps inside, each in its own fabric's colour
-    const glow = { value: new THREE.Color(0, 0, 0) };
-    atNight(glow.value, 0xffb070, 0.22);
-    const tm = M.build(tentCloth(glow));
-    if (tm) group.add(tm);
+  const camps = planLakeCamps(L, T);
+  /** Where tents once stood by chance. The camps are laid out in rows now (lakecamp.ts), but all that is dealt out after this
+   *  is still dealt as if those stood there, so that nothing else on the map shifts; at the end they are taken away again. */
+  const pitches: { x: number; z: number }[] = [];
+  for (let tries = 0, n = 0; tries < 400 && n < 22; tries++) {
+    const s = L.road.length - L.sKm(4) * rnd() - 10;
+    L.road.at(s, pt);
+    const side = rnd() < 0.7 ? -L.riverSide : L.riverSide;
+    const off = 12 + rnd() * 26;
+    const x = pt[0] - pt[4] * side * off, z = pt[2] + pt[3] * side * off;
+    if (lakeDist(x, z) < 5 || roadDist(x, z) < ROAD_HALF + 7 || leant(x, z) > 0.25 || !colliders.free(x, z, 3)) continue;
+    for (let k = 0; k < 3; k++) rnd();
+    n++;
+    if (lakeDist(x, z) < 14 && g(x, z) < L.lakeLevel + 0.6) continue;
+    pitches.push({ x, z });
+    colliders.add(x, z, 2);
   }
 
   // --- the villages' trees, walls and fields ---------------------------------------
@@ -428,7 +413,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   // shadow themselves into black blots)
   const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
-  scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null
+  scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null || camps.taken(x, z, r * 0.8)
     // (nor in the stream that runs over the road)
     || L.ford.offEdge(x, z) < r * 0.8 + 0.2
     // (nor on the road to Khardung La, nor on its steep sides, where nothing would stay; nor on a branch)
@@ -853,6 +838,8 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     }
   }
   group.add(scatter.build());
+  colliders.drop((c) => c.r === 2 && pitches.some((p) => p.x === c.x && p.z === c.z));
+  group.add(buildLakeCamps(camps, T, colliders, low, material, flags));
 
   const flagGroup = flags.build();
   group.add(flagGroup);
