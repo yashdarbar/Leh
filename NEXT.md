@@ -38,12 +38,12 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
-| 23 | A better motorcycle | Medium | Doing: step 1 of 4 is built | 32 |
+| 23 | A better motorcycle | Medium | Doing: all but step 2 (steering) is built | 32, 45 |
 | 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
 | 28 | Choosing the highest gear | Medium | Built, waiting for your look | 40 |
 | 29 | A calmer start | Small | Built, waiting for your look | 41 |
 | 30 | A 4x4 and a jeep that look real | Large | Built, waiting for your look | 42, 43 |
-| 31 | A van and a motorcycle that look real | Large | Doing: the van is built | 44 |
+| 31 | A van and a motorcycle that look real | Large | Built, waiting for your look | 44, 45 |
 | | **On foot** | | | |
 | 22 | Out of the vehicle, and into the temples | Large | Doing: all but step 5 (Thiksey) is built | 31 |
 
@@ -313,8 +313,8 @@ The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 - [x] Step 1: falling and getting back on. The bike always comes to rest, and `R` always gets you riding again.
 - [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner.
-- [ ] Step 3: the luggage at the back: canvas saddlebags on a steel frame, a rolled bag, a net, a small fuel can, and flags that hang like cloth.
-- [ ] Step 4: the rest of the bike: tank, seat, front mudguard, different blacks for rubber, metal and plastic, and some road dust.
+- [x] Step 3: the luggage at the back: canvas saddlebags on a steel frame, a rolled bag, a net, a small fuel can, and flags that hang like cloth.
+- [x] Step 4: the rest of the bike: tank, seat, front mudguard, different blacks for rubber, metal and plastic, and some road dust.
 
 **Done when:** it turns as much as it leans, looks good from behind, and a fall never ends the ride.
 
@@ -344,7 +344,7 @@ The same size, shape and stance, but no longer like toys.
 The same work for the other two.
 
 - [x] The camper van.
-- [ ] The motorcycle, with its luggage and its rider's clothes (steps 3 and 4 of no. 23).
+- [x] The motorcycle, with its luggage and its rider's clothes (steps 3 and 4 of no. 23).
 
 **Done when:** all four look as if they belong together.
 
@@ -407,6 +407,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The new look of the 4x4 (step 42): `?vehicle=pickup`. Stop, press `K` for photo mode, and look at it from close by, from all sides. Then `P` for its colours, and once at night
 - [ ] The new look of the jeep (step 43): the same with `?vehicle=jeep`. Then change a tyre (`?flat=1`), and press `C` twice: the driver's view must be as it was
 - [ ] The new look of the van (step 44): the same with `?vehicle=van`, and once in camp (`&time=sunset`, then `E`)
+- [ ] The new look of the motorcycle and its rider (step 45): the same with `?vehicle=motorcycle`. Look at the luggage from behind, and press `C` twice for the view over the handlebar
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

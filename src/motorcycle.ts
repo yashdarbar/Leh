@@ -8,8 +8,10 @@
 import * as THREE from 'three';
 import { BIKE, Balance } from './balance';
 import { BikeModel, PAINTS, dialTexture, type Mats } from './bikemodel';
+import { clothes } from './clothes';
 import { clamp } from './noise';
 import { V } from './parts';
+import { finsTexture, sidewallTexture } from './realparts';
 import { Ride, type Kind } from './ride';
 import { Pose, Rider } from './rider';
 import { plateTexture } from './shapes';
@@ -54,6 +56,7 @@ export class Motorcycle extends Ride {
   private model!: BikeModel;
   private rider!: Rider;
   private paintMat!: THREE.MeshPhysicalMaterial;
+  private stripeMat!: THREE.MeshPhysicalMaterial;
   private faceMat!: THREE.MeshStandardMaterial;
   /** one tyre in front and one behind, each from a pair of the physics' wheels */
   private pair: WheelState[];
@@ -93,6 +96,9 @@ export class Motorcycle extends Ride {
     this.paintMat.roughness = p.rough;
     this.paintMat.metalness = p.metal;
     this.paintMat.clearcoat = p.coat;
+    this.stripeMat.color.set(p.stripe);
+    this.stripeMat.roughness = Math.max(0.35, p.rough);
+    this.stripeMat.clearcoat = p.coat;
     return p.name;
   }
 
@@ -203,6 +209,7 @@ export class Motorcycle extends Ride {
   seenFrom(p: THREE.Vector3) {
     const own = p.distanceToSquared(this.head.position) < 0.12 && this.off < 0.2 && !this.away && this.home === 1;
     this.rider.inside(own);
+    this.finish.outside = !own;
     if (own !== this.eyes) { this.eyes = own; this.syncObject(); }
   }
 
@@ -249,6 +256,7 @@ export class Motorcycle extends Ride {
 
     this.ride(bar, lift);
     g.updateMatrixWorld();
+    this.finish.follow(g);
     // the eyes: the head leans less than the bike does and looks into the bend
     const h = this.head;
     h.position.copy(EYE).addScaledVector(_a.set(0, 0.1, 0.04), b.up);
@@ -358,29 +366,46 @@ export class Motorcycle extends Ride {
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => { const m = new THREE.MeshStandardMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const P0 = PAINTS[0];
-    this.paintMat = this.dirty(phy({ color: P0.color, roughness: P0.rough, metalness: P0.metal, clearcoat: 1, clearcoatRoughness: 0.06 }));
+    const F = this.finish;
+    this.paintMat = F.on(phy({ color: P0.color, roughness: P0.rough, metalness: P0.metal, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.35 }), { dust: 0.1, wave: 0.02, worn: 0.08 });
+    this.stripeMat = F.on(phy({ color: P0.stripe, roughness: P0.rough, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.35 }), { dust: 0.1, wave: 0.02, worn: 0.08 });
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8 });
+    this.lampOff = 0.05;
     this.tailMat = std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 });
     this.revMat = new THREE.MeshStandardMaterial(); // (it has no reversing lamp)
     const face = dialTexture(...KIND.dial);
     this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.5);
     const mats: Mats = {
-      paint: this.paintMat,
-      trim: this.dirty(std({ color: 0x17181a, roughness: 0.72 }, 0.6)),
-      steel: this.dirty(std({ color: 0x1f2123, roughness: 0.42, metalness: 0.65 }, 0.8)),
-      alloy: this.dirty(std({ color: 0x8d9094, roughness: 0.42, metalness: 0.85 }, 0.9)),
-      chrome: std({ color: 0xcfcfcf, roughness: 0.16, metalness: 1 }, 1.1),
-      rim: this.dirty(std({ color: 0x35373b, roughness: 0.35, metalness: 0.8 }), 'all'),
-      tyre: this.dirty(std({ color: 0x1b1a19, roughness: 0.93 }, 0.4), 'all'),
-      cloth: this.dirty(std({ vertexColors: true, roughness: 0.92, side: THREE.FrontSide }, 0.35)),
-      amber: std({ color: 0xc2700c, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.15 }),
+      paint: this.paintMat, stripe: this.stripeMat,
+      trim: F.on(std({ color: 0x1b1c1e, roughness: 0.68 }), { dust: 0.05, wave: 0.02, worn: 0.35 }),
+      rubber: F.on(std({ color: 0x121212, roughness: 0.84 }), { dust: 0.05, worn: 0.25 }),
+      vinyl: F.on(std({ color: 0x191817, roughness: 0.62 }), { dust: 0.08, wave: 0.06, worn: 0.3 }),
+      steel: F.on(std({ color: 0x18191b, roughness: 0.46, metalness: 0.45 }), { dust: 0.065, worn: 0.35 }),
+      cast: F.on(std({ color: 0x2c2e30, roughness: 0.6, metalness: 0.35 }), { dust: 0.07, worn: 0.35 }),
+      alloy: F.on(std({ color: 0x8d9094, roughness: 0.42, metalness: 0.8 }), { dust: 0.12, worn: 0.3 }),
+      chrome: F.on(std({ color: 0xc4c6c8, roughness: 0.14, metalness: 1 }), { dust: 0.05, worn: 0.1 }),
+      can: F.on(std({ color: 0x77716a, roughness: 0.4, metalness: 0.85 }), { dust: 0.14, worn: 0.35 }),
+      gap: new THREE.MeshBasicMaterial({ color: 0x030303 }),
+      fins: F.on(std({ map: finsTexture(), roughness: 0.6, metalness: 0.4 }), { dust: 0.12 }),
+      mirror: std({ color: 0xa9acae, roughness: 0.1, metalness: 1 }),
+      canvas: F.on(std({ vertexColors: true, roughness: 0.93 }), { dust: 0.12, fold: 0.5, worn: 0.15, pulled: { y: 0.79, z: [-0.82, -0.61] } }),
+      cloth: F.on(std({ vertexColors: true, roughness: 0.9 }), { dust: 0.08, fold: 0.15, worn: 0.15 }),
+      sheeting: F.on(std({ vertexColors: true, roughness: 0.5 }), { dust: 0.14, fold: 0.3, worn: 0.25 }),
+      amber: std({ color: 0x9a4a08, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.05 }),
       glass: phy({ color: 0x20262a, roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }, 1.6),
-      lens: phy({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.16, depthWrite: false }, 2),
+      lens: F.on(phy({ color: 0x000000, roughness: 0.03, opacity: 0.08 }), { clear: true, dust: 0.03 }),
       lamp: this.lampMat, tail: this.tailMat, face: this.faceMat,
-      plate: std({ map: plateTexture(['LA 02', 'B 2712']), roughness: 0.4 }, 0.6), plate1: std({ map: plateTexture(['LA 02 B 2712']), roughness: 0.4 }, 0.6),
+      plate: F.on(std({ map: plateTexture(['LA 02', 'B 2712']), roughness: 0.42 }, 0.6), { dust: 0.08 }), plate1: F.on(std({ map: plateTexture(['LA 02 B 2712']), roughness: 0.42 }, 0.6), { dust: 0.08 }),
+      tyre: F.on(std({ color: 0x232322, map: sidewallTexture('TRAIL   4.10-18'), roughness: 0.92 }, 0.8), { dust: 0.055, worn: 0.2, wheel: true }),
+      rim: F.on(std({ color: 0x1a1b1d, roughness: 0.4, metalness: 0.5 }), { dust: 0.08, worn: 0.3, wheel: true }),
+      hub: F.on(std({ color: 0x232527, roughness: 0.5, metalness: 0.5 }), { dust: 0.09, worn: 0.3, wheel: true }),
+      spoke: F.on(std({ color: 0x8b8e91, roughness: 0.38, metalness: 0.85 }), { dust: 0.12, worn: 0.3, wheel: true }),
+      disc: F.on(std({ color: 0x9a9c9e, roughness: 0.32, metalness: 0.9 }), { dust: 0.1, worn: 0.3, wheel: true }),
     };
     this.model = new BikeModel(this.group, mats);
-    this.rider = new Rider(std({ vertexColors: true, roughness: 0.86 }, 0.4), phy({ vertexColors: true, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }), phy({ color: 0x0c0e11, roughness: 0.08, metalness: 0.3, clearcoat: 1 }, 1.4));
+    this.rider = new Rider(F.on(std({ vertexColors: true, ...clothes(), roughness: 0.92 }), { dust: 0.08, worn: 0.15 }), F.on(phy({ vertexColors: true, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.06, specularIntensity: 0.4 }), { dust: 0.08, worn: 0.1 }), phy({ color: 0x0c0e11, roughness: 0.08, metalness: 0.3, clearcoat: 1 }, 1.4));
+    // (without the rider, who sits now here, now there)
+    this.finish.bake(this.group, [-0.6, -0.05, -1.35], [0.6, 1.5, 1.25]);
     this.group.add(this.rider.group);
   }
 }

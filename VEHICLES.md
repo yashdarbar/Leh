@@ -65,6 +65,7 @@ We copy the shapes only. No brand names and no logos.
 - [x] Camping beside it, with the same tent. The rider gets off, sits on a stool by the stove, and sleeps in the tent.
 - [x] Test: the jeep is exactly as before.
 - [x] Measure: loading takes as long as with the jeep. The bike is a file of its own (18 kB), fetched only when you pick it.
+- [x] A look that is closer to a real one, for the bike, its luggage and its rider (29 December 2026): step 45 of `IMPROVEMENTS.md`. The file is 82 kB now.
 
 **How it drives, next to the jeep** (from the tests):
 
@@ -101,7 +102,7 @@ We copy the shapes only. No brand names and no logos.
 - [x] Its own engine sound: a slow, deep diesel.
 - [x] Test: the jeep is exactly as before, and so is its sound.
 - [x] Measure: loading takes as long as with the jeep. The van is a file of its own (13 kB), fetched only when you pick it.
-- [x] A look that is closer to a real one (29 December 2026): step 44 of `IMPROVEMENTS.md`.
+- [x] A look that is closer to a real one (29 December 2026): step 44 of `IMPROVEMENTS.md`. The file is 38 kB now.
 
 **How it drives, next to the jeep** (from the tests):
 

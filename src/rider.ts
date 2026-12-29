@@ -1,4 +1,4 @@
-// The one who rides the motorcycle: a jacket with a bright yoke and a grey stripe over the back, trousers, boots, gloves
+// The one who rides the motorcycle: a touring jacket, trousers, boots and gloves (what is on the cloth: clothes.ts)
 // and a white helmet with a peak (helmet.ts).
 //
 // A pose is where the hips, the hands and the feet are and which way the back and the head are turned. The rest follows:
@@ -7,13 +7,14 @@
 // over into any other. All of it is in the bike's own frame.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ARM, LEG, PLAIN, TORSO, laid } from './clothes';
 import { helmet, visor as glass } from './helmet';
 import { V, rb } from './parts';
 import { loft, tint, tube } from './shapes';
 
 const { lerp, clamp } = THREE.MathUtils;
 
-const JACKET = 0x2a3036, YOKE = 0xa8431a, STRIPE = 0xc4c6c0, TROUSERS = 0x5a5140, BOOT = 0x1b1917, GLOVE = 0x17181a, PAD = 0x1d2125;
+const STRIPE = 0xa8431a, BOOT = 0x211c17, GLOVE = 0x17181a, PAD = 0x232629;
 /** how long the bones are (m) */
 const SPINE = 0.5, UPPER = 0.29, FORE = 0.265, THIGH = 0.44, SHIN = 0.43;
 
@@ -75,32 +76,31 @@ export class Pose {
 }
 
 /** a ring of a sleeve, a trouser leg or the jacket: how far along (0..1 of the first bone, 1..2 of the second), its size
- *  across and front to back, how much its middle is pushed forward, its colour, and how deep the folds are there.
+ *  across and front to back, how much its middle is pushed forward, and how deep the folds are there.
  *  (Nothing is drawn over an open end: where it can be seen, at the shoulder and at the glove, the last ring has no size) */
-type Ring = [t: number, w: number, d: number, off: number, color: number, fold: number];
+type Ring = [t: number, w: number, d: number, off: number, fold: number];
 
-const ARM: Ring[] = [
-  [-0.26, 0, 0, 0, YOKE, 0], [-0.24, 0.03, 0.03, 0, YOKE, 0], [-0.19, 0.056, 0.056, 0, YOKE, 0], [-0.08, 0.074, 0.074, 0, YOKE, 0], [0.08, 0.078, 0.076, 0, YOKE, 0.2], [0.24, 0.071, 0.071, 0, YOKE, 0.5], [0.38, 0.066, 0.067, 0, YOKE, 0.7],
-  [0.38, 0.0665, 0.0675, 0, STRIPE, 0.7], [0.45, 0.0645, 0.0655, 0, STRIPE, 0.7],
-  [0.45, 0.064, 0.065, 0, JACKET, 0.8], [0.62, 0.06, 0.062, 0, JACKET, 1], [0.78, 0.058, 0.061, 0, JACKET, 1.2],
-  [0.78, 0.061, 0.066, -0.004, PAD, 0.4], [0.92, 0.062, 0.069, -0.007, PAD, 0.4], [1.08, 0.061, 0.068, -0.006, PAD, 0.4], [1.22, 0.058, 0.063, -0.003, PAD, 0.4],
-  [1.22, 0.055, 0.058, 0, JACKET, 1.2], [1.4, 0.054, 0.055, 0, JACKET, 0.9], [1.6, 0.05, 0.05, 0, JACKET, 0.8], [1.76, 0.046, 0.045, 0, JACKET, 0.5], [1.76, 0.048, 0.047, 0, PAD, 0.2], [1.84, 0.047, 0.045, 0, PAD, 0.1], [1.86, 0.03, 0.03, 0, PAD, 0], [2, 0, 0, 0, PAD, 0],
+const ARM_R: Ring[] = [
+  [-0.26, 0, 0, 0, 0], [-0.24, 0.03, 0.03, 0, 0], [-0.19, 0.055, 0.055, 0, 0], [-0.08, 0.072, 0.072, 0, 0], [0.08, 0.075, 0.074, 0, 0.2], [0.24, 0.07, 0.071, 0, 0.5], [0.38, 0.066, 0.067, 0, 0.7],
+  [0.5, 0.0625, 0.064, 0, 0.8], [0.62, 0.06, 0.062, 0, 1], [0.78, 0.058, 0.061, 0, 1.2],
+  [0.78, 0.0595, 0.0635, -0.003, 0.4], [0.92, 0.0605, 0.067, -0.006, 0.4], [1.08, 0.0595, 0.066, -0.005, 0.4], [1.22, 0.057, 0.061, -0.002, 0.4],
+  [1.22, 0.055, 0.058, 0, 1.2], [1.4, 0.054, 0.055, 0, 0.9], [1.6, 0.05, 0.05, 0, 0.8], [1.76, 0.046, 0.045, 0, 0.5], [1.76, 0.048, 0.047, 0, 0.2], [1.84, 0.047, 0.045, 0, 0.1], [1.86, 0.03, 0.03, 0, 0], [2, 0, 0, 0, 0],
 ];
-const LEG: Ring[] = [
-  [-0.12, 0.05, 0.06, 0, TROUSERS, 0], [-0.04, 0.088, 0.1, 0, TROUSERS, 0.2], [0.12, 0.094, 0.103, 0, TROUSERS, 0.8], [0.3, 0.088, 0.096, 0, TROUSERS, 0.7], [0.48, 0.082, 0.088, 0, TROUSERS, 0.6], [0.66, 0.076, 0.08, 0, TROUSERS, 0.8], [0.8, 0.071, 0.075, 0, TROUSERS, 1],
-  [0.8, 0.072, 0.079, 0.004, PAD, 0.2], [0.92, 0.07, 0.079, 0.008, PAD, 0.2], [1.08, 0.068, 0.077, 0.009, PAD, 0.2], [1.2, 0.067, 0.072, 0.004, PAD, 0.2],
-  [1.2, 0.066, 0.07, 0, TROUSERS, 1.2], [1.3, 0.067, 0.071, -0.004, TROUSERS, 1.4], [1.42, 0.069, 0.072, -0.004, TROUSERS, 1],
-  [1.44, 0.06, 0.064, -0.004, BOOT, 0], [1.46, 0.063, 0.068, -0.005, BOOT, 0], [1.6, 0.059, 0.066, -0.006, BOOT, 0.1], [1.78, 0.05, 0.057, -0.004, BOOT, 0.3], [1.94, 0.045, 0.054, 0, BOOT, 0.4], [2.04, 0.04, 0.048, 0, BOOT, 0],
+const LEG_R: Ring[] = [
+  [-0.12, 0.05, 0.06, 0, 0], [-0.04, 0.088, 0.1, 0, 0.2], [0.12, 0.094, 0.103, 0, 0.8], [0.3, 0.088, 0.096, 0, 0.7], [0.48, 0.082, 0.088, 0, 0.6], [0.66, 0.076, 0.08, 0, 0.8], [0.8, 0.071, 0.075, 0, 1],
+  [0.8, 0.0715, 0.077, 0.003, 0.2], [0.92, 0.07, 0.078, 0.007, 0.2], [1.08, 0.068, 0.076, 0.008, 0.2], [1.2, 0.0665, 0.071, 0.003, 0.2],
+  [1.2, 0.066, 0.07, 0, 1.2], [1.3, 0.067, 0.071, -0.004, 1.4], [1.42, 0.069, 0.072, -0.004, 1],
+  [1.44, 0.06, 0.064, -0.004, 0], [1.46, 0.063, 0.068, -0.005, 0], [1.6, 0.059, 0.066, -0.006, 0.1], [1.78, 0.05, 0.057, -0.004, 0.3], [1.94, 0.045, 0.054, 0, 0.4], [2.04, 0.04, 0.048, 0, 0],
 ];
 /** (t along the back: 0 the hips, 1 the neck) */
-const TORSO: Ring[] = [
-  [-0.24, 0.06, 0.07, 0, TROUSERS, 0], [-0.2, 0.12, 0.1, 0, TROUSERS, 0], [-0.1, 0.162, 0.127, 0, TROUSERS, 0.4], [0.02, 0.17, 0.128, 0, TROUSERS, 0.6],
-  [0.02, 0.18, 0.137, 0, JACKET, 0.3], [0.05, 0.181, 0.137, 0, JACKET, 0.4], [0.14, 0.173, 0.13, 0.002, JACKET, 1.2], [0.26, 0.163, 0.122, 0.004, JACKET, 1.5], [0.38, 0.164, 0.122, 0.004, JACKET, 1.3], [0.52, 0.174, 0.127, 0.002, JACKET, 0.9],
-  [0.52, 0.1745, 0.1275, 0.002, STRIPE, 0.7], [0.59, 0.181, 0.129, 0, STRIPE, 0.6],
-  [0.59, 0.181, 0.129, 0, YOKE, 0.6], [0.7, 0.19, 0.129, -0.003, YOKE, 0.5], [0.81, 0.192, 0.124, -0.008, YOKE, 0.3], [0.9, 0.177, 0.112, -0.01, YOKE, 0.2], [0.965, 0.138, 0.093, -0.006, YOKE, 0], [1.01, 0.092, 0.078, 0, YOKE, 0],
-  [1.01, 0.08, 0.077, 0.002, JACKET, 0], [1.06, 0.073, 0.074, 0.005, JACKET, 0], [1.13, 0.072, 0.073, 0.012, JACKET, 0], [1.16, 0.055, 0.056, 0.014, JACKET, 0],
+const TORSO_R: Ring[] = [
+  [-0.24, 0.06, 0.07, 0, 0], [-0.2, 0.12, 0.1, 0, 0], [-0.1, 0.162, 0.127, 0, 0.4], [0.02, 0.17, 0.128, 0, 0.6],
+  [0.02, 0.18, 0.137, 0, 0.3], [0.05, 0.181, 0.137, 0, 0.4], [0.14, 0.173, 0.13, 0.002, 1.2], [0.26, 0.163, 0.122, 0.004, 1.5], [0.38, 0.164, 0.122, 0.004, 1.3], [0.52, 0.174, 0.127, 0.002, 0.9],
+  [0.6, 0.181, 0.129, 0, 0.6], [0.7, 0.189, 0.129, -0.003, 0.5], [0.81, 0.191, 0.124, -0.008, 0.3], [0.9, 0.177, 0.112, -0.01, 0.2], [0.965, 0.138, 0.093, -0.006, 0], [1.01, 0.092, 0.08, 0, 0],
+  [1.01, 0.084, 0.079, 0.002, 0], [1.065, 0.079, 0.077, 0.005, 0], [1.065, 0.072, 0.072, 0.006, 0], [1.13, 0.071, 0.071, 0.012, 0], [1.16, 0.055, 0.056, 0.014, 0],
 ];
-const ROUND = 16;
+/** how many points a ring has (and one more: where it closes, two edges of the cloth meet) */
+const ROUND = 20, ALL = ROUND + 1;
 
 /** one length of cloth over two bones (or the back): its rings in the big skin, and the shape of each: x and z of its points */
 interface Cloth { rings: Ring[]; first: number; shape: Float64Array }
@@ -121,25 +121,24 @@ export class Rider {
   private own = false;
 
   constructor(cloth: THREE.Material, shell: THREE.Material, visor: THREE.Material) {
-    const colors: number[] = [], idx: number[] = [], c = new THREE.Color();
+    const colors: number[] = [], uv: number[] = [], idx: number[] = [];
     let n = 0;
-    const lay = (rings: Ring[], seed: number, turn = 2.3, square = 2.1): Cloth => {
+    const lay = (rings: Ring[], piece: typeof ARM, seed: number, turn = 2.3, square = 2.1): Cloth => {
       const first = n;
       for (const [r, ring] of rings.entries()) {
-        c.set(ring[4]);
-        for (let i = 0; i < ROUND; i++) colors.push(c.r, c.g, c.b);
+        for (let i = 0; i < ALL; i++) { colors.push(1, 1, 1); uv.push(...laid(piece, i / ROUND, ring[0])); }
         if (r) for (let i = 0; i < ROUND; i++) {
-          const a = n - ROUND + i, b = n - ROUND + ((i + 1) % ROUND), d = n + i, e = n + ((i + 1) % ROUND);
-          idx.push(a, b, d, b, e, d);
+          const a = n - ALL + i, d = n + i;
+          idx.push(a, a + 1, d, a + 1, d + 1, d);
         }
-        n += ROUND;
+        n += ALL;
       }
       // (the folds stay where they are in the cloth, so this is worked out only once)
-      const shape = new Float64Array(rings.length * ROUND * 2), e = 2 / square;
-      for (const [r, [t, w, d, off, , fold]] of rings.entries()) for (let i = 0; i < ROUND; i++) {
-        const co = COS[i], si = SIN[i], k = 1 + fold * 0.026 * (Math.sin(seed + r * turn + i * 1.9) + 0.7 * Math.sin(t * 31 + i * 0.8));
-        shape[(r * ROUND + i) * 2] = Math.sign(co) * Math.abs(co) ** e * w * k;
-        shape[(r * ROUND + i) * 2 + 1] = off - Math.sign(si) * Math.abs(si) ** e * d * k;
+      const shape = new Float64Array(rings.length * ALL * 2), e = 2 / square;
+      for (const [r, [t, w, d, off, fold]] of rings.entries()) for (let i = 0; i < ALL; i++) {
+        const j = (i % ROUND) * (16 / ROUND), co = COS[i], si = SIN[i], k = 1 + fold * 0.022 * (Math.sin(seed + r * turn + j * 1.9) + 0.7 * Math.sin(t * 31 + j * 0.8));
+        shape[(r * ALL + i) * 2] = Math.sign(co) * Math.abs(co) ** e * w * k;
+        shape[(r * ALL + i) * 2 + 1] = off - Math.sign(si) * Math.abs(si) ** e * d * k;
       }
       return { rings, first, shape };
     };
@@ -148,12 +147,13 @@ export class Rider {
       this.solids.push({ first: n, p: new Float32Array(p), n: new Float32Array(g.attributes.normal.array) });
       for (const i of g.index!.array) idx.push(n + i);
       for (const v of k) colors.push(v);
+      for (let i = 0; i < p.length; i += 3) uv.push(...PLAIN);
       n += p.length / 3;
     };
-    const armL = lay(ARM, -2.3), armR = lay(ARM, 1.7 - 2.3);
+    const armL = lay(ARM_R, ARM, -2.3), armR = lay(ARM_R, ARM, 1.7 - 2.3);
     solid(glove(1)); solid(glove(-1));
     this.armsOnly = idx.length;
-    const torso = lay(TORSO, 0, 1.9, 2.5), legL = lay(LEG, 3), legR = lay(LEG, 3 + 1.3);
+    const torso = lay(TORSO_R, TORSO, 0, 1.9, 2.5), legL = lay(LEG_R, LEG, 3), legR = lay(LEG_R, LEG, 3 + 1.3);
     solid(boot()); solid(boot());
     this.cloths = { armL, armR, torso, legL, legR };
     this.pos = new Float32Array(n * 3);
@@ -162,12 +162,12 @@ export class Rider {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    this.geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    this.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     this.geo.setIndex(new THREE.BufferAttribute(this.idx, 1));
     const mesh = new THREE.Mesh(this.geo, cloth);
     this.wear(mesh, () => this.armsOnly);
     this.group.add(mesh, this.headGroup);
-    for (const [g, m] of [[one(helmet(YOKE)), shell], [one([glass()]), visor]] as const) {
+    for (const [g, m] of [[one(helmet(STRIPE)), shell], [one([glass()]), visor]] as const) {
       const h = new THREE.Mesh(g, m);
       this.wear(h, () => 0);
       this.heads.push(h);
@@ -274,7 +274,7 @@ export class Rider {
   /** a ring of points round c: u across, f to the front */
   private ring({ first, shape }: Cloth, r: number, c: THREE.Vector3, u: THREE.Vector3, f: THREE.Vector3) {
     const P = this.pos;
-    for (let i = r * ROUND, to = i + ROUND, v = (first + i) * 3; i < to; i++, v += 3) {
+    for (let i = r * ALL, to = i + ALL, v = (first + i) * 3; i < to; i++, v += 3) {
       const x = shape[i * 2], z = shape[i * 2 + 1];
       P[v] = c.x + u.x * x + f.x * z; P[v + 1] = c.y + u.y * x + f.y * z; P[v + 2] = c.z + u.z * x + f.z * z;
     }
@@ -295,7 +295,7 @@ export class Rider {
     const P = this.pos, N = this.nor, I = this.idx;
     const { armL, armR, torso, legL, legR } = this.cloths;
     for (const pair of [[armL, armR], [torso, legL, legR]]) {
-      const from = pair[0].first, last = pair[pair.length - 1], till = last.first + last.rings.length * ROUND;
+      const from = pair[0].first, last = pair[pair.length - 1], till = last.first + last.rings.length * ALL;
       N.fill(0, from * 3, till * 3);
       const i0 = pair[0] === armL ? 0 : this.armsOnly;
       for (let i = i0; i < I.length; i += 3) {
@@ -305,12 +305,14 @@ export class Rider {
         const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
         N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
       }
+      // (where a ring closes, both edges face the same way)
+      for (const { first, rings } of pair) for (let v = first * 3, to = v + rings.length * ALL * 3; v < to; v += ALL * 3) for (let k = 0; k < 3; k++) N[v + k] = N[v + ROUND * 3 + k] = N[v + k] + N[v + ROUND * 3 + k];
       for (let v = from * 3; v < till * 3; v += 3) { const l = 1 / (Math.sqrt(N[v] * N[v] + N[v + 1] * N[v + 1] + N[v + 2] * N[v + 2]) || 1); N[v] *= l; N[v + 1] *= l; N[v + 2] *= l; }
     }
   }
 }
 
-const COS = Array.from({ length: ROUND }, (_, i) => Math.cos((i / ROUND) * 2 * Math.PI)), SIN = Array.from({ length: ROUND }, (_, i) => Math.sin((i / ROUND) * 2 * Math.PI));
+const COS = Array.from({ length: ALL }, (_, i) => Math.cos((i / ROUND) * 2 * Math.PI)), SIN = Array.from({ length: ALL }, (_, i) => Math.sin((i / ROUND) * 2 * Math.PI));
 const X = V(1, 0, 0), ONE = V(1, 1, 1), _mat = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion();
 const _a = V(0, 0, 0), _b = V(0, 0, 0), _c = V(0, 0, 0), _m = V(0, 0, 0), _l = V(0, 0, 0), _o = V(0, 0, 0), _p = V(0, 0, 0), _q2 = V(0, 0, 0);
 const _u = V(0, 0, 0), _v = V(0, 0, 0), _w = V(0, 0, 0), _x = V(0, 0, 0), _d1 = V(0, 0, 0), _d2 = V(0, 0, 0), _dir = V(0, 0, 0);
@@ -342,8 +344,16 @@ function glove(s: number) {
 /** a boot from the ankle down: z to the toes */
 function boot() {
   return one([
-    tint(loft([[-0.082, 0, -0.03, 0.022, 0.03, 0.035, 2.6], [-0.065, 0, -0.02, 0.038, 0.05, 0.046, 2.6], [-0.02, 0, -0.005, 0.043, 0.055, 0.062, 2.6], [0.03, 0, -0.018, 0.043, 0.042, 0.05, 2.6], [0.09, 0, -0.036, 0.048, 0.027, 0.032, 2.8], [0.15, 0, -0.043, 0.047, 0.022, 0.025, 2.8], [0.19, 0, -0.047, 0.034, 0.014, 0.02, 2.6], [0.2, 0, -0.05, 0.016, 0.006, 0.012, 2.4]], 16, 3), BOOT),
+    tint(loft([[-0.084, 0, -0.03, 0.024, 0.032, 0.036, 2.6], [-0.068, 0, -0.018, 0.038, 0.052, 0.048, 2.6], [-0.02, 0, -0.003, 0.043, 0.058, 0.064, 2.5], [0.03, 0, -0.014, 0.043, 0.047, 0.053, 2.4], [0.075, 0, -0.03, 0.046, 0.035, 0.038, 2.4], [0.12, 0, -0.037, 0.049, 0.031, 0.031, 2.5], [0.165, 0, -0.04, 0.046, 0.028, 0.028, 2.4], [0.192, 0, -0.045, 0.035, 0.019, 0.022, 2.3], [0.204, 0, -0.05, 0.018, 0.008, 0.014, 2.2]], 20, 3), BOOT),
+    // (a harder cap over the toes and one behind the heel, a tongue under two straps, the pad where the gear lever sits)
+    tint(loft([[0.128, 0, -0.0365, 0.0505, 0.0318, 0.031, 2.5], [0.133, 0, -0.0365, 0.0515, 0.0328, 0.031, 2.5], [0.166, 0, -0.0395, 0.0475, 0.0295, 0.029, 2.4], [0.194, 0, -0.0445, 0.036, 0.0205, 0.023, 2.3], [0.207, 0, -0.05, 0.019, 0.009, 0.015, 2.2]], 20, 3), 0x191613),
+    tint(loft([[-0.0875, 0, -0.036, 0.025, 0.026, 0.032, 2.6], [-0.069, 0, -0.03, 0.0398, 0.036, 0.038, 2.6], [-0.03, 0, -0.04, 0.0435, 0.022, 0.028, 2.6]], 20, 3), 0x191613),
+    ...[[0.028, 0.0335, 0.62], [0.07, 0.0085, 0.44]].flatMap(([z, y, tilt]) => [
+      tint(rb(0.086, 0.007, 0.024, 0.003, 1).rotateX(tilt).translate(0, y, z), 0x100e0c),
+      ...[-1, 1].map((s) => tint(rb(0.006, 0.05, 0.024, 0.0025, 1).rotateX(tilt).rotateZ(s * 0.12).translate(s * 0.0445, y - 0.0265, z - 0.012 * tilt), 0x100e0c)),
+      tint(rb(0.006, 0.018, 0.027, 0.002, 1).rotateX(tilt).translate(0.049, y - 0.017, z), 0x4c4d4d),
+      tint(rb(0.006, 0.018, 0.027, 0.002, 1).rotateX(tilt).translate(-0.049, y - 0.017, z), 0x4c4d4d),
+    ]),
     tint(loft([[-0.09, 0, -0.073, 0.026, 0.011, 0.012, 4], [-0.07, 0, -0.073, 0.043, 0.012, 0.012, 4], [0.02, 0, -0.073, 0.043, 0.01, 0.012, 4], [0.11, 0, -0.073, 0.052, 0.01, 0.012, 4], [0.18, 0, -0.071, 0.042, 0.01, 0.012, 4], [0.207, 0, -0.069, 0.02, 0.009, 0.01, 4]], 16, 2), 0x0d0c0b),
-    tint(rb(0.096, 0.012, 0.022, 0.004).translate(0, 0.02, 0.048).rotateX(0.35), 0x3a3834),
   ]);
 }
