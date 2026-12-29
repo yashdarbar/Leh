@@ -957,7 +957,7 @@ Step 3 of `NEWYEAR.md`.
 
 **Before** (28 December 2026)**:** the trail above Spangmik ended in an empty yard.
 
-- [x] **The sign:** "JULLAY", "2027" and "HAPPY NEW YEAR" in light bulbs on a wooden frame, 8 m high.
+- [x] **The sign:** "HAVEN" (until step 41 "JULLAY"), "2027" and "HAPPY NEW YEAR" in light bulbs on a wooden frame, 8 m high.
 - [x] **Strings of lights:** white ones from a mast in the middle, coloured ones from pole to pole round the yard. About 700 bulbs with those of the sign.
 - [x] **Gifts:** heaps of wrapped ones, and five that open with `E` when you stand beside them. In them are a khatak, dried apricots, woollen socks, a butter lamp and prayer flags.
 - [x] **The highest spot:** a pile of flat stones with twigs, horns and a banner on it, prayer flags out to all sides, and a way up between butter lamps.

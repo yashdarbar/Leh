@@ -76,7 +76,7 @@ export class Midnight {
     // (N in the middle of it: they don't go on into the sunrise)
     if (day.time > 5 && this.fireworks.busy(t)) this.fireworks.stop();
     hud.count(this.counting ? ['Midnight in', String(Math.ceil(left)), 'Look out over the lake']
-      : this.greet > 0 ? ['', 'Happy New Year 2027', `Jullay from ${(Math.round(toRealAlt(yard.y) / 10) * 10).toLocaleString('en-IN')} m, high above Pangong Tso`] : null);
+      : this.greet > 0 ? ['', 'Happy New Year 2027', `Haven · ${(Math.round(toRealAlt(yard.y) / 10) * 10).toLocaleString('en-IN')} m, high above Pangong Tso`] : null);
 
     if (left <= 0 || day.time < 1) this.told = false;
     else if (this.awaited && !this.told && !camped && !day.sliding && hud.quiet && left > COUNT + 5) {
