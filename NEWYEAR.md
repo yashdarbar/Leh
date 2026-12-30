@@ -91,7 +91,7 @@ Losar is Ladakh's own New Year. It comes in December; in 2026 it was on 9 Decemb
 
 **Done when** the top looks good at sunset, at night and at sunrise, and you can see the lights from Spangmik.
 
-**How to look at it:** `?km=134&time=sunset`, up the trail and into the yard. Press `X` to get out and walk about. Beside a gift with a bow, `E` opens it: five of them open, and one of those is up by the pile of stones. Then once at night (`&time=night`). From the road in Spangmik, look up at the mountain for the lights. What was tested is in step 38 of `IMPROVEMENTS.md`.
+**How to look at it:** `?km=134&time=sunset`, up the trail and into the yard. Press `X` to get out and walk about. Beside a gift with a bow, `F` opens it: five of them open, and one of those is up by the pile of stones. Then once at night (`&time=night`). From the road in Spangmik, look up at the mountain for the lights. What was tested is in step 38 of `IMPROVEMENTS.md`.
 
 The lights come on at sunset and go out in the morning.
 
@@ -104,7 +104,7 @@ The lights come on at sunset and go out in the morning.
 
 **Done when** it happens once each night while you are at the top, and never anywhere else.
 
-**How to look at it:** `?km=134&time=sunset`, up the trail and into the yard. Then press `N`: it goes straight to the last ten seconds. Or wait for it. If you are still on the trail when the night gets late, the clock goes slower, so that you can be there in time. With a camp at the top, `E` stays up until midnight, and `E` after the fireworks sleeps until sunrise. What was tested is in step 39 of `IMPROVEMENTS.md`.
+**How to look at it:** `?km=134&time=sunset`, up the trail and into the yard. Then press `N`: it goes straight to the last ten seconds. Or wait for it. If you are still on the trail when the night gets late, the clock goes slower, so that you can be there in time. With a camp at the top, `F` stays up until midnight, and `F` after the fireworks sleeps until sunrise. What was tested is in step 39 of `IMPROVEMENTS.md`.
 
 ## Step 5: camp and the first sunrise
 

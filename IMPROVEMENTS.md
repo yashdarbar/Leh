@@ -1377,6 +1377,29 @@ The first of three steps for a new opening. The plan is in `OPENING.md`.
 
 ---
 
+### 57. The lower gear on `E`
+
+`Z` was hard to reach while driving, so the lower gear is now right beside the higher one. What was on `E` moved to `F`.
+
+| Key | Before | Now |
+|---|---|---|
+| `Q` | One gear up | The same |
+| `E` | Camp, change the wheel, open a gift | One gear down |
+| `F` | Flat tyres off and on | Camp, change the wheel, open a gift |
+| `Y` | – | Flat tyres off and on |
+| `Z` | One gear down | – |
+
+- [x] The words on the screen, the list of keys (`H`) and the notes say the new keys. (Older steps in this file keep the keys they had then.)
+- [x] In photo mode, `E` and `Q` still fly up and down.
+
+**Tested without a browser:** with the real keys: the gears, a night in camp and a gift in all four vehicles, and in the jeep the wheel change and the switch for flat tyres.
+
+**Speed:** not measured. Nothing more is drawn or worked out.
+
+**Files:** `src/gears.ts`, `src/main.ts`, `src/camp.ts`, `src/flat.ts`, `src/midnight.ts` and `index.html`.
+
+---
+
 ## Part 4: bigger
 
 ### 17. Faster loading

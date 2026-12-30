@@ -2,7 +2,7 @@ import type { Ride } from './ride';
 import type { Hud } from './hud';
 
 // How high the gearbox may go. It changes by itself, up and down, but no higher than the gear you choose, and in that one it
-// keeps its speed, down a slope too (`most` and `pace` in vehicle.ts). Q goes one up and Z one down, a number goes straight
+// keeps its speed, down a slope too (`most` and `pace` in vehicle.ts). Q goes one up and E one down, a number goes straight
 // to that gear, and 0 lets it use them all. Each vehicle keeps its own, also for the next time you play.
 
 /** before you have chosen one: a speed to look around at, about 50 km/h (the motorcycle a little over 60) */
@@ -40,7 +40,7 @@ export class Gears {
   /** a key went down: was it one of these? */
   key(code: string) {
     const digit = /^Digit(\d)$/.exec(code), now = Math.min(this.ride.phys.most, this.all);
-    if (code !== 'KeyQ' && code !== 'KeyZ' && !digit) return false;
+    if (code !== 'KeyQ' && code !== 'KeyE' && !digit) return false;
     const n = digit ? Number(digit[1]) || this.all : now + (code === 'KeyQ' ? 1 : -1);
     if (digit && n > this.all) { this.hud.message(`It has ${this.all} gears`); return true; }
     this.set(Math.max(1, Math.min(this.all, n)));
@@ -57,6 +57,6 @@ export class Gears {
     this.held = gas && this.ride.speed > 0.92 * this.ride.phys.pace ? this.held + dt : 0;
     if (this.held < PATIENCE || !this.hud.quiet) return;
     this.known = true;
-    this.hud.message('Press Q to go faster, Z to go slower', 6);
+    this.hud.message('Press Q to go faster, E to go slower', 6);
   }
 }

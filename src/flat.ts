@@ -19,11 +19,11 @@ import { BODY, BRACE, LEVER, NUTS, NUT_R, NUT_X, PLUGGER, SOCKET, brace, hub, ja
 
 // Flat tyres. The stones lying off the road are the ones you see, and a wheel driven over them slowly comes to no harm.
 // Fast, each one wears at the tyres, the bigger the more, until one is cut. The air goes, the wheel sags and drags,
-// and the jeep limps on for as long as you like. Stopped on level ground, E changes the wheel. You get out and do it with your
+// and the jeep limps on for as long as you like. Stopped on level ground, F changes the wheel. You get out and do it with your
 // own hands, seen with your own eyes (mechanic.ts): the jack goes under, the nuts are loosened with the wheel still on the
 // ground, it is jacked up, the nuts come off, the wheel too; the spare is fetched from the tailgate and put on, let down, and
 // its nuts tightened. The old tyre is plugged and takes its place on the tailgate, so there is always a spare. The heavy work
-// (nuts, jack) goes on only while E is held. It costs time, nothing else. Only the jeep has all this:
+// (nuts, jack) goes on only while F is held. It costs time, nothing else. Only the jeep has all this:
 // in anything else no tyre is ever cut, and a flat one on the jeep waits until you are back in it.
 //
 // Everything the hands do is drawn in the frame of the standing jeep, `work`: x to its left, z ahead, y = 0 about where
@@ -307,7 +307,7 @@ export class Flat {
         if (this.leaking) { w.flat = Math.min(1, w.flat + dt / LEAK); this.sound.leak = Math.sqrt(1 - w.flat); this.leaking = w.flat < 1; }
         if (jeep.speed > 0.5) { this.rub += (jeep.speed * dt * w.flat) / 80; this.torn(); }
         const stopped = jeep.speed < 0.3 && open;
-        if (!open) this.say(null); else if (stopped && this.why() === null) this.say('Change the wheel', 'E'); else this.say(stopped ? this.why() : `Flat tyre, ${NAME[this.which]}. Stop on level ground to change it`);
+        if (!open) this.say(null); else if (stopped && this.why() === null) this.say('Change the wheel', 'F'); else this.say(stopped ? this.why() : `Flat tyre, ${NAME[this.which]}. Stop on level ground to change it`);
       }
     } else this.job(dt, held);
     this.dark = clamp(this.dark + dt * (this.on ? 2 : -1.4), 0, 1);
@@ -319,7 +319,7 @@ export class Flat {
     const { jeep, step } = this, i = this.which, w = jeep.phys.wheels[i], what = HELD[step];
     this.pose();
     this.t += dt;
-    if (what) { if (held && this.t >= what.ready) this.k = Math.min(1, this.k + dt / what.secs); this.say(what.say, 'E'); }
+    if (what) { if (held && this.t >= what.ready) this.k = Math.min(1, this.k + dt / what.secs); this.say(what.say, 'F'); }
 
     if (step === 'set') this.set();
     else if (step === 'loosen') { this.heave(1); if (this.k === 1) this.go('jack'); }
