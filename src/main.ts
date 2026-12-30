@@ -507,6 +507,7 @@ async function init() {
     water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group], 1, true);
     water.mirror(scene, camera, [], 0);
   };
+  T.first(jeep.pos);
   warm();
 
   // --- start screen --------------------------------------------------------------
@@ -730,6 +731,7 @@ async function init() {
     uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();
     T.detail(camera.position);
     hidden.update(camera.position);
+    T.fill(camera, started ? 2 : 8); // (on the start screen there is time for more)
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
     midnight.fireworks.update(t, camera, post.height);
