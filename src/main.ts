@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inject } from '@vercel/analytics';
 import { buildLayout, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
 import { Terrain } from './terrain';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
@@ -54,6 +55,8 @@ import { Sound } from './sound';
 import { Loading, Title, drawWay } from './title';
 import { blow } from './wind';
 import { Weather } from './weather';
+
+if (import.meta.env.PROD) inject();
 
 const tier = detectTier();
 const low = tier === 'low';
