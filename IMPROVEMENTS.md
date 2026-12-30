@@ -60,7 +60,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 50 | A second road to Pangong, along the Indus | Large | Built (waiting for your look) |
 | 51 | Real tents at the lake | Medium | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
-| 17 | Faster loading | Medium | To do |
+| 17 | Faster loading | Medium | Started |
 | 18 | Gamepad and phone controls | Medium | To do |
 | 19 | Khardung La and Nubra | Very large | To do |
 
@@ -406,6 +406,7 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 ### 15. Camping
 
 - [x] Stop anywhere flat, pitch the tent, light the stove. (`E`, from the golden hour until dawn. The tent looks for its own place beside the jeep: dry, level, off the road, clear of stones and out of the fields.)
+- [x] Pitch it at any hour, in the vehicle or on foot, nearly anywhere. (`F`. By day the clock goes on; `X` packs up. Small stones are cleared away for it.)
 - [x] The night goes by as a short time-lapse under the Milky Way. (First the clock waits under the stars for as long as you like.)
 - [ ] Waking up saves the trip. (Needs step 14.)
 
@@ -1377,11 +1378,22 @@ This is step 1 of the plan in `RIVERROAD.md`.
 
 ### 17. Faster loading
 
-**Now:** about 10 seconds before you can drive. The land is built fresh on every visit, which is likely most of it, but this has not been timed.
+**Now:** the game's files are small (about 0.7 MB to download). The wait is the computer making the land on every visit.
 
-- [ ] Find what takes the longest.
-- [ ] Keep the finished land on the device, so only the first visit is slow.
+**Where the time goes** (jeep, low setting, in the test tool on a busy laptop, 18.1 s in all; a real browser adds the graphics card's part): the mountains 10.3 s, villages, stones and the vehicle 4.7 s, the road's line 2.0 s, the road and the water 0.7 s, the rest 0.4 s.
+
+- [x] Find what takes the longest.
+- [x] The same land with less work: 26.6 s before, 18.1 s now (high setting 29.1 and 21.4). Every hill, stone, house and wall is exactly where it was.
 - [x] Show a view while waiting (step 35).
+- [ ] Make the finished land once, when the game is built, and send it as a file (heights about 0.9 MB).
+- [ ] Keep the finished land on the device, so the second visit is quicker still.
+- [ ] Build the land far from Leh after you have set off, a little at a time.
+
+**Not worth it alone:** making the party, the tents at the lake and Hemis later. Together they take about 1 s, and each would cost a jerk on the way.
+
+**Tested without a browser:** `sameworld.ts` compares a sum of every shape, place and wall of the old code and the new; `loadtime.ts` times the steps, three runs each in turn, the quickest counts.
+
+**Files:** `src/polyline.ts`, `src/layout.ts`, `src/country.ts`, `src/terrain.ts`, `src/erode.ts`, `src/riverland.ts`, `src/pangong.ts`, `src/party.ts`, `src/kit.ts`
 
 ### 18. Gamepad and phone controls
 

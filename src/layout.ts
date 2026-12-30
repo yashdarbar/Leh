@@ -596,8 +596,8 @@ function roundCorners(way: number[][]) {
  * circle of diameter `gap`: legs end up at least `gap` apart and every bend has a radius
  * the jeep can drive round. The shift is smoothed along the road, then resampled.
  */
-function openHairpins(x: number[], z: number[], y: number[], spacing: number, gap: number) {
-  const n = x.length, R = gap / 2;
+function openHairpins(xs: number[], zs: number[], y: number[], spacing: number, gap: number) {
+  const n = xs.length, R = gap / 2, x = Float64Array.from(xs), z = Float64Array.from(zs);
   // the chord two points P apart along the road must at least have
   const need = (P: number) => (P >= Math.PI * R ? gap : 2 * R * Math.sin(P / (2 * R)));
   const ox = new Float64Array(n), oz = new Float64Array(n);
@@ -634,11 +634,14 @@ function openHairpins(x: number[], z: number[], y: number[], spacing: number, ga
     }
   };
   const smooth = (a: Float64Array) => {
-    for (let i = 0; i < n; i++) {
+    const end = (i: number) => {
       let v = 0;
       for (let k = -2; k <= 2; k++) v += a[Math.min(n - 1, Math.max(0, i + k))] * W[k + 2];
       tmp[i] = v;
-    }
+    };
+    for (let i = 0; i < Math.min(2, n); i++) { end(i); end(n - 1 - i); }
+    // (written out: this runs thousands of times over the whole road, before anything can be seen)
+    for (let i = 2; i < n - 2; i++) tmp[i] = a[i - 2] * 0.06 + a[i - 1] * 0.24 + a[i] * 0.4 + a[i + 1] * 0.24 + a[i + 2] * 0.06;
     a.set(tmp);
   };
   // bends tighter than the minimum radius relax towards the chord across them
@@ -649,6 +652,7 @@ function openHairpins(x: number[], z: number[], y: number[], spacing: number, ga
     for (let i = K; i < n - K; i++) {
       const a = i - K, b = i + K;
       const ex = (x[a] + ox[a] + x[b] + ox[b]) / 2 - x[i] - ox[i], ez = (z[a] + oz[a] + z[b] + oz[b]) / 2 - z[i] - oz[i];
+      if (ex * ex + ez * ez < sag * sag * 0.999) continue;
       const e = Math.hypot(ex, ez);
       if (e > sag) { const f = (1 - sag / e) * 0.5; mx[i] = ex * f; mz[i] = ez * f; }
     }
@@ -662,6 +666,7 @@ function openHairpins(x: number[], z: number[], y: number[], spacing: number, ga
     for (let p = 0; p < pi.length; p++) {
       const i = pi[p], k = pk[p], r = pr[p];
       const dx = x[k] + ox[k] - x[i] - ox[i], dz = z[k] + oz[k] - z[i] - oz[i];
+      if (dx * dx + dz * dz > r * r * 1.0001) continue;
       const d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
       if (d >= r) continue;
       worst = Math.max(worst, r - d);
@@ -675,5 +680,5 @@ function openHairpins(x: number[], z: number[], y: number[], spacing: number, ga
     unkink(); unkink();
   }
   for (let k = 0; k < 60; k++) unkink();
-  return resampleSmooth(x.map((v, i) => v + ox[i]), z.map((v, i) => v + oz[i]), y, spacing);
+  return resampleSmooth(xs.map((v, i) => v + ox[i]), zs.map((v, i) => v + oz[i]), y, spacing);
 }

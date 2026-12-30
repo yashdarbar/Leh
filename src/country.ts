@@ -110,19 +110,20 @@ export class Country {
     const rgb = Object.fromEntries(TONES.map((t) => [t, names.map((n) => new THREE.Color(KINDS[n][t]))])) as Record<Tone, THREE.Color[]>;
     this.g = Object.fromEntries(KEYS.map((k) => [k, new Float32Array(N)])) as Record<Key, Float32Array>;
     this.t = Object.fromEntries(TONES.map((k) => [k, new Float32Array(N * 3)])) as Record<Tone, Float32Array>;
-    const noise = new Simplex2(401), w = new Float64Array(names.length);
+    const noise = new Simplex2(401), w = new Float64Array(names.length), near = new Float64Array(names.length);
+    const P = pins.length, px = Float64Array.from(pins, (p) => p.x), pz = Float64Array.from(pins, (p) => p.z), pk = Uint8Array.from(pins, (p) => p.k);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const q = j * nx + i, X = x0 + i * CELL, Z = z0 + j * CELL;
       // the borders between them wander
       const x = X + 110 * noise.noise(X / 620, Z / 620), z = Z + 110 * noise.noise(X / 620 + 40, Z / 620);
-      w.fill(0);
+      near.fill(Infinity);
       let sum = 0;
-      for (const p of pins) {
-        const d = (x - p.x) ** 2 + (z - p.z) ** 2 + 12000, v = 1 / (d * d * d);
+      for (let p = 0; p < P; p++) {
+        const dx = x - px[p], dz = z - pz[p], d = dx * dx + dz * dz + 12000, n = pk[p];
         // (the nearest pin of a kind speaks for it: how many there are makes no difference)
-        if (v > w[p.k]) w[p.k] = v;
+        if (d < near[n]) near[n] = d;
       }
-      for (const v of w) sum += v;
+      for (let n = 0; n < w.length; n++) { const d = near[n]; sum += w[n] = 1 / (d * d * d); }
       for (let n = 0; n < names.length; n++) {
         const v = w[n] / sum, K = KINDS[names[n]];
         if (v < 1e-3) continue;

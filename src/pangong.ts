@@ -85,21 +85,22 @@ function bakeZone(L: Layout, T: Terrain) {
 function bakeNoise3() {
   const N = 64;
   const rnd = mulberry32(4242);
-  const lat = (P: number) => { const v = new Float32Array(P * P * P); for (let i = 0; i < v.length; i++) v[i] = rnd(); return v; };
-  const octs = [4, 8, 16, 32].map((P) => ({ P, v: lat(P) }));
-  const out = new Uint8Array(N * N * N);
   const sm = (f: number) => f * f * (3 - 2 * f);
+  const lat = (P: number) => { const v = new Float32Array(P * P * P); for (let i = 0; i < v.length; i++) v[i] = rnd(); return v; };
+  // (for every step along a side: the two points of each lattice it lies between, and how far it is from one to the other)
+  const octs = [4, 8, 16, 32].map((P, o) => {
+    const v = lat(P), at = Array.from({ length: N }, (_, i) => Math.floor((i / N) * P));
+    return { P, v, a: 0.5 ** (o + 1), i0: Int32Array.from(at), i1: Int32Array.from(at, (i) => (i + 1) % P), u: Float64Array.from(at, (i, k) => sm((k / N) * P - i)) };
+  });
+  const norm = octs.reduce((n, o) => n + o.a, 0);
+  const out = new Uint8Array(N * N * N);
   for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let s = 0, a = 0.5, norm = 0;
-    for (const { P, v } of octs) {
-      const fx = (x / N) * P, fy = (y / N) * P, fz = (z / N) * P;
-      const ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz);
-      const ux = sm(fx - ix), uy = sm(fy - iy), uz = sm(fz - iz);
-      const g = (i: number, j: number, k: number) => v[(((k % P) * P) + (j % P)) * P + (i % P)];
-      const l = (j: number, k: number) => g(ix, j, k) + (g(ix + 1, j, k) - g(ix, j, k)) * ux;
-      const p = (k: number) => l(iy, k) + (l(iy + 1, k) - l(iy, k)) * uy;
-      s += a * (p(iz) + (p(iz + 1) - p(iz)) * uz);
-      norm += a; a *= 0.5;
+    let s = 0;
+    for (const { P, v, a, i0, i1, u } of octs) {
+      const x0 = i0[x], x1 = i1[x], y0 = i0[y] * P, y1 = i1[y] * P, z0 = i0[z] * P * P, z1 = i1[z] * P * P, ux = u[x];
+      const l = (row: number) => v[row + x0] + (v[row + x1] - v[row + x0]) * ux;
+      const a0 = l(z0 + y0), a1 = l(z1 + y0), p0 = a0 + (l(z0 + y1) - a0) * u[y], p1 = a1 + (l(z1 + y1) - a1) * u[y];
+      s += a * (p0 + (p1 - p0) * u[z]);
     }
     const n = s / norm; // ~0.5 ± 0.2
     out[(z * N + y) * N + x] = Math.max(0, Math.min(255, Math.round(((n - 0.5) * 2.2 + 0.5) * 255)));

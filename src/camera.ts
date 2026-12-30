@@ -80,14 +80,16 @@ export class ChaseCam {
     this.staged = !!pos;
     if (pos && at) { this.stagePos.copy(pos); this.stageAt.copy(at); this.stageSecs = secs; this.stageLow = low; }
   }
-  private toStage(dt: number, jeep: Ride, groundAt: (x: number, z: number) => number) {
+  /** the same on foot, from your eyes and back to them, round `middle` (after Walker.see) */
+  fromEyes(dt: number, middle: THREE.Vector3, groundAt: (x: number, z: number) => number) { this.toStage(dt, middle, groundAt, 0); }
+  private toStage(dt: number, j: THREE.Vector3, groundAt: (x: number, z: number) => number, least = 4) {
     this.stageK = this.staged ? Math.min(1, this.stageK + dt / this.stageSecs) : Math.max(0, this.stageK - dt / 2.2);
     if (this.stageK === 0) return;
-    const cam = this.camera, k = this.stageK * this.stageK * (3 - 2 * this.stageK), a = cam.position, b = this.stagePos, j = jeep.pos;
+    const cam = this.camera, k = this.stageK * this.stageK * (3 - 2 * this.stageK), a = cam.position, b = this.stagePos;
     const ra = Math.hypot(a.x - j.x, a.z - j.z), rb = Math.hypot(b.x - j.x, b.z - j.z), wa = Math.atan2(a.x - j.x, a.z - j.z), wb = Math.atan2(b.x - j.x, b.z - j.z);
     // (looking past the jeep all the way: from what it was looking at to what it will)
     cam.getWorldDirection(_at).multiplyScalar(ra + 30).add(a).lerp(this.stageAt, k);
-    const w = wa + wrap(wb - wa) * k, r = lerp(Math.max(ra, 4), rb, k);
+    const w = wa + wrap(wb - wa) * k, r = lerp(Math.max(ra, least), rb, k);
     a.set(j.x + Math.sin(w) * r, lerp(a.y, b.y, k), j.z + Math.cos(w) * r);
     a.y = Math.max(a.y, groundAt(a.x, a.z) + lerp(1.1, this.stageLow, k));
     cam.up.set(0, 1, 0);
@@ -154,7 +156,7 @@ export class ChaseCam {
       cam.lookAt(t);
       cam.up.set(0, 1, 0);
       if (cam.fov !== 70) { cam.fov = 70; cam.updateProjectionMatrix(); }
-      this.toStage(dt, jeep, groundAt);
+      this.toStage(dt, jeep.pos, groundAt);
       return;
     }
 
@@ -217,6 +219,6 @@ export class ChaseCam {
     cam.position.set(this.pos.x + sx * Math.cos(round), this.pos.y + sy, this.pos.z - sx * Math.sin(round));
     cam.lookAt(_at.set(Math.sin(round), Math.tan(this.pitch + sy * 0.05), Math.cos(round)).add(cam.position));
     if (Math.abs(sx) > 1e-4) cam.rotateZ(sx * 0.12);
-    this.toStage(dt, jeep, groundAt);
+    this.toStage(dt, jeep.pos, groundAt);
   }
 }

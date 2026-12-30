@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const PATCH = 100; // m
 const RIM = 0.12; // how much wider than the view the choice is (radians), so it lasts through a small turn
 
-interface Kind { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; swap: number; n: number[]; radius: number; top: number }
+interface Kind { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; swap: number; n: number[]; radius: number; top: number; girth: number }
 interface Patch { x: number; z: number; d: number; lo: number; hi: number; r: number; items: number[]; seen: { visible: boolean }; box: THREE.Box3 }
 
 export class Scatter {
@@ -78,8 +78,10 @@ export class Scatter {
       const far = geo.userData.far as THREE.BufferGeometry | undefined;
       if (far) { far.userData.shape = geo.userData.shape; far.userData.small = geo.userData.small; far.userData.off = true; }
       geo.computeBoundingSphere();
-      const s = geo.boundingSphere!;
-      this.kinds[k] = { near: make(geo, this.count[k]), far: far ? make(far, this.count[k], true) : null, swap: (geo.attributes.leaf ? 72 : 95) * this.lod, n: [0, 0], radius: s.radius + s.center.length(), top: s.center.y + s.radius };
+      geo.computeBoundingBox();
+      const s = geo.boundingSphere!, b = geo.boundingBox!;
+      this.kinds[k] = { near: make(geo, this.count[k]), far: far ? make(far, this.count[k], true) : null, swap: (geo.attributes.leaf ? 72 : 95) * this.lod, n: [0, 0], radius: s.radius + s.center.length(), top: s.center.y + s.radius,
+        girth: Math.min((s.radius + s.center.length()) * 0.6, Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z)) }; // (a poplar is high, not wide)
     }
     const byPlace = new Map<string, Patch>();
     for (let i = 0; i < this.kind.length; i++) {
@@ -103,10 +105,24 @@ export class Scatter {
       if (x < p.box.min.x - r || x > p.box.max.x + r || z < p.box.min.z - r || z > p.box.max.z + r) continue;
       for (const i of p.items) {
         const K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
-        if (K.top * s > tall && Math.hypot(this.at[i * 4] - x, this.at[i * 4 + 2] - z) < r + K.radius * s * 0.6) return false;
+        if (K.top * s > tall && Math.hypot(this.at[i * 4] - x, this.at[i * 4 + 2] - z) < r + K.girth * s) return false;
       }
     }
     return true;
+  }
+
+  /** the small things there, nothing taller than `tall`, are put aside for good: you clear the ground before you pitch a tent */
+  tidy(x: number, z: number, r: number, tall: number) {
+    for (const p of this.patches) {
+      if (x < p.box.min.x - r || x > p.box.max.x + r || z < p.box.min.z - r || z > p.box.max.z + r) continue;
+      p.items = p.items.filter((i) => {
+        const K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
+        if (K.top * s > tall || Math.hypot(this.at[i * 4] - x, this.at[i * 4 + 2] - z) >= r + K.girth * s) return true;
+        this.at[i * 4 + 3] = 0; // (no wheel minds it any more)
+        this.age = 99;
+        return false;
+      });
+    }
   }
 
   // where the stones lie, for the wheels: which copies are in each square of the ground

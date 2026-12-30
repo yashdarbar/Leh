@@ -100,6 +100,24 @@ export const shapeOf = (kind: keyof typeof cache) => cache[kind].clone();
 
 export type Ground = (x: number, z: number) => number;
 
+/** A shape in its place, only to be merged into others: as clone().applyMatrix4(m), but tens of thousands of parts are put down
+ *  while the game loads, and that copies each one's numbers three times over. */
+const turned = new THREE.Matrix3();
+function placed(g: THREE.BufferGeometry, m: THREE.Matrix4) {
+  const p = g.attributes.position.array, q = g.attributes.normal.array, n = p.length, pos = new Float32Array(n), nor = new Float32Array(n), out = new THREE.BufferGeometry();
+  const e = m.elements, t = turned.getNormalMatrix(m).elements;
+  for (let i = 0; i < n; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2], a = q[i], b = q[i + 1], c = q[i + 2];
+    pos[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const u = t[0] * a + t[3] * b + t[6] * c, v = t[1] * a + t[4] * b + t[7] * c, w = t[2] * a + t[5] * b + t[8] * c, k = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
+    nor[i] = u * k; nor[i + 1] = v * k; nor[i + 2] = w * k;
+  }
+  out.setIndex(g.index);
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return out;
+}
+
 /** the meshes of small parts, shown only from near by */
 const smallParts: THREE.Mesh[] = [];
 export function showSmallParts(eye: THREE.Vector3, reach: number) {
@@ -115,7 +133,7 @@ export class Merge {
   base = -1e4;
 
   add(kind: keyof typeof cache, color: number, m: THREE.Matrix4, jitter = 0, matKind?: number) {
-    this.addGeometry(((LOW && PLAIN[kind]) || cache[kind]).clone().applyMatrix4(m), color, jitter, matKind, kind === 'winFrame');
+    this.addGeometry(placed((LOW && PLAIN[kind]) || cache[kind], m), color, jitter, matKind, kind === 'winFrame');
   }
 
   /** a geometry already in place (indexed, no uv) */

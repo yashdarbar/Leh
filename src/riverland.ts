@@ -89,14 +89,30 @@ export class Riverland {
 
   /** how far up the mountains' foot the last place asked for was (0: on the floor .. 1) */
   private rise = 0;
-  /** The land here with the valley opened through it; `row`: the floors that can matter. */
-  private open(x: number, z: number, old: number, row: Floor[]) {
+  /** the floors that can matter for a few places side by side, six numbers for each: x, its square distance across them, y, r, steep, foot */
+  private row = new Float64Array(0);
+  private rows = 0;
+  /** ... for those from x0 to x1, at z, out of these */
+  private line(floors: Floor[], x0: number, x1: number, z: number) {
+    if (this.row.length < floors.length * 6) this.row = new Float64Array(floors.length * 6);
+    let n = 0;
+    for (const f of floors) {
+      if (f.x < x0 - FAR || f.x > x1 + FAR) continue;
+      this.row.set([f.x, (z - f.z) * (z - f.z), f.y, f.r, f.steep, f.foot], n);
+      n += 6;
+    }
+    this.rows = n;
+  }
+
+  /** The land here with the valley opened through it (`line` first). */
+  private open(x: number, z: number, old: number) {
     let w = 0, y = 0, steep = 0, foot = 0, sum = 0, near = FAR * FAR, most = -1e9;
-    for (const f of row) {
-      const dx = x - f.x, q = dx * dx + (z - f.z) ** 2;
+    const { row, rows } = this;
+    for (let m = 0; m < rows; m += 6) {
+      const dx = x - row[m], q = dx * dx + row[m + 1];
       if (q > FAR * FAR) continue;
-      const u = 1 - q / (FAR * FAR), v = u / (q + 90), k = v * v, inside = (f.r - Math.sqrt(q)) / 9;
-      w += k; y += k * f.y; steep += k * f.steep; foot += k * f.foot;
+      const u = 1 - q / (FAR * FAR), v = u / (q + 90), k = v * v, inside = (row[m + 3] - Math.sqrt(q)) / 9;
+      w += k; y += k * row[m + 2]; steep += k * row[m + 4]; foot += k * row[m + 5];
       // (those so much further out than another count for nothing here)
       if (inside > most - 22) sum += Math.exp(inside);
       if (inside > most) most = inside;
@@ -126,7 +142,8 @@ export class Riverland {
       const z = z0 + j * cell, row = this.floors.filter((f) => Math.abs(f.z - z) < FAR);
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i, x = x0 + i * cell, [other, w] = edge ? edge(x, z) : [0, 0];
-        h[k] = this.open(x, z, h[k], row);
+        if (i % 24 === 0) this.line(row, x, x + 24 * cell, z);
+        h[k] = this.open(x, z, h[k]);
         const moved = Math.abs(h[k] - was[k]);
         h[k] = w === 1 ? other : lerp(h[k], other, w * smoothstep(0, 12, moved));
         g.uk[k] = high(x, z) * (0.08 + 0.92 * this.rise); g.talus[k] = steep(x, z) * (0.1 + 0.9 * this.rise);
