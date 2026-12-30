@@ -75,7 +75,8 @@ export function erode(g: Relief, iters: number, blend = 0.6): Float32Array {
   const area = new Float32Array(N);
   const off = DI.map((d, q) => DJ[q] * nx + d), dist = DI.map((d, q) => Math.hypot(d, DJ[q]) * cell);
   // water doesn't know about the grid: a little chance in which way it turns keeps the valleys from lining up with it
-  const luck = Float32Array.from({ length: 4099 }, (_, i) => 0.68 + 0.64 * ((((Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1) + 1) % 1));
+  // (eight more at its end: those at its beginning again, so that a cell's own eight lie side by side)
+  const luck = Float32Array.from({ length: 4107 }, (_, n) => n % 4099).map((i) => 0.68 + 0.64 * ((((Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1) + 1) % 1));
   for (let it = 0; it < iters; it++) {
     // where each cell drains to: its steepest way down
     first.fill(-1);
@@ -84,8 +85,11 @@ export function erode(g: Relief, iters: number, blend = 0.6): Float32Array {
       const k = j * nx + i;
       let best = 0, r = k, d = cell;
       if (!fixed[k] && i > 0 && j > 0 && i < nx - 1 && j < nz - 1) {
+        const top = h[k], turn = (k * 8) % 4099;
         for (let q = 0; q < 8; q++) {
-          const s = ((h[k] - h[k + off[q]]) / dist[q]) * luck[(k * 8 + q) % 4099];
+          const fall = top - h[k + off[q]];
+          if (fall <= 0) continue;
+          const s = (fall / dist[q]) * luck[turn + q];
           if (s > best) { best = s; r = k + off[q]; d = dist[q]; }
         }
       }

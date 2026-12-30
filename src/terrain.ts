@@ -337,7 +337,9 @@ export class Terrain implements Surface {
 
         // hills under landmarks, flat-topped
         for (const hl of hills) {
-          const dh = Math.hypot(x - hl.x, z - hl.z) / hl.r;
+          const hx = x - hl.x, hz = z - hl.z;
+          if (hx * hx + hz * hz > hl.r * hl.r * 2.3) continue;
+          const dh = Math.hypot(hx, hz) / hl.r;
           if (dh < 1.5) {
             const bump = hl.base + hl.h * (1 - smoothstep(0.25, 1.6, dh)) + noise.noise(x / 30, z / 30) * 1.5 * smoothstep(0.3, 1, dh);
             const t = smoothstep(1.5, 1.0, dh) * smoothstep(24, 45, d);
@@ -773,7 +775,9 @@ export class Terrain implements Surface {
         // green: village fields (a patchwork, drawn in the shader) and grassy Indus banks
         let field = 0;
         for (const v of L.greens) {
-          const dv = Math.hypot(x - v.x, z - v.z);
+          const vx = x - v.x, vz = z - v.z, most = v.r * 1.9 + 40;
+          if (vx * vx + vz * vz > most * most) continue;
+          const dv = Math.hypot(vx, vz);
           field = Math.max(field, 1 - smoothstep(v.r * 0.9, v.r * 1.9 + 20 * noise.noise(x / 50, z / 50), dv));
         }
         let meadow = 1 - smoothstep(14, 46 + 14 * noise.noise(x / 60, z / 60), dRiver[k]);
@@ -1052,7 +1056,8 @@ export class Terrain implements Surface {
             const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
             pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
             // its own slope near the road, turning into the coarse grid's where they join
-            let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z), ...this.cuttings.map((c) => c.fine(x, z)));
+            let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z));
+            for (const c of this.cuttings) near = Math.max(near, c.fine(x, z));
             for (const c of this.crowns) near = Math.max(near, c.own(x, z));
             near = Math.max(near, this.L.ford.own(x, z));
             const e = CELL / SUB;

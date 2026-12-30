@@ -702,9 +702,13 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
       for (let k = 0; k < (idx ?? at0).count; k++) {
         const i = idx ? idx.getX(k) : k, sum = [0, 0, 0];
         v.fromBufferAttribute(at0, i).applyMatrix4(m); n.fromBufferAttribute(up, i).applyMatrix3(turn).normalize();
-        const on = (x: number, y: number, z: number) => { const dx = x - v.x, dy = y - v.y, dz = z - v.z, d = Math.max(0.12, Math.hypot(dx, dy, dz)); return [Math.max(0, (dx * n.x + dy * n.y + dz * n.z) / d + 0.15), d]; };
-        for (const q of by) { const [c, d] = on(q.x, q.y, q.z); for (let e = 0; e < 3; e++) sum[e] += (q.k * q.c[e] * c) / (d * d + 0.02); }
-        const [c, d] = on(flame.x, flame.y + 0.6, flame.z), soft = (e: number) => (e * 0.034) / (1 + e * 0.1);
+        const far = (x: number, y: number, z: number) => Math.max(0.12, Math.sqrt((x - v.x) * (x - v.x) + (y - v.y) * (y - v.y) + (z - v.z) * (z - v.z)));
+        const on = (x: number, y: number, z: number, d: number) => Math.max(0, ((x - v.x) * n.x + (y - v.y) * n.y + (z - v.z) * n.z) / d + 0.15);
+        for (const q of by) {
+          const d = far(q.x, q.y, q.z), c = on(q.x, q.y, q.z, d), w = d * d + 0.02;
+          if (c > 0) for (let e = 0; e < 3; e++) sum[e] += (q.k * q.c[e] * c) / w;
+        }
+        const d = far(flame.x, flame.y + 0.6, flame.z), c = on(flame.x, flame.y + 0.6, flame.z, d), soft = (e: number) => (e * 0.034) / (1 + e * 0.1);
         pos.push(v.x, v.y, v.z);
         const lit = [...sum.map(soft), ((0.16 * c) / (1 + d * d * 0.05)) * (1 - smoothstep(12, 19, d))];
         out.push(...lit);
