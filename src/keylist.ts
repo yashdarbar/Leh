@@ -1,5 +1,5 @@
-// The list of keys (index.html has it): "Controls" beside the mouse button, or H. The game waits meanwhile.
-// The few that everybody needs are on it at once, the others under "More keys".
+// The list of keys (index.html has it): "Controls" on the start screen and beside the mouse button, and H on the way. The
+// game waits meanwhile. The few that everybody needs are on it at once, the others under "More keys".
 
 const $ = (id: string) => document.getElementById(id)!;
 

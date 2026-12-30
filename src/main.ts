@@ -312,11 +312,11 @@ async function init() {
   /** you have been told that you can get out, or found it out */
   let walked = false, rolled = false, stood = 0;
   addEventListener('pointerdown', () => sound.start());
-  /** another colour: the next one, if it does not say which */
-  const repaint = (to = jeep.paintIndex + 1) => {
-    const paint = jeep.setPaint(to);
+  /** the next colour */
+  const repaint = () => {
+    const paint = jeep.setPaint(jeep.paintIndex + 1);
     if (paint) localStorage.setItem(paintKey(), String(jeep.paintIndex));
-    if (started) hud.message(paint ? `Paint: ${paint}` : 'It comes in this colour only'); else title.paint(jeep);
+    if (started) hud.message(paint ? `Paint: ${paint}` : 'It comes in this colour only'); else title.paint(paint);
   };
   /** the only keys here that do something on the start screen (title.ts has its own) */
   const BEFORE = new Set(['KeyM', 'Minus', 'NumpadSubtract', 'Equal', 'NumpadAdd', 'KeyP']);
@@ -448,7 +448,7 @@ async function init() {
     skids.reset();
     chase.cut();
     post.upscale.cut();
-    if (started) hud.message(`Now the ${jeep.kind.word}`); else title.paint(jeep);
+    if (started) hud.message(`Now the ${jeep.kind.word}`); else title.paint(jeep.setPaint(jeep.paintIndex));
     warm();
     redraw = 12;
   };
@@ -510,7 +510,7 @@ async function init() {
     hud.first((learning = true));
   };
   const title: Title = new Title({ L, book, garage, keys: keyList, go: begin, repaint });
-  title.paint(jeep);
+  title.paint(jeep.setPaint(jeep.paintIndex));
   if (started) title.leave(chase, true);
   loading.done();
 

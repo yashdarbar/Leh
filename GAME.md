@@ -67,7 +67,7 @@ From the reference set, region by region:
 
 ### Other vehicles
 
-The jeep is the default. Others, and their colours, can be picked on the start screen, where you see the one you picked standing in Leh, or with `J` when you stand still. There are the motorcycle, the camper van and the pickup (`VEHICLES.md`).
+The jeep is the default. Others can be picked on the start screen, where you see the one you picked standing in Leh, or with `J` when you stand still. There are the motorcycle, the camper van and the pickup (`VEHICLES.md`).
 
 - **Motorcycle:** light and quick. It leans into bends and balances itself, and its rider puts a foot down when it stops. A hard crash throws it over. It slides to a stop on its side with the rider beside it, and `R` puts you back on it, facing a free way. You camp beside it with the same tent.
 - **Camper van:** heavy and slow, best on the road, and it leans in bends. You sleep inside: the roof goes up, an awning comes out and the windows are lit, so it needs no tent.

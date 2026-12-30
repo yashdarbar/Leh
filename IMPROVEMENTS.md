@@ -59,7 +59,6 @@ The scenery is the point of this game, so the steps that make the views better c
 | 49 | Better hands for the wheel change | Medium | Built (waiting for your look) |
 | 50 | A second road to Pangong, along the Indus | Large | Built (waiting for your look) |
 | 51 | Real tents at the lake | Medium | Built (waiting for your look) |
-| 52 | A start screen with only the car and its colour | Small | Built (waiting for your look) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | To do |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1313,32 +1312,6 @@ This is step 1 of the plan in `RIVERROAD.md`.
 **Speed:** not measured. There are 3% more triangles on High graphics and 2% more on Low, and 6 more things to draw.
 
 **Files:** new is `src/lakecamp.ts` (the whole camp). Changes in `src/props.ts` (the old tents are gone) and `src/camp.ts` (your tent's shape can be made in other colours).
-
-### 52. A start screen with only the car and its colour
-
-The first of three steps for a new opening. The plan is in `OPENING.md`.
-
-**Before:** four round-cornered glass tiles with small pictures, a glass button for the next colour, a gold button, and three more buttons under them. The road from the side ran along the foot, with ten names on it.
-
-**Now:** the same camera, the same car, the same land, and only three things to use:
-- [x] **What to drive:** the four names, in the letters of the logo. The one you drive is white, the others are paler. No pictures and no tiles.
-- [x] **Its colour:** a strip of paint like on a paint card, with a line under the one it has and its name beside it. You can pick any colour at once. Before, you had to go through all of them.
-- [x] **Start:** a flat yellow board with black letters and a black line, like the road boards on the way.
-- [x] **Keys:** up and down for the vehicle, left and right for the colour. `Enter`, `Space` and `W` start, and `P` is still the next colour.
-- [x] **Less shade** over the land and the sky.
-
-**What went:** Logbook, Controls and Fullscreen are not on this screen any more. On the way they are at the top right, and on `L` and `H`; `L` works here too. The road from the side, with the places you have been to in gold, now shows only while the game loads.
-
-**The same as before:** the choice of a vehicle on the way (`J`), and what the game remembers.
-
-**Tested without a browser:**
-- Every key and button on the screen, and all four ways to start, with all four vehicles.
-- Each vehicle shows its own colours, and remembers its own.
-- Drawn over the game's own picture by day and at night, and in a low and a narrow window. A browser may draw small things a little differently.
-
-**Speed:** not measured. Nothing in the game itself changed.
-
-**Files:** new is `src/letters.ts` (the words as drawings). Changes in `index.html`, `src/title.ts`, `src/garage.ts`, `src/ride.ts`, the four vehicles, `src/logbook.ts`, `src/keylist.ts` and `src/main.ts`.
 
 ---
 

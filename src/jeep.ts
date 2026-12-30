@@ -131,7 +131,6 @@ export class Jeep extends Ride {
   /** the nuts on this wheel (one of the four, the spare or a copy) are there, or not: somebody has them in hand */
   nuts(wheel: THREE.Object3D, yes: boolean) { for (const m of wheel.children as THREE.Mesh[]) if (m.material === this.nutMat) m.visible = yes; }
 
-  get paints() { return PAINTS; }
   /** repaint the body with PAINTS[i] (wraps around); returns the paint's name */
   setPaint(i: number) {
     this.paintIndex = ((i % PAINTS.length) + PAINTS.length) % PAINTS.length;

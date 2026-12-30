@@ -67,7 +67,7 @@
       #screen button:hover { background: rgba(14, 22, 34, 0.8); }
       #screen button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
       #screen button[hidden] { display: none; }
-      #screen svg, #first svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      #screen svg, #first svg, #start .also svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
       .looking #screen, .arrived #screen, .photo #screen { opacity: 0; visibility: hidden; }
       /* all that a new player has to know, until they drive (what a key would do now comes before it) */
       #first { width: max-content; bottom: 34px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 28px; padding: 12px 24px; font-size: 15px; white-space: nowrap; opacity: 0; transition: opacity 0.6s; }
@@ -115,40 +115,35 @@
       @keyframes focus { 0% { opacity: 0; transform: scale(1.7); } 25% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
       .photo #title, .photo #gauges, .photo #mapbox, .photo #goal, .photo #pin, .photo #banner, .photo #count, .photo #msg, .photo #prompt, .photo #trip, .photo #first, .photo #credit { opacity: 0; visibility: hidden; transition: none; }
       #credit { position: fixed; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.75; text-shadow: 0 1px 2px rgba(0,0,0,0.5); pointer-events: none; white-space: nowrap; }
-      /* the start screen (title.ts): the lake while it loads, with the road from the side along its foot, then what you drive, standing in Leh */
-      #start { --way: clamp(84px, 17vh, 150px); --edge: clamp(20px, 5vw, 96px); --foot: calc(var(--way) * 0.62 + 22px); position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 5vh, 52px) var(--edge) clamp(24px, 6vh, 60px); transition: opacity 0.7s, visibility 0s 0.7s; }
+      /* the start screen (title.ts): the lake while it loads, then what you drive, standing in Leh; along the foot the road from the side */
+      #start { --way: clamp(84px, 17vh, 150px); --edge: clamp(20px, 5vw, 96px); --foot: calc(var(--way) * 0.62 + 22px); position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 5vh, 52px) var(--edge) var(--foot); transition: opacity 0.7s, visibility 0s 0.7s; }
       #start.gone { opacity: 0; visibility: hidden; pointer-events: none; }
-      #start::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9, 15, 27, 0.52), rgba(9, 15, 27, 0.26) 24%, transparent 44%), linear-gradient(0deg, rgba(9, 15, 27, 0.34), transparent 34%); }
+      #start::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9, 15, 27, 0.66), rgba(9, 15, 27, 0.34) 32%, transparent 58%), linear-gradient(0deg, rgba(9, 15, 27, 0.6), transparent 38%); }
       #start > * { position: relative; }
       #start-lake { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; background: #22365c; opacity: 0; visibility: hidden; transition: opacity 1.4s, visibility 0s 1.4s; }
       #start.loading #start-lake { opacity: 1; visibility: visible; }
       #start h1 { margin: 0; line-height: 0; }
       #start h1 svg { width: clamp(180px, min(24vw, 46vh), 400px); height: auto; fill: #fff; }
-      #start p { max-width: 26em; margin: clamp(12px, 2.4vh, 22px) 0 0; font-size: clamp(15px, 1.25vw, 19px); line-height: 1.4; text-wrap: balance; text-shadow: 0 1px 8px rgba(9, 15, 27, 0.5); transition: opacity 0.6s; }
-      #start:not(.loading) p, #start:not(.loading) #start-way { opacity: 0; }
-      /* what to drive in the letters of the name, its colours as on a paint card, and a board like the yellow ones along the road */
-      #start-menu { --cap: clamp(20px, min(3.4vh, 9vw), 34px); --chip: clamp(28px, 4.2vh, 40px); --board: #f3c623; transition: opacity 0.8s 0.5s; }
+      #start p { max-width: 26em; margin: clamp(12px, 2.4vh, 22px) 0 0; font-size: clamp(15px, 1.25vw, 19px); line-height: 1.4; text-wrap: balance; text-shadow: 0 1px 8px rgba(9, 15, 27, 0.5); }
+      #start-menu { width: min(460px, 100%); transition: opacity 0.8s 0.5s; }
       #start.loading #start-menu { opacity: 0; visibility: hidden; }
-      #start-menu button { border: 0; border-radius: 0; color: inherit; font: inherit; cursor: pointer; }
-      #start-menu button:focus-visible, #keys button:focus-visible, #keys summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-      #start-menu svg { display: block; overflow: visible; fill: currentColor; }
-      #start-rides { display: flex; flex-direction: column; align-items: flex-start; filter: drop-shadow(0 1px 5px rgba(9, 15, 27, 0.45)); }
-      #start-rides button { display: flex; align-items: center; gap: 16px; padding: calc(var(--cap) * 0.31) 0; background: none; }
-      #start-rides b { opacity: 0.6; transition: opacity 0.15s; }
-      #start-rides button:hover b { opacity: 0.85; }
-      #start-rides .now b { opacity: 1; }
-      #start-rides svg { height: var(--cap); }
-      #start-rides span { font-size: 15px; }
-      #start .paint { display: flex; align-items: center; gap: 16px; margin: clamp(12px, 2vh, 20px) 0 clamp(22px, 3.7vh, 34px); font-size: 16px; text-shadow: 0 1px 6px rgba(9, 15, 27, 0.6); }
-      #start-paints { display: flex; outline: 1px solid rgba(255, 255, 255, 0.55); }
-      #start-paints:empty { display: none; }
-      #start-paints button { position: relative; width: var(--chip); height: var(--chip); padding: 0; }
-      #start-paints button:hover { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.8); }
-      #start-paints .now::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 3px; background: #fff; }
-      #start-menu #go { display: flex; align-items: center; justify-content: center; width: clamp(150px, 24vh, 210px); height: clamp(46px, 6.8vh, 62px); padding: 0; background: var(--board); color: #16130b; box-shadow: inset 0 0 0 5px var(--board), inset 0 0 0 7px #16130b; }
-      #start-menu #go:hover { --board: #ffd94a; }
-      #start-menu #go:active { transform: translateY(1px); }
-      #go svg { height: 42%; }
+      #start .rides button { background: rgba(9, 15, 27, 0.5); }
+      #start .rides button:hover { background: rgba(9, 15, 27, 0.72); }
+      #start .rides button.now { background: rgba(40, 33, 20, 0.72); }
+      #start button:focus-visible, #keys button:focus-visible, #keys summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      #start .set { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+      #start-paint { flex: 1; align-self: stretch; padding: 0 16px; border: 0; border-radius: 12px; background: rgba(9, 15, 27, 0.5); color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; transition: background 0.15s; }
+      #start-paint:hover { background: rgba(9, 15, 27, 0.72); }
+      #start-paint[hidden] { display: none; }
+      #start-paint span { display: block; font-size: 12px; opacity: 0.8; }
+      #go { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border: 0; border-radius: 12px; background: var(--gold); color: #2a1d06; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; transition: background 0.15s; }
+      #go:hover { background: #ffe19a; }
+      #go kbd { background: rgba(42, 29, 6, 0.14); font-weight: 600; }
+      #start .also { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px; }
+      #start .also button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; color: #fff; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; text-shadow: 0 1px 6px rgba(9, 15, 27, 0.6); }
+      #start .also button:hover { text-decoration: underline; text-underline-offset: 4px; }
+      #start .also button[hidden] { display: none; }
+      #start-been { opacity: 0.8; }
       #start-status { position: absolute; left: var(--edge); bottom: var(--foot); font-size: 15px; text-shadow: 0 1px 6px rgba(9, 15, 27, 0.6); }
       #start-way { position: absolute; left: 0; right: 0; bottom: 0; height: var(--way); opacity: 0; transition: opacity 0.8s; pointer-events: none; }
       #start-way.on { opacity: 1; }
@@ -161,6 +156,7 @@
       #start-lit-in { transform: translateX(100%); }
       #start-lit .land { fill: rgba(255, 211, 107, 0.2); }
       #start-lit .line { stroke: var(--gold); stroke-width: 3; }
+      #start:not(.loading) #start-lit { opacity: 0; transition: opacity 1s 0.4s; }
       #start-stops > div { position: absolute; top: calc(var(--up) * 100%); width: 0; }
       #start-stops i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
       #start-stops b, #start-stops span { position: absolute; left: 0; transform: translateX(-50%); font-size: 13px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 5px rgba(9, 15, 27, 0.8); }
@@ -326,13 +322,15 @@
         #credit { font-size: 8px; }
       }
       @media (max-height: 640px) {
+        #start .rides i { height: 30px; margin-bottom: 4px; }
+        #start .rides button { padding: 8px 6px 7px; }
         #start p { display: none; }
+        #go { padding: 10px 16px; }
       }
       @media (max-height: 480px) {
         #start { --way: 48px; --foot: 52px; }
         #start h1 svg { width: 150px; }
         #start-stops b, #start-stops span { display: none; }
-        #start-rides { flex-direction: row; gap: 24px; }
       }
       @media (max-width: 860px) {
         #book .pages { display: block; overflow: auto; padding-bottom: 44px; }
@@ -408,9 +406,16 @@
       </div>
       <div id="start-status" role="status">Getting ready…</div>
       <div id="start-menu">
-        <div id="start-rides" role="group" aria-label="What to drive"></div>
-        <div class="paint"><div id="start-paints" role="group" aria-label="Colour"></div><span id="start-colour"></span></div>
-        <button id="go" aria-label="Start"><svg viewBox="0 -69.6 239 69.6" aria-hidden="true"><path d="M25.9 -71.6C12.6 -71.6 2.4 -63.5 2.4 -50.2C2.4 -40.3 6.9 -34.5 20.5 -28.4C26.7 -25.6 28.9 -23.1 28.9 -19C28.9 -15.3 27.4 -12.2 22.5 -12.2C17.7 -12.2 13.6 -14.7 9.2 -18.6L0 -8.3C5.2 -2.8 12.4 2 24.2 2C39.9 2 49.4 -7.3 49.4 -20.8C49.4 -33.2 44 -38.2 32.5 -43.6C25 -47.1 22.8 -48.6 22.8 -52C22.8 -55.2 24.5 -57.5 28.5 -57.5C32.4 -57.5 36.1 -55.6 39.9 -52.2L48.1 -62.2C42.5 -68.2 35.6 -71.6 25.9 -71.6ZM95.3 -69.6L48.3 -69.6L48.3 -54.9L61.4 -54.9L61.4 0L81.2 0L81.2 -54.9L93.3 -54.9ZM123.3 0L143.2 0L127.1 -69.6L103.7 -69.6L87.5 0L107.2 0L109.2 -13.8L121.3 -13.8ZM111.2 -27.6L115.2 -55.7L119.3 -27.6ZM175.6 0L196.4 0L182.8 -28.9C190 -33.2 192.3 -40.5 192.3 -47.6C192.3 -61.9 183.9 -69.6 165.3 -69.6L144 -69.6L144 0L163.8 0L163.8 -25.1L165.6 -25.1ZM163.8 -56.1L165.3 -56.1C170 -56.1 172.3 -53.5 172.3 -47.6C172.3 -41.3 170.7 -38.4 165.6 -38.4L163.8 -38.4ZM239 -69.6L192 -69.6L192 -54.9L205.1 -54.9L205.1 0L224.9 0L224.9 -54.9L237 -54.9Z" /></svg></button>
+        <div class="rides" id="start-rides" role="group" aria-label="What to drive"></div>
+        <div class="set">
+          <button id="start-paint" title="The next colour (P)"><span>Colour</span><b id="start-colour"></b></button>
+          <button id="go">Drive <kbd>Enter</kbd></button>
+        </div>
+        <div class="also">
+          <button id="start-book" hidden>Logbook <span id="start-been"></span></button>
+          <button id="start-keys" class="do-keys">Controls</button>
+          <button class="do-full"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg><span>Fullscreen</span></button>
+        </div>
       </div>
     </div>
     <div id="keys" role="dialog" aria-label="Controls">

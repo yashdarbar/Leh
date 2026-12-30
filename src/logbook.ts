@@ -75,14 +75,6 @@ const num = (v: number) => Math.round(v).toLocaleString('en-IN');
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const lasted = (secs: number) => { const m = Math.round(secs / 60); return m < 1 ? `${Math.round(secs)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 
-/** the places that are written in it, before the book itself is there (for the picture while the game loads) */
-export function placesBeen(): Set<string> {
-  try {
-    const b = JSON.parse(localStorage.getItem(KEPT) ?? '{}') as Partial<Written> | null;
-    return new Set([...Object.keys(b?.reached ?? {}), ...Object.keys(b?.views ?? {})]);
-  } catch { return new Set(); }
-}
-
 export class Logbook {
   on = false;
   /** 0: the front, then one for each place */
@@ -119,6 +111,8 @@ export class Logbook {
   }
   private write() { try { localStorage.setItem(KEPT, JSON.stringify(this.book)); } catch { /* (no room: it lasts until the game is closed) */ } }
 
+  /** is there anything in it to look at? */
+  get begun() { return Object.keys(this.book.reached).length > 0; }
   /** have you come by this place, or stopped at this viewpoint? (for the map) */
   been(name: string) { return !!this.book.reached[name] || !!this.book.views[name]; }
 

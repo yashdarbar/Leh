@@ -47,7 +47,7 @@ We copy the shapes only. No brand names and no logos.
 
 **You cannot change it** while you are moving, camping, changing a wheel or in the water. The game says why.
 
-**To look at:** the four names on the start screen, with the vehicle itself beside them (steps 35 and 52), and the four pictures with `J`.
+**To look at:** the four pictures on the start screen, with the vehicle itself beside them (step 35), and the same four with `J`.
 
 **Done when:** the jeep looks and drives as it did, and a second vehicle can be added without touching the jeep.
 
