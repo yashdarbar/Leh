@@ -127,15 +127,15 @@ export class Hud {
     this.msgTimer = secs;
   }
 
-  /** a line at the foot of the screen that stays: what a key would do now, or what is going on (null: nothing) */
-  prompt(text: string | null, key = '') {
-    if (text === this.promptWas) return;
-    this.promptWas = text;
+  /** a line at the foot of the screen that stays: what a key would do now, and maybe another one, or what is going on (null: nothing) */
+  prompt(text: string | null, key = '', then?: [text: string, key: string]) {
+    const now = text === null ? null : text + key + (then ?? '');
+    if (now === this.promptWas) return;
+    this.promptWas = now;
     this.promptBox.classList.toggle('on', text !== null);
     if (text === null) return; // (it fades out with its words still on it)
-    const k = document.createElement('kbd');
-    k.textContent = key;
-    this.promptBox.replaceChildren(...(key ? [k, ` ${text}`] : [text]));
+    const line = (t: string, key: string) => { const k = document.createElement('kbd'); k.textContent = key; return key ? [k, ` ${t}`] : [t]; };
+    this.promptBox.replaceChildren(...line(text, key), ...(then ? ['\u2003\u2002', ...line(...then)] : []));
   }
 
   /** in camp: the gauges and the little map go away */

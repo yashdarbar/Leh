@@ -296,6 +296,7 @@ async function init() {
     post.upscale.cut();
   };
   const getOut = () => {
+    if (camp.on) return camp.pack();
     if (walker.on) {
       if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or press R to be ${jeep.kind.open ? 'back on it' : 'there'}`);
       getIn();
@@ -306,9 +307,9 @@ async function init() {
       : jeep.down ? jeep.words.first ?? 'Turn it back up first: press R' : jeep.speed > 0.6 ? 'Stop first, then press X' : null;
     if (no) return hud.message(no);
     if (!walker.leave(jeep, camera)) return hud.message('There is no room to get out here');
-    chase.look = (right, down) => walker.look(right, down);
+    chase.look = (right, down) => { if (!camp.on) walker.look(right, down); };
     walked = true;
-    hud.message(`W A S D to walk, Shift to run. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, 5);
+    hud.message(`W A S D to walk, Shift to run, F for the tent. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, 5);
     hud.walking(true);
     post.upscale.cut();
   };
@@ -328,9 +329,14 @@ async function init() {
     if (!started && !BEFORE.has(e.code)) return;
     keys.add(e.code);
     if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
-    if (e.code === 'KeyF' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
-    if (e.code === 'KeyF' && !e.repeat && walker.on) { const got = props.party.open(walker.pos); if (got) { hud.message(got, 6); sound.tap(TAP.soft); } }
-    if ((camp.on || flat.on) && STILL.has(e.code)) {
+    if (e.code === 'KeyF' && !e.repeat && started && !trip.arrived) {
+      const got = walker.on && !camp.on ? props.party.open(walker.pos) : null;
+      if (got) { hud.message(got, 6); sound.tap(TAP.soft); }
+      else if (walker.on) camp.press(walker);
+      else if (camp.on || !flat.press()) { const d = camera.getWorldDirection(new THREE.Vector3()); camp.press(null, Math.atan2(d.x, d.z)); }
+    }
+    // (by day the time goes on in camp too, and so do its keys)
+    if ((camp.on || flat.on) && STILL.has(e.code) && !(camp.state === 'day' && (e.code === 'KeyN' || e.code === 'KeyT'))) {
       if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
       return;
     }
@@ -651,12 +657,13 @@ async function init() {
     if (weather.grey < 0.05) saidGrey = false;
     else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on the passes', 5); }
     reflect(dt);
-    if (walker.on) walker.update(dt, jeep);
+    if (walker.on && !camp.on) walker.update(dt, jeep);
     halls.update(dt, me(), walker.on);
     shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived && !walker.on;
     midnight.update(dt, t, me(), camp.on);
-    camp.update(dt, open && !flat.busy, t);
+    camp.indoors = walker.on && !!halls.inside;
+    camp.update(dt, started && !trip.arrived && (walker.on || !flat.busy), t, walker.on ? walker : null);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyF'));
     if (flat.on !== changing) { // (from the wheel to your own eyes, and back)
@@ -667,12 +674,14 @@ async function init() {
     }
 
     const at = me();
-    if (fell) hud.prompt('Pick the bike up', 'R'); else if (lying) hud.prompt(null);
+    if (fell && !camp.on) hud.prompt('Pick the bike up', 'R'); else if (lying && !camp.on) hud.prompt(null);
     lying = fell;
     if (walker.on) {
       walker.see(camera);
-      const gift = !fell && props.party.reach(walker.pos);
-      if (gift) hud.prompt('Open the gift', 'F'); else if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
+      if (camp.afoot) chase.fromEyes(dt, camp.centre, groundAt);
+      const gift = !fell && props.party.reach(walker.pos), tent = camp.offer;
+      if (camp.on || fell) { /* (it has its own lines) */ } else if (gift) hud.prompt('Open the gift', 'F');
+      else if (walker.reaches(jeep)) hud.prompt(jeep.kind.open ? 'Get on' : 'Get in', 'X', tent ? [tent, 'F'] : undefined); else hud.prompt(tent, 'F');
     } else if (flat.on) flat.see(camera);
     else {
       title.look(chase, jeep, t);

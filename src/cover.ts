@@ -16,6 +16,8 @@ import { GUST_GLSL, uGust } from './wind';
 interface Ring { tile: number; all: Float32Array; geo: THREE.InstancedBufferGeometry }
 
 const CELL = 8;
+/** where the tent stands nothing grows through it (camp.ts): the middle, and how far round (less than nothing: no tent) */
+export const uBare = { value: new THREE.Vector3(0, 0, -1) };
 
 interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, number]; roots: number; blades: number; levels: number; wide: number }
 
@@ -31,6 +33,7 @@ uniform float uTime;
 uniform float uTile;
 uniform vec2 uIn;        // fade in over this distance range (far rings)
 uniform vec2 uOut;       // fade out over this range
+uniform vec3 uBare;      // the ground under the tent
 attribute vec2 aTile;
 attribute vec4 aRoot;
 varying float vT;
@@ -40,6 +43,7 @@ vec3 gNrm;
 ${FIELD_GLSL}
 float hh1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 ${GROUND_H_GLSL}
+float bare(vec2 xz) { return uBare.z < 0.0 ? 1.0 : smoothstep(uBare.z, uBare.z + 0.5, distance(xz, uBare.xy)); }
 vec2 gridUV(vec2 xz) { return ((xz - uGrid.xy) / ${CELL.toFixed(1)} + 0.5) / uGrid.zw; }
 // where this element sits: the tile's world origin plus its spot in the tile, jittered per tile
 vec2 rootXZ(out float behind) {
@@ -119,7 +123,7 @@ void coverMain() {
     vec2 gr = groundRoad(xz);
     y0 = gr.x;
     // nothing on the road, and it stands shorter at the road's edge
-    hgt *= fade * smoothstep(${(ROAD_HALF + 0.7).toFixed(1)}, ${(ROAD_HALF + 2).toFixed(1)}, gr.y + r2 * 0.6);
+    hgt *= fade * bare(xz) * smoothstep(${(ROAD_HALF + 0.7).toFixed(1)}, ${(ROAD_HALF + 2).toFixed(1)}, gr.y + r2 * 0.6);
   }
   float ang = hh1(xz * 3.7 + bi) * 6.2832 + bi * 2.39996;
   vec2 dir = vec2(cos(ang), sin(ang));
@@ -169,7 +173,7 @@ void coverMain() {
     if (r1 < dens) size = (0.04 + 0.16 * pow(r2, 3.0)) * (r3 > 0.97 ? 2.2 : 1.0) * fade;
     vec2 gr = groundRoad(xz);
     y0 = gr.x;
-    size *= step(${(ROAD_HALF + 0.4).toFixed(1)}, gr.y);
+    size *= bare(xz) * step(${(ROAD_HALF + 0.4).toFixed(1)}, gr.y);
   }
   float a = r3 * 6.2832, ca = cos(a), sa = sin(a);
   vec3 sc = size * vec3(1.0 + 0.6 * r2, 0.45 + 0.35 * r1, 0.8 + 0.5 * r3);
@@ -269,7 +273,7 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
     uCam: { value: new THREE.Vector3() },
     uFwd: { value: new THREE.Vector2(0, 1) },
     uTime: { value: 0 },
-    uGust,
+    uGust, uBare,
     uTile: { value: opts.tile },
     uIn: { value: new THREE.Vector2(...opts.fadeIn) },
     uOut: { value: new THREE.Vector2(...opts.fadeOut) },

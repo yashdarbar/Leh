@@ -406,6 +406,7 @@ The game lowers its drawing size by itself to keep its speed, so between Thiksey
 ### 15. Camping
 
 - [x] Stop anywhere flat, pitch the tent, light the stove. (`E`, from the golden hour until dawn. The tent looks for its own place beside the jeep: dry, level, off the road, clear of stones and out of the fields.)
+- [x] Pitch it at any hour, in the vehicle or on foot, nearly anywhere. (`F`. By day the clock goes on; `X` packs up. Small stones are cleared away for it.)
 - [x] The night goes by as a short time-lapse under the Milky Way. (First the clock waits under the stars for as long as you like.)
 - [ ] Waking up saves the trip. (Needs step 14.)
 
