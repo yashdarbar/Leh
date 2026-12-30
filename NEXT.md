@@ -38,6 +38,7 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
+| 39 | No more sliding, and brakes that stop it straight | Medium | Built, waiting for your look | 56 |
 | 23 | A better motorcycle | Medium | Doing: all but step 2 (steering) is built | 32, 45 |
 | 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
 | 28 | Choosing the highest gear | Medium | Built, waiting for your look | 40 |
@@ -321,7 +322,7 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 - [x] Step 1: falling and getting back on. The bike always comes to rest, and `R` always gets you riding again.
-- [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner.
+- [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner. (Since step 56 it goes over and comes up sooner, and slows down for a tight bend. Whether it still needs more is yours to say.)
 - [x] Step 3: the luggage at the back: canvas saddlebags on a steel frame, a rolled bag, a net, a small fuel can, and flags that hang like cloth.
 - [x] Step 4: the rest of the bike: tank, seat, front mudguard, different blacks for rubber, metal and plastic, and some road dust.
 
@@ -475,6 +476,7 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The more natural walk (step 53): get out with `X` anywhere. Walk, stop, run with `Shift`, and go up some steps (Hemis, or the tents at the lake)
 - [ ] The sound of the fireworks (step 54): `?km=134&time=sunset`, up the trail into the yard, then `N`. Best with headphones
 - [ ] No more reflections in the bends on the motorcycle (step 55): `?vehicle=motorcycle&time=night`, press `C` twice for the view over the handlebar, and turn left and right, on the way out and on the way back
+- [ ] The new handling (step 56): the motorcycle first (`?vehicle=motorcycle`), then the others. Hold `W` through some bends, and brake hard in one, once with `S` and once with `Space`. Then once with all gears (`0`)
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

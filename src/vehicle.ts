@@ -3,10 +3,14 @@
 // Each wheel casts a ray down its suspension leg onto the ground. The spring and damper push the body up at that
 // corner, so pitch under braking, squat under power, roll in corners and the bounce over a crest all come out of
 // the springs instead of being drawn on. Each tyre then makes a grip force from how fast its contact patch slides
-// (a Pacejka-style curve: grip rises with slip angle, peaks, then falls away as the tyre lets go), scaled by the
-// load on that wheel and the surface under it, and capped by the friction circle (braking or driving uses up grip
-// the tyre could have used for turning). Weight transfer, understeer, a tail that steps out on gravel, handbrake
-// turns, jumps and rollovers follow from that.
+// (it rises with the slip angle up to a peak and stays there), scaled by the load on that wheel and the surface under
+// it, and capped by the friction circle.
+//
+// It is made to be driven with keys, which are all or nothing, so it keeps its line: a steering key never asks for more
+// than the ground holds at that speed, and held all the way over it slows it down until the bend is made. A bend has
+// first call on the grip and the brakes and the engine get what it leaves, the tail is held behind the front, and a bend
+// alone never tips it over. Loose ground, snow and water still make the bends wider and the way to a stop longer. On a
+// mountainside most of this fades out, and it is as it stands.
 //
 // The engine has a torque curve, an automatic five-speed box with a torque converter, engine braking, and loses
 // power with altitude. Under ~2 m/s the tyres switch to a static-friction model so the jeep parks on a slope
@@ -42,7 +46,9 @@ export interface World {
   clampToMap(x: number, z: number): [number, number] | null;
 }
 /** throttle: how far down the driver wants the pedal, 1 forwards .. -1 brake, then reverse. (A key is all or nothing: the foot takes its time) */
-export interface Controls { throttle: number; steer: number; handbrake: boolean }
+/** steer: a key, left 1 .. right -1. For one that steers by itself (balance.ts), bar: how far the front wheels are to be turned (rad), and
+ *  wide: too fast for the bend that is asked for, 0..1 */
+export interface Controls { throttle: number; steer: number; handbrake: boolean; bar?: number; wide?: number }
 
 const G = 9.81;
 
@@ -133,6 +139,12 @@ function engineTorque(curve: [number, number][], rpm: number) {
 const GAS_DOWN = [0.45, 0.35], GAS_UP = [0.15, 1.8], BRAKE_DOWN = 2, BRAKE_UP = 5, LIFT = 8;
 const foot = (now: number, want: number, down: number, up: number) => (want > now ? Math.min(want, now + down) : Math.max(want, now - up));
 
+/** How it keeps its line. SIDE: a tyre holds this much better sideways than along, and never lets go of what it holds. TURN: how much of the
+ *  ground's grip a steering key held down asks for (in parts of g), so the tyres always have some left. The wheel goes over at TO a second
+ *  (1 is all the way), and back at BACK, so a tap turns it a little and holding it turns it all the way. EASE: held there at a speed that
+ *  makes the bend wide, it takes the engine off and brakes this hard (1 is the whole pedal), and lets go with the key */
+const SIDE = 1.35, TURN = 0.95, TO = [3.4, 2.2], BACK = 5.5, EASE = 0.4;
+
 const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export interface WheelState {
@@ -174,6 +186,11 @@ export class Vehicle {
   readonly wheels: WheelState[];
 
   steer = 0;
+  /** how far over the driver has the wheel, -1..1, and the grip under the front tyres, smoothed */
+  private turned = 0;
+  /** how much too fast it is for the bend the driver wants, 0..1 */
+  private wide = 0;
+  private grip = 1;
   /** -1 reverse, 0 low range, 1..5 */
   gear = 1;
   /** the highest gear it may use: all it has, unless you choose (gears.ts) */
@@ -257,7 +274,8 @@ export class Vehicle {
     this.x.copy(this.com).applyQuaternion(this.q).add(_p.set(x, y + 0.01, z));
     this.v.set(0, 0, 0);
     this.w.set(0, 0, 0);
-    this.steer = 0;
+    this.steer = this.turned = this.wide = 0;
+    this.grip = gripOf(g);
     this.gear = 1;
     this.rpm = this.spec.idle;
     this.throttle = this.brake = this.push = 0;
@@ -313,16 +331,27 @@ export class Vehicle {
     const sp = Math.hypot(this.v.x, this.v.z);
     const vf = this.v.dot(fwd);
 
-    // --- steering: less lock at speed, Ackermann on the front pair ---------------------------
-    const maxSteer = S.lock[0] / (1 + Math.abs(vf) * S.lock[1]);
-    this.steer += (ctl.steer * maxSteer - this.steer) * Math.min(1, dt * 6);
+    // --- steering: never more than the ground holds at this speed, so the tyres don't slide; Ackermann on the front pair -----
+    // (on a mountainside it is as it stands, a sideways slope takes its own share of the grip)
+    const level = smooth(this.lean.y, 0.8, 0.92), side = lerp(1, SIDE, level);
+    this.grip += (Math.min(gripOf(this.wheels[0].g), gripOf(this.wheels[1].g)) - this.grip) * Math.min(1, dt * 8);
+    let wide = ctl.wide ?? 0;
+    if (ctl.bar === undefined) {
+      const back = ctl.steer * this.turned <= 0 && this.turned !== 0, by = (back ? BACK : lerp(TO[0], TO[1], smooth(sp, 6, 28))) * dt;
+      this.turned = back ? this.turned - Math.sign(this.turned) * Math.min(Math.abs(this.turned), by) : clamp(ctl.steer, this.turned - by, this.turned + by);
+      const most = S.lock[0] / (1 + Math.abs(vf) * S.lock[1]), can = Math.atan((this.base * TURN * this.grip * G) / Math.max(vf * vf, 1));
+      this.steer = this.turned * Math.min(most, can);
+      if (ctl.steer !== 0) wide = smooth(Math.abs(this.turned), 0.7, 1) * (1 - smooth(can / most, 0.35, 0.75));
+    } else this.steer += (ctl.bar - this.steer) * Math.min(1, dt * 12);
+    this.wide += ((vf > 0 ? wide * level : 0) - this.wide) * Math.min(1, dt * 7);
     const tanS = Math.tan(this.steer);
     for (const w of this.wheels) w.steer = w.front ? Math.atan((this.base * tanS) / (this.base - w.lx * tanS)) : 0;
 
     // --- pedals: S brakes until stopped, then reverses (and W the other way) ----------------
     const ask = Math.abs(ctl.throttle);
     let gas = 0, stop = 0;
-    if (ctl.throttle > 0) {
+    if (ctl.handbrake) stop = 1; // (Space: the brake, whatever else is held, and it never goes over into reverse)
+    else if (ctl.throttle > 0) {
       if (this.gear < 0 && vf < -0.8) stop = ask;
       else { gas = ask; if (this.gear < 0) { this.gear = 1; this.throttle = 0; } }
     } else if (ctl.throttle < 0) {
@@ -341,7 +370,7 @@ export class Vehicle {
     this.throttle = foot(this.throttle, gas, (GAS_DOWN[0] + GAS_DOWN[1] * this.throttle) * dt, (stop > 0 ? LIFT : GAS_UP[0] + GAS_UP[1] * this.throttle) * dt);
     this.brake = foot(this.brake, stop, BRAKE_DOWN * dt, (gas > 0 ? LIFT : BRAKE_UP) * dt);
     const brake = this.brake;
-    this.braking = Math.max(brake, ctl.handbrake ? 0.5 : 0);
+    this.braking = brake;
 
     // --- engine and gearbox ----------------------------------------------------------------
     const alt = world.altitude(this.x.y);
@@ -396,7 +425,7 @@ export class Vehicle {
     }
     this.load = (crank - drag) / S.peak;
     this.push = (crank * ratio * S.final * S.eta) / S.wr; // all four wheels together
-    const wheelForce = this.push * dirSign;
+    const wheelForce = this.push * dirSign * (this.push > 0 ? 1 - this.wide : 1);
 
     // --- suspension: a ray down each leg -----------------------------------------------------
     const upright = up.y > 0.45 || (up.y > 0.2 && up.dot(this.lean) > 0.7);
@@ -455,15 +484,16 @@ export class Vehicle {
     }
 
     // --- tyres ---------------------------------------------------------------------------------
-    const rearDrive = ctl.handbrake ? 0 : 1;
-    const driveShare = 1 / (2 + 2 * rearDrive);
     // off the road the axles are locked together: the pull goes to the wheels that stand on something
     let stood = 0;
-    if (offRoad) for (const [i, w] of this.wheels.entries()) if (w.contact && (w.front || rearDrive)) stood += Math.max(0, loads[i]);
-    const bTotal = (parked ? 1.4 : brake) * 1.05 * S.mass * G;
+    if (offRoad) for (const [i, w] of this.wheels.entries()) if (w.contact) stood += Math.max(0, loads[i]);
+    const bTotal = (parked ? 1.4 : Math.max(brake, EASE * this.wide)) * 1.05 * S.mass * G;
+    // a bend alone never tips it over: as the wheels on the inside go light, the push of the tyres goes up to the centre of mass
+    const inner = Math.min(loads[0] + loads[2], loads[1] + loads[3]) / Math.max(loads[0] + loads[1] + loads[2] + loads[3], 1);
+    const lever = lerp(ROLL_K, 1, (1 - smooth(inner, 0.1, 0.3)) * level);
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
-      w.locked = !w.front && ctl.handbrake;
+      w.locked = !w.front && this.limp > 0;
       const N = (w.load = Math.max(0, loads[i]));
       if (!w.contact) {
         w.slip = 0;
@@ -513,28 +543,35 @@ export class Vehicle {
         const vla = Math.abs(vl);
         const alpha = Math.atan2(vs, Math.max(vla, 1.5));
         const B = 1.86 / peak;
-        let fp = -lim * Math.sin(1.45 * Math.atan(B * alpha));
+        // (past its peak a real tyre lets go: this one doesn't, so there is always a way back out of a slide)
+        const most = lim * side;
+        let fp = -Math.sign(alpha) * most * Math.sin(Math.min(Math.PI / 2, 1.45 * Math.atan(B * Math.abs(alpha))));
         const cap = (M4 * Math.abs(vs)) / dt;
         fp = clamp(fp, -cap, cap);
-        const fst = clamp(-M4 * (vs / dt) + M4 * G * _s.y, -lim, lim);
+        const fst = clamp(-M4 * (vs / dt) + M4 * G * _s.y, -most, most);
         const low = 1 - smooth(vla, 1.2, 3.5);
         fy = fp + (fst - fp) * low;
         if (Math.abs(alpha) > peak * 1.3) w.slip = Math.abs(vs) * smooth(Math.abs(alpha), peak * 1.3, peak * 3);
 
         // along: engine, brakes, rolling resistance
-        fx = wheelForce * (w.front || rearDrive ? (stood > 0 ? N / stood : driveShare) : 0);
+        fx = wheelForce * (stood > 0 ? N / stood : 0.25);
         const bw = bTotal * (w.front ? 0.4 : 0.19);
         if (bw > 0) {
           fx += clamp(-M4 * (vl / dt) + M4 * G * _f.y - fx, -(bw + crr * N), bw + crr * N);
-          // (never quite all the grip there is, and less at the back, which goes light as the jeep stops: the tyres keep
-          // something for holding their line, or it would swap ends whenever it brakes in a bend)
-          if (brake > 0) { const most = lim * (w.front ? 0.97 : 0.84); fx = clamp(fx, -most, most); }
+          // (never quite all the grip there is, and less at the back, which goes light as the jeep stops)
+          if (brake > 0) { const b = lim * (w.front ? 0.97 : 0.84); fx = clamp(fx, -b, b); }
+          else if (hold > 0) fx -= hold * (w.front ? 0.34 : 0.16);
         } else {
           fx -= Math.sign(vl) * Math.min(crr * N, (M4 * vla) / dt);
           if (hold > 0) fx -= hold * (w.front ? 0.34 : 0.16);
         }
-        // the friction circle: grip spent driving or braking is grip not there for turning
-        const tot = Math.hypot(fx, fy);
+        // the friction circle, and holding the line comes first: the brakes and the engine get what the bend leaves of the grip.
+        // (Not on a mountainside, or a wheel across the slope would have nothing left to climb with)
+        if (level > 0 && vla > 1) {
+          const left = lim * Math.sqrt(Math.max(0.06, 1 - (fy / Math.max(most, 1)) ** 2));
+          if (Math.abs(fx) > left) fx = lerp(fx, Math.sign(fx) * left, level * smooth(vla, 1, 3));
+        }
+        const tot = Math.hypot(fx, fy / side);
         let spinning = 0;
         if (tot > lim) {
           const k = lim / tot;
@@ -545,8 +582,9 @@ export class Vehicle {
         w.rate = vl / S.wr + spinning * dirSign * 30;
       }
       // tyre forces act part-way up towards the centre of mass, which keeps roll moments believable
-      _p.copy(w.hit).addScaledVector(up, ROLL_K * _r.subVectors(this.x, w.hit).dot(up));
-      this.force(_u.copy(_f).multiplyScalar(fx).addScaledVector(_s, fy), _p);
+      const high = _r.subVectors(this.x, w.hit).dot(up);
+      this.force(_u.copy(_f).multiplyScalar(fx), _p.copy(w.hit).addScaledVector(up, ROLL_K * high));
+      this.force(_u.copy(_s).multiplyScalar(fy), _p.copy(w.hit).addScaledVector(up, lever * high));
     }
 
     // --- a steep slope: pressed onto it --------------------------------------------------------
@@ -596,13 +634,13 @@ export class Vehicle {
       this.T.x -= (this.w.x * 1.4 * k) / this.inv.x; this.T.z -= (this.w.z * 1.4 * k) / this.inv.z;
     }
 
-    // --- stability aid: damps a spin the driver did not ask for (off with the handbrake) -----
-    if (!ctl.handbrake && sp > 6 && this.contacts >= 3) {
-      const beta = Math.atan2(this.v.dot(this.right), Math.abs(vf));
-      const want = clamp((vf * tanS) / this.base, -9 / Math.max(sp, 1), 9 / Math.max(sp, 1));
-      const wy = this.w.dot(up);
-      const over = Math.abs(wy) > Math.abs(want) && Math.abs(beta) > 0.1;
-      if (over) this.T.addScaledVector(up, -(wy - want) * 2.2 * smooth(Math.abs(beta), 0.1, 0.35) / this.inv.y);
+    // --- keeping its line: turned round just as fast as the front wheels say, and more firmly the more the tail goes sideways ---
+    if (this.limp === 0 && sp > 2 && this.contacts >= 2) {
+      const wy = this.w.dot(up), tail = Math.atan2(this.v.dot(this.right) + wy * S.wheels[2][1], Math.max(Math.abs(vf), 2));
+      const can = (side * this.grip * G) / sp, want = clamp((vf * tanS) / this.base, -can, can);
+      let k = lerp(2, 9, smooth(Math.abs(tail), 0.04, 0.2));
+      for (const w of this.wheels) if (w.flat > 0) k = Math.min(k, 9 * smooth(Math.abs(tail), 0.1, 0.35)); // (a flat tyre still pulls to its side)
+      this.T.addScaledVector(up, (-(wy - want) * k * smooth(sp, 2, 5) * level) / this.inv.y);
     }
 
     // --- one that lies on its side: only the picture lies, and under it this body is brought back level and kept so, however it

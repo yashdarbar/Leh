@@ -40,8 +40,6 @@ const HOLD = 0.92;
 const PEGS = 0.86;
 /** the tyres creep sideways in a bend: so much more turn of the bar for each g (rad) */
 const CREEP = 0.0095;
-/** how quickly the body turns its front wheels, per second (vehicle.ts) */
-const STEER = 6;
 
 const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const _l = new THREE.Vector3(), _u = new THREE.Vector3();
@@ -64,7 +62,7 @@ export class Balance {
   bank = 0;
   /** the lean asked for */
   private ask = 0;
-  private ctl: Controls = { throttle: 0, steer: 0, handbrake: false };
+  private ctl: Controls = { throttle: 0, steer: 0, handbrake: false, bar: 0, wide: 0 };
 
   constructor(readonly phys: Vehicle) {}
 
@@ -82,17 +80,19 @@ export class Balance {
   ride(dt: number, ctl: Controls): Controls {
     const p = this.phys, c = this.ctl, vf = p.v.dot(p.fwd);
     if (this.fallen) {
-      c.throttle = c.steer = this.ask = 0; c.handbrake = true;
+      c.throttle = c.bar = c.wide = this.ask = 0; c.handbrake = true;
       p.limp = SCRAPE;
       return c;
     }
     const g = p.wheels[0].g, most = Math.atan(HOLD * (g.lies ? Math.min(gripOf(g), gripOf(p.wheels[2].g)) : gripOf(g)));
-    this.ask += clamp((ctl.steer * most - this.ask) * 7, -3.4, 3.4) * dt;
+    // (over it goes as fast as a rider throws it, and it comes up again faster: let go of the key, and it is soon straight)
+    const want = ctl.steer * most, up = Math.abs(want) < Math.abs(this.ask) || want * this.ask < 0;
+    this.ask += clamp((want - this.ask) * (up ? 10 : 8), up ? -5 : -3.8, up ? 5 : 3.8) * dt;
     const max = BIKE.lock[0] / (1 + Math.abs(vf) * BIKE.lock[1]);
-    const turn = clamp(Math.tan(this.ask) * ((BASE * G) / Math.max(vf * vf, 0.5) + CREEP), -max, max);
-    // (the body turns its front wheels a little at a time, `STEER` of the way a second: here that has been waited for already)
-    c.steer = (p.steer + (turn - p.steer) * Math.min(1, dt * 12) / (dt * STEER)) / max;
+    c.bar = clamp(Math.tan(this.ask) * ((BASE * G) / Math.max(vf * vf, 0.5) + CREEP), -max, max);
     c.handbrake = ctl.handbrake;
+    // (leant over as far as it goes, and still too fast for a tight bend: vehicle.ts slows it down)
+    c.wide = ctl.steer !== 0 ? clamp((vf - 9) / 4, 0, 1) * clamp((Math.abs(this.ask) / most - 0.7) / 0.3, 0, 1) : 0;
     // what of the tyres' grip the bend takes is not there for the engine and the brakes, and the rider's hand knows it
     const spent = (HOLD * Math.tan(this.ask)) / Math.tan(most), ease = Math.sqrt(1 - spent * spent);
     // it has no reverse: the rider walks it back

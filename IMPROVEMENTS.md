@@ -1342,6 +1342,41 @@ The first of three steps for a new opening. The plan is in `OPENING.md`.
 
 ---
 
+### 56. No more sliding, and brakes that stop it straight
+
+**Before:** a key turns the wheel all the way, and at speed that was more than the tyres could hold: they let go, the tail came round, and the vehicle slid on into a wall or off the road. `Space` locked the rear wheels, so braking with it threw the vehicle round as well.
+
+**Now, for all four vehicles:**
+- [x] **Steering:** a key never asks for more than the ground holds at that speed. A tap turns the wheel a little, holding it turns it all the way, and it comes back quickly when you let go.
+- [x] **In a bend you are too fast for:** keep the key held, and the vehicle takes the engine off and brakes a little by itself until the bend is made. Let go of the key, and the engine pulls again.
+- [x] **Tyres:** they no longer let go past their best point. In a bend, holding the line comes first, and the brakes and the engine get the rest.
+- [x] **`Space`** is now a full brake on all four wheels. It stops in a straight line, and does not go on into reverse as `S` does.
+- [x] **No tipping over** from a bend alone.
+- [x] **The motorcycle** goes over into a bend and comes up again sooner.
+- [x] The ratchet of the handbrake is heard only when you hold `Space` standing still.
+
+**The same as before:** how fast they pull away, their top speed and their gears. Gravel, snow and water still make the bends wider and the way to a stop longer. A flat tyre still pulls to its side.
+
+**Tested without a browser:** a driver with keys only, 18.5 km of the game's own roads, before and after.
+
+| Crashes in 18.5 km | Jeep | Pickup | Van | Motorcycle (and falls) |
+|---|---|---|---|---|
+| Careful, brakes with `S` | 19 → 1 | 10 → 5 | 9 → 4 | 4 → 3 (1 → 0) |
+| Careful, brakes with `Space` | 49 → 1 | 33 → 5 | 22 → 4 | 18 → 3 (9 → 0) |
+| Never lets go of `W`, gear 3 | 56 → 6 | 32 → 8 | 23 → 6 | 30 → 4 (29 → 1) |
+| Never lets go of `W`, all gears | 74 → 11 | 68 → 11 | 46 → 5 | 31 → 6 (24 → 2) |
+
+- **Sliding:** 2 to 32% of the time before, never more than 1.4% now.
+- **Average speed:** cars as before, 35 to 41 km/h (at most 4 km/h less, with all gears). The motorcycle averages 2 to 4 km/h less, because it now slows down for the bends it used to fall in.
+- **Braking with `Space` from 50 km/h:** 13 m and straight. Before, 28 to 31 m and sideways.
+- Also run again: climbing and parking on slopes, the stream, floating, falls, flat tyres, and coming to a stop at the lake.
+
+**Speed:** not measured. It is a few sums more for each step of the physics.
+
+**Files:** `src/vehicle.ts`, `src/balance.ts`, `src/sound.ts` and `index.html`.
+
+---
+
 ## Part 4: bigger
 
 ### 17. Faster loading
