@@ -36,7 +36,7 @@ const PIVOT: P3 = [0, 0.42, -0.17];
 /** the middle of the left hand's grip, and the outer end of the bar */
 const GRIP: P3 = [0.345, 1.131, 0.274], BAR_END: P3 = [0.405, 1.127, 0.253];
 
-export type Mats = Record<'paint' | 'stripe' | 'trim' | 'rubber' | 'steel' | 'cast' | 'alloy' | 'chrome' | 'can' | 'gap' | 'fins' | 'mirror' | 'vinyl' | 'canvas' | 'cloth' | 'sheeting' | 'amber' | 'glass' | 'lens' | 'lamp' | 'tail' | 'face' | 'plate' | 'plate1' | 'tyre' | 'rim' | 'hub' | 'spoke' | 'disc', THREE.Material>;
+export type Mats = Record<'paint' | 'stripe' | 'trim' | 'rubber' | 'steel' | 'cast' | 'alloy' | 'chrome' | 'can' | 'gap' | 'fins' | 'mirror' | 'rear' | 'vinyl' | 'canvas' | 'cloth' | 'sheeting' | 'amber' | 'glass' | 'lens' | 'lamp' | 'tail' | 'face' | 'plate' | 'plate1' | 'tyre' | 'rim' | 'hub' | 'spoke' | 'disc', THREE.Material>;
 
 /** what the bags are made of */
 const CANVAS = 0x6d5b3f, BOUND = 0x33291c, WEB = 0x24221e, DRY = 0x3f4630, ENDS = 0x191a18, MAT = 0x35454d, PETROL = 0x7d2018;
@@ -641,7 +641,7 @@ export class BikeModel {
     const look = new THREE.Matrix4().makeRotationY(-0.16).setPosition(0.345, 1.335, 0.322), face = (p: P2[]) => new THREE.LatheGeometry(p.map(([z, q]) => new THREE.Vector2(q, z)), 36).rotateX(-PI / 2).scale(1, 0.86, 1).applyMatrix4(look);
     // (in its own frame y points back to the rider: the glass is there, sunk in its rim)
     both(P, m.trim, face([[-0.02, 0.0001], [-0.0195, 0.02], [-0.015, 0.043], [-0.006, 0.057], [0.003, 0.0615], [0.0075, 0.0615], [0.0085, 0.06], [0.0075, 0.0585], [0.0055, 0.058]]));
-    both(P, m.mirror, face([[0.0045, 0.0582], [0.0082, 0.047], [0.0112, 0.034], [0.0132, 0.018], [0.0139, 0]]));
+    both(P, m.rear, face([[0.0045, 0.0582], [0.0082, 0.047], [0.0112, 0.034], [0.0132, 0.018], [0.0139, 0]]));
     both(P, m.steel, new THREE.SphereGeometry(0.0105, 12, 8).translate(0.318, 1.312, 0.336));
     for (const p of [
       [[0.232, 1.128, 0.345], [0.16, 1.105, 0.43], [0.07, 0.99, 0.455], [0.06, 0.8, 0.4]], [[-0.24, 1.128, 0.33], [-0.15, 1.12, 0.45], [-0.06, 0.97, 0.47], [-0.05, 0.8, 0.41]],
