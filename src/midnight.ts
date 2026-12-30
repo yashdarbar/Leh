@@ -13,7 +13,7 @@ import { makeNearest } from './polyline';
 // nobody there the night goes by as it always did.
 //
 // It goes by the game's own clock (clock.ts), so it comes once each night. For whoever is on the way up the clock takes its
-// time, so that they are there before it strikes. And N, or E in camp, goes straight to the last seconds.
+// time, so that they are there before it strikes. And N, or F in camp, goes straight to the last seconds.
 
 /** how long it is counted (s); how long the greeting stays (s) */
 const COUNT = 10, GREET = 9;
@@ -53,7 +53,7 @@ export class Midnight {
     return 'Nearly midnight';
   }
 
-  /** once a frame, after the clock and before the camp. at: where you are; camped: it has a line of its own to say what E does */
+  /** once a frame, after the clock and before the camp. at: where you are; camped: it has a line of its own to say what F does */
   update(dt: number, t: number, at: THREE.Vector3, camped: boolean) {
     const { L, day, hud } = this, { yard, branch } = L.trail, left = day.toMidnight, was = this.counting;
     this.here = Math.hypot(at.x - yard.x, at.z - yard.z) < NEAR && Math.abs(at.y - yard.y) < HIGH;

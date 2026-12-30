@@ -87,7 +87,7 @@ We copy the shapes only. No brand names and no logos.
 4. Stop, and look at the foot. Then `S` to walk it back.
 5. `C` twice, for the view over the handlebar. The dial and the number plates have not been seen by anyone yet.
 6. Hit a wall fast, then press `R`. You should face a free way, not the wall. Press `R` again and you are on the road.
-7. A night in camp (`E` in the evening).
+7. A night in camp (`F` in the evening).
 8. The sound. It has only been measured, not listened to.
 
 **Done when:** it is fun on the bends up to Khardung La, and the rider looks right from behind.
@@ -121,8 +121,8 @@ We copy the shapes only. No brand names and no logos.
 
 1. Press `J` when you stand still and pick the camper van, or open the game with `?vehicle=van`.
 2. The van from all sides. `P` changes its colour (seven of them).
-3. **The night in camp, most of all:** `?vehicle=van&time=sunset`, drive off the road to level ground, stop, and press `E`. Look at the roof, the awning, the lit curtains and the open door.
-4. In the morning: press `E` and watch it pack up.
+3. **The night in camp, most of all:** `?vehicle=van&time=sunset`, drive off the road to level ground, stop, and press `F`. Look at the roof, the awning, the lit curtains and the open door.
+4. In the morning: press `F` and watch it pack up.
 5. `C` twice, for the driver's view. The dials and the number plates have not been seen by anyone yet.
 6. A few bends, for the lean, and the way up to Khardung La, for the weight.
 7. The sound. It has only been measured, not listened to.
@@ -162,7 +162,7 @@ We copy the shapes only. No brand names and no logos.
 2. The pickup from all sides, and the things in its back. `P` changes its colour (seven of them).
 3. `C` twice, for the driver's view, by day and at night.
 4. A drive off the road, first with the jeep and then with the pickup: it should sit steadier. Then a hairpin: it needs more room.
-5. The night in camp: `?vehicle=pickup&time=sunset`, drive off the road to level ground, stop, and press `E`.
+5. The night in camp: `?vehicle=pickup&time=sunset`, drive off the road to level ground, stop, and press `F`.
 6. The sound. It has only been measured, not listened to.
 
 **Done when:** you can feel the difference from the jeep.

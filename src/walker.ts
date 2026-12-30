@@ -3,19 +3,22 @@
 //
 // The walker is a post, ROUND thick and TALL high, that is pushed out of whatever it runs into: the land's circles
 // (colliders.ts), the buildings as they really stand (walls.ts), and the vehicle. Its feet are on the ground, on a bridge's
-// deck, or on the highest floor or step they can reach.
+// deck, or on the highest floor or step they can reach. What the steps do to the head is in gait.ts.
 import * as THREE from 'three';
 import { clamp } from './noise';
 import { meets, type Colliders } from './colliders';
 import { out, STEP } from './walls';
 import { addRipple } from './water';
+import { GAZE, Gait, RUN, WALK } from './gait';
 import { TAP } from './jeepsound';
 import type { Ground, World } from './vehicle';
 import type { Ride } from './ride';
 
 const EYE = 1.65, TALL = 1.75, ROUND = 0.28;
-/** m/s; and how long a step is at each */
-const WALK = 1.7, RUN = 4.2, STRIDE = [0.75, 1.15];
+/** how much of that is left sideways and backwards, walking and running */
+const SIDE = [0.8, 0.65], BACK = [0.7, 0.5];
+/** m/s²: getting going takes a step or two, stopping less */
+const START = 4.5, STOP = 8;
 /** the deepest water you wade into (m) */
 const DEEP = 0.9;
 /** land that goes up more than this in the next REACH metres is too steep; anything lower is only a bank, and climbed */
@@ -48,11 +51,13 @@ export class Walker {
   speed = 0;
   private pitch = 0;
   private vx = 0; private vz = 0;
-  /** falling (m/s), and how far the eyes are still behind the feet after a step up or down */
-  private fall = 0; private lag = 0;
+  /** where you looked a frame ago */
+  private faced = 0;
+  /** falling (m/s) */
+  private fall = 0;
   private water = 0;
-  /** steps taken, for the sound and the nod of the head; how much it nods, 0..1 */
-  private steps = 0; private nod = 0;
+  /** the steps, and what they do to the head */
+  private gait = new Gait();
   private told = 0;
   private g: Ground = { h: 0, road: false, water: 0, dirt: 0 };
   private away = { nx: 0, nz: 0, pen: 0 };
@@ -94,7 +99,8 @@ export class Walker {
       const x = jeep.pos.x + lx * c + lz * s, z = jeep.pos.z - lx * s + lz * c, g = this.h.ground(x, z, jeep.pos.y + 0.5, this.g);
       p.set(x, Math.max(g.h, this.h.colliders.walls.floor(x, z, jeep.pos.y)), z);
       if (Math.abs(p.y - jeep.pos.y) > 1.3 || g.water > DEEP * 0.8 || this.deepest(jeep, x, z) > 0.001) continue;
-      this.vx = this.vz = this.fall = this.lag = this.speed = 0;
+      this.vx = this.vz = this.fall = this.speed = 0;
+      this.gait.rest();
       this.water = g.water;
       return true;
     }
@@ -135,27 +141,28 @@ export class Walker {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), len = Math.hypot(ahead, left) || 1, wx = (s * ahead + c * left) / len, wz = (c * ahead - s * left) / len;
     let pace = 0;
     if (ahead || left) {
-      // slower backwards, in water, uphill, and down a slope you would slide on
-      const up = this.climb(wx, wz, 0.9) / 0.9;
-      pace = (has('ShiftLeft', 'ShiftRight') ? RUN : WALK) * (ahead < 0 ? 0.75 : 1) * (1 - 0.55 * clamp(this.water / DEEP, 0, 1)) / (1 + 1.3 * Math.max(0, up, -up - 0.5));
+      // slower sideways and backwards, in water, uphill, and down a slope you would slide on
+      const run = has('ShiftLeft', 'ShiftRight'), along = ahead / len, up = this.climb(wx, wz, 0.9) / 0.9;
+      pace = (run ? RUN : WALK) * (SIDE[run] + ((along > 0 ? 1 : BACK[run]) - SIDE[run]) * Math.abs(along)) * (1 - 0.55 * clamp(this.water / DEEP, 0, 1)) / (1 + 1.3 * Math.max(0, up, -up - 0.5));
     }
-    const k = Math.min(1, dt * (this.fall > 0 ? 1 : 10)), x0 = p.x, z0 = p.z;
-    this.vx += (wx * pace - this.vx) * k;
-    this.vz += (wz * pace - this.vz) * k;
+    // turn, and the way you go turns with you; running, you swing a little wide
+    const v = Math.hypot(this.vx, this.vz), turn = this.fall > 0 ? 0 : Math.atan2(Math.sin(this.yaw - this.faced), Math.cos(this.yaw - this.faced)) * (1 - 0.4 * clamp((v - WALK) / (RUN - WALK), 0, 1));
+    const st = Math.sin(turn), ct = Math.cos(turn), vx = this.vx * ct + this.vz * st, vz = this.vz * ct - this.vx * st;
+    this.faced = this.yaw;
+    const dx = wx * pace - vx, dz = wz * pace - vz, k = Math.min(1 - Math.exp(-dt * (this.fall > 0 ? 1 : 9)), ((pace > v ? START : STOP) * dt) / (Math.hypot(dx, dz) || 1)), x0 = p.x, z0 = p.z;
+    this.vx = vx + dx * k;
+    this.vz = vz + dz * k;
     const n = Math.ceil(clamp((Math.hypot(this.vx, this.vz) * dt) / 0.12, 1, 8));
     for (let i = 0; i < n; i++) this.step(dt / n, jeep);
     this.speed = Math.hypot(p.x - x0, p.z - z0) / dt;
-    this.lag = clamp(this.lag * Math.exp(-11 * dt), -0.6, 0.6);
     this.told -= dt;
 
     // the steps
-    const fast = clamp((this.speed - WALK) / (RUN - WALK), 0, 1), walking = this.fall === 0 ? clamp(this.speed / WALK, 0, 1) : 0, was = Math.floor(this.steps);
-    this.nod += (walking * (1 + 0.6 * fast) - this.nod) * Math.min(1, dt * 8);
-    if (walking > 0.15) this.steps += (this.speed * dt) / (STRIDE[0] + (STRIDE[1] - STRIDE[0]) * fast);
-    if (Math.floor(this.steps) !== was) {
-      const l = this.g.lies, over = p.y > this.g.h + 0.02, hard = over || (this.g.road && this.g.dirt < 0.45) || (l && l.ice > 0.5);
+    const l = this.g.lies, over = p.y > this.g.h + 0.02, hard = over || (this.g.road && this.g.dirt < 0.45) || (l && l.ice > 0.5);
+    const far = this.pitch < 0 ? clamp(EYE / Math.sin(-this.pitch), 2, GAZE) : GAZE; // (what you look at: the ground, if you look down)
+    if (this.gait.update(dt, this.speed, hard ? 0.2 : 1, far, this.fall > 0)) {
       if (this.water > 0.04) addRipple(p.x, p.z, 0.3);
-      this.h.tap(this.water > 0.04 ? TAP.wade : hard ? TAP.stone : l && l.snow > 0.5 ? TAP.snow : l && l.mud > 0.5 ? TAP.mud : TAP.step);
+      this.h.tap(this.water > 0.04 ? TAP.wade : this.speed < 0.12 ? TAP.soft : hard ? TAP.stone : l && l.snow > 0.5 ? TAP.snow : l && l.mud > 0.5 ? TAP.mud : TAP.step);
     }
   }
 
@@ -192,8 +199,8 @@ export class Walker {
     // up a step or down one, or a fall
     const g = ground(x, z, p.y, this.g), floor = Math.max(g.h, walls.floor(x, z, p.y));
     if (floor >= p.y || (this.fall === 0 && p.y - floor < STEP)) {
-      if (this.fall > 0) this.lag -= Math.min(0.3, this.fall * 0.04); // (the knees)
-      else this.lag += p.y - floor;
+      if (this.fall > 0) this.gait.land(this.fall);
+      this.gait.rise(floor - p.y);
       p.y = floor; this.fall = 0;
     } else {
       this.fall += 9.8 * dt;
@@ -206,22 +213,26 @@ export class Walker {
   private tell(text: string) { if (this.told <= 0) { this.told = 6; this.h.say(text); } }
 
   // --- the view ---------------------------------------------------------------------------------------------
+  /** where the eyes are, and h (m) over them */
+  private eyes(out: THREE.Vector3, h = 0) {
+    const p = this.pos, { right, up, ahead } = this.gait, s = Math.sin(this.yaw), c = Math.cos(this.yaw), on = ahead / Math.max(1, Math.hypot(this.vx, this.vz));
+    return out.set(p.x - c * right + this.vx * on, p.y + EYE + up + h, p.z + s * right + this.vz * on);
+  }
+
   /** the camera behind the eyes */
   see(camera: THREE.PerspectiveCamera) {
-    const p = this.pos, a = this.steps * Math.PI, side = 0.012 * this.nod * Math.sin(a);
-    camera.position.set(p.x - Math.cos(this.yaw) * side, p.y + EYE + this.lag - 0.02 * this.nod * Math.cos(2 * a), p.z + Math.sin(this.yaw) * side);
+    this.eyes(camera.position);
     camera.up.set(0, 1, 0);
-    camera.rotation.set(this.pitch, this.yaw + Math.PI, 0, 'YXZ');
+    camera.rotation.set(this.pitch + this.gait.pitch, this.yaw + this.gait.yaw + Math.PI, this.gait.roll, 'YXZ');
     if (camera.near !== 0.12 || camera.fov !== 70) { camera.near = 0.12; camera.fov = 70; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
   }
 
   /** The vehicle's lamps are out, and their light is on your forehead: the game has only the one. Every frame, after setLamps. k: 0 by day, 1 at night */
   torch(jeep: Ride, k: number) {
-    const g = jeep.group, up = this.pitch - 0.1, flat = Math.cos(up);
+    const g = jeep.group, up = this.pitch + this.gait.pitch - 0.1, yaw = this.yaw + this.gait.yaw, flat = Math.cos(up) * 12, at = this.eyes(_p, 0.1);
     g.updateWorldMatrix(true, false);
-    const from = g.worldToLocal(_p.set(this.pos.x, this.pos.y + EYE + 0.1 + this.lag, this.pos.z)).toArray();
-    const to = g.worldToLocal(_t.set(this.pos.x + Math.sin(this.yaw) * flat * 12, this.pos.y + EYE + 0.1 + this.lag + Math.sin(up) * 12, this.pos.z + Math.cos(this.yaw) * flat * 12)).toArray();
+    const to = g.worldToLocal(_t.set(at.x + Math.sin(yaw) * flat, at.y + Math.sin(up) * 12, at.z + Math.cos(yaw) * flat)).toArray(), from = g.worldToLocal(at).toArray();
     jeep.lend(from, to, TORCH.half, TORCH.power * k, TORCH.color, TORCH.fade);
   }
 }

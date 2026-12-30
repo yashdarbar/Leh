@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inject } from '@vercel/analytics';
 import { buildLayout, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
 import { Terrain } from './terrain';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
@@ -54,6 +55,8 @@ import { Sound } from './sound';
 import { Loading, Title, drawWay } from './title';
 import { blow } from './wind';
 import { Weather } from './weather';
+
+if (import.meta.env.PROD) inject();
 
 const tier = detectTier();
 const low = tier === 'low';
@@ -325,8 +328,8 @@ async function init() {
     if (!started && !BEFORE.has(e.code)) return;
     keys.add(e.code);
     if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
-    if (e.code === 'KeyE' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
-    if (e.code === 'KeyE' && !e.repeat && walker.on) { const got = props.party.open(walker.pos); if (got) { hud.message(got, 6); sound.tap(TAP.soft); } }
+    if (e.code === 'KeyF' && !e.repeat && started && !trip.arrived && !walker.on && (camp.on || !flat.press())) camp.press();
+    if (e.code === 'KeyF' && !e.repeat && walker.on) { const got = props.party.open(walker.pos); if (got) { hud.message(got, 6); sound.tap(TAP.soft); } }
     if ((camp.on || flat.on) && STILL.has(e.code)) {
       if (e.code === 'KeyR' && !e.repeat) hud.message(flat.on ? 'Finish the wheel first' : jeep.kind.home ? 'Pack up first' : 'Pack up the tent first');
       return;
@@ -339,7 +342,7 @@ async function init() {
     }
     if (e.code === 'KeyR' && !e.repeat) { if (walker.on) backToIt(); else recover(); }
     if (e.code === 'KeyC' && !walker.on) chase.cycle();
-    if (e.code === 'KeyF' && !e.repeat) hud.message(flat.toggle());
+    if (e.code === 'KeyY' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH' && !e.repeat && started) keyList.open();
     if (e.code === 'KeyN') hud.message(midnight.soon() ?? day.next());
     if (e.code === 'KeyT') hud.message(day.toggle());
@@ -655,7 +658,7 @@ async function init() {
     midnight.update(dt, t, me(), camp.on);
     camp.update(dt, open && !flat.busy, t);
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
-    flat.update(dt, open && !camp.on, keys.has('KeyE'));
+    flat.update(dt, open && !camp.on, keys.has('KeyF'));
     if (flat.on !== changing) { // (from the wheel to your own eyes, and back)
       changing = flat.on;
       chase.look = changing ? (right, down) => flat.peer(right, down) : null;
@@ -669,7 +672,7 @@ async function init() {
     if (walker.on) {
       walker.see(camera);
       const gift = !fell && props.party.reach(walker.pos);
-      if (gift) hud.prompt('Open the gift', 'E'); else if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
+      if (gift) hud.prompt('Open the gift', 'F'); else if (!fell) hud.prompt(walker.reaches(jeep) ? (jeep.kind.open ? 'Get on' : 'Get in') : null, 'X');
     } else if (flat.on) flat.see(camera);
     else {
       title.look(chase, jeep, t);

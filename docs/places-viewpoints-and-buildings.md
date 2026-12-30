@@ -259,7 +259,7 @@ The brown viewpoint signs and the boards of the tea stall and the museum are ext
 
 - **The Indus River**, near the road from about km 5 to km 31, with fields and trees on its banks.
 - **Old wheel tracks** that leave the road here and there.
-- **Your own tent**: press `E` in the evening to camp beside the jeep. It can be almost anywhere, so it is not on the list.
+- **Your own tent**: press `F` in the evening to camp beside the jeep. It can be almost anywhere, so it is not on the list.
 
 ## Gaps
 

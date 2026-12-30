@@ -400,14 +400,14 @@ export class Camp {
       else if (this.still > 0.8 && !this.asked) { this.asked = true; this.spot = null; const s = this.find(); if (typeof s !== 'string') this.spot = s; }
       // (only when it changes: the flat tyre has the same line to write on)
       const offer = this.asked && !!this.spot;
-      if (offer !== this.offered) { this.offered = offer; hud.prompt(offer ? 'Camp here for the night' : null, 'E'); }
+      if (offer !== this.offered) { this.offered = offer; hud.prompt(offer ? 'Camp here for the night' : null, 'F'); }
     } else if (this.state === 'evening') {
       if (!day.sliding && this.since > 4) this.go('stars');
       else hud.prompt(day.sliding ? 'Night is falling…' : jeep.kind.home ? 'Raising the roof…' : 'Pitching the tent…');
-    } else if (this.state === 'stars') hud.prompt(this.show ? null : this.midnight?.awaited ? 'Stay up until midnight' : 'Sleep until sunrise', 'E');
+    } else if (this.state === 'stars') hud.prompt(this.show ? null : this.midnight?.awaited ? 'Stay up until midnight' : 'Sleep until sunrise', 'F');
     else if (this.state === 'sleep') {
       if (!day.sliding) { day.held = false; this.go('morning'); jeep.sleep(false); } else hud.prompt('Sleeping…');
-    } else hud.prompt('Pack up and drive on', 'E');
+    } else hud.prompt('Pack up and drive on', 'F');
 
     const on = this.on, home = !!jeep.kind.home;
     this.up = clamp(this.up + dt * (on ? (home ? 0.3 : 0.8) : home ? -1.1 : -1.6), 0, 1);

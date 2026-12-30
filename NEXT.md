@@ -38,6 +38,8 @@ The things we can do next: 12 in the order suggested on 25 December 2026, and fi
 | | **Driving** | | | |
 | 18 | A throttle that goes down bit by bit | Small | Built, waiting for your look | 26 |
 | 21 | Vehicles to choose from | Large | Built, waiting for your look | 30 |
+| 39 | No more sliding, and brakes that stop it straight | Medium | Built, waiting for your look | 56 |
+| 40 | The lower gear on `E` | Small | Built, waiting for your look | 57 |
 | 23 | A better motorcycle | Medium | Doing: all but step 2 (steering) is built | 32, 45 |
 | 24 | The stream over the road before Pangong | Small | Built, waiting for your look | 33 |
 | 28 | Choosing the highest gear | Medium | Built, waiting for your look | 40 |
@@ -179,7 +181,7 @@ It keeps itself in this browser, on this computer. It did not need number 7: tha
 
 - [ ] The engine gets hot on long climbs: stop, open the bonnet, add water.
 - [ ] Fuel, with a can on the roof and pumps in a few towns.
-- [ ] Both can be switched off with `F`, like flat tyres.
+- [ ] Both can be switched off with `Y`, like flat tyres.
 
 **Done when:** a breakdown feels like part of the trip, not a punishment.
 
@@ -319,7 +321,7 @@ The jeep stays the default. The whole plan is in `VEHICLES.md`.
 The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 - [x] Step 1: falling and getting back on. The bike always comes to rest, and `R` always gets you riding again.
-- [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner.
+- [ ] Step 2: steering that fits the lean. It leans a little less and turns more, and sooner. (Since step 56 it goes over and comes up sooner, and slows down for a tight bend. Whether it still needs more is yours to say.)
 - [x] Step 3: the luggage at the back: canvas saddlebags on a steel frame, a rolled bag, a net, a small fuel can, and flags that hang like cloth.
 - [x] Step 4: the rest of the bike: tank, seat, front mudguard, different blacks for rubber, metal and plastic, and some road dust.
 
@@ -333,7 +335,7 @@ The plan agreed on 28 December 2026. One step at a time, one commit for each.
 
 ### 28. Choosing the highest gear
 
-- [x] `Q` and `Z`, or a number, set how high the gearbox may go, and so how fast you drive. You start in gear 3, at about 50 km/h.
+- [x] `Q` and `E`, or a number, set how high the gearbox may go, and so how fast you drive. You start in gear 3, at about 50 km/h.
 
 **Done when:** you can hold `W` and look at the mountains.
 
@@ -433,8 +435,8 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The sun that moves by itself (step 8)
 - [ ] Photo mode (step 12): press `K`, then `Enter` to save a picture
 - [ ] Summits to climb, and wheel tracks (step 20)
-- [ ] One night in camp (part of step 15): `E` in the evening
-- [ ] Changing a flat tyre (steps 16, 48 and 49): `?vehicle=jeep&flat=1` (to `4`, one for each wheel). Set off, let it go flat, drive on a little and look at the tyre. Then stop on level ground and hold `E`. Move the mouse while you are at it, and look at your hands. Once at night too (`&time=night`)
+- [ ] One night in camp (part of step 15): `F` in the evening
+- [ ] Changing a flat tyre (steps 16, 48 and 49): `?vehicle=jeep&flat=1` (to `4`, one for each wheel). Set off, let it go flat, drive on a little and look at the tyre. Then stop on level ground and hold `F`. Move the mouse while you are at it, and look at your hands. Once at night too (`&time=night`)
 - [ ] The new crash sound: drive into a wall or a rock, slowly and then fast
 - [ ] Weather (step 9): `?weather=grey`, and `?km=67&weather=grey` for the snow
 - [ ] The mouse and fullscreen (step 22): click to drive, and the cursor should be gone. Then `Esc`, and a click in the game. The two buttons at the top right show while the mouse is free
@@ -454,22 +456,27 @@ These are not new work. Please drive once and tick what is good.
 - [ ] The rider's helmet (step 31): `?vehicle=motorcycle`. Stop, press `K` for photo mode, and look at it from close by, from all sides. The holes in the jacket, at the shoulders and round the gloves, must be gone too, also with `C` over the handlebar when you look to the side
 - [ ] Getting out and walking (step 31): stop anywhere and press `X`. Best at Hemis (`?km=29`, then right at the yellow board): walk up through the gate into the court. Then once at night, for the head torch, and once with the motorcycle
 - [ ] Inside Hemis (step 31): walk up to either of the two doors on the court and in. Look at the Buddha's face, the paintings and the gold, turn round and look out at the mountains, and see whether the game stutters when you come near. Then once in the evening
-- [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `E`. What to look at is listed in `VEHICLES.md`
+- [ ] The camper van (step 30): `?vehicle=van`, and a night in it: `?vehicle=van&time=sunset`, then `F`. What to look at is listed in `VEHICLES.md`
 - [ ] The stream over the road (step 33): `?km=121`, and drive on for about 90 m. Go through it slowly and fast, look back at it, and once at sunset (`&time=sunset`) and with the motorcycle
 - [ ] Fewer stars (step 34): `?time=night`, and once from the camp
 - [ ] The new start screen (step 35): open the game and watch it load. Then try the four vehicles, the colour and Controls, and press Drive. Once at night too (`?time=night`), and once in a small window
 - [ ] The trail above Spangmik (step 36): `?km=134`, and drive on to the yellow board on the right. Up to the top, back down, and once at sunset (`&time=sunset`). Stop at the brown sign near the top
 - [ ] Its ice, mud, stones and snow (step 37): the same drive, and listen as well. Brake once on the ice at the first level stretch, and once in the snow. Then at night (`&time=night`) for the lanterns, and once with the motorcycle (`&vehicle=motorcycle`)
-- [ ] The New Year party at the top (step 38): `?km=134&time=sunset`, up the trail to the yard. Get out with `X`, open the five gifts with `E`, look into the tea tent, and go up to the pile of stones. Then at night (`&time=night`), and look up at the lights from the road in Spangmik
-- [ ] Midnight at the party (step 39): `?km=134&time=sunset`, up to the yard, press `N` and look out over the lake. Then the same once in a camp up there (`E`), and listen as well
-- [ ] Choosing the highest gear (step 40): hold `W` and look around, then press `Q`, `Z`, `1` to `5` and `0`. Once down a long slope (`?km=67`, on from Chang La), and once with the motorcycle
+- [ ] The New Year party at the top (step 38): `?km=134&time=sunset`, up the trail to the yard. Get out with `X`, open the five gifts with `F`, look into the tea tent, and go up to the pile of stones. Then at night (`&time=night`), and look up at the lights from the road in Spangmik
+- [ ] Midnight at the party (step 39): `?km=134&time=sunset`, up to the yard, press `N` and look out over the lake. Then the same once in a camp up there (`F`), and listen as well
+- [ ] Choosing the highest gear (step 40): hold `W` and look around, then press `Q`, `E`, `1` to `5` and `0`. Once down a long slope (`?km=67`, on from Chang La), and once with the motorcycle
 - [ ] The calmer start (step 41): press Drive and look at the foot of the screen. Then `H`, and More keys. Then `Esc`, and look at the top right
 - [ ] The new look of the 4x4 (step 42): `?vehicle=pickup`. Stop, press `K` for photo mode, and look at it from close by, from all sides. Then `P` for its colours, and once at night
 - [ ] The new look of the jeep (step 43): the same with `?vehicle=jeep`. Then change a tyre (`?flat=1`), and press `C` twice: the driver's view must be as it was
-- [ ] The new look of the van (step 44): the same with `?vehicle=van`, and once in camp (`&time=sunset`, then `E`)
+- [ ] The new look of the van (step 44): the same with `?vehicle=van`, and once in camp (`&time=sunset`, then `F`)
 - [ ] The new look of the motorcycle and its rider (step 45): the same with `?vehicle=motorcycle`. Look at the luggage from behind, and press `C` twice for the view over the handlebar
 - [ ] The river road (step 50): `?place=upshi`, and drive straight on to the lake, with the river on your right. To jump ahead: `?place=chumathang`, `?place=nyoma`, `?place=tsaga la`, `?place=chushul`. Once at sunset as well (`&time=sunset`)
 - [ ] The tents at the lake (step 51): `?place=spangmik`, and once with `&time=night`. Get out with `X`, walk up the steps and into an open tent
+- [ ] The more natural walk (step 53): get out with `X` anywhere. Walk, stop, run with `Shift`, and go up some steps (Hemis, or the tents at the lake)
+- [ ] The sound of the fireworks (step 54): `?km=134&time=sunset`, up the trail into the yard, then `N`. Best with headphones
+- [ ] No more reflections in the bends on the motorcycle (step 55): `?vehicle=motorcycle&time=night`, press `C` twice for the view over the handlebar, and turn left and right, on the way out and on the way back
+- [ ] The new handling (step 56): the motorcycle first (`?vehicle=motorcycle`), then the others. Hold `W` through some bends, and brake hard in one, once with `S` and once with `Space`. Then once with all gears (`0`)
+- [ ] The new keys (step 57): `Q` and `E` for the gears while you drive. `F` for the camp in the evening (`&time=sunset`)
 - [ ] The logbook (step 13): press `L`. For a pull-over spot, `?km=10` and stop at the brown sign on the left, a little way ahead
 
 ## How we keep this up to date

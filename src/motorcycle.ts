@@ -211,6 +211,9 @@ export class Motorcycle extends Ride {
     const own = p.distanceToSquared(this.head.position) < 0.12 && this.off < 0.2 && !this.away && this.home === 1;
     this.rider.inside(own);
     this.finish.outside = !own;
+    // (from the saddle the lit air lies on the lit road. But in a bend the beam turns away and leaves some of it beside the dial,
+    // like a reflection in the windscreen: so there is none)
+    KIND.beam.air![2] = own ? 0 : 1;
     if (own !== this.eyes) { this.eyes = own; this.syncObject(); }
   }
 
@@ -375,7 +378,7 @@ export class Motorcycle extends Ride {
     this.tailMat = this.stop.glass(std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }));
     this.revMat = new THREE.MeshStandardMaterial(); // (it has no reversing lamp)
     const face = dialTexture(...KIND.dial);
-    this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.5);
+    this.faceMat = calm(std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.5));
     const mats: Mats = {
       paint: this.paintMat, stripe: this.stripeMat,
       trim: F.on(std({ color: 0x1b1c1e, roughness: 0.68 }), { dust: 0.05, wave: 0.02, worn: 0.35 }),
@@ -389,6 +392,7 @@ export class Motorcycle extends Ride {
       gap: new THREE.MeshBasicMaterial({ color: 0x030303 }),
       fins: F.on(std({ map: finsTexture(), roughness: 0.6, metalness: 0.4 }), { dust: 0.12 }),
       mirror: std({ color: 0xa9acae, roughness: 0.1, metalness: 1 }),
+      rear: calm(std({ color: 0xa9acae, roughness: 0.1, metalness: 1 })),
       canvas: F.on(std({ vertexColors: true, roughness: 0.93 }), { dust: 0.12, fold: 0.5, worn: 0.15, pulled: { y: 0.79, z: [-0.82, -0.61] } }),
       cloth: F.on(std({ vertexColors: true, roughness: 0.9 }), { dust: 0.08, fold: 0.15, worn: 0.15 }),
       sheeting: F.on(std({ vertexColors: true, roughness: 0.5 }), { dust: 0.14, fold: 0.3, worn: 0.25 }),
@@ -409,6 +413,27 @@ export class Motorcycle extends Ride {
     this.finish.bake(this.group, [-0.6, -0.05, -1.35], [0.6, 1.5, 1.25]);
     this.group.add(this.rider.group);
   }
+}
+
+/** The mirrors and the dial are right before the rider's eyes, and turn with every bend. At night the moon must not flash in them,
+ *  nor the sun that is in the sky they mirror (envmap.ts: a day's). By day they are as they were. */
+function calm(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `
+#if NUM_DIR_LIGHTS > 0
+  // (the sun is ten times as strong as the moon, and fades out before it rises)
+  float sunK = smoothstep(0.25, 1.2, directionalLights[0].color.r);
+  #ifdef USE_ENVMAP
+    // (nothing in it brighter than the blue sky round its sun)
+    radiance *= mix(min(1.0, 0.45 * envMapIntensity / max(luminance(radiance), 1e-5)), 1.0, sunK);
+  #endif
+#else
+  float sunK = 1.0;
+#endif
+#include <lights_fragment_end>
+reflectedLight.directSpecular *= sunK;`);
+  };
+  return m;
 }
 
 const UP = V(0, 1, 0), ACROSS = V(1, 0, 0), _now = new Pose(), _other = new Pose(), _sit = new Pose(), _last = new Pose();
