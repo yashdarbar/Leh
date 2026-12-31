@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { LIGHT_DIR } from './daytime';
+import { PHONE } from './quality';
 
 // The picture at full size, put together over time.
 //
@@ -54,9 +55,18 @@ const RESOLVE = /* glsl */ `
     return s / (m + a.x + a.y + b.x + b.y);
   }
 
+  // A phone's picture is made from scenes half its size (quality.ts). Each of its pixels takes only from the samples that
+  // fell close by (fine), and waits for them, or it would be as soft as those scenes are.
+  #ifdef FINE
+    #define TAP_FINE w *= w; fine += s.rgb * w; wf += w;
+    #define ON_LAND (onJeep ? 0.0 : 1.0)
+  #else
+    #define TAP_FINE
+    #define ON_LAND 1.0
+  #endif
   #define TAP(o) { vec4 s = texelFetch(tCur, clamp(c + o, ivec2(0), hi), 0); vec2 d = at + vec2(o); \
     float w = max(1.0 - 0.36 * dot(d, d), 0.0); w *= w; w *= w; \
-    sum += s.rgb * w; ws += w; m1 += s.rgb; m2 += s.rgb * s.rgb; near = min(near, s.a); }
+    sum += s.rgb * w; ws += w; TAP_FINE m1 += s.rgb; m2 += s.rgb * s.rgb; near = min(near, s.a); }
 
   void main() {
     vec2 q = vUv * uIn;
@@ -64,8 +74,16 @@ const RESOLVE = /* glsl */ `
     vec2 at = vec2(c) + 0.5 - uJit - q;   // from this pixel to the nearest sample, in small pixels
     vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0);
     float ws = 0.0, near = 1e9;
+  #ifdef FINE
+    vec3 fine = vec3(0.0);
+    float wf = 0.0;
+  #endif
     TAP(ivec2(0))
+  #ifdef FINE
+    float wc = wf;
+  #else
     float wc = ws;
+  #endif
     TAP(ivec2(1, 0)) TAP(ivec2(-1, 0)) TAP(ivec2(0, 1)) TAP(ivec2(0, -1))
   #if TAPS > 5
     TAP(ivec2(1, 1)) TAP(ivec2(-1, 1)) TAP(ivec2(1, -1)) TAP(ivec2(-1, -1))
@@ -77,8 +95,13 @@ const RESOLVE = /* glsl */ `
     bool onJeep = J.x < uBoxHalf.x && J.y < uBoxHalf.y && J.z < uBoxHalf.z;
     vec3 was = onJeep ? vJeep * near + uReJeep[3].xyw : vLand * near + uRe[3].xyw;
     vec2 h = was.xy / was.z * 0.5 + 0.5, off = abs(h - 0.5);
-    if (uKeep < 0.5 || was.z <= 0.0 || max(off.x, off.y) > 0.5) { outColor = vec4(cur, 1.0); return; }
+    if (uKeep < 0.5 || was.z <= 0.0 || max(off.x, off.y) > 0.5) { outColor = vec4(cur, ON_LAND); return; }
 
+  #ifdef FINE
+    // what has just come out from behind the vehicle: the last picture has the vehicle there, and its colours would lie in
+    // stripes along the road, one for each frame
+    float anew = abs(textureLod(tHist, h, 0.0).a - ON_LAND);
+  #endif
     vec3 old = history(h);
     vec2 go = (h - vUv) * uOut;
     float moved = min(dot(go, go) * 0.01, 1.0);
@@ -92,10 +115,15 @@ const RESOLVE = /* glsl */ `
     vec3 far = old - m1, r = abs(far) / sd;
     old = m1 + far / max(1.0, max(r.x, max(r.y, r.z)));
     // a sample that fell close to this pixel counts for more than one that fell between
+  #ifdef FINE
+    vec3 col = mix(old, mix(fine / wf, cur, shade), mix(mix(0.05, 0.11, moved) * (0.1 + 1.1 * wc), SHADE, shade));
+    col = mix(col, cur, smoothstep(0.1, 0.5, anew));
+  #else
     vec3 col = mix(old, cur, mix(mix(0.05, 0.11, moved) * (0.25 + 1.1 * wc), 0.5, shade));
+  #endif
     // (ten bits a colour: a little noise keeps slow changes from sticking)
     float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715))));
-    outColor = vec4(col + (n - 0.5) / 1023.0, 1.0);
+    outColor = vec4(col + (n - 0.5) / 1023.0, ON_LAND);
   }`;
 
 const PRESENT = /* glsl */ `
@@ -252,7 +280,7 @@ export class Upscale {
       // what you drive with all it carries, down to just above where its tyres meet the ground (Kind.whole)
       uBoxMid: { value: this.boxMid }, uBoxHalf: { value: this.boxHalf }, uLean: { value: new THREE.Vector3() },
       uKeep: { value: 0 }, uFrame: { value: 0 },
-    }, { TAPS: low ? 5 : 9 });
+    }, PHONE ? { TAPS: 5, FINE: 1, SHADE: 0.3 } : { TAPS: low ? 5 : 9 });
     this.present = mk(VERT, PRESENT, { tSrc: { value: null }, uFrame: { value: 0 }, uSharp: { value: 0.15 } });
   }
 

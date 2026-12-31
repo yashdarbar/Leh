@@ -21,7 +21,8 @@ import { Display } from './display';
 import { Hud } from './hud';
 import { KeyList } from './keylist';
 import { makeNearest } from './polyline';
-import { detectTier, DynamicResolution } from './quality';
+import { detectTier, DynamicResolution, finerPictures, PHONE } from './quality';
+import { SpeedNote } from './speednote';
 import { Post } from './post';
 import { GroundCover } from './cover';
 import { PangongAir, pangongZone } from './pangong';
@@ -69,8 +70,9 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the finish pass (post.ts)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.75));
 const dynres = new DynamicResolution(tier);
+if (PHONE) finerPictures(-0.8);
+renderer.setPixelRatio(dynres.ratio);
 const post = new Post(renderer, tier);
 post.exposure = 1.0;
 
@@ -79,7 +81,7 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.4, 13
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.75));
+  renderer.setPixelRatio(dynres.ratio);
   renderer.setSize(innerWidth, innerHeight);
 });
 
@@ -425,7 +427,7 @@ async function init() {
   });
   // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
-    camera, renderer, get jeep() { return jeep; }, at: me, day, low, can: () => { if (halls.inside) hud.message('No photos inside the halls, please', 4); return started && !halls.inside; }, far: (u, v) => post.distance(u, v),
+    camera, renderer, get jeep() { return jeep; }, at: me, day, low, ratio: () => dynres.ratio, can: () => { if (halls.inside) hud.message('No photos inside the halls, please', 4); return started && !halls.inside; }, far: (u, v) => post.distance(u, v),
     floor,
     keep: (picture, at, label) => book.keep(picture, at.x, at.z, label),
     label: (p) => {
@@ -739,7 +741,8 @@ async function init() {
     stops.update(camera.position);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
-    post.scale = photo.on ? photo.scale(low ? 0.85 : 1) : dynres.sample(real);
+    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : dynres.sample(real);
+    if (!photo.on && renderer.getPixelRatio() !== dynres.ratio) renderer.setPixelRatio(dynres.ratio);
     post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
@@ -760,11 +763,15 @@ async function init() {
 
   // the screen's ticks come 17 or 33 ms apart in turn; evened out, the drive runs smoothly over them
   let was = 0, pace = 1 / 60;
+  const speed = SpeedNote.asked ? new SpeedNote(renderer, post, dynres, tier) : null;
   renderer.setAnimationLoop((now: number) => {
+    // (a phone's screen may tick 120 times a second. Sixty are enough: twice as many would only heat it, and then it slows down)
+    if (PHONE && now - was < 10) return;
     const dt = Math.min(0.1, Math.max(0.001, (now - was) / 1000));
     was = now;
     pace += (dt - pace) * (dt > 0.08 ? 1 : 0.2);
     frame(pace, dt);
+    speed?.tick(now, dt);
   });
 }
 

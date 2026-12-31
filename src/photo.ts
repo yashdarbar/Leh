@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Clock } from './clock';
 import type { Ride } from './ride';
+import { fineness } from './quality';
 import { DAY_LENGTH } from './daytime';
 
 // The photo mode: the game stops, and the camera comes loose. It flies where you like, the sun goes where you put it,
@@ -29,6 +30,8 @@ interface Host {
   at: () => THREE.Vector3;
   day: Clock;
   low: boolean;
+  /** the canvas's dots to one of the page's, when no picture is being saved */
+  ratio: () => number;
   /** may it open now? */
   can: () => boolean;
   /** the height of the ground, or of the water on it */
@@ -238,7 +241,7 @@ export class Photo {
    * Once a frame, before anything is drawn: the camera, and the sheet it is drawn on. Returns whether the sun has moved.
    */
   update(dt: number) {
-    const { camera, renderer, floor, low } = this.h, me = this.h.at();
+    const { camera, renderer, floor } = this.h, me = this.h.at();
     if (this.noteTimer > 0 && (this.noteTimer -= dt) <= 0) this.note.classList.remove('on');
     // the sheet: large while a picture is being saved, and back again when it is done
     if (this.left) {
@@ -251,7 +254,7 @@ export class Photo {
         this.left = SHOTS;
       }
     } else if (this.sized) {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.75));
+      renderer.setPixelRatio(this.h.ratio());
       renderer.setSize(innerWidth, innerHeight);
       this.sized = false;
     }
@@ -329,7 +332,7 @@ export class Photo {
 
   /** the frame on the screen, just as it will be on the picture */
   private drawSheet() {
-    const c = this.sheet, k = Math.min(2, devicePixelRatio), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
+    const c = this.sheet, k = fineness(), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
     const what = this.framed ? `${w} ${h} ${this.h.label(this.h.camera.position).join()}` : `${w} ${h}`;
     if (what === this.drawn) return;
     this.drawn = what;

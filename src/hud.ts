@@ -1,3 +1,4 @@
+import { fineness } from './quality';
 import type { Layout } from './layout';
 import { placeSpot, toRealKm } from './layout';
 import { drawPin } from './goal';
@@ -34,7 +35,7 @@ export class Hud {
   private land = document.createElement('canvas');
 
   constructor(private L: Layout) {
-    const W = 260, H = 156, dpr = Math.min(2, devicePixelRatio);
+    const W = 260, H = 156, dpr = fineness();
     for (const c of [this.map, this.base]) { c.width = W * dpr; c.height = H * dpr; }
     this.map.style.width = `${W}px`;
     this.map.style.height = `${H}px`;

@@ -1,3 +1,4 @@
+import { fineness } from './quality';
 import type { Layout } from './layout';
 import { H_SCALE, placeSpot, toRealAlt, toRealKm } from './layout';
 import type { Terrain } from './terrain';
@@ -181,7 +182,7 @@ export class BigMap {
   private px(x: number, z: number): [number, number] { return [(x - this.o.T.x0) * this.k, (z - this.o.T.z0) * this.k]; }
 
   private draw() {
-    const { L, T, goal } = this.o, c = this.canvas.getContext('2d')!, dpr = Math.min(2, devicePixelRatio), w = this.canvas.clientWidth, h = (w * T.depth) / T.width;
+    const { L, T, goal } = this.o, c = this.canvas.getContext('2d')!, dpr = fineness(), w = this.canvas.clientWidth, h = (w * T.depth) / T.width;
     if (!w || !this.land) return;
     const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
     if (this.canvas.width !== cw || this.canvas.height !== ch || w !== this.w) {

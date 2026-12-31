@@ -1,0 +1,47 @@
+import type * as THREE from 'three';
+import type { Post } from './post';
+import type { DynamicResolution, Tier } from './quality';
+
+/**
+ * How fast the game runs on this device, in a corner of the screen: only with ?speed=1 in the address. To be read off a
+ * phone, where there is nothing else to measure with.
+ */
+export class SpeedNote {
+  static readonly asked = new URLSearchParams(location.search).get('speed') === '1';
+  private box = document.createElement('div');
+  private chip = 'unknown chip';
+  private loaded = performance.now() / 1000;
+  private from = 0;
+  private count = 0;
+  private worst = 0;
+  /** the slowest second since the start (after the first ten, in which much is still being made) */
+  private least = Infinity;
+
+  constructor(private renderer: THREE.WebGLRenderer, private post: Post, private dynres: DynamicResolution, private tier: Tier) {
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) this.chip = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+    this.box.style.cssText = 'position:fixed;left:max(8px,env(safe-area-inset-left));top:8px;z-index:99;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.72);color:#fff;font:12px/1.45 ui-monospace,monospace;white-space:pre;pointer-events:none';
+    document.body.appendChild(this.box);
+  }
+
+  /** once a picture. now: ms; dt: how long the last one took (s) */
+  tick(now: number, dt: number) {
+    if (!this.from) this.from = now;
+    this.count++;
+    this.worst = Math.max(this.worst, dt);
+    const gone = (now - this.from) / 1000;
+    if (gone < 1) return;
+    const fps = this.count / gone, c = this.renderer.domElement, t = this.post.target;
+    if (performance.now() / 1000 > this.loaded + 10) this.least = Math.min(this.least, fps);
+    this.box.textContent = [
+      `${fps.toFixed(0)} pictures a second${this.least < 1e3 ? ` (least ${this.least.toFixed(0)})` : ''}`,
+      `slowest one ${(this.worst * 1000).toFixed(0)} ms`,
+      `drawn ${t.width} x ${t.height}, shown ${c.width} x ${c.height}`,
+      `screen ${Math.round(innerWidth * devicePixelRatio)} x ${Math.round(innerHeight * devicePixelRatio)} (${devicePixelRatio.toFixed(2)})`,
+      `loaded in ${this.loaded.toFixed(0)} s, ${this.tier}, size ${this.dynres.size.toFixed(2)}`,
+      this.chip,
+    ].join('\n');
+    this.from = now;
+    this.count = this.worst = 0;
+  }
+}
