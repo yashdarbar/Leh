@@ -57,7 +57,7 @@ const TILES: Tile[] = [
   { face: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2.500V5M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700', code: 'KeyN', off: fixed, words: (n) => ['Next time of day', `Now ${n.watch}`] },
   { face: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3.500 2', code: 'KeyT', off: fixed, stays: true, words: (n) => (n.stopped ? ['Let the sun move', 'It stands still'] : ['Stop the sun', 'It moves by itself']) },
   { face: 'M12 3s6 6.500 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11Z', code: 'KeyP', words: (n) => ['Next colour', `For the ${n.word}`] },
-  { face: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17ZM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z', code: 'KeyY', off: (n) => n.flats === null || n.wheel, stays: true, words: (n) => ['Flat tyres', n.flats === null ? 'Only the jeep gets them' : n.flats ? 'On' : 'Off'] },
+  { face: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17ZM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z', code: 'KeyY', off: (n) => n.flats === null || n.wheel, stays: true, words: (n) => ['Flat tyres', n.flats === null ? 'Jeep and pickup only' : n.flats ? 'On' : 'Off'] },
   { face: 'M3 18h18M5.500 14.500 10 8l3 4 2-2.500 3.500 5M17 4.500a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Z', code: 'KeyV', stays: true, words: (n) => ['Clear air at Pangong', n.air ? 'On' : 'Off'] },
 ];
 

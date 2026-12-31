@@ -1,6 +1,6 @@
 # Haven: phones, jumping to places, sitting, camp life and flat tyres
 
-The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 to 6 are built and wait for your look.
+The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 to 7 are built and wait for your look.
 
 ## The steps
 
@@ -12,7 +12,7 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 | 4 | "Go there": jump to any place | Medium | Built (waiting for your look) |
 | 5 | Sit down when you are on foot | Small | Built (waiting for your look) |
 | 6 | Camp: walk about, sit on the stool, light the fire | Large | Built (waiting for your look) |
-| 7 | Flat tyres for the pickup | Medium | To do |
+| 7 | Flat tyres for the pickup | Medium | Built (waiting for your look) |
 | 8 | Flat tyres for the van | Medium | To do |
 
 **Status** is one of: To do, Doing, Built (waiting for your look), Done, Later.
@@ -202,6 +202,49 @@ There is no sound this way: browsers allow the game's sound only on `https`. On 
 **How to look at it:** `npm run dev`, drive to a place you like (or `G`, pick Pangong Tso, `Enter`), stop at dusk (`N` moves the time on), `F` for the tent, `W` to get up, hold `F` at the ring of stones, `C` at a stool, and wait for the stars. Then `F` at the tent to sleep.
 
 **Done when:** you can arrive at dusk, pitch the tent, light the fire, sit beside it until the stars are out, and go to sleep.
+
+## Step 7: flat tyres for the pickup
+
+**Before:** only the jeep got them. Its wheel change was made for its own size and for the spare on its back door.
+
+- [x] The wheel change asks each vehicle for its own numbers: wheels, nuts, where the jack goes, where the spare is.
+- [x] The jeep works exactly as before. I compared it number by number.
+- [x] The pickup's spare hangs under its back, as on a real one. You kneel behind it, let it down and pull it out.
+- [x] The pull to one side, the lean, the flat tyre's look and the sound.
+- [x] Its tyres wear by the same rule as the jeep's. In my test over 1 km of stones they wore about a third less. `Y` turns flat tyres off for both.
+
+**How it works now**
+
+- **It goes flat** the way the jeep's does: fast over sharp stones off the road. The air hisses out, the tyre lies on the ground and folds at its foot, and the pickup leans and pulls to that side.
+- **Change it:** stop on level ground and hold `F`. You see it through your own eyes, with your own hands, as with the jeep. The pickup has six nuts on each wheel (the jeep has five), and the jack stands a little further from the wheel.
+- **The spare is a real wheel now**, lying flat under the back between the rails. Before, there was only a plain rubber ring. You go down on your knees behind the pickup, let the spare down, pull it out from under the bumper, stand it up and roll it forward.
+- **The old tyre** is plugged and goes under the back in its place, so there is always a spare.
+- **How long:** 49 seconds for a front wheel and 46 for a back wheel, against 44 and 41 with the jeep. A bit more than two seconds of that is the sixth nut, the rest is the spare under the back.
+- **Each vehicle keeps its own tyres.** If you leave the jeep with a flat and take the pickup, the pickup is whole, and the jeep's flat is still there when you come back.
+- **On a phone** it is the same button as with the jeep. In the menu, "Flat tyres" works in the pickup too.
+- The van and the motorcycle still get none. The van is step 8.
+
+**Tested:** the game's own code with the real key, held from start to end. All four wheels of the pickup, once at night with the lantern and the torch, and once started from the driver's seat. I looked at pictures of it from the real graphics card all the way through. A flat on the jeep and one on the pickup at the same time: 28 checks. On a phone's settings 102 checks with the pickup and 102 with the jeep. Tyres cut by real stones. The jeep's wheel change is the same as before on all four wheels, in every number my test prints, and so are its tyre wear and the driving of both vehicles. The older tests passed and the game builds. The pickup has about 6% more to draw, for the real spare. I did not measure what that costs in speed.
+
+**Not tested:** how it feels and sounds to you, and all of it on a real phone.
+
+**How to look at it:** `npm run dev`, then open the game with `?vehicle=pickup&flat=1` (to `4`, one for each wheel). Set off, let it go flat, drive on a little and feel the pull. Then stop on level ground and hold `F`. Look well at the part behind the pickup, where the spare comes out. Once at night too (`&time=night`).
+
+**Done when:** all four wheels of the pickup can be changed with your own hands.
+
+## Step 8: flat tyres for the van
+
+**Now:** the van has no spare wheel at all.
+
+- [ ] Give it one, under the floor at the back.
+- [ ] The same wheel change, with the van's wheels and height.
+- [ ] It works with the camper's things inside, and not while its awning is out.
+
+**Done when:** all four wheels of the van can be changed with your own hands.
+
+The motorcycle stays without flat tyres, as you asked only for the van and the pickup.
+
+---
 
 ## Questions for you, when we get there
 

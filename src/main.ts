@@ -40,6 +40,7 @@ import { TAP } from './jeepsound';
 import { Camp } from './camp';
 import { Midnight } from './midnight';
 import { Flat } from './flat';
+import { Tyred } from './wheelset';
 import { Photo } from './photo';
 import { BigMap } from './bigmap';
 import { Goal, type Spot } from './goal';
@@ -396,7 +397,7 @@ async function init() {
     can: () => started && !trip.arrived && !photo.on && !book.on && !map.on && !garage.on,
     now: () => ({
       word: jeep.kind.word, open: !!jeep.kind.open, home: !!jeep.kind.home && !walker.on, foot: walker.on, camp: camp.on, day: camp.state === 'day', flat: flat.busy, wheel: flat.on,
-      watch: day.watch, stopped: day.stopped, sound: sound.louder(0), flats: jeep.kind.id === 'jeep' ? flat.enabled : null, air: pangongOn,
+      watch: day.watch, stopped: day.stopped, sound: sound.louder(0), flats: jeep instanceof Tyred ? flat.enabled : null, air: pangongOn,
     }),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
