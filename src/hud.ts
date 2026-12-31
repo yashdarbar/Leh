@@ -1,8 +1,10 @@
-import { fineness } from './quality';
+import { fineness, PHONE } from './quality';
 import type { Layout } from './layout';
 import { placeSpot, toRealKm } from './layout';
 import { drawPin } from './goal';
 
+/** the little map, as wide as this (px): on a phone there is less room */
+const MAP = PHONE ? 160 : 260;
 const $ = (id: string) => document.getElementById(id)!;
 
 export class Hud {
@@ -35,7 +37,7 @@ export class Hud {
   private land = document.createElement('canvas');
 
   constructor(private L: Layout) {
-    const W = 260, H = 156, dpr = fineness();
+    const W = MAP, H = Math.round(MAP * 0.6), dpr = fineness();
     for (const c of [this.map, this.base]) { c.width = W * dpr; c.height = H * dpr; }
     this.map.style.width = `${W}px`;
     this.map.style.height = `${H}px`;
@@ -72,7 +74,7 @@ export class Hud {
     for (const r of [L.side.road, ...L.roads.branches.map((b) => b.road)]) line(r.x, r.z, r.n, 6);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     for (const p of L.places) {
-      if (!['Leh', 'Khardung La', 'Karu', 'Hemis', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik', 'Spangmik Top'].includes(p.name)) continue;
+      if (!(PHONE ? ['Leh', 'Chang La', 'Spangmik'] : ['Leh', 'Khardung La', 'Karu', 'Hemis', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik', 'Spangmik Top']).includes(p.name)) continue;
       const q = L.roads.at(placeSpot(p));
       const [px, pz] = this.proj(q[0], q[2]);
       ctx.fillStyle = '#ffd36b';
@@ -85,7 +87,7 @@ export class Hud {
 
   /** the summits on the little map: outlined, and filled in once you have been there */
   drawMap(peaks: { x: number; z: number; reached: boolean }[]) {
-    const dpr = this.base.width / 260, c = this.base.getContext('2d')!;
+    const dpr = this.base.width / MAP, c = this.base.getContext('2d')!;
     if (!this.land.width || this.land.width !== this.base.width) { this.land.width = this.base.width; this.land.height = this.base.height; this.land.getContext('2d')!.drawImage(this.base, 0, 0); }
     c.clearRect(0, 0, this.base.width, this.base.height);
     c.drawImage(this.land, 0, 0);
@@ -193,7 +195,7 @@ export class Hud {
     const ctx = this.map.getContext('2d')!;
     ctx.clearRect(0, 0, this.map.width, this.map.height);
     ctx.drawImage(this.base, 0, 0);
-    const dpr = this.map.width / 260, rim = 9 * dpr;
+    const dpr = this.map.width / MAP, rim = 9 * dpr;
     // (off the little map's edge, the arrow waits at its rim)
     const inside = (q: [number, number]) => [Math.min(this.map.width - rim, Math.max(rim, q[0])), Math.min(this.map.height - rim, Math.max(rim, q[1]))];
     if (this.marked) { const [mx, my] = inside(this.proj(this.marked.x, this.marked.z)); drawPin(ctx, mx, my, 0.62 * dpr); }

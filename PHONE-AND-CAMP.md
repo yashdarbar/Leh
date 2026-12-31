@@ -1,13 +1,13 @@
 # Haven: phones, jumping to places, sitting, camp life and flat tyres
 
-The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Nothing here is built yet.
+The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 and 2 are built and wait for your look.
 
 ## The steps
 
 | Step | What | Size | Status |
 |---|---|---|---|
-| 1 | A sharp picture on phones | Small | To do |
-| 2 | Phone controls: driving | Medium | To do |
+| 1 | A sharp picture on phones | Small | Built (waiting for your look) |
+| 2 | Phone controls: driving | Medium | Built (waiting for your look) |
 | 3 | Phone controls: everything else | Medium | To do |
 | 4 | "Go there": jump to any place | Medium | To do |
 | 5 | Sit down when you are on foot | Small | To do |
@@ -29,16 +29,18 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 
 ## Step 1: a sharp picture on phones
 
-**Now:** the game treats every phone as a weak computer and draws a small picture, which is then stretched. A phone with a screen of 2400 × 1080 dots gets a picture of about 640 × 288. That is one dot for every fourteen on the screen, so it looks blurry.
+**Before:** the game treated every phone as a weak computer and drew a small picture, which was then stretched. A phone with a screen of 2400 × 1080 dots got a picture of about 640 × 288. That is one dot for every fourteen on the screen, so it looked blurry.
 
-- [ ] Build the final picture with up to twice as many dots each way on phones.
-- [ ] Still draw each single frame small, and let the game put the fine detail together over several frames. It does this on computers already.
-- [ ] Let it go down by itself when a phone is too slow, and up again when there is room.
-- [ ] Look at what else is cut on phones (shadows, rock detail, fewer plants) and give back what costs little.
-- [ ] Sharp letters and icons on the small screen.
-- [ ] A hidden speed display (`?speed=1`), so you can tell me the frames per second on your phone.
+- [x] Build the final picture with up to twice as many dots each way on phones.
+- [x] Still draw each single frame small, and let the game put the fine detail together over several frames. It does this on computers already.
+- [x] Let it go down by itself when a phone is too slow, and up again when there is room.
+- [x] Look at what else is cut on phones (shadows, rock detail, fewer plants) and give back what costs little. (Tried: finer stones and finer shadows cost time in every picture and made no difference I could see, so I left them as they were.)
+- [x] Sharp letters and icons on the small screen.
+- [x] A hidden speed display (`?speed=1`), so you can tell me the frames per second on your phone.
 
 **Good to know:** I can't see your phone from here. I can work out the sizes and test that nothing breaks, but only you can say if it looks sharp and runs well. You can open the game from this computer on your phone over your own Wi-Fi, so nothing has to go online for that.
+
+**What you get now:** the same phone gets a finished picture of 1830 × 824 dots, about eight times as many as before.
 
 **A risk:** phones have less memory and load more slowly than a computer. If the game closes itself or loads too long, that becomes the next thing to fix.
 
@@ -46,18 +48,33 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 
 ## Step 2: phone controls for driving
 
-**Now:** you can turn the view with a finger, but you can't drive.
+**Before:** you could turn the view with a finger, but you couldn't drive.
 
-- [ ] Left thumb: steering, softer or harder as you move the thumb.
-- [ ] Right thumb: go, and brake or reverse.
-- [ ] Small buttons: change the view, lower and higher gear, back on the road, horn.
-- [ ] Drag anywhere else to look around.
-- [ ] Two fingers at once must work, so you can steer and brake together.
-- [ ] Keep clear of the notch and the rounded corners. The speed and the little map move to make room.
-- [ ] Held upright, the game asks you to turn the phone sideways.
-- [ ] Fullscreen where the phone allows it. As far as I know, an iPhone's browser doesn't, but adding the game to the home screen does the same. I'll check this when we get there.
+- [x] Left thumb: steering, softer or harder as you move the thumb.
+- [x] Right thumb: go, and brake or reverse.
+- [x] Small buttons: change the view, lower and higher gear, back on the road, horn.
+- [x] Drag anywhere else to look around.
+- [x] Two fingers at once must work, so you can steer and brake together.
+- [x] Keep clear of the notch and the rounded corners. The speed and the little map move to make room.
+- [x] Held upright, the game asks you to turn the phone sideways.
+- [x] Fullscreen where the phone allows it. Android phones get it when you tap Start, and the game asks to be held sideways. An iPhone's browser allows it only for videos. There you use Share → Add to Home Screen and open Haven from that icon.
+
+**Tested:** made-up fingers on the game's own code: 44 checks with each of the four vehicles, then the whole road from Leh to Pangong with the jeep, by touch only. It arrived, and was never more than 3.5 m from the middle of the road. The keys, the tent and the start screen on a computer passed their tests as before.
+
+**Not in this step:** some hints still show a key ("Pitch the tent here F"). Getting out, walking, the tent, photos and the wheel change come with step 3.
 
 **Done when:** you can drive from Leh to Pangong on a phone, with no keyboard.
+
+### How to look at it (steps 1 and 2)
+
+1. The phone and this computer must be on the same Wi-Fi.
+2. On this computer, in the project folder: `npx vite --host`. It prints a few addresses. Take the one that begins with `http://192.168.`
+3. Open that address on the phone, with `?speed=1` at its end. A small box under the map then shows the pictures a second.
+4. Pick a vehicle, start, and hold the phone sideways.
+
+There is no sound this way: browsers allow the game's sound only on `https`. On the real site it should work, but I can't try that from here.
+
+**Please tell me:** is the picture clear, what does the box say (a photo of it is enough), are the buttons where your thumbs are, and is the steering too soft or too sharp?
 
 ## Step 3: phone controls for everything else
 

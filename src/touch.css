@@ -1,0 +1,79 @@
+/* A phone or a tablet (body.touch: PHONE in quality.ts). The thumbs' controls (touch.ts) lie at the lower corners, so the
+   gauges and the little map go to the upper ones, smaller. Nothing here is for a computer. */
+.touch {
+  /* a round button: big enough for a thumb, and a bit bigger on a tablet */
+  --b: clamp(44px, 12.5vmin, 62px);
+  /* clear of the notch, of the round corners and of the bar at the foot of the screen */
+  --l: max(16px, env(safe-area-inset-left, 0px));
+  --r: max(16px, env(safe-area-inset-right, 0px));
+  --t: max(12px, env(safe-area-inset-top, 0px));
+  --u: max(14px, env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+/* (blurring what is behind them, sixty times a second, is a lot of work for a phone) */
+.touch .panel, .touch #screen button { backdrop-filter: none; }
+.touch #start { --edge: max(clamp(20px, 5vw, 96px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+
+#thumbs, #upright { display: none; }
+#thumbs, #thumbs *, #upright { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.touch #thumbs.on { display: block; }
+#thumbs .left, #thumbs .right { position: fixed; bottom: 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+#thumbs .left { left: 0; align-items: flex-start; }
+#thumbs .right { right: 0; width: calc(var(--b) * 2 + 190px + var(--r)); }
+#thumbs .few, #thumbs .gears { display: flex; align-items: center; gap: 10px; }
+#thumbs .few { padding-left: var(--l); }
+#thumbs .gears { justify-content: flex-end; padding-right: var(--r); }
+#thumbs button { flex: none; width: var(--b); height: var(--b); padding: 0; border: 0; border-radius: 50%; background: var(--shade); color: #fff; pointer-events: auto; }
+#thumbs i { display: block; font-style: normal; }
+#thumbs svg { display: block; width: calc(var(--b) * 0.5); height: calc(var(--b) * 0.5); margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* (a thin light edge: they are to be found at night too) */
+#thumbs button, #thumbs .dial, #thumbs .pedal { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+#thumbs button.on, #thumbs button.want { background: var(--gold); color: #2a1d06; }
+/* where a thumb may land is larger than what is drawn: out to the edges of the screen */
+#thumbs .wheel, #thumbs .pedals { display: flex; pointer-events: auto; }
+#thumbs .wheel { padding: 10px 26px var(--u) var(--l); }
+#thumbs .pedals { gap: 12px; align-items: flex-end; width: calc(var(--b) * 3.4 + 38px + var(--r)); margin-left: auto; padding: 10px var(--r) var(--u) 26px; }
+#thumbs .dial { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; width: calc(var(--b) * 4); height: calc(var(--b) * 1.7); padding: 0 calc(var(--b) * 0.16); border-radius: calc(var(--b) * 0.85); background: var(--shade); }
+#thumbs .dial b { position: absolute; left: 50%; top: 50%; width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.2); margin: calc(var(--b) * -0.6) 0 0 calc(var(--b) * -0.6); border-radius: 50%; background: rgba(255, 255, 255, 0.34); }
+#thumbs .dial.on b { background: var(--gold); }
+#thumbs .pedal { flex: none; display: flex; align-items: center; justify-content: center; width: calc(var(--b) * 1.7); height: calc(var(--b) * 1.7); border-radius: 18px; background: var(--shade); font-size: 15px; font-weight: 600; }
+#thumbs .gas { height: calc(var(--b) * 2.05); }
+#thumbs .gas.on { background: var(--gold); color: #2a1d06; }
+#thumbs .brake.on { background: #ff5a3c; color: #2a0d06; }
+#thumbs #gears-row { flex: none; display: flex; gap: 2px; padding: 5px 6px; border-radius: 999px; background: var(--shade); }
+#thumbs #gears-row i { width: 20px; font-size: 14px; line-height: 22px; text-align: center; border-radius: 11px; }
+#thumbs #gears-row .most { background: var(--gold); color: #2a1d06; font-weight: 700; }
+#thumbs #gears-row .over { opacity: 0.4; }
+
+/* the little map, the time and the button for the whole screen: the upper left corner */
+.touch #mapbox { display: block; left: var(--l); top: var(--t); bottom: auto; padding: 5px; }
+.touch #mapbox kbd { display: none; }
+.touch #title { left: calc(var(--l) + 178px); top: calc(var(--t) + 46px); padding: 0; background: none; font-size: 0; }
+.touch #title b { display: none; }
+.touch #clock { font-size: 13px; font-weight: 600; text-shadow: 0 1px 4px rgba(9, 15, 27, 0.8); }
+.touch #screen { left: calc(var(--l) + 178px); right: auto; top: var(--t); }
+.touch #screen button { flex: none; width: 40px; height: 40px; padding: 0; justify-content: center; }
+.touch #screen span, .touch #screen .do-look, .touch #screen .do-keys { display: none; }
+/* the gauges: the speed, the height and the way to go, in the upper right one */
+.touch #gauges { right: var(--r); top: var(--t); bottom: auto; min-width: 0; width: 182px; grid-template-columns: 56px 1fr; gap: 0 8px; padding: 5px 14px 8px 8px; }
+.touch #pedal, .touch #rpmbar, .touch #gears, .touch #gear, .touch #gear + .unit { display: none; }
+.touch #speed { font-size: 30px; }
+.touch #gauges .val { font-size: 14px; line-height: 18px; }
+.touch #gauges .unit { font-size: 12px; white-space: nowrap; }
+
+.touch #goal { top: var(--t); left: calc(50% + 12px); padding: 5px 14px 5px 8px; gap: 8px; }
+.touch #banner { top: max(24%, calc(var(--t) + 84px)); }
+.touch #banner-name { font-size: 26px; }
+/* (above the buttons, whatever the phone's height) */
+.touch:not(.menu) #msg { top: auto; bottom: calc(var(--u) + var(--b) * 3.05 + 22px); }
+.touch #msg { width: max-content; max-width: min(440px, max(220px, calc(100vw - var(--l) * 2 - 364px))); text-align: center; }
+/* what is said at the foot of the screen stays between the thumbs */
+.touch #prompt, .touch #first { bottom: calc(var(--u) + 8px); left: calc(50% + (var(--l) - var(--r)) / 2); transform: translateX(-50%); width: max-content; max-width: calc(100vw - var(--l) - var(--r) - var(--b) * 9); padding: 9px 14px; font-size: 14px; line-height: 1.35; text-align: center; white-space: normal; }
+
+/* held upright */
+.touch #upright.on { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14, 22, 34, 0.86); color: #fff; font-size: 20px; line-height: 1.4; text-align: center; }
+.touch #upright::before { content: ''; flex: none; width: 34px; height: 60px; margin-right: 26px; border: 2px solid #fff; border-radius: 8px; animation: sideways 2.8s ease-in-out infinite; }
+@keyframes sideways { 0%, 25% { transform: none; } 55%, 90% { transform: rotate(-90deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .touch #upright::before { animation: none; } }

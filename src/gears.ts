@@ -1,5 +1,6 @@
 import type { Ride } from './ride';
 import type { Hud } from './hud';
+import { PHONE } from './quality';
 
 // How high the gearbox may go. It changes by itself, up and down, but no higher than the gear you choose, and in that one it
 // keeps its speed, down a slope too (`most` and `pace` in vehicle.ts). Q goes one up and E one down, a number goes straight
@@ -57,6 +58,6 @@ export class Gears {
     this.held = gas && this.ride.speed > 0.92 * this.ride.phys.pace ? this.held + dt : 0;
     if (this.held < PATIENCE || !this.hud.quiet) return;
     this.known = true;
-    this.hud.message('Press Q to go faster, E to go slower', 6);
+    this.hud.message(PHONE ? 'The arrows by the numbers are your gears: up to go faster' : 'Press Q to go faster, E to go slower', 6);
   }
 }

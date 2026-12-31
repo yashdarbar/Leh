@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Post } from './post';
-import type { DynamicResolution, Tier } from './quality';
+import { PHONE, type DynamicResolution, type Tier } from './quality';
 
 /**
  * How fast the game runs on this device, in a corner of the screen: only with ?speed=1 in the address. To be read off a
@@ -20,7 +20,8 @@ export class SpeedNote {
   constructor(private renderer: THREE.WebGLRenderer, private post: Post, private dynres: DynamicResolution, private tier: Tier) {
     const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
     if (ext) this.chip = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
-    this.box.style.cssText = 'position:fixed;left:max(8px,env(safe-area-inset-left));top:8px;z-index:99;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.72);color:#fff;font:12px/1.45 ui-monospace,monospace;white-space:pre;pointer-events:none';
+    // (on a phone the little map has the corner, so it goes below that)
+    this.box.style.cssText = `position:fixed;left:max(${PHONE ? 16 : 8}px,env(safe-area-inset-left));top:${PHONE ? 'calc(max(12px,env(safe-area-inset-top)) + 112px)' : '8px'};z-index:99;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.72);color:#fff;font:${PHONE ? 10 : 12}px/1.4 ui-monospace,monospace;white-space:pre;pointer-events:none`;
     document.body.appendChild(this.box);
   }
 
