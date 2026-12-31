@@ -14,20 +14,17 @@ const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 const TREAD = 0.034;
 /** how far a tyre without air sinks into itself with nothing on it (m) */
 export const LIMP = 0.018;
-/** where the cut is, from the axle (m) */
-export const CUT = 0.338;
-
 export class Slack {
   private u = {
     /** which way the ground is, in the wheel's frame (y, z), and how far it is pressed in there (m) */
     uFoot: { value: new THREE.Vector2(-1, 0) }, uSag: { value: 0 },
     /** the cut: its place (y, z), the side it is on (+1, -1), and how far it is there, 0..1 */
-    uCut: { value: new THREE.Vector4(CUT, 0, 1, 0) },
+    uCut: { value: new THREE.Vector4(1, 0, 1, 0) },
     /** how much of its air is gone (the ring it was rubbed at stays), how many plugs are in it */
     uRub: { value: 0 }, uPlugs: { value: 0 },
   };
-  /** m: a rubber of its own, with all its other looks on it already */
-  constructor(readonly mat: THREE.MeshStandardMaterial, { R, half, rim }: TyreShape) {
+  /** mat: a rubber of its own, with all its other looks on it already; at: how far from the axle a cut is (m) */
+  constructor(readonly mat: THREE.MeshStandardMaterial, { R, half, rim }: TyreShape, readonly at: number) {
     const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
     mat.onBeforeCompile = (sh, r) => {
       before.call(mat, sh, r);
@@ -120,6 +117,6 @@ vec3 tear = torn(vL, cord, plug);
   /** how it stands: the wheel turned by `spin` about its axle, pressed in by `sag` (m) from below */
   stand(spin: number, sag: number) { this.u.uFoot.value.set(-Math.cos(spin), Math.sin(spin)); this.u.uSag.value = Math.max(0, sag); }
   /** its cut at the angle a round the wheel (from y towards z), on that side; how torn and rubbed it is, 0..1 */
-  cut(a: number, side: number, torn: number, rubbed: number) { this.u.uCut.value.set(Math.cos(a) * CUT, Math.sin(a) * CUT, side, torn); this.u.uRub.value = rubbed; }
+  cut(a: number, side: number, torn: number, rubbed: number) { this.u.uCut.value.set(Math.cos(a) * this.at, Math.sin(a) * this.at, side, torn); this.u.uRub.value = rubbed; }
   set plugs(n: number) { this.u.uPlugs.value = n; }
 }

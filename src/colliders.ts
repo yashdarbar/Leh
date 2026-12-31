@@ -1,4 +1,5 @@
 // Static circle colliders on a grid: houses, trees, chortens, rocks, posts.
+import { Seats } from './seats';
 import { Walls } from './walls';
 
 export interface Circle {
@@ -19,6 +20,8 @@ export class Colliders {
   private late: Circle[] = [];
   /** the same buildings as they really stand, for those on foot (walls.ts) */
   readonly walls = new Walls();
+  /** what was made to be sat on (seats.ts) */
+  readonly seats = new Seats();
 
   private key(cx: number, cz: number) { return (cx + 4096) * 8192 + (cz + 4096); }
 

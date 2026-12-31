@@ -7,6 +7,7 @@ import type { Hud } from './hud';
 import { toRealAlt } from './layout';
 import { clamp } from './noise';
 import { makeNearest } from './polyline';
+import { worded } from './quality';
 
 // Midnight at the New Year party on top of the mountain above Spangmik (party.ts). Whoever is up there then, in what they
 // drive, on foot or in camp, sees the last ten seconds counted, and the fireworks over the lake. Nobody else does: with
@@ -81,7 +82,7 @@ export class Midnight {
     if (left <= 0 || day.time < 1) this.told = false;
     else if (this.awaited && !this.told && !camped && !day.sliding && hud.quiet && left > COUNT + 5) {
       this.told = true;
-      hud.message(day.stopped ? 'Press N for midnight' : 'Midnight is not far off. Wait for it up here, or press N', 6);
+      hud.message(day.stopped ? worded('Press N for midnight', 'The sun stands still. For midnight, tap Next time of day in the menu') : worded('Midnight is not far off. Wait for it up here, or press N', 'Midnight is not far off. Wait for it up here'), 6);
     }
 
     // on the way up: no faster than you can be there

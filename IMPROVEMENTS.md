@@ -1387,11 +1387,11 @@ This is step 1 of the plan in `RIVERROAD.md`.
 - [x] Show a view while waiting (step 35).
 - [ ] Make the finished land once, when the game is built, and send it as a file (heights about 0.9 MB).
 - [ ] Keep the finished land on the device, so the second visit is quicker still.
-- [ ] Build the land far from Leh after you have set off, a little at a time.
+- [x] Build the land far from Leh after the first picture, a little at a time: about 2 s less (low setting 14.7 s before and 12.7 now, high 16.0 and 13.4, on the same laptop when it was less busy). At the start only the pieces in view are made (17 of 170 on the start screen); the rest follow in the next few seconds, 8 ms a picture on the start screen and 2 ms on the road. A piece that comes into view sooner is made at once.
 
 **Not worth it alone:** making the party, the tents at the lake and Hemis later. Together they take about 1 s, and each would cost a jerk on the way.
 
-**Tested without a browser:** `sameworld.ts` compares a sum of every shape, place and wall of the old code and the new; `loadtime.ts` times the steps, three runs each in turn, the quickest counts.
+**Tested without a browser:** `sameworld.ts` compares a sum of every shape, place and wall of the old code and the new; `loadtime.ts` times the steps, three runs each in turn, the quickest counts; `lazyland.ts` jumps all over the map right after the start and looks for a missing piece of land in every picture and in the lake's mirror.
 
 **Files:** `src/polyline.ts`, `src/layout.ts`, `src/country.ts`, `src/terrain.ts`, `src/erode.ts`, `src/riverland.ts`, `src/pangong.ts`, `src/party.ts`, `src/kit.ts`
 

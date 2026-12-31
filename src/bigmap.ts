@@ -1,3 +1,4 @@
+import { fineness, PHONE, worded } from './quality';
 import type { Layout } from './layout';
 import { H_SCALE, placeSpot, toRealAlt, toRealKm } from './layout';
 import type { Terrain } from './terrain';
@@ -9,12 +10,12 @@ import { drawPin, isThere, kmText, wayText, wayTo, type Goal, type Here, type Sp
 
 // The big map: the whole land from Leh to Pangong, with the roads, the places, the viewpoints and the summits. G or a
 // click on the little map opens it, and the game waits. Pick something (or any spot at all) and a marker stands there;
-// goal.ts then shows the way while you drive.
+// goal.ts then shows the way while you drive. Or "Go there" takes you to it at once (jump.ts).
 
 const $ = (id: string) => document.getElementById(id)!;
 const INK = '#2a1d06', GOLD = '#ffd36b', PALE = '#fffaf0', HALO = 'rgba(255, 251, 240, 0.88)', WATER = '#3f86a6';
 const FACE = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-const NEAR = 16; // px: how near the pointer has to be to something to mean it
+const NEAR = PHONE ? 26 : 16; // px: how near the pointer (or a finger) has to be to something to mean it
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const height = (y: number) => `${(Math.round(toRealAlt(y) / 10) * 10).toLocaleString('en-IN')} m`;
 
@@ -29,6 +30,9 @@ interface Host {
   floor: (x: number, z: number) => number;
   at: () => Here & { yaw: number };
   can: () => boolean;
+  /** what has to be done before you can go anywhere at once, or null */
+  why: () => string | null;
+  go: (to: Spot) => void;
   onMark: (spot: Spot | null) => void;
   onOpen: () => void;
   onClose: () => void;
@@ -41,6 +45,7 @@ export class BigMap {
   private name = $('map-name');
   private way = $('map-way');
   private away = $('map-away');
+  private go = $('map-go') as HTMLButtonElement;
   private land: HTMLCanvasElement | null = null;
   private dots: Dot[];
   /** the one under the pointer, or the one the keys are on */
@@ -59,7 +64,9 @@ export class BigMap {
     for (const n of ['pointerdown', 'pointermove', 'pointerup', 'click', 'wheel']) this.box.addEventListener(n, (e) => { e.stopPropagation(); if (n === 'click' && e.target === this.box) this.close(); });
     $('mapbox').addEventListener('click', () => { if (!this.on && o.can()) this.open(); });
     $('map-close').addEventListener('click', () => this.close());
+    for (const b of document.querySelectorAll<HTMLButtonElement>('.do-map')) b.addEventListener('click', () => { b.blur(); if (!this.on && o.can()) this.open(); });
     this.away.addEventListener('click', () => this.mark(null));
+    this.go.addEventListener('click', () => this.leave());
     this.canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.point(this.dotAt(e.offsetX, e.offsetY)); });
     this.canvas.addEventListener('pointerleave', () => this.point(null));
     this.canvas.addEventListener('click', (e) => this.pick(e.offsetX, e.offsetY));
@@ -99,9 +106,18 @@ export class BigMap {
     if (e.code === 'KeyG' || e.code === 'Escape') { if (!e.repeat) this.close(); }
     else if (step) { e.preventDefault(); this.step(step); }
     else if (e.code === 'Delete' || e.code === 'Backspace') this.mark(null);
+    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.ready()) { e.preventDefault(); if (!e.repeat) this.leave(); }
   }
 
-  /** up and down the list with the keys; Enter picks (the browser presses the button) */
+  /** Enter means "Go there": not on a name that has no marker yet, nor on another button */
+  private ready() {
+    const f = document.activeElement, row = this.dots.find((d) => d.row === f);
+    return !this.go.disabled && (row ? row.spot === this.o.goal.spot : !(f instanceof HTMLButtonElement));
+  }
+
+  private leave() { const to = this.o.goal.spot; if (to && !this.go.disabled) this.o.go(to); }
+
+  /** up and down the list with the keys; Enter picks (the browser presses the button), and once more goes there */
   private step(by: number) {
     const n = this.dots.length, i = this.dots.findIndex((d) => d.row === document.activeElement);
     this.dots[i < 0 ? (by > 0 ? 0 : n - 1) : (i + by + n) % n].row.focus();
@@ -144,8 +160,11 @@ export class BigMap {
   private say(here: Spot | null = null) {
     const to = here ?? this.o.goal.spot, at = this.o.at();
     this.away.hidden = !this.o.goal.spot;
+    const why = to && !here ? this.o.why() : null;
+    this.go.disabled = !to || !!here || !!why;
+    this.go.firstElementChild!.textContent = why ? `To go there, ${why}` : to?.kind === 'summit' ? 'Go to its foot' : to && to.s === null ? 'Go to the nearest road' : 'Go there';
     for (const d of this.dots) d.row.classList.toggle('now', d.spot === this.o.goal.spot);
-    if (!to) { this.name.textContent = 'Where to?'; this.way.textContent = 'Click a name, or any spot on the map, and a marker shows you the way.'; return; }
+    if (!to) { this.name.textContent = 'Where to?'; this.way.textContent = worded('Click a name, or any spot on the map. A marker shows you the way, or you go there at once.', 'Tap a name, or any spot on the map. A marker shows you the way, or you go there at once.'); return; }
     this.name.textContent = to.name;
     const turn = Math.round((Math.atan2(to.x - at.x, at.z - to.z) / Math.PI) * 4);
     const what = this.dots.find((d) => d.spot === to)?.sub ?? height(to.y);
@@ -173,7 +192,7 @@ export class BigMap {
     if (dot) { this.mark(dot.spot); return; }
     let x = T.x0 + px / this.k, z = T.z0 + py / this.k, s: number | null = null;
     // (a click on the road means the road)
-    if (L.roads.nearest(x, z, 9 / this.k, this.near)) { s = this.near.s; const q = L.roads.at(s); x = q[0]; z = q[2]; }
+    if (L.roads.nearest(x, z, (PHONE ? 16 : 9) / this.k, this.near)) { s = this.near.s; const q = L.roads.at(s); x = q[0]; z = q[2]; }
     this.mark({ kind: 'mine', name: 'Your marker', x, y: floor(x, z), z, s });
   }
 
@@ -181,7 +200,7 @@ export class BigMap {
   private px(x: number, z: number): [number, number] { return [(x - this.o.T.x0) * this.k, (z - this.o.T.z0) * this.k]; }
 
   private draw() {
-    const { L, T, goal } = this.o, c = this.canvas.getContext('2d')!, dpr = Math.min(2, devicePixelRatio), w = this.canvas.clientWidth, h = (w * T.depth) / T.width;
+    const { L, T, goal } = this.o, c = this.canvas.getContext('2d')!, dpr = fineness(), w = this.canvas.clientWidth, h = (w * T.depth) / T.width;
     if (!w || !this.land) return;
     const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
     if (this.canvas.width !== cw || this.canvas.height !== ch || w !== this.w) {

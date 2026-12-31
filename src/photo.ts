@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Clock } from './clock';
 import type { Ride } from './ride';
+import { fineness, PHONE, worded } from './quality';
 import { DAY_LENGTH } from './daytime';
 
 // The photo mode: the game stops, and the camera comes loose. It flies where you like, the sun goes where you put it,
@@ -29,6 +30,8 @@ interface Host {
   at: () => THREE.Vector3;
   day: Clock;
   low: boolean;
+  /** the canvas's dots to one of the page's, when no picture is being saved */
+  ratio: () => number;
   /** may it open now? */
   can: () => boolean;
   /** the height of the ground, or of the water on it */
@@ -42,6 +45,8 @@ interface Host {
   /** the game stops, or goes on */
   onOpen: () => void;
   onClose: () => void;
+  /** a phone's: where the thumb pushes it, ahead and to the left (together no more than 1), and up (1) or down (-1) */
+  thumb?: () => { ahead: number; left: number; rise: number };
 }
 
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -94,18 +99,7 @@ export class Photo {
     for (const n of ['pointerdown', 'pointermove', 'pointerup', 'click', 'wheel']) box.addEventListener(n, (e) => e.stopPropagation());
     // the picture itself: drag to look, click to focus, scroll to zoom
     const at = this.sheet;
-    let held = false, way = 0;
-    at.addEventListener('pointerdown', (e) => { held = true; way = 0; at.setPointerCapture(e.pointerId); });
-    at.addEventListener('pointermove', (e) => {
-      if (!held || this.left) return;
-      way += Math.abs(e.movementX) + Math.abs(e.movementY);
-      if (way < 5) return;
-      const k = (2.2 * Math.tan(degToRad(this.h.camera.fov) / 2)) / innerHeight;
-      this.yaw -= e.movementX * k;
-      this.pitch = clamp(this.pitch - e.movementY * k, -1.5, 1.5);
-    });
-    at.addEventListener('pointerup', (e) => { if (held && way < 5 && !this.left) this.focusAt(e.clientX / innerWidth, 1 - e.clientY / innerHeight); held = false; });
-    at.addEventListener('pointercancel', () => { held = false; });
+    if (PHONE) this.fingers(at); else this.mouse(at);
     box.addEventListener('wheel', (e) => { if (!this.left) this.setZoom(this.zoom * Math.exp(-Math.sign(e.deltaY) * 0.09)); }, { passive: true });
 
     const slide = (i: HTMLInputElement, f: (v: number) => void) => {
@@ -121,7 +115,65 @@ export class Photo {
     this.inJeep.addEventListener('change', () => { this.jeepSeen(this.inJeep.checked); this.inJeep.blur(); });
     $('photo-save').addEventListener('click', () => { $('photo-save').blur(); this.save(); });
     $('photo-close').addEventListener('click', () => { $('photo-close').blur(); this.close(); });
+    if (!PHONE) return;
+    const hide = document.createElement('button');
+    hide.id = 'photo-hide';
+    hide.textContent = 'Hide the panel';
+    hide.addEventListener('click', () => { hide.blur(); this.strip(); });
+    $('photo-close').after(hide);
   }
+
+  private mouse(at: HTMLElement) {
+    let held = false, way = 0;
+    at.addEventListener('pointerdown', (e) => { held = true; way = 0; at.setPointerCapture(e.pointerId); });
+    at.addEventListener('pointermove', (e) => {
+      if (!held || this.left) return;
+      way += Math.abs(e.movementX) + Math.abs(e.movementY);
+      if (way < 5) return;
+      const k = (2.2 * Math.tan(degToRad(this.h.camera.fov) / 2)) / innerHeight;
+      this.yaw -= e.movementX * k;
+      this.pitch = clamp(this.pitch - e.movementY * k, -1.5, 1.5);
+    });
+    at.addEventListener('pointerup', (e) => { if (held && way < 5 && !this.left) this.focusAt(e.clientX / innerWidth, 1 - e.clientY / innerHeight); held = false; });
+    at.addEventListener('pointercancel', () => { held = false; });
+  }
+
+  /** one finger looks round, and a tap says what is sharp (or brings the panel back); two zoom */
+  private fingers(at: HTMLElement) {
+    const feet = new Map<number, { x: number; y: number }>(), TAP = 8;
+    let way = 0, was = 0;
+    const apart = () => { const [a, b] = [...feet.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    at.addEventListener('pointerdown', (e) => {
+      if (feet.size > 1) return;
+      way = feet.size ? TAP : 0;
+      feet.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      was = apart();
+      at.setPointerCapture(e.pointerId);
+    });
+    at.addEventListener('pointermove', (e) => {
+      const f = feet.get(e.pointerId);
+      if (!f) return;
+      const x = e.clientX - f.x, y = e.clientY - f.y;
+      f.x = e.clientX; f.y = e.clientY;
+      way += Math.hypot(x, y);
+      if (this.left || way < TAP) return;
+      const now = apart(), k = (2.2 * Math.tan(degToRad(this.h.camera.fov) / 2)) / innerHeight;
+      if (now) { if (was) this.setZoom((this.zoom * now) / was); was = now; return; }
+      this.yaw -= x * k; // (as on the way: you look where the finger goes)
+      this.pitch = clamp(this.pitch - y * k, -1.5, 1.5);
+    });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) at.addEventListener(n, (e) => {
+      if (!feet.delete(e.pointerId)) return;
+      if (n !== 'pointerup' || feet.size || way >= TAP || this.left) return;
+      if (this.bare) this.strip(); else this.focusAt(e.clientX / innerWidth, 1 - e.clientY / innerHeight);
+    });
+  }
+
+  /** nothing over the picture: no panel (and a phone's buttons go with it) */
+  get bare() { return this.box.classList.contains('bare'); }
+  /** a picture is being put together */
+  get busy() { return this.left > 0; }
+  private strip() { this.tell(this.box.classList.toggle('bare') ? worded('Press H to get the panel back', 'Tap to get the panel back') : '', 2.5); }
 
   private key(e: KeyboardEvent) {
     if (!this.on) {
@@ -139,7 +191,7 @@ export class Photo {
     this.keys.add(e.code);
     if (e.code === 'KeyK' || e.code === 'Escape') this.close();
     if (e.code === 'Enter' || e.code === 'NumpadEnter') this.save();
-    if (e.code === 'KeyH') { const bare = this.box.classList.toggle('bare'); this.tell(bare ? 'Press H to get the panel back' : '', 2.5); }
+    if (e.code === 'KeyH') this.strip();
   }
 
   private open() {
@@ -238,7 +290,7 @@ export class Photo {
    * Once a frame, before anything is drawn: the camera, and the sheet it is drawn on. Returns whether the sun has moved.
    */
   update(dt: number) {
-    const { camera, renderer, floor, low } = this.h, me = this.h.at();
+    const { camera, renderer, floor } = this.h, me = this.h.at();
     if (this.noteTimer > 0 && (this.noteTimer -= dt) <= 0) this.note.classList.remove('on');
     // the sheet: large while a picture is being saved, and back again when it is done
     if (this.left) {
@@ -251,7 +303,7 @@ export class Photo {
         this.left = SHOTS;
       }
     } else if (this.sized) {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.75));
+      renderer.setPixelRatio(this.h.ratio());
       renderer.setSize(innerWidth, innerHeight);
       this.sized = false;
     }
@@ -259,9 +311,10 @@ export class Photo {
     const has = (...k: string[]) => (k.some((c) => this.keys.has(c)) ? 1 : 0), p = camera.position;
     if (!this.left) {
       // flying: slowly by the ground, quicker high up
-      const over = p.y - floor(p.x, p.z);
-      const pace = clamp(3 + over * 0.45, 4, 45) * (has('ShiftLeft', 'ShiftRight') ? 4 : 1);
-      const ahead = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'), side = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft'), up = has('KeyE', 'Space') - has('KeyQ');
+      const over = p.y - floor(p.x, p.z), thumb = this.h.thumb?.();
+      // (a phone has no Shift: there it is the last bit of the way to the edge that makes it quick)
+      const pace = clamp(3 + over * 0.45, 4, 45) * (has('ShiftLeft', 'ShiftRight') ? 4 : 1 + (thumb ? 2 * Math.hypot(thumb.ahead, thumb.left) ** 4 : 0));
+      const ahead = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown') + (thumb?.ahead ?? 0), side = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft') - (thumb?.left ?? 0), up = has('KeyE', 'Space') - has('KeyQ') + (thumb?.rise ?? 0);
       _f.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
       _r.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
       _w.set(0, up, 0).addScaledVector(_f, ahead).addScaledVector(_r, side);
@@ -321,7 +374,7 @@ export class Photo {
       a.download = `Haven - ${name} - ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.jpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      const saved = `Saved in your Downloads folder (${c.width} × ${c.height})`;
+      const saved = `Saved in your ${worded('Downloads folder', 'downloads')} (${c.width} × ${c.height})`;
       this.tell(saved, 5);
       kept.then((how) => { if (!this.left) this.tell(`${saved}. ${how}`, 6); }, (e) => console.warn('not in the logbook:', e));
     }, 'image/jpeg', 0.95);
@@ -329,7 +382,7 @@ export class Photo {
 
   /** the frame on the screen, just as it will be on the picture */
   private drawSheet() {
-    const c = this.sheet, k = Math.min(2, devicePixelRatio), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
+    const c = this.sheet, k = fineness(), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
     const what = this.framed ? `${w} ${h} ${this.h.label(this.h.camera.position).join()}` : `${w} ${h}`;
     if (what === this.drawn) return;
     this.drawn = what;

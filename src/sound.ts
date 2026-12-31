@@ -2,7 +2,8 @@
 // is doing, and keeps the volume. What it all sounds like is in jeepsound.ts.
 import * as THREE from 'three';
 import url from './sound.worklet.ts?worker&url';
-import { SIG, SIGNALS, TAPS } from './jeepsound';
+import { JeepSound, SIG, SIGNALS, TAPS } from './jeepsound';
+import { PHONE } from './quality';
 import { wetOf } from './trail';
 import { gustAt } from './wind';
 import type { Ride } from './ride';
@@ -19,7 +20,10 @@ export class Sound {
   leak = 0;
   private tool = 0;
   private ctx: AudioContext | null = null;
-  private node: AudioWorkletNode | null = null;
+  /** hands it what the vehicle is doing; null while there is no sound yet */
+  private tell: ((p: Float32Array) => void) | null = null;
+  node: AudioNode | null = null; // (kept: some browsers drop one that nobody holds, and it falls silent)
+  private way = 'not yet';
   private out: GainNode | null = null;
   private p = new Float32Array(SIGNALS);
   // the hardest knocks since the last frame (the physics runs several steps a frame)
@@ -31,7 +35,7 @@ export class Sound {
   private load = 0;
   private steps = 0;
   // kept between visits
-  private volume = clamp(Number(localStorage.getItem('jullay.volume') ?? 0.8) || 0, 0, 1);
+  private volume = clamp(Number(localStorage.getItem('jullay.volume') ?? (PHONE ? 1 : 0.8)) || 0, 0, 1);
   /** the game stands still (the photo mode) */
   private held = false;
   private muted = localStorage.getItem('jullay.muted') === '1';
@@ -42,18 +46,46 @@ export class Sound {
 
   /** browsers only allow sound after a key or a click: call this on each one */
   start() {
-    if (this.ctx) return this.wake();
+    // (an iPhone wants it woken during a tap, once, or not at all: so also when it has to wait after that)
+    if (this.ctx) { if (!this.muted && this.ctx.state !== 'running') void this.ctx.resume(); return this.wake(); }
     if (this.muted || !window.AudioContext) return;
     // (a little delay is fine for an engine, and keeps it from crackling when the laptop is busy)
     const ctx = (this.ctx = new AudioContext({ latencyHint: 0.03 }));
-    if (!ctx.audioWorklet) return; // (only on https and on this computer)
-    ctx.audioWorklet.addModule(url).then(() => {
-      this.node = new AudioWorkletNode(ctx, 'jeep', { numberOfInputs: 0, outputChannelCount: [2] });
+    // (an iPhone with its silent switch on lets no page be heard, unless the page says that it is there to be listened to)
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+    const use = (node: AudioNode, way: string, tell: (p: Float32Array) => void) => {
       this.out = new GainNode(ctx, { gain: this.volume ** 2 });
-      this.node.connect(this.out).connect(ctx.destination);
+      (PHONE ? this.small(ctx, node) : node).connect(this.out).connect(ctx.destination);
+      this.node = node; this.tell = tell; this.way = way;
       this.wake();
-    }).catch((e) => console.warn('no sound:', e));
+    };
+    // browsers have the audio thread only on https and on this computer itself. Without it the same sound is made here,
+    // between two pictures: more work for the game, and a little later
+    const here = () => {
+      const jeep = new JeepSound(ctx.sampleRate), node = ctx.createScriptProcessor(4096, 1, 2);
+      node.onaudioprocess = ({ outputBuffer: o }) => jeep.render(o.getChannelData(0), o.getChannelData(1));
+      use(node, 'made between pictures', (p) => jeep.set(p));
+    };
+    if (!ctx.audioWorklet) return here();
+    ctx.audioWorklet.addModule(url).then(() => {
+      const node = new AudioWorkletNode(ctx, 'jeep', { numberOfInputs: 0, outputChannelCount: [2] });
+      use(node, 'audio thread', (p) => node.port.postMessage(p));
+    }).catch((e) => { console.warn('no audio thread:', e); here(); });
   }
+
+  /** A phone's speaker plays next to nothing below 500 Hz, where most of an engine is. So what is above comes up, and loud and
+   *  soft come closer together. (Idling: from -45 dB to about -25 on such a speaker; driving: from -34 to -21.) */
+  private small(ctx: AudioContext, node: AudioNode) {
+    const high = new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 700, gain: 12 });
+    const even = new DynamicsCompressorNode(ctx, { threshold: -24, knee: 12, ratio: 8, attack: 0.004, release: 0.2 });
+    // (a hard knock still comes out too loud for any speaker: rounded off, not cut off)
+    const soft = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 513 }, (_, i) => Math.tanh(i / 128 - 2)) });
+    return node.connect(high).connect(even).connect(new GainNode(ctx, { gain: 0.5 })).connect(soft);
+  }
+
+  /** what became of it, for the box of ?speed=1 (speednote.ts) */
+  get says() { return `sound: ${this.muted ? 'off' : this.way}, ${this.ctx?.state ?? 'waiting for a tap'}, ${Math.round(this.volume * 100)}%`; }
 
   /** run or rest: no sound from a hidden tab, and no work for a muted one */
   private wake() {
@@ -83,6 +115,8 @@ export class Sound {
     const { p } = this;
     p[SIG.bang] = ((Math.floor(p[SIG.bang] / TAPS) + 1) % 1000) * TAPS + kind; p[SIG.bangLoud] = loud; p[SIG.bangPan] = pan;
   }
+  /** the camp fire (camp.ts): where it is, and how loud (0..1) */
+  hearth = { at: new THREE.Vector3(), loud: 0 };
   /** a knock of the tools (TAP) */
   tap(kind: number) { this.tool = ((Math.floor(this.tool / TAPS) + 1) % 1000) * TAPS + kind; }
 
@@ -97,7 +131,7 @@ export class Sound {
 
   /** once a frame */
   update(jeep: Ride, ctl: Controls, altitude: number, camera: THREE.Camera, cab: boolean) {
-    if (this.node && this.ctx?.state === 'running') {
+    if (this.tell && this.ctx?.state === 'running') {
       const p = this.p, V = jeep.phys;
       let tar = 0, gravel = 0, land = 0, ice = 0, mud = 0, snow = 0, stones = 0, squeal = 0, slide = 0, depth = 0, wheel = 0, flat = 0;
       for (const w of V.wheels) {
@@ -120,8 +154,14 @@ export class Sound {
       p[SIG.height] = smoothstep(altitude, 3300, 5400);
       p[SIG.cab] = cab ? 1 : 0; p[SIG.behind] = 0.5 - (0.5 * d.dot(V.fwd)) / far; p[SIG.pan] = clamp(side, -1, 1); p[SIG.near] = clamp((8 / far) ** 0.7, 0.3, 1.25);
       p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake && V.v.length() < 0.5 ? 1 : 0; p[SIG.engine] = this.engine ? 1 : 0;
+      const h = this.hearth;
+      p[SIG.hearth] = 0;
+      if (h.loud > 0) {
+        const f = _d.subVectors(camera.position, h.at), away = Math.max(f.length(), 1);
+        p[SIG.hearth] = h.loud * Math.min(1, (2 / away) ** 1.3); p[SIG.hearthPan] = clamp(-f.dot(_r.setFromMatrixColumn(camera.matrixWorld, 0)) / away, -1, 1);
+      }
       p[SIG.flat] = flat; p[SIG.leak] = this.leak; p[SIG.tool] = this.tool; p[SIG.gust] = gustAt(camera.position.x, camera.position.z); p[SIG.motor] = jeep.kind.motor ?? 0;
-      this.node.port.postMessage(p);
+      this.tell(p);
     }
     this.bump = this.crash = this.scrape = this.load = this.steps = 0;
   }

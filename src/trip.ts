@@ -9,6 +9,8 @@ import { savePeaks, type Peak } from './peaks';
 import { eveningOf } from './daytime';
 import { makeNearest } from './polyline';
 import type { TripNote } from './logbook';
+import { PHONE } from './quality';
+import { make, send } from './touch';
 
 // The trip: what you have done on the way, the summits you have stood on, and the arrival. Where the road ends at
 // Spangmik the jeep rolls to a stop, the camera swings out behind it over the lake, and a card says how it went. Any
@@ -39,6 +41,12 @@ export class Trip {
   constructor(private L: Layout, readonly peaks: Peak[], private hud: Hud, private chase: ChaseCam, private day: Clock, private note: (t: TripNote) => void) {
     addEventListener('keydown', (e) => { if (!e.repeat && !OTHER.has(e.code)) this.goOn(); });
     addEventListener('pointerdown', () => this.goOn());
+    if (PHONE) {
+      const book = make('button', '', 'Logbook');
+      book.addEventListener('pointerdown', (e) => e.stopPropagation());
+      book.addEventListener('click', () => send('KeyL'));
+      this.card.querySelector('.more')!.replaceChildren('Tap anywhere to drive on', book);
+    }
   }
 
   /** foot: where you are, if you got out */
@@ -62,6 +70,13 @@ export class Trip {
     const left = L.roads.apart(s, L.road.length);
     if (left > 250) this.armed = true;
     else if (this.armed && !foot && off < 14 && left < ARRIVE) this.arrive(jeep);
+  }
+
+  /** you went there without driving (jump.ts), to s on the roads: what is counted for the logbook begins again there, and
+   *  the lake is only reached by driving to it */
+  jumped(s: number) {
+    this.leg = { secs: 0, metres: 0, top: 0, high: 0, back: this.L.roads.abreast(s) };
+    this.armed = this.L.roads.apart(s, this.L.road.length) > 250;
   }
 
   private arrive(jeep: Ride) {

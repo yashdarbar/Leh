@@ -1,0 +1,206 @@
+/* A phone or a tablet (body.touch: PHONE in quality.ts). The thumbs' controls (touch.ts) lie at the lower corners, so the
+   gauges and the little map go to the upper ones, smaller. Nothing here is for a computer. */
+.touch {
+  /* a round button: big enough for a thumb, and a bit bigger on a tablet */
+  --b: clamp(44px, 12.5vmin, 62px);
+  /* clear of the notch, of the round corners and of the bar at the foot of the screen */
+  --l: max(16px, env(safe-area-inset-left, 0px));
+  --r: max(16px, env(safe-area-inset-right, 0px));
+  --t: max(12px, env(safe-area-inset-top, 0px));
+  --u: max(14px, env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+/* (blurring what is behind them, sixty times a second, is a lot of work for a phone) */
+.touch .panel, .touch #screen button { backdrop-filter: none; }
+.touch #start { --edge: max(clamp(20px, 5vw, 96px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+
+/* the start screen: how to hold it (sideways.ts). Upright it is under the name; sideways only what is left to do, at the top in the middle */
+#hold { display: none; }
+.touch #start header { z-index: 3; margin-top: env(safe-area-inset-top, 0px); }
+.touch #hold.on { display: block; margin-top: 16px; font-size: 15px; font-weight: 500; line-height: 1.35; letter-spacing: 0; }
+#hold .says::before { content: ''; display: inline-block; width: 12px; height: 20px; margin-right: 13px; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -5px; animation: sideways 2.8s ease-in-out infinite; }
+#hold .two { display: inline-flex; gap: 8px; margin-top: 9px; }
+#hold button { display: flex; align-items: center; height: 44px; padding: 0 15px 0 12px; border: 0; border-radius: 999px; background: rgba(14, 22, 34, 0.62); color: #fff; font: inherit; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42); touch-action: manipulation; }
+#hold button:active { background: #fff; color: #1c2434; }
+#hold i { display: flex; margin-right: 8px; }
+#hold svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#hold i + i, #hold .done i { display: none; }
+#hold .done i + i { display: flex; }
+#hold .done { opacity: 0.72; box-shadow: none; pointer-events: none; }
+#hold .note span { display: inline-block; max-width: min(330px, 84vw); margin-top: 8px; padding: 8px 13px; border-radius: 10px; background: rgba(14, 22, 34, 0.9); font-size: 14px; text-shadow: none; text-align: left; }
+#hold .note span:empty { display: none; }
+/* (the start screen of main has a button of its own for the whole screen) */
+.touch #start .also .do-full { display: none; }
+@media (orientation: landscape) {
+  .touch #hold.on { position: fixed; top: var(--t); left: 45%; margin: 0; transform: translateX(-50%); text-align: center; }
+  #hold .says, #hold .done { display: none; }
+  #hold .two { margin: 0; }
+}
+
+#thumbs, #upright { display: none; }
+#thumbs, #thumbs *, #upright { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.touch #thumbs.on { display: block; }
+#thumbs .left, #thumbs .right { position: fixed; bottom: 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+#thumbs .left { left: 0; align-items: flex-start; }
+#thumbs .right { right: 0; width: calc(var(--b) * 2 + 190px + var(--r)); }
+#thumbs .few, #thumbs .gears { display: flex; align-items: center; gap: 10px; }
+#thumbs .few { padding-left: var(--l); }
+#thumbs .gears { justify-content: flex-end; padding-right: var(--r); }
+#thumbs button { flex: none; width: var(--b); height: var(--b); padding: 0; border: 0; border-radius: 50%; background: var(--shade); color: #fff; pointer-events: auto; }
+#thumbs i { display: block; font-style: normal; }
+#thumbs svg { display: block; width: calc(var(--b) * 0.5); height: calc(var(--b) * 0.5); margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* (a thin light edge: they are to be found at night too) */
+#thumbs button, #thumbs .dial, #thumbs .pedal { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+#thumbs button.on, #thumbs button.want { background: var(--gold); color: #2a1d06; }
+/* where a thumb may land is larger than what is drawn: out to the edges of the screen */
+#thumbs .wheel, #thumbs .pedals { display: flex; pointer-events: auto; }
+#thumbs .wheel { padding: 10px 26px var(--u) var(--l); }
+#thumbs .pedals { gap: 12px; align-items: flex-end; width: calc(var(--b) * 3.4 + 38px + var(--r)); margin-left: auto; padding: 10px var(--r) var(--u) 26px; }
+#thumbs .dial { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; width: calc(var(--b) * 4); height: calc(var(--b) * 1.7); padding: 0 calc(var(--b) * 0.16); border-radius: calc(var(--b) * 0.85); background: var(--shade); }
+#thumbs .dial b { position: absolute; left: 50%; top: 50%; width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.2); margin: calc(var(--b) * -0.6) 0 0 calc(var(--b) * -0.6); border-radius: 50%; background: rgba(255, 255, 255, 0.34); }
+#thumbs .dial.on b { background: var(--gold); }
+#thumbs .pedal { flex: none; display: flex; align-items: center; justify-content: center; width: calc(var(--b) * 1.7); height: calc(var(--b) * 1.7); border-radius: 18px; background: var(--shade); font-size: 15px; font-weight: 600; }
+#thumbs .gas { height: calc(var(--b) * 2.05); }
+#thumbs .gas.on { background: var(--gold); color: #2a1d06; }
+#thumbs .brake.on { background: #ff5a3c; color: #2a0d06; }
+#thumbs #gears-row { flex: none; display: flex; gap: 2px; padding: 5px 6px; border-radius: 999px; background: var(--shade); }
+#thumbs #gears-row i { width: 20px; font-size: 14px; line-height: 22px; text-align: center; border-radius: 11px; }
+#thumbs #gears-row .most { background: var(--gold); color: #2a1d06; font-weight: 700; }
+#thumbs #gears-row .over { opacity: 0.4; }
+
+/* on foot, and the camera of the photo mode: only what is of use there (on: touch.ts says which) */
+#thumbs.drive > * > :not(.for-drive):not(.few), #thumbs.drive .few > :not(.for-drive),
+#thumbs.foot > * > :not(.for-foot):not(.for-pads):not(.few), #thumbs.foot .few > :not(.for-foot),
+#thumbs.fly > * > :not(.for-pads):not(.few), #thumbs.fly .few > :not(.for-fly),
+/* in camp: the way back to the view from outside is said at the foot of the screen; and in that view there is only the pad, to get up with */
+.camped #thumbs.foot .home, .camped:not(.about) #thumbs.foot .for-foot { display: none; }
+#thumbs .walk { padding: 10px 30px var(--u) var(--l); pointer-events: auto; }
+#thumbs .pad { position: relative; width: calc(var(--b) * 2.7); height: calc(var(--b) * 2.7); border-radius: 50%; background: var(--shade); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+#thumbs .pad b { position: absolute; left: 50%; top: 50%; width: calc(var(--b) * 1.2); height: calc(var(--b) * 1.2); margin: calc(var(--b) * -0.6) 0 0 calc(var(--b) * -0.6); border-radius: 50%; background: rgba(255, 255, 255, 0.34); }
+#thumbs .pad.on b { background: var(--gold); }
+#thumbs button.run { width: calc(var(--b) * 1.7); height: calc(var(--b) * 1.7); margin: 0 var(--r) calc(var(--u) + 6px) auto; font-size: 16px; font-weight: 600; }
+/* (the picture lies over the page, and the thumbs over that) */
+.photo #thumbs { position: relative; z-index: 1; }
+
+/* the little map, the time and the button for the whole screen: the upper left corner */
+.touch #mapbox { display: block; left: var(--l); top: var(--t); bottom: auto; padding: 5px; }
+.touch #mapbox kbd { display: none; }
+.touch #mapbox span { top: 7px; right: 10px; font-size: 12px; }
+.touch #title { left: calc(var(--l) + 178px); top: calc(var(--t) + 49px); padding: 0; background: none; font-size: 0; }
+.touch #title b { display: none; }
+.touch #clock { font-size: 13px; font-weight: 600; text-shadow: 0 1px 4px rgba(9, 15, 27, 0.8); }
+.touch #screen { left: calc(var(--l) + 178px); right: auto; top: var(--t); }
+.touch #screen button { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center; touch-action: manipulation; }
+.touch #screen .do-menu { order: -1; }
+.touch #screen span, .touch #screen .do-look, .touch #screen .do-map, .touch #screen .do-keys { display: none; }
+/* the gauges: the speed, the height and the way to go, in the upper right one */
+.touch #gauges { right: var(--r); top: var(--t); bottom: auto; min-width: 0; width: 182px; grid-template-columns: 56px 1fr; gap: 0 8px; padding: 5px 14px 8px 8px; }
+.touch #pedal, .touch #rpmbar, .touch #gears, .touch #gear, .touch #gear + .unit { display: none; }
+.touch #speed { font-size: 30px; }
+.touch #gauges .val { font-size: 14px; line-height: 18px; }
+.touch #gauges .unit { font-size: 12px; white-space: nowrap; }
+
+.touch #goal { top: var(--t); left: calc(50% + 12px); padding: 5px 14px 5px 8px; gap: 8px; }
+.touch #banner { top: max(24%, calc(var(--t) + 84px)); }
+.touch #banner-name { font-size: 26px; }
+/* (above the buttons, whatever the phone's height) */
+.touch:not(.menu) #msg { top: auto; bottom: calc(var(--u) + var(--b) * 3.05 + 22px); }
+.touch #msg { width: max-content; max-width: min(440px, max(220px, calc(100vw - var(--l) * 2 - 364px))); text-align: center; }
+/* what is said at the foot of the screen stays between the thumbs */
+.touch #prompt, .touch #first { bottom: calc(var(--u) + 8px); left: calc(50% + (var(--l) - var(--r)) / 2); transform: translateX(-50%); width: max-content; max-width: calc(100vw - var(--l) - var(--r) - var(--b) * 7.4 - 28px); padding: 9px 14px; font-size: 14px; line-height: 1.35; text-align: center; white-space: normal; }
+/* and what a key would do now is a button there */
+.touch #prompt { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; padding: 0; background: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch.walking #prompt, .touch.camped #prompt { max-width: calc(100vw - var(--l) - var(--r) - var(--b) * 6); }
+/* up and about in the camp: one under the other at the right, over the button to run. In the middle they lie on the fire */
+.touch.about #prompt { left: auto; right: var(--r); bottom: calc(var(--u) + var(--b) * 1.7 + 20px); transform: none; flex-flow: column nowrap; align-items: flex-end; gap: 8px; max-width: none; }
+.touch.about #prompt button { min-height: 42px; padding: 5px 16px; font-size: 14px; }
+#prompt span { padding: 9px 16px; border-radius: 999px; background: var(--shade); }
+#prompt button { min-height: 46px; padding: 6px 20px; border: 0; border-radius: 999px; background: var(--shade); color: #fff; font: inherit; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--gold); touch-action: none; }
+#prompt.on button { pointer-events: auto; }
+#prompt button.on { background: var(--gold); color: #2a1d06; }
+
+/* the menu (touchmenu.ts) */
+#phone-menu { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.62); }
+#phone-menu.on { display: flex; }
+#phone-menu .sheet { position: relative; width: min(760px, calc(100vw - var(--l) - var(--r))); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 14px 16px 16px; border-radius: 14px; background: rgba(14, 22, 34, 0.94); }
+#phone-menu h2 { margin: 0 90px 10px 4px; font-size: 20px; line-height: 34px; }
+#phone-menu button { border: 0; color: #fff; font: inherit; touch-action: manipulation; }
+#phone-menu .shut { position: absolute; top: 8px; right: 10px; height: 44px; padding: 0 16px; border-radius: 999px; background: none; font-size: 15px; }
+#phone-menu .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+#phone-menu .tiles > * { min-height: 58px; border-radius: 10px; background: rgba(255, 255, 255, 0.1); }
+#phone-menu .tiles > button { display: flex; align-items: center; gap: 12px; padding: 8px 12px; text-align: left; }
+#phone-menu .tiles > button:active, #phone-menu .sound button:active { background: var(--gold); color: #2a1d06; }
+#phone-menu .tiles > button:disabled { opacity: 0.42; background: rgba(255, 255, 255, 0.05); color: #fff; }
+#phone-menu svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#phone-menu b { display: block; font-size: 15px; font-weight: 600; line-height: 1.25; }
+#phone-menu small { display: block; font-size: 12px; line-height: 1.3; opacity: 0.78; }
+#phone-menu .sound { display: grid; grid-template-columns: 52px 1fr 52px; overflow: hidden; }
+#phone-menu .sound button { display: flex; align-items: center; justify-content: center; padding: 0; background: none; }
+
+/* the sheets of a computer, in a size for fingers. The map: beside its list, as high as the phone */
+.touch #map .sheet { grid-template-columns: minmax(0, 1fr) clamp(216px, 29vw, 300px); width: min(calc(100vw - var(--l) - var(--r)), calc((100vh - 16px) * 1.71 + clamp(216px, 29vw, 300px))); }
+/* (on a small phone the list is as high as the screen, and the map in the middle beside it) */
+.touch #map .sheet { min-height: min(400px, calc(100vh - 16px)); min-height: min(400px, calc(100dvh - 16px)); }
+.touch #map #map-land { align-self: center; }
+.touch #map .side { height: auto; }
+.touch #map .card { padding: 12px 14px 8px; }
+.touch #map h2 { font-size: 18px; }
+.touch #map p { min-height: 57px; font-size: 13px; line-height: 1.45; }
+.touch #map #map-close { top: 2px; right: 2px; min-width: 60px; height: 44px; }
+.touch #map #map-go { min-height: 44px; margin-top: 4px; padding: 5px 10px; font-size: 14px; touch-action: manipulation; }
+.touch #map #map-go kbd { display: none; }
+.touch #map #map-away { min-height: 40px; margin: 0; font-size: 14px; }
+.touch #map #map-away[hidden] { display: none; }
+.touch #map .list { padding: 0 6px 10px; overscroll-behavior: contain; }
+.touch #map .list button { align-items: center; min-height: 44px; }
+.touch #map-land { touch-action: manipulation; }
+/* the logbook */
+.touch #book .cover { width: min(1320px, calc(100vw - var(--l) - var(--r))); height: min(800px, calc(100vh - 16px)); height: min(800px, calc(100dvh - 16px)); }
+/* (the pages end above the buttons to turn them: here they are always longer than the screen) */
+.touch #book .pages { padding-bottom: 48px; }
+.touch #book .page { padding: 26px 26px 14px; overscroll-behavior: contain; }
+.touch #book h2 { font-size: 27px; }
+.touch #book .places button { align-items: center; min-height: 44px; }
+.touch #book .foot { padding: 0 12px 2px; }
+.touch #book .foot button { min-width: 88px; height: 46px; font-size: 16px; }
+.touch #book #book-close { top: 9px; right: 11px; min-width: 64px; height: 46px; border-radius: 4px; background: #f4ecd9; font-size: 16px; }
+.touch #book .strip button { flex-basis: 84px; }
+.touch #book .strip img { height: 50px; }
+.touch #book .out { min-height: 44px; font-size: 15px; }
+/* what to drive */
+.touch #garage .sheet { width: min(760px, calc(100vw - var(--l) - var(--r))); padding: 18px 20px 20px; }
+.touch #garage p { display: none; }
+.touch #garage-close { top: 8px; right: 10px; height: 46px; padding: 0 16px; font-size: 15px; }
+/* the arrival */
+.touch #trip { left: var(--l); padding: 16px 20px; }
+.touch #trip h2 { font-size: 24px; }
+.touch #trip-sub { margin-bottom: 10px; }
+.touch #trip-rows { gap: 5px 18px; }
+.touch #trip .more { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; opacity: 1; }
+.touch #trip button { flex: none; height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.18); color: #fff; font: inherit; font-size: 15px; }
+.touch #trip.on button { pointer-events: auto; }
+/* the photo mode: what is pressed first, and the sliders under it */
+.touch #photo-panel { display: flex; flex-direction: column; top: var(--t); right: var(--r); box-sizing: border-box; width: 268px; max-height: calc(100vh - var(--t) - 12px); max-height: calc(100dvh - var(--t) - 12px); overflow: auto; overscroll-behavior: contain; padding: 12px 14px; font-size: 14px; }
+.touch #photo-panel > * { flex: none; }
+.touch #photo-panel > b, .touch #photo-panel .more { display: none; }
+.touch #photo-panel .go { order: -1; flex-wrap: wrap; margin: 0 0 2px; }
+.touch #photo-panel button { flex: 1 1 auto; height: 44px; padding: 0 14px; }
+.touch #photo-panel input[type=range] { height: 32px; margin: 0; touch-action: pan-y; }
+.touch #photo-panel label.tick { min-height: 40px; margin: 0; }
+.touch #photo-panel label.tick input { width: 22px; height: 22px; }
+.touch #photo-note { bottom: calc(var(--u) + 14px); width: max-content; max-width: calc(100vw - var(--l) - var(--r) - 320px); white-space: normal; text-align: center; }
+/* (in a narrow window, or upright, the list and the sliders have less beside them) */
+@media (orientation: portrait) {
+  .touch #map .sheet { grid-template-columns: 1fr; width: calc(100vw - 24px); }
+  .touch #map .side { height: 46vh; }
+  .touch #garage .rides { grid-template-columns: 1fr 1fr; }
+  .touch #photo-note { bottom: auto; top: 55%; max-width: calc(100vw - 48px); }
+}
+
+/* held upright */
+.touch #upright.on { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14, 22, 34, 0.86); color: #fff; font-size: 20px; line-height: 1.4; text-align: center; }
+.touch #upright::before { content: ''; flex: none; width: 34px; height: 60px; margin-right: 26px; border: 2px solid #fff; border-radius: 8px; animation: sideways 2.8s ease-in-out infinite; }
+@keyframes sideways { 0%, 25% { transform: none; } 55%, 90% { transform: rotate(-90deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .touch #upright::before, #hold .says::before { animation: none; } }

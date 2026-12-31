@@ -19,10 +19,8 @@ const hex = (g: THREE.BufferGeometry) => { const c = g.toNonIndexed(); c.compute
 
 const RED = 0x7a1610, STEEL = 0x8d9195, WORN = 0x6b6d6f, DARK = 0x1a1b1c, HOLE = 0x050505;
 
-/** how many nuts hold a wheel, how far from its middle, and how far out from it they sit (realparts.ts, `hub`) */
-export const NUTS = 5, NUT_R = 0.052, NUT_X = 0.0486;
-/** where nut k sits round the wheel, from y towards z */
-export const nutAngle = (k: number) => ((k + 0.5) / NUTS) * 2 * Math.PI;
+/** where nut k of n sits round the wheel, from y towards z (realparts.ts, `hub`) */
+export const nutAngle = (k: number, n: number) => ((k + 0.5) / n) * 2 * Math.PI;
 /** the brace: how far out from the nut its cross bar is, and how far out it reaches; and where a hand holds each */
 export const BRACE = { bar: 0.17, end: 0.34, grip: 0.135 };
 /** the lever: how long it is; the jack: how high its lever's socket is, and the top of its body */
@@ -82,20 +80,20 @@ export function nut() {
   ]);
 }
 
-/** what a wheel leaves bare: the brake disc, the hub over it with its bolts, and the cap on the bearing */
-export function hub() {
+/** what a wheel leaves bare: the brake disc, the hub over it with its n bolts, r from its middle, and the cap on the bearing; the nuts sat x out */
+export function hub(n: number, r: number, x: number) {
   const list = [
     tint(out([[0.07, -0.034], [0.149, -0.034], [0.1515, -0.032], [0.1515, -0.032], [0.1515, -0.018], [0.149, -0.016], [0.149, -0.016], [0.1, -0.016]], 48), 0xa3a5a6),
     tint(out([[0.1, -0.0155], [0.09, -0.0165], [0.08, -0.015], [0.077, 0.022], [0.072, 0.03], [0.072, 0.03], [0.036, 0.03]], 40), 0x4b3a2e),
     tint(out([[0.036, 0.03], [0.034, 0.046], [0.028, 0.054], [0.012, 0.057], [0, 0.057]], 28), 0x2b2c2d),
   ];
-  for (let k = 0; k < NUTS; k++) {
-    const a = nutAngle(k), bolt: P2[] = [[0.0062, 0.03]];
+  for (let k = 0; k < n; k++) {
+    const a = nutAngle(k, n), bolt: P2[] = [[0.0062, 0.03]];
     for (let i = 0; i < 9; i++) bolt.push([0.0062, 0.037 + i * 0.003], [0.0054, 0.0385 + i * 0.003]);
     bolt.push([0.0045, 0.0645], [0, 0.0645]);
-    list.push(tint(out(bolt, 12).translate(0, Math.cos(a) * NUT_R, Math.sin(a) * NUT_R), WORN));
+    list.push(tint(out(bolt, 12).translate(0, Math.cos(a) * r, Math.sin(a) * r), WORN));
   }
-  return one(list);
+  return one(list).translate(x - 0.0486, 0, 0);
 }
 
 /** the plug tool: its tip at 0, the bar for the fist across it along y; and the sticky brown plug threaded through its eye */

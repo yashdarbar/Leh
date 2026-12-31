@@ -154,7 +154,7 @@ We copy the shapes only. No brand names and no logos.
 | Shaken up and down on bumps | 5.4 m/s² | 7.1 m/s² |
 | Climbs slopes of, on tar | 46° | 52° |
 
-**Good to know:** it gets no flat tyres. Only the jeep does.
+**Good to know:** it gets flat tyres like the jeep (step 7 of `PHONE-AND-CAMP.md`). Its spare lies flat under the back.
 
 **To look at:**
 
@@ -177,7 +177,7 @@ We copy the shapes only. No brand names and no logos.
 
 - **The driving code is made for four wheels.** So the motorcycle is the part most likely to need a second try.
 - **A rider is hard to make look right.** Please look closely at that one.
-- **Flat tyres are made for the jeep only.** The other vehicles get none at first.
+- **Flat tyres were made for the jeep only.** Now the pickup gets them too. The van and the motorcycle get none.
 - **Loading:** only the picked vehicle is built, so the start should not get much slower. It is measured in each part.
 - **How it looks** is checked by you. The tests run the game's own code without a browser.
 

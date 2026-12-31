@@ -19,6 +19,8 @@ export class ChaseCam {
   private orbitYaw = 0;
   private orbitPitch = 0;
   private dragging = false;
+  /** the finger that turns it (the others may be on the thumbs' controls), and where it was (px) */
+  private finger = -1; private fx = 0; private fy = 0;
   private taken = false;
   /** on foot (walker.ts) the mouse turns the head and not this camera: rad to the right, and down */
   look: ((right: number, down: number) => void) | null = null;
@@ -38,14 +40,31 @@ export class ChaseCam {
   private offY = 0; private velY = 0; private offX = 0; private velX = 0; private way = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera, dom: HTMLElement) {
-    dom.addEventListener('pointerdown', (e) => { this.dragging = true; if (!this.taken) dom.setPointerCapture(e.pointerId); });
-    dom.addEventListener('pointerup', () => { this.dragging = false; this.idle = 0; });
+    dom.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        if (this.finger >= 0 && !e.isPrimary) return; // (one is enough)
+        this.finger = e.pointerId; this.fx = e.clientX; this.fy = e.clientY;
+      }
+      this.dragging = true;
+      if (!this.taken) dom.setPointerCapture(e.pointerId);
+    });
+    const up = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') { if (e.pointerId !== this.finger) return; this.finger = -1; }
+      this.dragging = false; this.idle = 0;
+    };
+    dom.addEventListener('pointerup', up);
+    dom.addEventListener('pointercancel', up);
     dom.addEventListener('pointermove', (e) => {
+      let mx = e.movementX, my = e.movementY;
+      if (e.pointerType === 'touch') { // (a phone's browser counts movementX in dots of its own)
+        if (e.pointerId !== this.finger) return;
+        mx = e.clientX - this.fx; my = e.clientY - this.fy; this.fx = e.clientX; this.fy = e.clientY;
+      }
       if (!this.dragging || this.taken) return;
-      if (this.look) return this.look(e.movementX * 0.005, e.movementY * 0.004);
-      this.orbitYaw -= e.movementX * 0.006;
+      if (this.look) return this.look(mx * 0.005, my * 0.004);
+      this.orbitYaw -= mx * 0.006;
       if (this.mode !== 2) this.orbitYaw = wrap(this.orbitYaw); // (outside, once round is back where it was)
-      this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + e.movementY * 0.004, -0.25, 0.9);
+      this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + my * 0.004, -0.25, 0.9);
     });
     // the mouse is taken (in the driver's seat the head only turns so far)
     dom.addEventListener('mousemove', (e) => {
@@ -65,6 +84,9 @@ export class ChaseCam {
 
   /** the next frame starts afresh behind it (another vehicle, or somewhere else) */
   cut() { this.first = true; }
+
+  /** the same, looking straight ahead again */
+  ahead() { this.orbitYaw = this.orbitPitch = 0; this.cut(); }
 
   cycle() { this.mode = (this.mode + 1) % 3; this.first = true; this.orbitYaw = wrap(this.orbitYaw); }
 

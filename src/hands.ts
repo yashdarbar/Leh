@@ -1,4 +1,4 @@
-// Your own hands in leather work gloves, made to be looked at from arm's length: they change the jeep's wheels (mechanic.ts).
+// Your own hands in leather work gloves, made to be looked at from arm's length: they change the wheels (mechanic.ts).
 //
 // The shape is one skin over bones and flesh: a hand laid flat is written down as distances (`flesh`), melted together where a
 // real one is, and small squares are drawn over it, once. Every point of the skin knows which finger it is on, how far along
@@ -57,8 +57,8 @@ export const GRIPS = {
 } satisfies Record<string, Grip>;
 /** where the middle of the nut is in the grip `nut`, and which way it looks from there: away from the hand */
 export const NUT_AT = [-0.0225, -0.0391, 0.0387], NUT_TO = [0, -0.76, 0.65];
-/** and where five of them lie in the hollow of the hand */
-export const HOLLOW = [[-0.013, 0.0035, -0.036], [0.012, 0.0035, -0.034], [-0.001, 0.0035, -0.012], [0.023, 0.0035, -0.011], [-0.024, 0.0035, -0.011]];
+/** and where they lie in the hollow of the hand, six at the most */
+export const HOLLOW = [[-0.013, 0.0035, -0.036], [0.012, 0.0035, -0.034], [-0.001, 0.0035, -0.012], [0.023, 0.0035, -0.011], [-0.024, 0.0035, -0.011], [0.011, 0.0035, 0.01]];
 export type GripName = keyof typeof GRIPS;
 
 // --- the shape ----------------------------------------------------------------------------------------------

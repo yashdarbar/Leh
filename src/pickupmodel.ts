@@ -15,7 +15,7 @@ import { Parts, box, castAsOne, cyl, rb as rounded } from './parts';
 import { along, bowl, castWheel, dome, frame, planar, ring, rows, seam, tyre } from './realparts';
 import { inward, loft, mirrored, solid, tint } from './shapes';
 
-export type PickupMats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'rim' | 'alloy' | 'glass' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'dash' | 'face' | 'cab' | 'load' | 'gun' | 'gloss' | 'net' | 'strip' | 'gap' | 'decal' | 'hub' | 'disc' | 'bright', THREE.Material>;
+export type PickupMats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'rim' | 'alloy' | 'glass' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'dash' | 'face' | 'cab' | 'load' | 'gun' | 'gloss' | 'net' | 'strip' | 'gap' | 'decal' | 'hub' | 'disc' | 'nut' | 'bright', THREE.Material>;
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const PI = Math.PI;
@@ -24,6 +24,8 @@ const rb = (w: number, h: number, d: number, r: number, seg = Math.min(w, h, d) 
 // --- the shape ------------------------------------------------------------------------------------------------
 /** the axles, the tyre; the wheel arches: their radius and middle; the body's foot */
 export const AXLES = [1.55, -1.55], TYRE = 0.39;
+/** its tyre's shape; and where the middle of the spare is, lying under the back */
+export const SHAPE = { R: TYRE, half: 0.127, rim: 0.226, blocks: 30 }, SPARE: P3 = [0, 0.4, -2.24];
 const AR = 0.5, AY = 0.41, BOT = 0.5, DZ = Math.sqrt(AR * AR - (BOT - AY) ** 2), A0 = Math.atan2(BOT - AY, DZ);
 /** the nose and how round its corners are; where the side ends and the corner begins */
 const NOSE = 2.36, RN = 0.3, ZC = NOSE - RN;
@@ -216,15 +218,17 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   // --- underneath: the frame, the engine's pan, the tank, the exhaust, the back springs, the spare
   for (const [a, b] of [[ZT - 0.05, AXLES[0] - DZ], [AXLES[0] + DZ, NOSE - 0.08]]) P.add(m.trim, box(a > 0 ? 1.36 : 1.66, 0.02, b - a), 0, BOT + 0.012, (a + b) / 2);
   P.add(m.trim, box(0.86, 0.02, 1.4), 0, BOT, AXLES[0]);
-  for (const sx of both) P.add(m.steel, box(0.09, 0.15, 5), sx * 0.43, 0.46, -0.25);
-  for (const z of [-0.9, -2, -2.6]) P.add(m.steel, box(0.86, 0.1, 0.09), 0, 0.46, z);
+  // (behind the axle the rails make room for the spare between them, and the cross beams run over it with its winch)
+  for (const sx of both) { P.add(m.steel, box(0.09, 0.15, 3.95), sx * 0.43, 0.46, 0.275); P.add(m.steel, box(0.065, 0.15, 1.05), sx * 0.4425, 0.46, -2.225); }
+  P.add(m.steel, box(0.86, 0.1, 0.09), 0, 0.46, -0.9);
+  for (const z of [-2, -2.6]) P.add(m.steel, box(0.95, 0.07, 0.08), 0, 0.57, z);
+  P.add(m.steel, box(0.14, 0.05, 0.6), 0, 0.585, -2.3); P.add(m.steel, cyl(0.011, 0.011, 0.1, 6), 0, 0.525, SPARE[2]);
   P.add(m.steel, rb(0.5, 0.14, 0.7, 0.05), 0, 0.42, 1.35);
   P.add(m.trim, rb(0.42, 0.22, 0.95, 0.05), 0.68, 0.44, -0.4);
   P.add(m.steel, cyl(0.035, 0.035, 2.5, 10), 0, 0.42, -0.35, PI / 2);
   P.add(m.steel, pipe([[-0.3, 0.42, 1], [-0.3, 0.38, 0], [-0.32, 0.38, -0.9], [-0.33, 0.6, -1.5], [-0.62, 0.52, -2.1], [-0.72, 0.42, -2.5], [-0.74, 0.42, -2.78]], 0.032, 30));
   P.add(m.steel, rb(0.24, 0.16, 0.6, 0.07), -0.3, 0.39, -0.35);
   two(m.steel, pipe([[0.56, 0.52, AXLES[1] + 0.68], [0.56, 0.35, AXLES[1] + 0.3], [0.56, 0.315, AXLES[1]], [0.56, 0.35, AXLES[1] - 0.3], [0.56, 0.52, AXLES[1] - 0.68]], 0.028, 14, false, 5));
-  P.add(m.tyre, new THREE.TorusGeometry(0.29, 0.09, 8, 26).scale(1, 1, 1.15), 0, 0.52, -2.24, PI / 2);
 
   // --- the windows. A panel with a hole in it, the inner skin with the same hole, a rubber seal round it, and the glass
   const loop = (n: number) => [0, 1, 2, 3].flatMap((i) => span(0, 1, n).slice(0, n).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
@@ -606,8 +610,8 @@ function inside(P: Parts, m: PickupMats, cab: Put) {
 /** a tyre for loose ground on a cast wheel of six double spokes; side: which way is out */
 export function buildWheel(parent: THREE.Object3D, side: number, m: PickupMats) {
   const Q = new Parts();
-  tyre(Q, m.tyre, { R: TYRE, half: 0.127, rim: 0.226, blocks: 30 });
-  castWheel(Q, { rim: m.rim, dark: m.hub, steel: m.disc, nut: m.disc, bright: m.bright }, 0.226, 0.127, side);
+  tyre(Q, m.tyre, SHAPE);
+  castWheel(Q, { rim: m.rim, dark: m.hub, steel: m.disc, nut: m.nut, bright: m.bright }, SHAPE.rim, SHAPE.half, side);
   Q.build(parent);
   castAsOne(parent);
 }

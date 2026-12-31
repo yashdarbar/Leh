@@ -1,4 +1,5 @@
 import type { ChaseCam } from './camera';
+import { worded } from './quality';
 
 // The mouse and the screen. The game takes the mouse when you set off: the cursor goes away, so it can't leave the
 // window, and moving the mouse turns the camera with no button held. Esc lets it go; a click in the game, or "Mouse
@@ -90,6 +91,6 @@ export class Display {
   private fill() {
     if (document.fullscreenElement) void document.exitFullscreen();
     // (the whole page, not only the picture: the gauges, the map and the logbook lie over it)
-    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => this.say('The browser would not go fullscreen. F11 may do it', 4));
+    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => this.say(worded('The browser would not go fullscreen. F11 may do it', 'This browser would not give the game the whole screen'), 4));
   }
 }

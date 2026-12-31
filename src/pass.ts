@@ -218,12 +218,16 @@ export function buildPass(L: Layout, T: Terrain, colliders: Colliders, low: bool
       const h = down(u, v);
       part('box', PLANK, u, h + 0.45, v, w, 0.06, 0.3, K.wood);
       for (const e of [-1, 1]) part('box', COL.footing, u + e * w * 0.38, h + 0.18, v, 0.26, 0.48, 0.28, K.stone);
+      const [x, z] = to(u, v);
+      colliders.seats.add(x, y + h + 0.48, z, { along: ry, long: w - 0.4 });
     }
     for (const [u, v, t, col] of [[-4.5, 4.1, 1.3, 0xb5281f], [-3.5, 4.95, 3.0, 0xb5281f], [0.3, 4.6, 2.9, 0x2a5f9c], [1.2, 3.8, -1.7, 0xb5281f]]) {
       const h = down(u, v), c2 = Math.cos(t), s2 = Math.sin(t);
       const q = (lx: number, ly: number, lz: number, sx: number, sy: number, sz: number) => part('box', col, u + lx * c2 + lz * s2, h + ly, v - lx * s2 + lz * c2, sx, sy, sz, K.tin, 0, 0, t);
       q(0, 0.43, 0, 0.44, 0.04, 0.44); q(0, 0.68, -0.21, 0.44, 0.46, 0.035);
       for (const e of [-1, 1]) for (const f of [-1, 1]) q(e * 0.19, 0.2, f * 0.19, 0.04, 0.44, 0.04);
+      const [x, z] = to(u, v);
+      colliders.seats.add(x, y + h + 0.45, z, { face: ry + t });
     }
     const [sx, sz] = to(0, 0);
     colliders.add(sx, sz, 2.4, WHEELS);

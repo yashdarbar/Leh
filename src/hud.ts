@@ -1,7 +1,11 @@
+import { fineness, PHONE } from './quality';
 import type { Layout } from './layout';
 import { placeSpot, toRealKm } from './layout';
 import { drawPin } from './goal';
+import { Taps } from './touch';
 
+/** the little map, as wide as this (px): on a phone there is less room */
+const MAP = PHONE ? 160 : 260;
 const $ = (id: string) => document.getElementById(id)!;
 
 export class Hud {
@@ -23,6 +27,10 @@ export class Hud {
   private firstBox = $('first');
   private promptBox = $('prompt');
   private promptWas: string | null = null;
+  /** on a phone the prompt is made of buttons (touch.ts): what it says, and what is beside it */
+  private taps = PHONE ? new Taps(this.promptBox) : null;
+  private said: [string, string][] = [];
+  private beside: [string, string][] = [];
   private clockText = $('clock');
   private clockWas = '';
   private thousands = new Intl.NumberFormat('en-IN');
@@ -34,7 +42,7 @@ export class Hud {
   private land = document.createElement('canvas');
 
   constructor(private L: Layout) {
-    const W = 260, H = 156, dpr = Math.min(2, devicePixelRatio);
+    const W = MAP, H = Math.round(MAP * 0.6), dpr = fineness();
     for (const c of [this.map, this.base]) { c.width = W * dpr; c.height = H * dpr; }
     this.map.style.width = `${W}px`;
     this.map.style.height = `${H}px`;
@@ -71,7 +79,7 @@ export class Hud {
     for (const r of [L.side.road, ...L.roads.branches.map((b) => b.road)]) line(r.x, r.z, r.n, 6);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
     for (const p of L.places) {
-      if (!['Leh', 'Khardung La', 'Karu', 'Hemis', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik', 'Spangmik Top'].includes(p.name)) continue;
+      if (!(PHONE ? ['Leh', 'Chang La', 'Spangmik'] : ['Leh', 'Khardung La', 'Karu', 'Hemis', 'Upshi', 'Chang La', 'Tangtse', 'Spangmik', 'Spangmik Top']).includes(p.name)) continue;
       const q = L.roads.at(placeSpot(p));
       const [px, pz] = this.proj(q[0], q[2]);
       ctx.fillStyle = '#ffd36b';
@@ -84,7 +92,7 @@ export class Hud {
 
   /** the summits on the little map: outlined, and filled in once you have been there */
   drawMap(peaks: { x: number; z: number; reached: boolean }[]) {
-    const dpr = this.base.width / 260, c = this.base.getContext('2d')!;
+    const dpr = this.base.width / MAP, c = this.base.getContext('2d')!;
     if (!this.land.width || this.land.width !== this.base.width) { this.land.width = this.base.width; this.land.height = this.base.height; this.land.getContext('2d')!.drawImage(this.base, 0, 0); }
     c.clearRect(0, 0, this.base.width, this.base.height);
     c.drawImage(this.land, 0, 0);
@@ -127,19 +135,32 @@ export class Hud {
     this.msgTimer = secs;
   }
 
-  /** a line at the foot of the screen that stays: what a key would do now, and maybe another one, or what is going on (null: nothing) */
-  prompt(text: string | null, key = '', then?: [text: string, key: string]) {
-    const now = text === null ? null : text + key + (then ?? '');
+  /** a line at the foot of the screen that stays: what a key would do now, and maybe others, or what is going on (null: nothing) */
+  prompt(text: string | null, key = '', ...then: [text: string, key: string][]) {
+    const now = text === null ? null : text + key + then.join();
     if (now === this.promptWas) return;
     this.promptWas = now;
+    if (this.taps) { this.said = text === null ? [] : [[text, key], ...then]; return this.tapped(); }
     this.promptBox.classList.toggle('on', text !== null);
     if (text === null) return; // (it fades out with its words still on it)
     const line = (t: string, key: string) => { const k = document.createElement('kbd'); k.textContent = key; return key ? [k, ` ${t}`] : [t]; };
-    this.promptBox.replaceChildren(...line(text, key), ...(then ? ['\u2003\u2002', ...line(...then)] : []));
+    this.promptBox.replaceChildren(...line(text, key), ...then.flatMap((t) => ['\u2003\u2002', ...line(...t)]));
   }
 
-  /** in camp: the gauges and the little map go away */
-  camped(on: boolean) { document.body.classList.toggle('camped', on); }
+  /** a phone's own buttons beside it: for keys that a computer has no need to show all the time */
+  also(parts: [text: string, key: string][]) {
+    if (!this.taps || parts.join() === this.beside.join()) return;
+    this.beside = parts;
+    this.tapped();
+  }
+  private tapped() {
+    const all = [...this.said, ...this.beside];
+    this.promptBox.classList.toggle('on', all.length > 0);
+    if (all.length) this.taps!.show(all); // (else it fades out with its words still on it)
+  }
+
+  /** in camp: the gauges and the little map go away. about: you walk about in it */
+  camped(on: boolean, about = false) { document.body.classList.toggle('camped', on); document.body.classList.toggle('about', on && about); }
   /** on foot: of the gauges only the height and the way still to go */
   walking(on: boolean) { document.body.classList.toggle('walking', on); }
 
@@ -192,7 +213,7 @@ export class Hud {
     const ctx = this.map.getContext('2d')!;
     ctx.clearRect(0, 0, this.map.width, this.map.height);
     ctx.drawImage(this.base, 0, 0);
-    const dpr = this.map.width / 260, rim = 9 * dpr;
+    const dpr = this.map.width / MAP, rim = 9 * dpr;
     // (off the little map's edge, the arrow waits at its rim)
     const inside = (q: [number, number]) => [Math.min(this.map.width - rim, Math.max(rim, q[0])), Math.min(this.map.height - rim, Math.max(rim, q[1]))];
     if (this.marked) { const [mx, my] = inside(this.proj(this.marked.x, this.marked.z)); drawPin(ctx, mx, my, 0.62 * dpr); }

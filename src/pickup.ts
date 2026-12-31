@@ -6,11 +6,12 @@
 // gone from the back, and the tailgate is down.
 import * as THREE from 'three';
 import { clamp } from './noise';
-import { ARM, AXLES, TYRE, buildArm, buildAxle, buildPickup, buildWheel, type PickupMats, type PickupParts } from './pickupmodel';
-import { Ride, type Kind } from './ride';
+import { ARM, AXLES, SHAPE, SPARE, TYRE, buildArm, buildAxle, buildPickup, buildWheel, type PickupMats, type PickupParts } from './pickupmodel';
+import type { Kind } from './ride';
 import { decalTexture, netTexture, sidewallTexture } from './realparts';
 import { dialsTexture, plateTexture, swing } from './shapes';
 import type { Controls, Spec, World } from './vehicle';
+import { Tyred, type Change } from './wheelset';
 
 /** six gears (the first a low one, for the mountains) and a diesel that pulls from low down */
 export const PICKUP: Spec = {
@@ -60,13 +61,16 @@ const PAINTS = [
 /** the speed at the end of its dial (km/h); how far the tailgate comes down (rad) */
 const FULL = 160, DOWN = 1.52;
 
-export class Pickup extends Ride {
+/** six nuts, the rails of its frame a little further in and lower than the jeep's, and the spare under the back. (The jack stands clear of the mud flaps) */
+const CHANGE: Change = { R: TYRE, half: SHAPE.half, nuts: { n: 6, r: 0.055, x: 0.0619, order: [0, 3, 1, 4, 2, 5] }, rail: { x: 0.43, y: 0.385 }, jack: [0.7, 0.62], under: true };
+
+export class Pickup extends Tyred {
+  readonly change = CHANGE;
   private paintMat!: THREE.MeshPhysicalMaterial;
   private faceMat!: THREE.MeshStandardMaterial;
   private stripMat!: THREE.MeshBasicMaterial;
   private parts!: PickupParts;
   private pivots: THREE.Group[] = [];
-  private spins: THREE.Group[] = [];
   private axle!: THREE.Group;
   private arms: THREE.Group[] = [];
   /** the camp is up; how far the tailgate is down, 0..1 */
@@ -113,11 +117,16 @@ export class Pickup extends Ride {
   syncObject() {
     super.syncObject();
     if (!this.parts) return; // (the first time, from the constructor)
-    const p = this.phys, S = PICKUP, y = p.wheels.map((w) => S.mount - clamp(w.len, S.bump * 0.5, S.maxLen));
+    const p = this.phys, S = PICKUP, { jack } = this;
+    this.onJack();
+    const y = p.wheels.map((w, i) => S.mount - clamp(w.len, S.bump * 0.5, S.maxLen) + this.raised(i));
     this.pivots.forEach((pv, i) => {
-      pv.position.y = y[i] - SAG;
+      // (off the ground nothing presses it)
+      const sag = i === jack.wheel ? Math.max(0, SAG - jack.lift) : SAG;
+      pv.position.y = y[i] - sag;
       pv.rotation.y = p.wheels[i].steer;
-      this.spins[i].rotation.x = p.wheels[i].spin;
+      this.wheelSpins[i].rotation.x = p.wheels[i].spin;
+      this.air(i, sag);
     });
     this.axle.position.y = (y[2] + y[3]) / 2;
     this.axle.rotation.z = Math.atan2(y[2] - y[3], 2 * S.wheels[0][0]);
@@ -150,6 +159,9 @@ export class Pickup extends Ride {
     this.tailMat = this.stop.glass(std({ color: 0x5c0b08, roughness: 0.18, emissive: 0xff0600, emissiveIntensity: 0 }));
     this.revMat = std({ color: 0x9a9a9a, roughness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 });
     this.faceMat = std({ map: face, roughness: 0.35, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 }, 0.4);
+    // (the nuts are apart from the disc, though they look the same: they come off)
+    const DISC = () => F.on(std({ color: 0x84878b, roughness: 0.38, metalness: 0.9 }, 1), { dust: 0.12, worn: 0.4, wheel: true });
+    const letters = sidewallTexture('ALL TERRAIN   245/70 R16'), RUBBER = () => F.on(std({ color: 0x262626, map: letters, roughness: 0.9 }, 0.8), { dust: 0.055, worn: 0.2, wheel: true });
     const mats: PickupMats = {
       paint: this.paintMat,
       trim: F.on(std({ color: 0x1b1c1e, roughness: 0.68 }, 1), { dust: 0.055, wave: 0.02, worn: 0.35 }),
@@ -163,7 +175,7 @@ export class Pickup extends Ride {
       decal: F.on(std({ map: decalTexture('4x4', '#b9bcbf', '#17181a'), roughness: 0.45, transparent: true }, 0.8), { dust: 0.06 }),
       rim: F.on(std({ color: 0x33363a, roughness: 0.42, metalness: 0.7 }, 1), { dust: 0.08, worn: 0.3, wheel: true }),
       hub: F.on(std({ color: 0x141517, roughness: 0.6 }, 1), { dust: 0.12, worn: 0.3, wheel: true }),
-      disc: F.on(std({ color: 0x84878b, roughness: 0.38, metalness: 0.9 }, 1), { dust: 0.12, worn: 0.4, wheel: true }),
+      disc: DISC(), nut: DISC(),
       bright: F.on(std({ color: 0x8b8f93, roughness: 0.3, metalness: 0.9 }, 1), { dust: 0.06, worn: 0.25, wheel: true }),
       alloy: F.on(std({ color: 0x8d9094, roughness: 0.4, metalness: 0.75 }, 1), { dust: 0.1, worn: 0.3 }),
       glass: F.on(phy({ color: 0x05080a, roughness: 0.03, opacity: 0.55 }, 1), { clear: true, dust: 0.05 }),
@@ -171,12 +183,13 @@ export class Pickup extends Ride {
       lamp: this.lampMat, tail: this.tailMat, rev: this.revMat, face: this.faceMat,
       amber: std({ color: 0x9a4a08, roughness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.05 }),
       plate: std({ map: plateTexture(['LA 02 B 2758']), roughness: 0.4 }, 0.6),
-      tyre: F.on(std({ color: 0x262626, map: sidewallTexture('ALL TERRAIN   245/70 R16'), roughness: 0.9 }, 0.8), { dust: 0.055, worn: 0.2, wheel: true }),
+      tyre: RUBBER(),
       dash: std({ color: 0x232222, roughness: 0.78 }, 0.35),
       cab: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       load: F.on(std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }, 1), { dust: 0.14, fold: 0.12 }),
     };
     this.parts = buildPickup(this.group, mats);
+    this.shod(mats.tyre, RUBBER(), SHAPE, 0.322, mats.nut);
     PICKUP.wheels.forEach(([x, z], i) => {
       const pivot = new THREE.Group(), spin = new THREE.Group(), side = Math.sign(x);
       pivot.position.set(x, TYRE, z);
@@ -184,7 +197,7 @@ export class Pickup extends Ride {
       pivot.add(spin);
       this.group.add(pivot);
       this.pivots.push(pivot);
-      this.spins.push(spin);
+      this.wheelSpins.push(spin);
       if (i > 1) return;
       // (the right one is the left one turned round; the frame it turns in keeps "up" the same for both)
       const frame = new THREE.Group(), arm = buildArm(mats);
@@ -194,6 +207,11 @@ export class Pickup extends Ride {
       this.group.add(frame);
       this.arms.push(arm);
     });
+    // the spare, a real one: it comes off
+    this.spare.position.set(...SPARE);
+    this.stowed(0, this.spare.quaternion);
+    buildWheel(this.spare, 1, mats);
+    this.group.add(this.spare);
     this.axle = buildAxle(PICKUP.wheels[0][0] - 0.1, mats);
     this.axle.position.z = AXLES[1];
     this.group.add(this.axle);

@@ -40,6 +40,11 @@ const ROAD_BED = 0.14; // how far the ground lies under the road's centreline he
 const SHORE_IN = 8, SHORE_OUT = 16; // metres from the waterline
 const PATCH_COLS = 256;
 
+/** a piece of the land, CHUNK cells square: what is drawn of it (from near, and from further and further off), once it is made;
+ *  its box; and which cells of the grid it is, `fine` those with 2 m ground */
+interface Piece { mesh: THREE.Mesh; geos: THREE.BufferGeometry[]; box: THREE.Box3; ci: number; cj: number; w: number; d: number; fine: number[] }
+const VIEW = new THREE.Frustum(), PV = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), TALL = new THREE.Box3(), LOW = new THREE.Vector3(), HIGH = new THREE.Vector3();
+
 const C = (hex: number) => new THREE.Color(hex);
 const PAL = {
   // (the mountains' own colours, place by place, are in country.ts)
@@ -388,7 +393,7 @@ export class Terrain implements Surface {
     this.wash();
     const normals = this.computeNormals();
     const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
-    this.buildChunks(normals, colors);
+    this.cutUp(normals, colors);
     this.buildFar(noise, noise2);
     this.makeTextures(colors, normals);
   }
@@ -902,19 +907,11 @@ export class Terrain implements Surface {
     }
   }
 
-  readonly chunks: { mesh: THREE.Mesh; geos: THREE.BufferGeometry[]; box: THREE.Box3 }[] = [];
+  readonly chunks: Piece[] = [];
 
   /** Pick each piece's triangles by how far off it is. */
   detail(eye: THREE.Vector3) {
-    for (const c of this.chunks) {
-      const d = c.box.distanceToPoint(eye);
-      let k = 0;
-      while (k < LODS.length && d > LODS[k].from) k++;
-      if (c.mesh.geometry === c.geos[k]) continue;
-      c.mesh.geometry = c.geos[k];
-      c.mesh.material = k ? this.gridMaterial : this.material;
-      c.mesh.receiveShadow = k === 0; // (the shadow map reaches 55 m)
-    }
+    for (const c of this.chunks) this.level(c, eye);
     // past the map's edge: stones underfoot and the jeep's shadow on the piece it is on (the stones stop at 260 m).
     // One piece wears it for the first frames whatever happens, so the shader is ready before it is needed.
     const warm = this.frames < 3 ? this.frames++ : -1;
@@ -924,6 +921,66 @@ export class Terrain implements Surface {
       m.material = close ? this.roamMaterial : this.farMaterial;
       m.receiveShadow = close;
     });
+  }
+
+  private level(c: Piece, eye: THREE.Vector3) {
+    if (!c.geos.length) return;
+    const d = c.box.distanceToPoint(eye);
+    let k = 0;
+    while (k < LODS.length && d > LODS[k].from) k++;
+    c.mesh.frustumCulled = true; // (see `first`)
+    if (c.mesh.geometry === c.geos[k]) return;
+    c.mesh.geometry = c.geos[k];
+    c.mesh.material = k ? this.gridMaterial : this.material;
+    c.mesh.receiveShadow = k === 0; // (the shadow map reaches 55 m)
+  }
+
+  /** what the pieces still to be made are made from: the ground's slopes and colours, and its cover as it was when they were
+   *  worked out (a field makes way for a house later on). null once they are all there. */
+  private raw: { normals: Float32Array; colors: Float32Array; cover: Uint8Array } | null = null;
+  /** the piece that is being made, a little each frame */
+  private making: { c: Piece; work: Generator<void> } | null = null;
+
+  /**
+   * Make the pieces of land that aren't there yet: most of them can't be seen from where you set off, and nobody should
+   * have to wait for those. What is in the camera's view is made at once; of the others a little each frame, for `ms` at
+   * the most: first what no hill hides (hidden.ts), the nearest first.
+   */
+  fill(camera: THREE.PerspectiveCamera, ms: number) {
+    if (!this.raw) return;
+    const eye = camera.position;
+    // (the camera's own matrix is still the last picture's)
+    VIEW.setFromProjectionMatrix(PV.compose(eye, camera.quaternion, ONE).invert().premultiply(camera.projectionMatrix));
+    // as wide as the view, but however high or low: the lake's mirror looks the same way, from under the ground
+    const inView = ({ box }: Piece) => VIEW.intersectsBox(TALL.set(LOW.set(box.min.x, -1e4, box.min.z), HIGH.set(box.max.x, 1e4, box.max.z)));
+    for (const c of this.chunks) if (!c.geos.length && c.mesh.visible && inView(c)) this.finish(c, eye);
+    const until = performance.now() + ms;
+    do {
+      if (!this.making) {
+        let next: Piece | null = null, best = Infinity;
+        for (const c of this.chunks) {
+          if (c.geos.length) continue;
+          const far = c.box.distanceToPoint(eye) + (c.mesh.visible ? 0 : 1e5);
+          if (far < best) { best = far; next = c; }
+        }
+        if (!next) { this.raw = null; return; }
+        this.making = { c: next, work: this.make(next) };
+      }
+      if (this.making.work.next().done) { this.level(this.making.c, eye); this.making = null; }
+    } while (performance.now() < until);
+  }
+  private finish(c: Piece, eye: THREE.Vector3) {
+    const work = this.making?.c === c ? this.making.work : this.make(c);
+    if (this.making?.c === c) this.making = null;
+    while (!work.next().done);
+    this.level(c, eye);
+  }
+  /** The piece of land at a place, there before the first picture and drawn wherever the camera looks, until it has: so that
+   *  the ground's shaders are ready before they are needed. */
+  first(at: THREE.Vector3) {
+    const c = this.chunks.reduce((a, b) => (b.box.distanceToPoint(at) < a.box.distanceToPoint(at) ? b : a));
+    if (!c.geos.length) this.finish(c, at);
+    c.mesh.frustumCulled = false;
   }
 
   /**
@@ -1005,105 +1062,129 @@ export class Terrain implements Surface {
     return new Uint32Array(out);
   }
 
-  private buildChunks(N: Float32Array, Cc: Float32Array) {
-    const { nx, nz, patchOf } = this;
-    const nr = makeNearest();
+  /** Cut the land into pieces. Here only where each one lies, and how high it reaches; what is drawn of it is made when it is
+   *  wanted (`fill`). */
+  private cutUp(normals: Float32Array, colors: Float32Array) {
+    const { nx, nz, patchOf, patchH, heights: H } = this;
+    this.raw = { normals, colors, cover: this.cover.slice() };
     for (let cj = 0; cj < nz - 1; cj += CHUNK) {
       for (let ci = 0; ci < nx - 1; ci += CHUNK) {
-        const w = Math.min(CHUNK, nx - 1 - ci) + 1;
-        const d = Math.min(CHUNK, nz - 1 - cj) + 1;
+        const w = Math.min(CHUNK, nx - 1 - ci) + 1, d = Math.min(CHUNK, nz - 1 - cj) + 1;
         const fine: number[] = [];
-        for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
-          const k = (cj + j) * nx + ci + i;
-          if (patchOf[k] >= 0) fine.push(k);
+        let low = Infinity, high = -Infinity;
+        for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
+          const k = (cj + j) * nx + ci + i, h = H[k];
+          if (h < low) low = h;
+          if (h > high) high = h;
+          if (j < d - 1 && i < w - 1 && patchOf[k] >= 0) fine.push(k);
         }
-        const nv = w * d + fine.length * SV * SV;
-        const pos = new Float32Array(nv * 3);
-        const nor = new Float32Array(nv * 3);
-        const col = new Float32Array(nv * 3);
-        // how much of it is field, and the slow noises the ground's shader needs (rock.ts), which the corners can tell
-        const cv = new Float32Array(nv * 4);
-        const slow = (l: number, x: number, z: number) => cv.set(this.slow(x, z), l * 4 + 1);
-        for (let j = 0; j < d; j++) {
-          for (let i = 0; i < w; i++) {
-            const g = (cj + j) * nx + ci + i;
-            const l = j * w + i;
-            pos[l * 3] = this.x0 + (ci + i) * CELL;
-            pos[l * 3 + 1] = this.heights[g];
-            pos[l * 3 + 2] = this.z0 + (cj + j) * CELL;
-            for (let c = 0; c < 3; c++) { nor[l * 3 + c] = N[g * 3 + c]; col[l * 3 + c] = Cc[g * 3 + c]; }
-            cv[l * 4] = this.cover[g * 4] / 255;
-            slow(l, pos[l * 3], pos[l * 3 + 2]);
-          }
+        for (const k of fine) for (let n = patchOf[k] * SV * SV, end = n + SV * SV; n < end; n++) {
+          const h = patchH[n];
+          if (h < low) low = h;
+          if (h > high) high = h;
         }
-        const idx = new Uint32Array(((w - 1) * (d - 1) - fine.length + fine.length * SUB * SUB) * 6);
-        let p = 0;
-        const quad = (a: number, row: number) => {
-          // must match heightAt's split: (a,b,d) and (b,c,d)
-          const bq = a + row, cq = a + row + 1, dq = a + 1;
-          idx[p++] = a; idx[p++] = bq; idx[p++] = dq;
-          idx[p++] = bq; idx[p++] = cq; idx[p++] = dq;
-        };
-        for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
-          if (patchOf[(cj + j) * nx + ci + i] < 0) quad(j * w + i, w);
-        }
-        // the 2 m ground along the road
-        let l = w * d;
-        for (const k of fine) {
-          const i = k % nx, j = (k / nx) | 0, h0 = patchOf[k] * SV * SV, l0 = l;
-          for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++, l++) {
-            const fu = u / SUB, fv = v / SUB;
-            const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
-            pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
-            // its own slope near the road, turning into the coarse grid's where they join
-            let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z));
-            for (const c of this.cuttings) near = Math.max(near, c.fine(x, z));
-            for (const c of this.crowns) near = Math.max(near, c.own(x, z));
-            near = Math.max(near, this.L.ford.own(x, z));
-            const e = CELL / SUB;
-            let ax = 0, ay = 1, az = 0;
-            if (near > 0) {
-              ax = this.heightAt(x - e, z) - this.heightAt(x + e, z); ay = 2 * e; az = this.heightAt(x, z - e) - this.heightAt(x, z + e);
-              const m = Math.hypot(ax, ay, az);
-              ax /= m; ay /= m; az /= m;
-            }
-            nor[l * 3] = lerp(this.triMix(N, 3, 0, i, j, fu, fv), ax, near);
-            nor[l * 3 + 1] = lerp(this.triMix(N, 3, 1, i, j, fu, fv), ay, near);
-            nor[l * 3 + 2] = lerp(this.triMix(N, 3, 2, i, j, fu, fv), az, near);
-            for (let c = 0; c < 3; c++) col[l * 3 + c] = this.triMix(Cc, 3, c, i, j, fu, fv);
-            cv[l * 4] = this.triMix(this.cover, 4, 0, i, j, fu, fv) / 255;
-            slow(l, x, z);
-          }
-          for (let v = 0; v < SUB; v++) for (let u = 0; u < SUB; u++) quad(l0 + v * SV + u, SV);
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        geo.setAttribute('cover', new THREE.BufferAttribute(cv, 4));
-        geo.setIndex(new THREE.BufferAttribute(idx, 1));
-        geo.computeBoundingSphere();
-        geo.computeBoundingBox();
-        // the same ground with fewer triangles, for further off
-        const patches = fine.map((k, n) => ({ i: (k % nx) - ci, j: ((k / nx) | 0) - cj, l: w * d + n * SV * SV }));
-        const geos = [geo, ...LODS.map((q) => {
-          const g = new THREE.BufferGeometry();
-          for (const n of ['position', 'normal', 'cover']) g.setAttribute(n, geo.getAttribute(n));
-          g.setIndex(new THREE.BufferAttribute(this.coarser(w, d, pos, cv, (i, j) => patchOf[(cj + j) * nx + ci + i] >= 0, patches, q), 1));
-          g.boundingSphere = geo.boundingSphere;
-          g.boundingBox = geo.boundingBox;
-          return g;
-        })];
-        const mesh = new THREE.Mesh(geo, this.material);
+        const x = (i: number) => Math.fround(this.x0 + i * CELL), z = (j: number) => Math.fround(this.z0 + j * CELL);
+        const box = new THREE.Box3(new THREE.Vector3(x(ci), low, z(cj)), new THREE.Vector3(x(ci + w - 1), high, z(cj + d - 1)));
+        const mesh = new THREE.Mesh(undefined, this.material);
         // the ground is the dearest thing to shade: drawn after the jeep, the houses, the trees and the road, so that
         // none of it is worked out under them (then the far ranges, then the sky)
         mesh.renderOrder = 5;
-        this.chunks.push({ mesh, geos, box: geo.boundingBox! });
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
-        this.group.add(mesh);
+        this.chunks.push({ mesh, geos: [], box, ci, cj, w, d, fine });
       }
     }
+  }
+
+  /** What is drawn of a piece of land. It takes some milliseconds: a step of it well under one, so that it can go on between the
+   *  pictures. */
+  private *make(c: Piece): Generator<void> {
+    const { nx, patchOf } = this, { ci, cj, w, d, fine } = c, { normals: N, colors: Cc, cover } = this.raw!;
+    const nr = makeNearest();
+    const nv = w * d + fine.length * SV * SV;
+    const pos = new Float32Array(nv * 3);
+    const nor = new Float32Array(nv * 3);
+    const col = new Float32Array(nv * 3);
+    // how much of it is field, and the slow noises the ground's shader needs (rock.ts), which the corners can tell
+    const cv = new Float32Array(nv * 4);
+    const slow = (l: number, x: number, z: number) => cv.set(this.slow(x, z), l * 4 + 1);
+    for (let j = 0; j < d; j++) {
+      for (let i = 0; i < w; i++) {
+        const g = (cj + j) * nx + ci + i;
+        const l = j * w + i;
+        pos[l * 3] = this.x0 + (ci + i) * CELL;
+        pos[l * 3 + 1] = this.heights[g];
+        pos[l * 3 + 2] = this.z0 + (cj + j) * CELL;
+        for (let c = 0; c < 3; c++) { nor[l * 3 + c] = N[g * 3 + c]; col[l * 3 + c] = Cc[g * 3 + c]; }
+        cv[l * 4] = cover[g * 4] / 255;
+        slow(l, pos[l * 3], pos[l * 3 + 2]);
+      }
+      if (j % 8 === 7) yield;
+    }
+    const idx = new Uint32Array(((w - 1) * (d - 1) - fine.length + fine.length * SUB * SUB) * 6);
+    let p = 0;
+    const quad = (a: number, row: number) => {
+      // must match heightAt's split: (a,b,d) and (b,c,d)
+      const bq = a + row, cq = a + row + 1, dq = a + 1;
+      idx[p++] = a; idx[p++] = bq; idx[p++] = dq;
+      idx[p++] = bq; idx[p++] = cq; idx[p++] = dq;
+    };
+    for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
+      if (patchOf[(cj + j) * nx + ci + i] < 0) quad(j * w + i, w);
+    }
+    // the 2 m ground along the road
+    let l = w * d;
+    for (const k of fine) {
+      const i = k % nx, j = (k / nx) | 0, h0 = patchOf[k] * SV * SV, l0 = l;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++, l++) {
+        const fu = u / SUB, fv = v / SUB;
+        const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
+        pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
+        // its own slope near the road, turning into the coarse grid's where they join
+        let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z));
+        for (const c of this.cuttings) near = Math.max(near, c.fine(x, z));
+        for (const c of this.crowns) near = Math.max(near, c.own(x, z));
+        near = Math.max(near, this.L.ford.own(x, z));
+        const e = CELL / SUB;
+        let ax = 0, ay = 1, az = 0;
+        if (near > 0) {
+          ax = this.heightAt(x - e, z) - this.heightAt(x + e, z); ay = 2 * e; az = this.heightAt(x, z - e) - this.heightAt(x, z + e);
+          const m = Math.hypot(ax, ay, az);
+          ax /= m; ay /= m; az /= m;
+        }
+        nor[l * 3] = lerp(this.triMix(N, 3, 0, i, j, fu, fv), ax, near);
+        nor[l * 3 + 1] = lerp(this.triMix(N, 3, 1, i, j, fu, fv), ay, near);
+        nor[l * 3 + 2] = lerp(this.triMix(N, 3, 2, i, j, fu, fv), az, near);
+        for (let c = 0; c < 3; c++) col[l * 3 + c] = this.triMix(Cc, 3, c, i, j, fu, fv);
+        cv[l * 4] = this.triMix(cover, 4, 0, i, j, fu, fv) / 255;
+        slow(l, x, z);
+      }
+      for (let v = 0; v < SUB; v++) for (let u = 0; u < SUB; u++) quad(l0 + v * SV + u, SV);
+      if ((l - w * d) % (4 * SV * SV) === 0) yield;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('cover', new THREE.BufferAttribute(cv, 4));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeBoundingSphere();
+    geo.boundingBox = c.box;
+    // the same ground with fewer triangles, for further off
+    const patches = fine.map((k, n) => ({ i: (k % nx) - ci, j: ((k / nx) | 0) - cj, l: w * d + n * SV * SV }));
+    const geos = [geo];
+    for (const q of LODS) {
+      yield;
+      const g = new THREE.BufferGeometry();
+      for (const n of ['position', 'normal', 'cover']) g.setAttribute(n, geo.getAttribute(n));
+      g.setIndex(new THREE.BufferAttribute(this.coarser(w, d, pos, cv, (i, j) => patchOf[(cj + j) * nx + ci + i] >= 0, patches, q), 1));
+      g.boundingSphere = geo.boundingSphere;
+      g.boundingBox = geo.boundingBox;
+      geos.push(g);
+    }
+    c.geos = geos;
+    c.mesh.geometry = geo;
+    this.group.add(c.mesh);
   }
 
   /** Height of the rendered surface (same triangle split as the mesh). */
