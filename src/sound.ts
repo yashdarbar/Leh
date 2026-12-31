@@ -83,6 +83,8 @@ export class Sound {
     const { p } = this;
     p[SIG.bang] = ((Math.floor(p[SIG.bang] / TAPS) + 1) % 1000) * TAPS + kind; p[SIG.bangLoud] = loud; p[SIG.bangPan] = pan;
   }
+  /** the camp fire (camp.ts): where it is, and how loud (0..1) */
+  hearth = { at: new THREE.Vector3(), loud: 0 };
   /** a knock of the tools (TAP) */
   tap(kind: number) { this.tool = ((Math.floor(this.tool / TAPS) + 1) % 1000) * TAPS + kind; }
 
@@ -120,6 +122,12 @@ export class Sound {
       p[SIG.height] = smoothstep(altitude, 3300, 5400);
       p[SIG.cab] = cab ? 1 : 0; p[SIG.behind] = 0.5 - (0.5 * d.dot(V.fwd)) / far; p[SIG.pan] = clamp(side, -1, 1); p[SIG.near] = clamp((8 / far) ** 0.7, 0.3, 1.25);
       p[SIG.horn] = this.horn ? 1 : 0; p[SIG.handbrake] = ctl.handbrake && V.v.length() < 0.5 ? 1 : 0; p[SIG.engine] = this.engine ? 1 : 0;
+      const h = this.hearth;
+      p[SIG.hearth] = 0;
+      if (h.loud > 0) {
+        const f = _d.subVectors(camera.position, h.at), away = Math.max(f.length(), 1);
+        p[SIG.hearth] = h.loud * Math.min(1, (2 / away) ** 1.3); p[SIG.hearthPan] = clamp(-f.dot(_r.setFromMatrixColumn(camera.matrixWorld, 0)) / away, -1, 1);
+      }
       p[SIG.flat] = flat; p[SIG.leak] = this.leak; p[SIG.tool] = this.tool; p[SIG.gust] = gustAt(camera.position.x, camera.position.z); p[SIG.motor] = jeep.kind.motor ?? 0;
       this.node.port.postMessage(p);
     }

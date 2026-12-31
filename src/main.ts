@@ -214,7 +214,7 @@ async function init() {
   // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
   // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
   const garage: Garage = new Garage({
-    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : walker.on ? 'Get back in first' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : jeep.words.first && jeep.down ? byTouch(jeep.words.first) : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
+    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : walker.on ? 'Get back in first' : jeep.words.first && jeep.down ? byTouch(jeep.words.first) : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
       : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? worded('Stop first, then press J', 'Stop first') : null),
     take: (ride) => take(ride),
     say: (text) => hud.message(text),
@@ -296,7 +296,7 @@ async function init() {
   /** what stands in a field higher than your eyes when you sit in it */
   const crop = (x: number, z: number) => T.inField(x, z) && ![CUT, EARTH].includes(T.plotAt(x, z).kind);
   /** on foot (walker.ts): X gets you out and back in, C sits you down */
-  const walker = new Walker({ colliders, scatter: props.scatter, crop, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind), thumb: PHONE ? () => touch! : undefined });
+  const walker = new Walker({ colliders, scatter: props.scatter, crop, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind), things: (x, z, r, fn) => camp.push(x, z, r, fn), thumb: PHONE ? () => touch! : undefined });
   /** where you are, in it or on foot */
   const me = () => (walker.on ? walker.pos : jeep.pos);
   /** in again, or on */
@@ -308,7 +308,18 @@ async function init() {
     hud.walking(false);
     post.upscale.cut();
   };
+  /** the mouse, on foot, turns your head; but not while you look at the camp from outside */
+  const turnHead = (right: number, down: number) => { if (!camp.on || camp.about) walker.look(right, down); };
+  /** the keys to walk with: in camp they get you on your feet in it */
+  const WALKS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  const getUp = () => {
+    if (!camp.rise(walker)) return;
+    chase.look = turnHead;
+    hud.walking(true);
+    post.upscale.cut();
+  };
   const getOut = () => {
+    if (camp.about && !camp.holds(walker.pos)) return hud.message(worded('Walk back to the camp to pack up. R shows it to you', 'Walk back to the camp to pack up'));
     if (camp.on) return camp.pack();
     if (walker.on) {
       if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or ${worded('press R', 'tap the wheel button')} to be ${jeep.kind.open ? 'back on it' : 'there'}`);
@@ -320,7 +331,7 @@ async function init() {
       : jeep.down ? byTouch(jeep.words.first ?? 'Turn it back up first: press R') : jeep.speed > 0.6 ? worded('Stop first, then press X', 'Stop first') : null;
     if (no) return hud.message(no);
     if (!walker.leave(jeep, camera)) return hud.message('There is no room to get out here');
-    chase.look = (right, down) => { if (!camp.on) walker.look(right, down); };
+    chase.look = turnHead;
     walked = true;
     hud.message(worded(`W A S D to walk, Shift to run, C to sit, F for the tent. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, `Left thumb walks, right thumb looks. The wheel button takes you back`), 5);
     hud.walking(true);
@@ -344,10 +355,17 @@ async function init() {
     keys.add(e.code);
     if (e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey && started && !trip.arrived) getOut();
     if (e.code === 'KeyF' && !e.repeat && started && !trip.arrived) {
-      const got = walker.on && !camp.on ? props.party.open(walker.pos) : null;
+      const got = walker.on && (!camp.on || camp.about) ? props.party.open(walker.pos) : null;
       if (got) { hud.message(got, 6); sound.tap(TAP.soft); }
       else if (walker.on) camp.press(walker);
       else if (camp.on || !flat.press()) { const d = camera.getWorldDirection(new THREE.Vector3()); camp.press(null, Math.atan2(d.x, d.z)); }
+    }
+    if (camp.on && started && !trip.arrived) {
+      if (WALKS.has(e.code) && !camp.about && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) getUp();
+      else if (camp.about && (e.code === 'KeyR' || e.code === 'KeyC')) {
+        if (!e.repeat && !e.ctrlKey && !e.metaKey) { if (e.code === 'KeyC') walker.sit(); else camp.outside(); }
+        return;
+      }
     }
     // (by day the time goes on in camp too, and so do its keys)
     if ((camp.on || flat.on) && STILL.has(e.code) && !(camp.state === 'day' && (e.code === 'KeyN' || e.code === 'KeyT'))) {
@@ -425,12 +443,15 @@ async function init() {
   addEventListener('resize', () => { redraw = 12; });
   const trip = new Trip(L, peaks, hud, chase, day, (note) => book.trip(note));
   hud.drawMap(peaks);
-  const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud);
+  const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud, PHONE);
   scene.add(camp.group);
   // New Year at the party on top of the mountain above Spangmik
   const midnight = new Midnight(L, T, low, day, hud);
   scene.add(midnight.fireworks.group);
   camp.midnight = midnight;
+  camp.drive = () => { if (walker.on) getIn(); };
+  camp.thud = () => sound.tap(TAP.soft);
+  sound.hearth.at = camp.fire.at;
   // flat tyres (flat.ts); ?flat=1..4 cuts that one as soon as you are on your way, to try it
   const flat = new Flat(world, colliders, props.scatter, jeep, day, hud, sound);
   scene.add(flat.work);
@@ -628,7 +649,7 @@ async function init() {
   const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, halls.inside ? 0 : k); }; // (in the halls there are lamps)
 
   /** the first few keys are on the screen, until you have driven for a moment (s) */
-  let learning = false, driven = 0, rested = 0;
+  let learning = false, driven = 0, rested = 0, pushed = false;
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false, lying = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
@@ -711,13 +732,20 @@ async function init() {
     if (weather.grey < 0.05) saidGrey = false;
     else if (weather.grey > 0.6 && started && !saidGrey && hud.quiet) { saidGrey = true; hud.message('A grey, windy day. There may be snow on the passes', 5); }
     reflect(dt);
-    if (walker.on) walker.update(dt, jeep, camp.on);
+    // (a thumb pushes the pad anew: as a walking key)
+    const push = !!touch && !!(touch.ahead || touch.left);
+    if (push && !pushed && camp.on && !camp.about && started && !trip.arrived) getUp();
+    pushed = push;
+    if (walker.on) walker.update(dt, jeep, camp.on && !camp.about);
     halls.update(dt, me(), walker.on);
     shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * camp.headlamps * flat.headlamps);
     const open = started && !trip.arrived && !walker.on;
     midnight.update(dt, t, me(), camp.on);
     camp.indoors = walker.on && !!halls.inside;
-    camp.update(dt, started && !trip.arrived && (walker.on || !flat.busy), t, walker.on ? walker : null);
+    const gift = walker.on && !fell && props.party.reach(walker.pos);
+    camp.gift = gift;
+    camp.update(dt, started && !trip.arrived && (walker.on || !flat.busy), t, walker.on ? walker : null, keys.has('KeyF'));
+    sound.hearth.loud = camp.crackle;
     if (cutFirst >= 0 && cutFirst < 4 && jeep.speed > 5) { flat.cut(cutFirst); cutFirst = -1; }
     flat.update(dt, open && !camp.on, keys.has('KeyF'));
     if (flat.on !== changing) { // (from the wheel to your own eyes, and back)
@@ -732,8 +760,8 @@ async function init() {
     lying = fell;
     if (walker.on) {
       walker.see(camera);
-      if (camp.afoot) chase.fromEyes(dt, camp.centre, groundAt);
-      const gift = !fell && props.party.reach(walker.pos), tent = camp.offer;
+      if (camp.gliding) chase.fromEyes(dt, camp.centre, groundAt);
+      const tent = camp.offer;
       if (!camp.on && !fell) { // (they have their own lines)
         const lines: [string, string][] = gift ? [['Open the gift', 'F']] : [];
         // (sitting down you came to look, not to read)
@@ -756,7 +784,7 @@ async function init() {
     }
     if (learning && ((driven += jeep.speed > 3 ? dt : 0) > 3 || walker.on)) hud.first((learning = false));
     if (touch) {
-      touch.show(open && !camp.on && !flat.on ? 'drive' : walker.on && !camp.on ? 'foot' : '', jeep.down, jeep.speed, walker.on && walker.sits);
+      touch.show(open && !camp.on && !flat.on ? 'drive' : walker.on && !camp.on || camp.on && camp.state !== 'sleep' ? 'foot' : '', jeep.down, jeep.speed, walker.on && walker.sits);
       // (what a phone has a button for whenever it can be done: getting out once you stand still, and a photo at a viewpoint)
       const free = started && !trip.arrived && !learning && !camp.on && !flat.on && !fell, still = open && jeep.speed < (rested > 0.6 ? 0.6 : 0.3) && !jeep.down && jeep.phys.afloat < 0.1;
       rested = free && still ? rested + dt : 0;
@@ -806,6 +834,7 @@ async function init() {
     T.fill(camera, jump.dark ? 60 : started ? 2 : 8); // (on the start screen there is time for more, and while the screen is dark)
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
+    camp.fire.sees(camera, post.height);
     midnight.fireworks.update(t, camera, post.height);
     cover.update(t, camera);
     stops.update(camera.position);

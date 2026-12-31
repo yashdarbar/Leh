@@ -53,6 +53,8 @@ interface Host {
   say: (text: string) => void;
   /** a footstep (jeepsound.ts, TAP) */
   tap: (kind: number) => void;
+  /** what stands in the way for a while only (the camp: camp.ts), for somebody r round. As `out` tells it */
+  things?: (x: number, z: number, r: number, fn: (nx: number, nz: number, pen: number) => void) => void;
   /** a phone's: where the thumb pushes, ahead and to the left (together no more than 1: how fast), and whether you run */
   thumb?: () => { ahead: number; left: number; run: boolean };
 }
@@ -128,17 +130,33 @@ export class Walker {
     const { whole: { mid: [mx, , mz], half: [hx, , hz] }, eye } = jeep.kind, side = Math.sign(eye.at[0]) || 1, gap = ROUND + 0.2, p = this.pos;
     const s = Math.sin(jeep.yaw), c = Math.cos(jeep.yaw), was = _p.copy(p);
     for (const [lx, lz] of [[side, eye.at[2]], [-side, eye.at[2]], [side, mz - hz * 0.7], [-side, mz - hz * 0.7]].map(([k, z]) => [mx + k * (hx + gap), z]).concat([[mx, mz - hz - gap], [mx, mz + hz + gap]])) {
-      const x = jeep.pos.x + lx * c + lz * s, z = jeep.pos.z - lx * s + lz * c, g = this.h.ground(x, z, jeep.pos.y + 0.5, this.g);
-      p.set(x, Math.max(g.h, this.h.colliders.walls.floor(x, z, jeep.pos.y)), z);
-      if (Math.abs(p.y - jeep.pos.y) > 1.3 || g.water > DEEP * 0.8 || this.deepest(jeep, x, z) > 0.001) continue;
-      this.vx = this.vz = this.fall = this.speed = 0;
-      this.gait.rest();
-      this.stand();
-      this.water = g.water;
-      return true;
+      if (this.to(jeep, jeep.pos.x + lx * c + lz * s, jeep.pos.z - lx * s + lz * c, jeep.pos.y)) return true;
     }
     p.copy(was);
     return false;
+  }
+
+  /** on your feet there, about as high up as y, if nothing is in the way. (Where you are is lost, if it is not free) */
+  private to(jeep: Ride, x: number, z: number, y: number) {
+    const g = this.h.ground(x, z, y + 0.5, this.g), p = this.pos;
+    p.set(x, Math.max(g.h, this.h.colliders.walls.floor(x, z, y)), z);
+    if (Math.abs(p.y - y) > 1.3 || g.water > DEEP * 0.8 || this.deepest(jeep, x, z) > 0.001) return false;
+    this.vx = this.vz = this.fall = this.speed = 0;
+    this.gait.rest();
+    this.stand();
+    this.water = g.water;
+    return true;
+  }
+
+  /** out of it for the camp: to the first of these spots that is free, else beside what you drive, and you look at that point.
+   *  False if there is no room at all */
+  rise(jeep: Ride, spots: readonly THREE.Vector3[], at: THREE.Vector3) {
+    if (!spots.some((q) => this.to(jeep, q.x, q.z, q.y)) && !this.beside(jeep)) return false;
+    const dx = at.x - this.pos.x, dz = at.z - this.pos.z;
+    this.yaw = Math.atan2(dx, dz);
+    this.pitch = clamp(Math.atan2(at.y - this.pos.y - EYE, Math.hypot(dx, dz)), -0.6, 0.3);
+    this.on = true;
+    return true;
   }
 
   /** the mouse (rad: to the right, and down) */
@@ -162,6 +180,7 @@ export class Walker {
     colliders.query(x, z, ROUND, (c, nx, nz, pen) => { if (!c.wheels && meets(c, y)) hit(nx, nz, pen); });
     colliders.walls.push(x, z, ROUND, y, TALL, hit);
     this.vehicle(jeep, x, z, ROUND, hit);
+    this.h.things?.(x, z, ROUND, hit);
     return a.pen;
   }
 
@@ -250,7 +269,7 @@ export class Walker {
   }
 
   // --- walking ----------------------------------------------------------------------------------------------
-  /** once a frame while you are out. camp: the tent stands, and you with it */
+  /** once a frame while you are out. camp: you look at the camp from outside, and stand still */
   update(dt: number, jeep: Ride, camp = false) {
     if (dt <= 0) return;
     if (camp) {

@@ -46,8 +46,10 @@ export const SIG = {
   /** the fireworks at midnight: a number that changes with every noise of theirs (what is left of it after TAPS says which:
    *  bangs.ts, BANG), how loud it still is where you are (1: a hundred metres off), and from which side it comes */
   bang: 32, bangLoud: 33, bangPan: 34,
+  /** the camp fire: how loud it is where you are, 0..1, and from which side */
+  hearth: 35, hearthPan: 36,
 } as const;
-export const SIGNALS = 35;
+export const SIGNALS = 37;
 /** the sounds of changing a wheel; and a step on foot, on gravel, on stone or in water */
 export const TAP = { nut: 1, jack: 2, wheel: 3, iron: 4, down: 5, step: 6, stone: 7, wade: 8, soft: 9, snow: 10, mud: 11 } as const;
 export const TAPS = 16;
@@ -299,6 +301,7 @@ export class JeepSound {
   private lastGear = 1; private lastHand = 0; private ratchet = 0; private ratchetT = 0; private clunkIn = 0;
   private hornA = 0; private h1 = 0; private h2 = 0;
   private lastBang = 0; private bangs: Bangs;
+  private lickLp = 0; private lickLp2 = 0; private lick = 0; private lickTo = 0; private snapEnv = 0; private snapK = 0; private snapNext = 0; private snaps: Ring[];
   private lastTool = 0; private flapPh = 0; private flapEnv = 0; private flapLp = 0; private airLp = 0; private airLp2 = 0; private airWob = 0; private creak = 0; private creakPh = 0;
   private quiet = 1; private since = 0;
   private footT = 9; private footA = 0; private stone = false; /** 1 in snow, 2 in mud */ private wetFoot = 0; private sole: Band;
@@ -324,6 +327,7 @@ export class JeepSound {
     const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
     for (const k of Object.keys(SIG) as (keyof typeof SIG)[]) this.follow[SIG[k]] = 1 - Math.exp(-N / sr / (T[k] ?? 0.06));
     this.bangs = new Bangs(sr);
+    this.snaps = [ring(1150, 0.006, 0.8), ring(2300, 0.003, 0.7), ring(3900, 0.0016, 0.6)];
     this.crash = new Crash(sr);
     this.sole = band(1900, 0.6);
     this.pipe = new Float32Array(Math.ceil(sr * 0.02)); this.yard = new Float32Array(Math.ceil(sr * 0.05)); this.hills = new Float32Array(Math.ceil(sr * 1.1));
@@ -401,6 +405,30 @@ export class JeepSound {
     this.wasDepth = w[SIG.depth];
   }
 
+  /** the camp fire: the flames flutter, low and soft, and the wood cracks, never twice the same: mostly small ticks, now and then a snap */
+  private hearth(n: number) {
+    const { s, sr, wl, wr } = this, loud = s[SIG.hearth], pan = s[SIG.hearthPan];
+    if (loud < 0.002) return;
+    const pl = Math.min(1, 1 - pan * 0.7), pr = Math.min(1, 1 + pan * 0.7), a = 1 - Math.exp((-TAU * 260) / sr), b = 1 - Math.exp((-TAU * 45) / sr);
+    if (Math.abs(this.lick - this.lickTo) < 0.06) this.lickTo = 0.35 + 0.65 * this.r01();
+    this.lick += (this.lickTo - this.lick) * (1 - Math.exp((-n / sr) * 11));
+    for (let i = 0; i < n; i++) {
+      if (--this.snapNext <= 0) {
+        const r = this.r01();
+        this.snapEnv = 0.03 + 0.11 * this.r01() + (r > 0.92 ? 0.16 * this.r01() : 0);
+        this.snapK = Math.exp(-1 / ((0.0004 + 0.0016 * this.r01()) * sr));
+        // (they come in little runs)
+        this.snapNext = Math.ceil(sr * (this.r01() < 0.45 ? 0.012 + 0.07 * this.r01() : 0.12 + 0.75 * this.r01() * this.r01()) / (0.45 + 0.55 * loud));
+      }
+      const w = this.rnd();
+      this.lickLp += (w - this.lickLp) * a; this.lickLp2 += (this.lickLp - this.lickLp2) * b;
+      const c = w * this.snapEnv;
+      this.snapEnv *= this.snapK;
+      const y = loud * ((this.lickLp - this.lickLp2) * 0.34 * this.lick + 0.55 * (c * 0.5 + this.snaps[0].tick(c) + this.snaps[1].tick(c) + this.snaps[2].tick(c)));
+      wl[i] += y * pl; wr[i] += y * pr;
+    }
+  }
+
   private thump(a: number, f: number) { if (a > this.thumpA) { this.thumpA = a; this.thumpPh = 0; this.thumpF = f; } }
 
   render(L: Float32Array, R: Float32Array) {
@@ -436,6 +464,7 @@ export class JeepSound {
     this.feet(n);
     // (the fireworks are out there and not where the jeep stands: they come the way the wind does, and the mountains answer)
     this.bangs.run(n, this.wl, this.wr, this.far);
+    this.hearth(n);
     this.smash(n);
     this.horn(n);
     this.mix(L, R, o, n);

@@ -18,6 +18,8 @@ interface Ring { tile: number; all: Float32Array; geo: THREE.InstancedBufferGeom
 const CELL = 8;
 /** where the tent stands nothing grows through it (camp.ts): the middle, and how far round (less than nothing: no tent) */
 export const uBare = { value: new THREE.Vector3(0, 0, -1) };
+/** the same for the fire beside it (campfire.ts) */
+export const uHearth = { value: new THREE.Vector3(0, 0, -1) };
 
 interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, number]; roots: number; blades: number; levels: number; wide: number }
 
@@ -34,6 +36,7 @@ uniform float uTile;
 uniform vec2 uIn;        // fade in over this distance range (far rings)
 uniform vec2 uOut;       // fade out over this range
 uniform vec3 uBare;      // the ground under the tent
+uniform vec3 uHearth;    // and round the fire
 attribute vec2 aTile;
 attribute vec4 aRoot;
 varying float vT;
@@ -43,7 +46,7 @@ vec3 gNrm;
 ${FIELD_GLSL}
 float hh1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 ${GROUND_H_GLSL}
-float bare(vec2 xz) { return uBare.z < 0.0 ? 1.0 : smoothstep(uBare.z, uBare.z + 0.5, distance(xz, uBare.xy)); }
+float bare(vec2 xz) { return (uBare.z < 0.0 ? 1.0 : smoothstep(uBare.z, uBare.z + 0.5, distance(xz, uBare.xy))) * (uHearth.z < 0.0 ? 1.0 : smoothstep(uHearth.z, uHearth.z + 0.3, distance(xz, uHearth.xy))); }
 vec2 gridUV(vec2 xz) { return ((xz - uGrid.xy) / ${CELL.toFixed(1)} + 0.5) / uGrid.zw; }
 // where this element sits: the tile's world origin plus its spot in the tile, jittered per tile
 vec2 rootXZ(out float behind) {
@@ -273,7 +276,7 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
     uCam: { value: new THREE.Vector3() },
     uFwd: { value: new THREE.Vector2(0, 1) },
     uTime: { value: 0 },
-    uGust, uBare,
+    uGust, uBare, uHearth,
     uTile: { value: opts.tile },
     uIn: { value: new THREE.Vector2(...opts.fadeIn) },
     uOut: { value: new THREE.Vector2(...opts.fadeOut) },

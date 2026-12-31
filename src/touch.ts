@@ -92,6 +92,7 @@ export class Touch {
     // on foot: the pad, the way back to what you drive, and a button that is pressed once to run (the right thumb has to look about)
     this.pad.append(this.ball);
     const walk = make('div', 'walk', this.pad), home = this.button('Back to it', icon(WHEEL), () => send('KeyR'), true);
+    home.classList.add('home');
     this.seat = this.button('Sit down', icon(SEAT), () => send('KeyC'), true);
     this.runs = this.button('Run', make('span', '', 'Run'), () => { this.run = !this.run; this.runs.classList.toggle('want', this.run); });
     // the photo mode: up and down

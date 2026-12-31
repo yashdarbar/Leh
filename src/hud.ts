@@ -159,8 +159,8 @@ export class Hud {
     if (all.length) this.taps!.show(all); // (else it fades out with its words still on it)
   }
 
-  /** in camp: the gauges and the little map go away */
-  camped(on: boolean) { document.body.classList.toggle('camped', on); }
+  /** in camp: the gauges and the little map go away. about: you walk about in it */
+  camped(on: boolean, about = false) { document.body.classList.toggle('camped', on); document.body.classList.toggle('about', on && about); }
   /** on foot: of the gauges only the height and the way still to go */
   walking(on: boolean) { document.body.classList.toggle('walking', on); }
 

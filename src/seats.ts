@@ -25,6 +25,8 @@ export interface Seat {
 export class Seats {
   /** x, y, z, the way its length runs, half of that length, the way it faces (none: NaN) */
   private made: number[] = [];
+  /** the same for what is not there for good: the camp's stools (camp.ts puts them here and takes them away) */
+  readonly loose: number[] = [];
   private stone = new Float32Array(N * N);
   private built = new Float32Array(N * N);
 
@@ -36,10 +38,10 @@ export class Seats {
 
   /** the best one for somebody whose feet are there and who looks that way. free: whether one can be reached, and nothing is over it */
   find(x: number, z: number, feet: number, yaw: number, scatter: Pick<Scatter, 'over'>, walls: Walls, free: (s: Seat) => boolean): Seat | null {
-    const s = Math.sin(yaw), c = Math.cos(yaw), { made, stone, built } = this, all: { seat: Seat; k: number }[] = [];
+    const s = Math.sin(yaw), c = Math.cos(yaw), { stone, built } = this, all: { seat: Seat; k: number }[] = [];
     /** how far that is for you, as you stand (m) */
     const far = (dx: number, dz: number) => { const d = Math.hypot(dx, dz); return d > REACH ? 9 : d + (d < 0.05 ? 0 : ASIDE * (1 - (dx * s + dz * c) / d)); };
-    for (let i = 0; i < made.length; i += 6) {
+    for (const made of [this.made, this.loose]) for (let i = 0; i < made.length; i += 6) {
       const [mx, y, mz, along, half, face] = [made[i], made[i + 1], made[i + 2], made[i + 3], made[i + 4], made[i + 5]];
       if (Math.abs(mx - x) > REACH + half || Math.abs(mz - z) > REACH + half || y - feet < LOW - 0.1 || y - feet > HIGH) continue;
       const ax = Math.cos(along), az = -Math.sin(along), u = Math.max(-half, Math.min(half, (x - mx) * ax + (z - mz) * az)), px = mx + ax * u, pz = mz + az * u, k = far(px - x, pz - z);

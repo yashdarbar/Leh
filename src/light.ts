@@ -26,6 +26,8 @@ export const lampSide = share(new THREE.Vector4(1, 0, 0, 0)), fogLamp = share(ne
 /** the tail and brake lights' red light on what is behind (stoplamp.ts): the middle between the two (w: how strong, 0 when out), from
  *  there to the left one, and which way is ahead */
 export const tailAt = share(new THREE.Vector4()), tailOut = share(new THREE.Vector3()), tailWay = share(new THREE.Vector3(0, 0, 1));
+/** the camp's fire (campfire.ts): the middle of its flames (w: how strong, 0 when there is none) */
+export const fireAt = share(new THREE.Vector4());
 const cloudMove = share(new THREE.Vector4()); // how far the clouds' shadows have drifted (x, z), how grey the day is, more cloud or less
 /** the shade maps' places in the world: x0, z0, 1/width, 1/depth */
 export const boxNear = share(new THREE.Vector4(0, 0, 1, 1)), boxFar = share(new THREE.Vector4(0, 0, 1, 1));
@@ -55,6 +57,7 @@ const uniforms = {
   uTailAt: { value: tailAt },
   uTailOut: { value: tailOut },
   uTailWay: { value: tailWay },
+  uFireAt: { value: fireAt },
   tCloud: { value: share(noiseTexture()) },
 };
 Object.assign(THREE.UniformsLib.fog, uniforms);
@@ -104,7 +107,7 @@ THREE.ShaderChunk.fog_vertex = /* glsl */ `
 THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
 #ifdef USE_FOG
   uniform vec3 fogColor, uAirBlue, uAirSun, uLightDir, uFlash, uTailOut, uTailWay;
-  uniform vec4 uSunSky, uShadeA, uShadeB, uFlashAt, uTailAt;
+  uniform vec4 uSunSky, uShadeA, uShadeB, uFlashAt, uTailAt, uFireAt;
   uniform highp sampler2D tShade[2];
   uniform sampler2D tCloud;
   uniform vec4 uCloudMove;
@@ -153,13 +156,27 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 // whether it is lit or not
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('IncidentLight directLight;', `IncidentLight directLight;
 #if defined( USE_FOG ) && defined( RE_Direct )
-if ( uFlashAt.w > 0.0 ) {
-	vec3 toFlash = uFlashAt.xyz - fogWorld();
-	float flashFar = dot( toFlash, toFlash );
-	directLight.direction = normalize( ( viewMatrix * vec4( toFlash, 0.0 ) ).xyz );
-	directLight.color = uFlash * ( 9000.0 / ( flashFar + 900.0 ) );
-	directLight.visible = true;
-	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+// (one question for the both of them: nearly always there is neither)
+if ( uFlashAt.w + uFireAt.w > 0.0 ) {
+	if ( uFlashAt.w > 0.0 ) {
+		vec3 toFlash = uFlashAt.xyz - fogWorld();
+		float flashFar = dot( toFlash, toFlash );
+		directLight.direction = normalize( ( viewMatrix * vec4( toFlash, 0.0 ) ).xyz );
+		directLight.color = uFlash * ( 9000.0 / ( flashFar + 900.0 ) );
+		directLight.visible = true;
+		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+	}
+	// the camp's fire: warm near it, and gone a dozen metres off. It throws no shadows
+	if ( uFireAt.w > 0.0 ) {
+		vec3 toFire = uFireAt.xyz - fogWorld();
+		float fireFar = dot( toFire, toFire ), fireK = 1.0 - fireFar / 170.0;
+		if ( fireK > 0.0 ) {
+			directLight.direction = normalize( ( viewMatrix * vec4( toFire, 0.0 ) ).xyz );
+			directLight.color = vec3( 1.0, 0.46, 0.15 ) * ( uFireAt.w * fireK * fireK / ( fireFar + 0.35 ) );
+			directLight.visible = true;
+			RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		}
+	}
 }
 // the red of the tail lamps, a few metres behind them: each from its own place, added up to one light from one side
 if ( uTailAt.w > 0.0 ) {

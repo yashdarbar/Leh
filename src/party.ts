@@ -19,6 +19,7 @@ import { K } from './buildmat';
 import { numAtTimes } from './daytime';
 import { STALL_GLSL, uStall } from './passair';
 import { tentCloth } from './camp';
+import { flameSheets, sparkPoints } from './flames';
 import { flameMaterial } from './hallmat';
 import { topOf } from './trailmarks';
 
@@ -160,60 +161,6 @@ function glowMaterial(trail: boolean) {
         float k = 0.72 + 0.3 * lumps(vAt * 1.3) + 0.26 * fine * (lumps(vAt * 5.0) - 0.4) + 0.14 * fine * (lumps(vAt * 15.0) - 0.5);
         gl_FragColor = vec4((vLit.rgb * uOn + vec3(1.0, 0.42, 0.11) * vLit.a * uFire) * k, 1.0);
       }`,
-  });
-}
-
-/** the flames: upright sheets that turn to you, with tongues that rise in them */
-function fireMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uFire, uTime },
-    vertexShader: /* glsl */ `
-      attribute vec4 aSheet; // across (-1..1), up (0..1), its number, how big
-      varying vec3 vUv;
-      void main() {
-        vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
-        vec3 p = position + right * aSheet.x * aSheet.w * 0.78 + vec3(0.0, aSheet.y * aSheet.w * 1.75, 0.0);
-        vUv = aSheet.xyz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uFire, uTime;
-      varying vec3 vUv;
-      float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-      void main() {
-        float x = vUv.x, y = vUv.y, s = vUv.z * 17.3, t = uTime * 1.9;
-        float slow = noise(vec2(x * 1.6 + s, y * 1.7 - t)), quick = noise(vec2(x * 4.2 - s, y * 3.4 - t * 1.9)), tip = noise(vec2(x * 9.0 + s * 2.0, y * 6.0 - t * 2.9));
-        x += (slow - 0.5) * 0.85 * y + (quick - 0.5) * 0.3 * y;
-        float body = 1.0 - abs(x) / (0.2 + 0.72 * pow(max(1.0 - y, 0.0), 0.8) * smoothstep(-0.12, 0.2, y));
-        float k = body - y * (0.35 + 0.95 * quick) + 0.42 * (tip - 0.5) * (0.3 + y);
-        float f = smoothstep(0.0, 0.5, k) * smoothstep(0.0, 0.07, y) * smoothstep(1.0, 0.75, y);
-        vec3 c = mix(vec3(1.0, 0.13, 0.01), vec3(1.0, 0.4, 0.07), smoothstep(0.05, 0.55, k));
-        c = mix(c, vec3(1.0, 0.68, 0.26), smoothstep(0.5, 1.0, k) * (1.0 - y));
-        gl_FragColor = vec4(c * f * uFire * 0.8, 1.0);
-      }`,
-  });
-}
-/** and the sparks that go up from them */
-function sparkMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uFire, uTime, uScale },
-    vertexShader: /* glsl */ `
-      attribute float aId;
-      uniform float uTime, uScale;
-      varying float vK;
-      void main() {
-        float r = fract(aId * 0.618), life = fract(uTime * (0.16 + 0.16 * r) + r * 7.0), way = aId * 2.399 + 0.6 * sin(uTime * 0.7 + aId);
-        vec3 p = position + vec3(cos(way) * (0.25 + life * 1.1) + life * life * 1.4, 0.7 + life * (3.6 + 2.2 * r), sin(way) * (0.25 + life * 1.1) + life * life * 0.7);
-        p.xz += 0.12 * vec2(sin(uTime * 4.0 + aId * 3.0), cos(uTime * 3.3 + aId * 5.0));
-        vec4 q = modelViewMatrix * vec4(p, 1.0);
-        vK = (1.0 - life) * smoothstep(0.0, 0.08, life) * step(0.35, fract(aId * 0.377 + floor(uTime * (0.16 + 0.16 * r) + r * 7.0) * 0.31));
-        gl_Position = projectionMatrix * q;
-        float px = 0.04 * uScale / -q.z;
-        vK *= min(1.0, px * 0.6);
-        gl_PointSize = max(px, 1.6);
-      }`,
-    fragmentShader: 'uniform float uFire; varying float vK; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.45, 0.12) * vK * uFire * 1.8 * (1.0 - r), 1.0); }',
   });
 }
 
@@ -660,8 +607,8 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(at0, 3)); geo.setAttribute('aSheet', new THREE.Float32BufferAttribute(sh, 4)); geo.setIndex(idx);
     geo.boundingSphere = new THREE.Sphere(flame.clone().setY(flame.y + 1), 2.2);
-    shine.add(new THREE.Mesh(geo, fireMaterial()));
-    const n = low ? 26 : 46, sparks = points({ position: [Array.from({ length: n }, () => flame.toArray()).flat(), 3], aId: [Array.from({ length: n }, (_, i) => i + 1), 1] }, sparkMaterial());
+    shine.add(new THREE.Mesh(geo, flameSheets({ uFire, uTime, uBig: { value: 1 } })));
+    const n = low ? 26 : 46, sparks = points({ position: [Array.from({ length: n }, () => flame.toArray()).flat(), 3], aId: [Array.from({ length: n }, (_, i) => i + 1), 1] }, sparkPoints({ uFire, uTime, uScale }));
     sparks.geometry.boundingSphere!.set(flame.clone().setY(flame.y + 3), 4.5);
     shine.add(sparks);
   }
