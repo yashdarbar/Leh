@@ -2,6 +2,7 @@ import { placeSpot, toRealAlt, toRealKm, type Layout, type Place } from './layou
 import type { Peak } from './peaks';
 import type { View } from './viewpoints';
 import { makeNearest } from './polyline';
+import { worded } from './quality';
 
 // The logbook: a page for each place on the road, with the photos you took there, the day you first came by, and what
 // there is to find near it; and at the front the trips that made it to the lake. L opens it, and the game waits.
@@ -163,9 +164,9 @@ export class Logbook {
     // a full page: the oldest makes room (it is still in the Downloads folder), but not the one that was large until now
     const here = this.photosOf(page);
     if (here.length > ROOM) this.out(here.filter((s) => s.id !== liked).at(-1)!);
-    if (!safe) return 'This browser won\'t keep photos: it is in the logbook (L) only until you close the game';
+    if (!safe) return `This browser won't keep photos: it is in the logbook${worded(' (L)', '')} only until you close the game`;
     void navigator.storage?.persist?.().catch(() => false);
-    return `It is in your logbook too, on the page for ${page} (L)`;
+    return `It is in your logbook too, on the page for ${page}${worded(' (L)', '')}`;
   }
 
   /** the photos on a page, the newest first */
@@ -309,13 +310,13 @@ export class Logbook {
     const large = here.find((s) => s.id === this.book.large[p.name]) ?? here[0];
     if (large) {
       let sure = false;
-      const out = button('out', () => { if (!sure) { sure = true; out.textContent = 'Sure? Click again to take it out'; return; } this.out(large); this.show(this.page); }, 'Take this photo out');
+      const out = button('out', () => { if (!sure) { sure = true; out.textContent = worded('Sure? Click again to take it out', 'Sure? Tap again to take it out'); return; } this.out(large); this.show(this.page); }, 'Take this photo out');
       this.left.replaceChildren(
         el('figure', '', this.picture(large, ''), el('figcaption', '', el('b', '', large.name), ` ${large.sub}`, el('span', '', day.format(large.on)))),
         ...(here.length > 1 ? [el('div', 'strip', ...here.map((s) => button(s === large ? 'now' : '', () => { this.book.large[p.name] = s.id; this.write(); this.show(this.page); }, this.picture(s, ''))))] : []),
         out,
       );
-    } else this.left.replaceChildren(el('div', 'empty', el('b', '', 'No photo yet'), el('span', '', been ? 'Drive here, press K, and take one' : 'There is room for one here')));
+    } else this.left.replaceChildren(el('div', 'empty', el('b', '', 'No photo yet'), el('span', '', been ? worded('Drive here, press K, and take one', 'Drive here and take one: it is in the menu') : 'There is room for one here')));
 
     // (a hill has its place's name: "Shey Ri", "Chang Kangri")
     const short = p.name.replace(/ (La|Tso)$/, ''), tops = peaks.filter((q) => q.name.replace(/ (Ri|Kangri)$/, '') === short);

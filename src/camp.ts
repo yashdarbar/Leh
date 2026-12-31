@@ -11,6 +11,7 @@ import type { ChaseCam } from './camera';
 import type { Clock } from './clock';
 import type { Hud } from './hud';
 import type { Midnight } from './midnight';
+import { byTouch } from './quality';
 import { uBare } from './cover';
 import { eveningOf } from './daytime';
 import { makeNearest } from './polyline';
@@ -423,7 +424,7 @@ export class Camp {
     const { jeep } = this;
     if (this.indoors) return 'Go outside first, then camp';
     if (foot) return this.byItself(foot.pos, way, LONE.foot);
-    if (jeep.down) return jeep.words.first ?? 'Turn it back up first: press R';
+    if (jeep.down) return byTouch(jeep.words.first ?? 'Turn it back up first: press R');
     if (jeep.phys.afloat > 0.05) return 'You can\'t camp in the water';
     return this.byTheJeep() ?? this.byItself(jeep.pos, way, LONE.jeep);
   }

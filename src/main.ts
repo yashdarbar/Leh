@@ -21,9 +21,10 @@ import { Display } from './display';
 import { Hud } from './hud';
 import { KeyList } from './keylist';
 import { makeNearest } from './polyline';
-import { detectTier, DynamicResolution, finerPictures, PHONE } from './quality';
+import { byTouch, detectTier, DynamicResolution, finerPictures, PHONE, worded } from './quality';
 import { SpeedNote } from './speednote';
 import { Touch } from './touch';
+import { TouchMenu } from './touchmenu';
 import { Post } from './post';
 import { GroundCover } from './cover';
 import { PangongAir, pangongZone } from './pangong';
@@ -208,8 +209,8 @@ async function init() {
   // what you drive (garage.ts): the jeep, unless you picked another. J changes it on the way; the game waits meanwhile.
   // (Before the logbook, the map and the photo mode: while it is open it gets the keys first)
   const garage: Garage = new Garage({
-    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : walker.on ? 'Get back in first' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : jeep.words.first && jeep.down ? jeep.words.first : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
-      : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? 'Stop first, then press J' : null),
+    why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : walker.on ? 'Get back in first' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : jeep.words.first && jeep.down ? byTouch(jeep.words.first) : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
+      : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? worded('Stop first, then press J', 'Stop first') : null),
     take: (ride) => take(ride),
     say: (text) => hud.message(text),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
@@ -286,7 +287,7 @@ async function init() {
   const STILL = new Set(['KeyR', 'KeyC', 'KeyN', 'KeyT']);
   const sound = new Sound();
   /** on foot (walker.ts): X gets you out and back in */
-  const walker = new Walker({ colliders, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind) });
+  const walker = new Walker({ colliders, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind), thumb: PHONE ? () => touch! : undefined });
   /** where you are, in it or on foot */
   const me = () => (walker.on ? walker.pos : jeep.pos);
   /** in again, or on */
@@ -301,18 +302,18 @@ async function init() {
   const getOut = () => {
     if (camp.on) return camp.pack();
     if (walker.on) {
-      if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or press R to be ${jeep.kind.open ? 'back on it' : 'there'}`);
+      if (!walker.reaches(jeep)) return hud.message(`Walk back to the ${jeep.kind.word}, or ${worded('press R', 'tap the wheel button')} to be ${jeep.kind.open ? 'back on it' : 'there'}`);
       getIn();
       if (jeep.down) recover(); // (the motorcycle was knocked over meanwhile)
       return;
     }
     const no = !camp.packed ? 'Pack up first' : flat.on || flat.headlamps < 1 ? 'Finish the wheel first' : jeep.phys.afloat > 0.1 ? 'Get back on land first'
-      : jeep.down ? jeep.words.first ?? 'Turn it back up first: press R' : jeep.speed > 0.6 ? 'Stop first, then press X' : null;
+      : jeep.down ? byTouch(jeep.words.first ?? 'Turn it back up first: press R') : jeep.speed > 0.6 ? worded('Stop first, then press X', 'Stop first') : null;
     if (no) return hud.message(no);
     if (!walker.leave(jeep, camera)) return hud.message('There is no room to get out here');
     chase.look = (right, down) => { if (!camp.on) walker.look(right, down); };
     walked = true;
-    hud.message(`W A S D to walk, Shift to run, F for the tent. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, 5);
+    hud.message(worded(`W A S D to walk, Shift to run, F for the tent. X beside it gets you back ${jeep.kind.open ? 'on, and so does R from anywhere' : 'in'}`, `Left thumb walks, right thumb looks. The wheel button takes you back`), 5);
     hud.walking(true);
     post.upscale.cut();
   };
@@ -362,10 +363,17 @@ async function init() {
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  /** the thumbs on a phone (touch.ts) */
+  /** the thumbs on a phone (touch.ts), and its menu, for all that has a key and no button (touchmenu.ts) */
   const touch = PHONE ? new Touch({ wait: (on) => { keys.clear(); sound.horn = false; sound.hold(on); redraw = 12; } }) : null;
-  /** what it says about the key R, for a phone (the button that does the same is gold then) */
-  const tapped = (says: string) => (PHONE ? says.replace('Press R', 'Tap the gold button').replace('R again: back', 'Tap the road button to go back') : says);
+  const menu = PHONE ? new TouchMenu({
+    can: () => started && !trip.arrived && !photo.on && !book.on && !map.on && !garage.on,
+    now: () => ({
+      word: jeep.kind.word, open: !!jeep.kind.open, home: !!jeep.kind.home && !walker.on, foot: walker.on, camp: camp.on, day: camp.state === 'day', flat: flat.busy, wheel: flat.on,
+      watch: day.watch, stopped: day.stopped, sound: sound.louder(0), flats: jeep.kind.id === 'jeep' ? flat.enabled : null, air: pangongOn,
+    }),
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
+    onClose: () => { sound.hold(false); display.release(); },
+  }) : null;
   const controls = (): Controls => ({
     throttle: touch?.go || (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0),
     steer: touch?.steer || (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0),
@@ -434,7 +442,7 @@ async function init() {
   // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
     camera, renderer, get jeep() { return jeep; }, at: me, day, low, ratio: () => dynres.ratio, can: () => { if (halls.inside) hud.message('No photos inside the halls, please', 4); return started && !halls.inside; }, far: (u, v) => post.distance(u, v),
-    floor,
+    floor, thumb: PHONE ? () => touch! : undefined,
     keep: (picture, at, label) => book.keep(picture, at.x, at.z, label),
     label: (p) => {
       const alt = `${(Math.round(toRealAlt(floor(p.x, p.z)) / 10) * 10).toLocaleString('en-IN')} m  ·  ${day.watch}`;
@@ -493,7 +501,7 @@ async function init() {
       if (spot) {
         jeep.place(...spot, world);
         skids.reset();
-        hud.message(tapped(jeep.words.up));
+        hud.message(byTouch(jeep.words.up));
         righted = t;
         settled = t + (jeep.kind.open ? 0.6 : 1.5);
         return;
@@ -586,15 +594,15 @@ async function init() {
   const shine = (k: number) => { lamps(walker.on ? 0 : k); if (walker.on) walker.torch(jeep, halls.inside ? 0 : k); }; // (in the halls there are lamps)
 
   /** the first few keys are on the screen, until you have driven for a moment (s) */
-  let learning = false, driven = 0;
+  let learning = false, driven = 0, rested = 0;
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false, lying = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
     // the logbook, the map, the choice of a vehicle or the list of keys is open, or a phone is held upright: nothing moves, so the picture behind it is drawn again only if
     // the window has changed its size or another vehicle stands there
-    if (book.on || map.on || garage.on || (started && keyList.on) || (!photo.on && touch?.wait(started))) { touch?.show(false); if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
+    if (book.on || map.on || garage.on || menu?.on || (started && keyList.on) || (!photo.on && touch?.wait(started))) { touch?.show(''); if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
     if (photo.on) {
-      touch?.show(false);
+      touch?.show(photo.bare || photo.busy ? '' : 'fly');
       // the game stands still; only the camera and, if you like, the sun move
       frameNo++;
       if (photo.update(dt)) { applyTime(); reflect(9); reflect(9); shade.update(); } else reflect(dt);
@@ -618,10 +626,10 @@ async function init() {
     // pressing on the throttle and going nowhere: say how to get out
     stuckTime = ctl.throttle !== 0 && jeep.speed < 0.6 ? stuckTime + dt : 0;
     if (stuckTime > 2.5 && jeep.upsideDownTime === 0) { hud.message(PHONE ? 'Stuck? Back up, or tap the gold button to get back on the road' : 'Stuck? Back up with S, or press R to get back on the road'); stuckTime = -6; touch?.stuck(); }
-    if (!jeep.kind.open && jeep.upsideDownTime > 2) { hud.message(tapped(jeep.words.down), 4); jeep.upsideDownTime = -30; }
+    if (!jeep.kind.open && jeep.upsideDownTime > 2) { hud.message(byTouch(jeep.words.down), 4); jeep.upsideDownTime = -30; }
     // off the motorcycle: said at once, and the key for it stays on the screen until it is pressed
     const fell = !!jeep.kind.open && jeep.down;
-    if (fell && !lying) { fellAt = t; hud.message(walker.on ? 'The bike fell over! Press R to pick it up' : tapped(jeep.words.down), 4); }
+    if (fell && !lying) { fellAt = t; hud.message(walker.on ? worded('The bike fell over! Press R to pick it up', 'The bike fell over!') : byTouch(jeep.words.down), 4); }
 
     // dust off the tarmac, thrown harder by a spinning or sliding wheel; white smoke from tyres sliding on tarmac
     const loose = !jeep.surface.road || jeep.surface.dirt > 0.45;
@@ -685,7 +693,7 @@ async function init() {
     }
 
     const at = me();
-    if (fell && !camp.on) { if (PHONE) hud.prompt('Tap the gold button to pick the bike up'); else hud.prompt('Pick the bike up', 'R'); } else if (lying && !camp.on) hud.prompt(null);
+    if (fell && !camp.on) hud.prompt('Pick the bike up', 'R'); else if (lying && !camp.on) hud.prompt(null);
     lying = fell;
     if (walker.on) {
       walker.see(camera);
@@ -700,10 +708,18 @@ async function init() {
       // (the first time you have stood still for a moment on the way: that you can get out)
       if (jeep.speed > 5) rolled = true;
       stood = open && rolled && !walked && !camp.on && !flat.busy && !jeep.down && jeep.phys.afloat < 0.1 && jeep.speed < 0.3 ? stood + dt : 0;
-      if (stood > 1.5 && hud.quiet) { walked = true; hud.message(`Press X to get ${jeep.kind.open ? 'off' : 'out'} and walk`, 4); }
+      if (stood > 1.5 && hud.quiet && !PHONE) { walked = true; hud.message(`Press X to get ${jeep.kind.open ? 'off' : 'out'} and walk`, 4); }
     }
     if (learning && ((driven += jeep.speed > 3 ? dt : 0) > 3 || walker.on)) hud.first((learning = false));
-    touch?.show(open && !camp.on && !flat.on, jeep.down, jeep.speed);
+    if (touch) {
+      touch.show(open && !camp.on && !flat.on ? 'drive' : walker.on && !camp.on ? 'foot' : '', jeep.down, jeep.speed);
+      // (what a phone has a button for whenever it can be done: getting out once you stand still, and a photo at a viewpoint)
+      const free = started && !trip.arrived && !learning && !camp.on && !flat.on && !fell, still = open && jeep.speed < (rested > 0.6 ? 0.6 : 0.3) && !jeep.down && jeep.phys.afloat < 0.1;
+      rested = free && still ? rested + dt : 0;
+      const more: [string, string][] = rested > 0.6 && flat.headlamps === 1 ? [[jeep.kind.open ? 'Get off' : 'Get out', 'X']] : [];
+      if (free && (walker.on || more.length) && !halls.inside && stops.beside(at.x, at.z)) more.push(['Take a photo', 'K']);
+      hud.also(more);
+    }
     sound.horn = started && !walker.on && (keys.has('KeyB') || !!touch?.horn);
     sound.engine = !camp.quiet && !flat.on && !walker.on;
     const bang = midnight.fireworks.heard(t, camera);
@@ -719,7 +735,7 @@ async function init() {
       if (started && offRoad < 60) for (const p of L.places) if (L.roads.apart(s, p.s) < 30) book.reach(p.name, day.watch);
     } else if (frameNo % 30 === 0 && L.roads.nearest(at.x, at.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
     const view = started && stops.stopped(at.x, at.z, walker.on ? 0 : jeep.speed);
-    if (view) { book.see(view.name); hud.showPlace(view.name, walker.on ? 'Viewpoint  ·  press K for a photo' : 'Viewpoint  ·  press K for a photo, X to get out'); }
+    if (view) { book.see(view.name); hud.showPlace(view.name, PHONE ? 'Viewpoint' : walker.on ? 'Viewpoint  ·  press K for a photo' : 'Viewpoint  ·  press K for a photo, X to get out'); }
     if (started) trip.update(dt, jeep, lastS || 0, offRoad, walker.on ? at : null);
     hud.update(dt, jeep.speed * 3.6, toRealAlt(at.y), lastS || 0, at.x, at.z, walker.on ? walker.yaw : jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake, jeep.kind.dial);

@@ -38,6 +38,8 @@ interface Host {
   say: (text: string) => void;
   /** a footstep (jeepsound.ts, TAP) */
   tap: (kind: number) => void;
+  /** a phone's: where the thumb pushes, ahead and to the left (together no more than 1: how fast), and whether you run */
+  thumb?: () => { ahead: number; left: number; run: boolean };
 }
 
 const _p = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -136,14 +138,14 @@ export class Walker {
   /** once a frame while you are out */
   update(dt: number, jeep: Ride) {
     if (dt <= 0) return;
-    const { keys } = this.h, has = (...k: string[]) => (k.some((c) => keys.has(c)) ? 1 : 0), p = this.pos;
-    const ahead = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'), left = has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight');
+    const { keys } = this.h, has = (...k: string[]) => (k.some((c) => keys.has(c)) ? 1 : 0), p = this.pos, thumb = this.h.thumb?.(), pushed = !!thumb && (thumb.ahead !== 0 || thumb.left !== 0);
+    const ahead = pushed ? thumb.ahead : has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'), left = pushed ? thumb.left : has('KeyA', 'ArrowLeft') - has('KeyD', 'ArrowRight');
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), len = Math.hypot(ahead, left) || 1, wx = (s * ahead + c * left) / len, wz = (c * ahead - s * left) / len;
     let pace = 0;
     if (ahead || left) {
       // slower sideways and backwards, in water, uphill, and down a slope you would slide on
-      const run = has('ShiftLeft', 'ShiftRight'), along = ahead / len, up = this.climb(wx, wz, 0.9) / 0.9;
-      pace = (run ? RUN : WALK) * (SIDE[run] + ((along > 0 ? 1 : BACK[run]) - SIDE[run]) * Math.abs(along)) * (1 - 0.55 * clamp(this.water / DEEP, 0, 1)) / (1 + 1.3 * Math.max(0, up, -up - 0.5));
+      const run = pushed ? +thumb.run : has('ShiftLeft', 'ShiftRight'), along = ahead / len, up = this.climb(wx, wz, 0.9) / 0.9;
+      pace = (run ? RUN : WALK) * (pushed ? Math.min(1, len) : 1) * (SIDE[run] + ((along > 0 ? 1 : BACK[run]) - SIDE[run]) * Math.abs(along)) * (1 - 0.55 * clamp(this.water / DEEP, 0, 1)) / (1 + 1.3 * Math.max(0, up, -up - 0.5));
     }
     // turn, and the way you go turns with you; running, you swing a little wide
     const v = Math.hypot(this.vx, this.vz), turn = this.fall > 0 ? 0 : Math.atan2(Math.sin(this.yaw - this.faced), Math.cos(this.yaw - this.faced)) * (1 - 0.4 * clamp((v - WALK) / (RUN - WALK), 0, 1));

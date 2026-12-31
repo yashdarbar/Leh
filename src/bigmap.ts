@@ -1,4 +1,4 @@
-import { fineness } from './quality';
+import { fineness, PHONE, worded } from './quality';
 import type { Layout } from './layout';
 import { H_SCALE, placeSpot, toRealAlt, toRealKm } from './layout';
 import type { Terrain } from './terrain';
@@ -15,7 +15,7 @@ import { drawPin, isThere, kmText, wayText, wayTo, type Goal, type Here, type Sp
 const $ = (id: string) => document.getElementById(id)!;
 const INK = '#2a1d06', GOLD = '#ffd36b', PALE = '#fffaf0', HALO = 'rgba(255, 251, 240, 0.88)', WATER = '#3f86a6';
 const FACE = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-const NEAR = 16; // px: how near the pointer has to be to something to mean it
+const NEAR = PHONE ? 26 : 16; // px: how near the pointer (or a finger) has to be to something to mean it
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const height = (y: number) => `${(Math.round(toRealAlt(y) / 10) * 10).toLocaleString('en-IN')} m`;
 
@@ -146,7 +146,7 @@ export class BigMap {
     const to = here ?? this.o.goal.spot, at = this.o.at();
     this.away.hidden = !this.o.goal.spot;
     for (const d of this.dots) d.row.classList.toggle('now', d.spot === this.o.goal.spot);
-    if (!to) { this.name.textContent = 'Where to?'; this.way.textContent = 'Click a name, or any spot on the map, and a marker shows you the way.'; return; }
+    if (!to) { this.name.textContent = 'Where to?'; this.way.textContent = worded('Click a name, or any spot on the map, and a marker shows you the way.', 'Tap a name, or any spot on the map, and a marker shows you the way.'); return; }
     this.name.textContent = to.name;
     const turn = Math.round((Math.atan2(to.x - at.x, at.z - to.z) / Math.PI) * 4);
     const what = this.dots.find((d) => d.spot === to)?.sub ?? height(to.y);
@@ -174,7 +174,7 @@ export class BigMap {
     if (dot) { this.mark(dot.spot); return; }
     let x = T.x0 + px / this.k, z = T.z0 + py / this.k, s: number | null = null;
     // (a click on the road means the road)
-    if (L.roads.nearest(x, z, 9 / this.k, this.near)) { s = this.near.s; const q = L.roads.at(s); x = q[0]; z = q[2]; }
+    if (L.roads.nearest(x, z, (PHONE ? 16 : 9) / this.k, this.near)) { s = this.near.s; const q = L.roads.at(s); x = q[0]; z = q[2]; }
     this.mark({ kind: 'mine', name: 'Your marker', x, y: floor(x, z), z, s });
   }
 

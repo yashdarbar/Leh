@@ -2,6 +2,7 @@ import { fineness, PHONE } from './quality';
 import type { Layout } from './layout';
 import { placeSpot, toRealKm } from './layout';
 import { drawPin } from './goal';
+import { Taps } from './touch';
 
 /** the little map, as wide as this (px): on a phone there is less room */
 const MAP = PHONE ? 160 : 260;
@@ -26,6 +27,10 @@ export class Hud {
   private firstBox = $('first');
   private promptBox = $('prompt');
   private promptWas: string | null = null;
+  /** on a phone the prompt is made of buttons (touch.ts): what it says, and what is beside it */
+  private taps = PHONE ? new Taps(this.promptBox) : null;
+  private said: [string, string][] = [];
+  private beside: [string, string][] = [];
   private clockText = $('clock');
   private clockWas = '';
   private thousands = new Intl.NumberFormat('en-IN');
@@ -135,10 +140,23 @@ export class Hud {
     const now = text === null ? null : text + key + (then ?? '');
     if (now === this.promptWas) return;
     this.promptWas = now;
+    if (this.taps) { this.said = text === null ? [] : then ? [[text, key], then] : [[text, key]]; return this.tapped(); }
     this.promptBox.classList.toggle('on', text !== null);
     if (text === null) return; // (it fades out with its words still on it)
     const line = (t: string, key: string) => { const k = document.createElement('kbd'); k.textContent = key; return key ? [k, ` ${t}`] : [t]; };
     this.promptBox.replaceChildren(...line(text, key), ...(then ? ['\u2003\u2002', ...line(...then)] : []));
+  }
+
+  /** a phone's own buttons beside it: for keys that a computer has no need to show all the time */
+  also(parts: [text: string, key: string][]) {
+    if (!this.taps || parts.join() === this.beside.join()) return;
+    this.beside = parts;
+    this.tapped();
+  }
+  private tapped() {
+    const all = [...this.said, ...this.beside];
+    this.promptBox.classList.toggle('on', all.length > 0);
+    if (all.length) this.taps!.show(all); // (else it fades out with its words still on it)
   }
 
   /** in camp: the gauges and the little map go away */

@@ -1,6 +1,6 @@
 # Haven: phones, jumping to places, sitting, camp life and flat tyres
 
-The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 and 2 are built and wait for your look.
+The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1, 2 and 3 are built and wait for your look.
 
 ## The steps
 
@@ -8,7 +8,7 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 |---|---|---|---|
 | 1 | A sharp picture on phones | Small | Built (waiting for your look) |
 | 2 | Phone controls: driving | Medium | Built (waiting for your look) |
-| 3 | Phone controls: everything else | Medium | To do |
+| 3 | Phone controls: everything else | Medium | Built (waiting for your look) |
 | 4 | "Go there": jump to any place | Medium | To do |
 | 5 | Sit down when you are on foot | Small | To do |
 | 6 | Camp: walk about, sit on the stool, light the fire | Large | To do |
@@ -78,14 +78,27 @@ There is no sound this way: browsers allow the game's sound only on `https`. On 
 
 ## Step 3: phone controls for everything else
 
-**Now:** getting out, the tent, the photo, the map and the flat tyre are all on keys.
+**Before:** getting out, the tent, the photo, the map and the flat tyre were all on keys.
 
-- [ ] The hints on the screen become buttons. "Get out · X" is then something you tap. Hold your finger on it where you have to hold `F`.
-- [ ] On foot: left thumb walks, right thumb looks, and a button to run.
-- [ ] A menu button for the map, photo, logbook, vehicle, time of day, sound and settings.
-- [ ] The map, the logbook and the photo screen in a size for fingers.
-- [ ] The flat tyre from start to end by touch.
-- [ ] No text on a phone says "press K" when there is no K.
+- [x] The hints on the screen become buttons. "Get out · X" is then something you tap. Hold your finger on it where you have to hold `F`.
+- [x] On foot: left thumb walks, right thumb looks, and a button to run.
+- [x] A menu button for the map, photo, logbook, vehicle, time of day, sound and settings.
+- [x] The map, the logbook and the photo screen in a size for fingers.
+- [x] The flat tyre from start to end by touch.
+- [x] No text on a phone says "press K" when there is no K.
+
+**How it works now:**
+
+- **Hints:** a hint is a button with a gold edge at the foot of the screen. Tap it, or keep your finger on it when it says "Hold".
+- **On foot:** the left pad walks, faster the further you push it. The right thumb looks round. Run stays on until you tap it again. The wheel button takes you back to what you drive.
+- **Menu:** the button with three lines, beside the little map. It has the map, a photo, the logbook, get out, the tent, the vehicles, the time of day, stop the sun, the colour, flat tyres, clear air at Pangong, and the sound.
+- **Photo:** the pad flies the camera and the two arrows take it up and down. One finger looks, two fingers zoom, and a tap picks what is sharp. "Hide the panel" clears the screen, and a tap brings it back.
+
+**Tested:** made-up fingers on the game's own code: 80 checks with each of the four vehicles, and 4 more for the jeep's whole wheel change. The driving by touch, and the keys, the tent and the vehicle menu on a computer, passed their tests as before. I laid the screens out for four sizes of phone and a tablet and looked at each one. They are in `../light-tools/pictures/phone/`.
+
+**Not tested:** a real phone, and turning a page of the logbook by touch.
+
+**How to look at it:** the same way as steps 1 and 2, above. Get out and walk, pitch the tent and sleep, take a photo, set a marker on the map. A flat tyre comes by itself after some driving with the jeep.
 
 **Done when:** everything in the game can be done by touch.
 

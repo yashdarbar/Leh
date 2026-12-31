@@ -9,6 +9,8 @@ import { savePeaks, type Peak } from './peaks';
 import { eveningOf } from './daytime';
 import { makeNearest } from './polyline';
 import type { TripNote } from './logbook';
+import { PHONE } from './quality';
+import { make, send } from './touch';
 
 // The trip: what you have done on the way, the summits you have stood on, and the arrival. Where the road ends at
 // Spangmik the jeep rolls to a stop, the camera swings out behind it over the lake, and a card says how it went. Any
@@ -39,6 +41,12 @@ export class Trip {
   constructor(private L: Layout, readonly peaks: Peak[], private hud: Hud, private chase: ChaseCam, private day: Clock, private note: (t: TripNote) => void) {
     addEventListener('keydown', (e) => { if (!e.repeat && !OTHER.has(e.code)) this.goOn(); });
     addEventListener('pointerdown', () => this.goOn());
+    if (PHONE) {
+      const book = make('button', '', 'Logbook');
+      book.addEventListener('pointerdown', (e) => e.stopPropagation());
+      book.addEventListener('click', () => send('KeyL'));
+      this.card.querySelector('.more')!.replaceChildren('Tap anywhere to drive on', book);
+    }
   }
 
   /** foot: where you are, if you got out */

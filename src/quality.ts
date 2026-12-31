@@ -7,6 +7,11 @@ const asked = new URLSearchParams(location.search);
 /** Is the screen worked with a finger: a phone or a tablet? ?phone=1 / ?phone=0 overrides. */
 export const PHONE = asked.has('phone') ? asked.get('phone') !== '0' : matchMedia('(pointer: coarse)').matches;
 
+/** the same thing said twice: to who has keys and a mouse, and to who has only fingers */
+export const worded = (keys: string, touch: string) => (PHONE ? touch : keys);
+/** what is said about the key R (ride.ts, motorcycle.ts), to who has none: the button that does the same is gold then */
+export const byTouch = (says: string) => (PHONE ? says.replace('Press R', 'Tap the gold button').replace('R again: back', 'Tap the road button to go back').replace(': press R', ': tap the gold button') : says);
+
 /** the screen's dots to one of the page's, for the small drawings on the page (the maps, the photo's frame) */
 export const fineness = () => Math.min(PHONE ? 3 : 2, devicePixelRatio);
 
