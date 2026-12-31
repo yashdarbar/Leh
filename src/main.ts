@@ -41,7 +41,8 @@ import { Midnight } from './midnight';
 import { Flat } from './flat';
 import { Photo } from './photo';
 import { BigMap } from './bigmap';
-import { Goal } from './goal';
+import { Goal, type Spot } from './goal';
+import { Jump, landing } from './jump';
 import { Logbook } from './logbook';
 import { Viewpoints } from './viewpoints';
 import { driftClouds, syncLight } from './light';
@@ -201,6 +202,9 @@ async function init() {
     return out;
   };
 
+  // "Go there" on the big map (jump.ts)
+  const jump = new Jump((to) => goTo(to));
+
   // the list of keys (keylist.ts): H opens it on the way, and the game waits
   const keyList = new KeyList({
     onOpen: () => { if (started) { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); } },
@@ -269,7 +273,9 @@ async function init() {
     jeep.pos.y = p[1]; // (on the bridge, not under it)
     jeep.place(p[0], p[2], yaw, world);
   };
-  { const p = L.roads.at(startS); placeOnRoad(startS, startS < 0 ? Math.atan2(-p[3], -p[4]) : undefined); }
+  /** the same, looking away from Leh */
+  const outward = (s: number) => { const p = L.roads.at(s); placeOnRoad(s, s < 0 ? Math.atan2(-p[3], -p[4]) : undefined); };
+  outward(startS);
 
   const chase = new ChaseCam(camera, canvas);
   const hud = new Hud(L);
@@ -435,6 +441,8 @@ async function init() {
   const goal = new Goal(L.roads);
   const map: BigMap = new BigMap({
     L, T, peaks, views: stops.views, goal, floor, been: (name) => book.been(name), can: () => started && !trip.arrived && !photo.on && !book.on, at: () => ({ ...here(), yaw: walker.on ? walker.yaw : jeep.yaw }),
+    why: () => (!camp.packed ? (jeep.kind.home ? 'pack up first' : 'pack up the tent first') : walker.on ? `get back ${jeep.kind.open ? 'on' : 'in'} first` : flat.on || flat.headlamps < 1 ? 'finish the wheel first' : null),
+    go: (to) => jump.go(to),
     onMark: (spot) => hud.mark(spot),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
@@ -477,6 +485,29 @@ async function init() {
     warm();
     redraw = 12;
   };
+  /** the places and viewpoints you came to without driving: they don't count for the logbook until you have been away from them */
+  const skipped = new Map<string, number>();
+  /** it is dark now (jump.ts): there, on the road, as if you had just stopped */
+  function goTo(to: Spot) {
+    map.close();
+    const s = landing(L, to);
+    outward(s);
+    acc = stuckTime = rested = stood = offRoad = 0;
+    righted = -9;
+    settled = t + 0.6;
+    lastS = s;
+    skids.reset();
+    chase.ahead();
+    post.upscale.cut();
+    trip.jumped(s);
+    day.loose();
+    for (const p of [...L.places, ...stops.views]) if (L.roads.apart(s, p.s) < 60) skipped.set(p.name, p.s);
+    // (a summit is still to be climbed, and a marker off the road to be driven to)
+    if (to.kind !== 'summit' && to.s !== null) { goal.set(null); hud.mark(null); }
+    if (to.kind === 'place') hud.showPlace(to.name, L.places.find((p) => p.name === to.name)!.sub);
+    else if (to.kind === 'view') hud.showPlace(to.name, 'Viewpoint');
+    else hud.message(to.kind === 'summit' ? `The road at the foot of ${to.name}. The climb is yours` : to.s === null ? 'The nearest road to your marker' : 'You are at your marker', 5);
+  }
   /** on foot, R: never lost, and never stuck. Beside it; and straight back onto the motorcycle, which it picks up if it is down */
   function backToIt() {
     if (!jeep.kind.open && walker.beside(jeep)) {
@@ -550,7 +581,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -598,6 +629,7 @@ async function init() {
   let stuckTime = 0, splashT = 0, splashW = 0, afloat = false, lying = false;
   const mid = new THREE.Vector3();
   const frame = (dt: number, real: number) => {
+    jump.update(real);
     // the logbook, the map, the choice of a vehicle or the list of keys is open, or a phone is held upright: nothing moves, so the picture behind it is drawn again only if
     // the window has changed its size or another vehicle stands there
     if (book.on || map.on || garage.on || menu?.on || (started && keyList.on) || (!photo.on && touch?.wait(started))) { touch?.show(''); if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
@@ -729,13 +761,14 @@ async function init() {
     // where are we on the road: place banners and the HUD
     if (L.roads.nearest(at.x, at.z, 400, sNear)) {
       const s = sNear.s;
-      if (started && s !== lastS && L.roads.apart(s, lastS) < 40) for (const p of L.places) if ((p.s || lastS < 0) && L.roads.passes(lastS, s, p.s)) hud.showPlace(p.name, p.sub);
+      if (started && s !== lastS && L.roads.apart(s, lastS) < 40) for (const p of L.places) if ((p.s || lastS < 0) && L.roads.passes(lastS, s, p.s) && !skipped.has(p.name)) hud.showPlace(p.name, p.sub);
       lastS = s;
       offRoad = sNear.d;
-      if (started && offRoad < 60) for (const p of L.places) if (L.roads.apart(s, p.s) < 30) book.reach(p.name, day.watch);
+      for (const [name, at] of skipped) if (L.roads.apart(s, at) > 250) skipped.delete(name);
+      if (started && offRoad < 60) for (const p of L.places) if (L.roads.apart(s, p.s) < 30 && !skipped.has(p.name)) book.reach(p.name, day.watch);
     } else if (frameNo % 30 === 0 && L.roads.nearest(at.x, at.z, 12000, sNear)) { lastS = sNear.s; offRoad = sNear.d; } // (far off it: roughly, for the kilometres)
     const view = started && stops.stopped(at.x, at.z, walker.on ? 0 : jeep.speed);
-    if (view) { book.see(view.name); hud.showPlace(view.name, PHONE ? 'Viewpoint' : walker.on ? 'Viewpoint  ·  press K for a photo' : 'Viewpoint  ·  press K for a photo, X to get out'); }
+    if (view) { if (!skipped.has(view.name)) book.see(view.name); hud.showPlace(view.name, PHONE ? 'Viewpoint' : walker.on ? 'Viewpoint  ·  press K for a photo' : 'Viewpoint  ·  press K for a photo, X to get out'); }
     if (started) trip.update(dt, jeep, lastS || 0, offRoad, walker.on ? at : null);
     hud.update(dt, jeep.speed * 3.6, toRealAlt(at.y), lastS || 0, at.x, at.z, walker.on ? walker.yaw : jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake, jeep.kind.dial);
@@ -758,7 +791,7 @@ async function init() {
     uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();
     T.detail(camera.position);
     hidden.update(camera.position);
-    T.fill(camera, started ? 2 : 8); // (on the start screen there is time for more)
+    T.fill(camera, jump.dark ? 60 : started ? 2 : 8); // (on the start screen there is time for more, and while the screen is dark)
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
     midnight.fireworks.update(t, camera, post.height);
@@ -766,7 +799,7 @@ async function init() {
     stops.update(camera.position);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
-    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : dynres.sample(real);
+    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : jump.dark ? dynres.scale : dynres.sample(real);
     if (!photo.on && renderer.getPixelRatio() !== dynres.ratio) renderer.setPixelRatio(dynres.ratio);
     post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;

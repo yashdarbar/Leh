@@ -1,6 +1,6 @@
 # Haven: phones, jumping to places, sitting, camp life and flat tyres
 
-The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1, 2 and 3 are built and wait for your look.
+The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 to 4 are built and wait for your look.
 
 ## The steps
 
@@ -9,7 +9,7 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 | 1 | A sharp picture on phones | Small | Built (waiting for your look) |
 | 2 | Phone controls: driving | Medium | Built (waiting for your look) |
 | 3 | Phone controls: everything else | Medium | Built (waiting for your look) |
-| 4 | "Go there": jump to any place | Medium | To do |
+| 4 | "Go there": jump to any place | Medium | Built (waiting for your look) |
 | 5 | Sit down when you are on foot | Small | To do |
 | 6 | Camp: walk about, sit on the stool, light the fire | Large | To do |
 | 7 | Flat tyres for the pickup | Medium | To do |
@@ -106,14 +106,30 @@ There is no sound this way: browsers allow the game's sound only on `https`. On 
 
 **Now:** the big map (`G`) lists the places, viewpoints and summits, and puts a marker on the one you pick. You still have to drive there.
 
-- [ ] A **Go there** button on the map, next to the name you picked.
-- [ ] A clear button on the screen that opens the map, so new players find it without knowing the key.
-- [ ] A short fade to dark, then you stand on the road at that place, facing the right way, with the same vehicle and time of day.
-- [ ] Your own marker works too: you come to the nearest point on the road.
-- [ ] A summit puts you on the road at its foot. The climb stays yours.
-- [ ] Not while the tent stands, the wheel is off, or you are on foot. The button then says why.
+- [x] A **Go there** button on the map, next to the name you picked.
+- [x] A clear button on the screen that opens the map, so new players find it without knowing the key.
+- [x] A short fade to dark, then you stand on the road at that place, facing the right way, with the same vehicle and time of day.
+- [x] Your own marker works too: you come to the nearest point on the road.
+- [x] A summit puts you on the road at its foot. The climb stays yours.
+- [x] Not while the tent stands, the wheel is off, or you are on foot. The button then says why.
 
 **My proposal for the counting:** the kilometres you skip are not counted. A place you jump to is not ticked as reached in the logbook, and the "Jullay, Pangong!" card comes only when you drive there. Otherwise one click would fill the logbook.
+
+**How it works now**
+
+- **Open the map:** `G`, the new **Map** button at the top right, or a click on the little map. On a phone, tap the little map (it says "Map" now) or use the menu.
+- **Go:** pick a name and press **Go there**, or press `Enter`. It fades to dark, and one to two seconds later you stand on the road at that place, facing away from Leh. The vehicle, its colour, the time of day and your view stay the same.
+- **A summit** says "Go to its foot": you come to the nearest road, and its marker stays on so you can find the way up.
+- **Your own marker** beside the road says "Go to the nearest road". On the road you come right to it.
+- **When it can't be done** the button turns pale and says why: "To go there, pack up the tent first", "get back in first" or "finish the wheel first".
+- **A flat tyre comes along.** You still have to change it.
+- **The counting is as I proposed:** the skipped kilometres don't count, and a place you jump to isn't ticked. It is ticked when you drive away from it (more than 250 m) and come back, or come to it by road. The arrival card comes only when you drive to the lake.
+
+**Tested:** the game's own code with the real keys and buttons. From Leh to all 41 places, viewpoints and summits on the map, one after the other, and to markers of my own, driving on from each. Between 603 and 611 checks for each of the four vehicles, and once more with taps on the phone's settings; all passed. That includes the button's reasons, the logbook, the arrival card and a jump at full speed. A jump right after the start, when much of the land isn't made yet, showed no missing land. The older tests (keys, camp, vehicle menu, driving by touch) passed as before, and the game builds.
+
+**Not tested:** how the fade looks, and all of it on a real phone.
+
+**How to look at it:** `npm run dev`, press `G`, pick Pangong Tso and press `Enter`. Then try a summit, a click somewhere off the road, and the button while the tent stands.
 
 **Done when:** you can go from Leh to every place on the map, one after the other, and drive on from each.
 
@@ -180,7 +196,7 @@ The motorcycle stays without flat tyres, as you asked only for the van and the p
 
 None of these stops step 1.
 
-1. **Step 4:** is it right that places you jump to are not ticked in the logbook?
+1. **Step 4:** places you jump to are not ticked in the logbook. I built it that way because I had suggested it. Is it right for you?
 2. **Step 6:** in the camp, do you want to see through your own eyes, or see the person from outside? I'd take your own eyes: walking works that way already. Seeing the person from outside needs a figure that can walk in every direction, sit down and get up. That is a large step of its own.
 3. **Step 6:** is tea wanted, or only the fire and the stool?
 

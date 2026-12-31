@@ -85,6 +85,9 @@ export class ChaseCam {
   /** the next frame starts afresh behind it (another vehicle, or somewhere else) */
   cut() { this.first = true; }
 
+  /** the same, looking straight ahead again */
+  ahead() { this.orbitYaw = this.orbitPitch = 0; this.cut(); }
+
   cycle() { this.mode = (this.mode + 1) % 3; this.first = true; this.orbitYaw = wrap(this.orbitYaw); }
 
   // somewhere else to look from for a while (the arrival at the lake): it swings round the jeep to get there, and back

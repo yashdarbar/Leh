@@ -72,6 +72,13 @@ export class Trip {
     else if (this.armed && !foot && off < 14 && left < ARRIVE) this.arrive(jeep);
   }
 
+  /** you went there without driving (jump.ts), to s on the roads: what is counted for the logbook begins again there, and
+   *  the lake is only reached by driving to it */
+  jumped(s: number) {
+    this.leg = { secs: 0, metres: 0, top: 0, high: 0, back: this.L.roads.abreast(s) };
+    this.armed = this.L.roads.apart(s, this.L.road.length) > 250;
+  }
+
   private arrive(jeep: Ride) {
     this.arrived = true; this.armed = false; this.since = 0;
     if (this.L.lake.nearest(jeep.pos.x, jeep.pos.z, 900, this.nl)) { const p = this.L.lake.at(this.nl.s); this.lake.set(p[0] - jeep.pos.x, 0, p[2] - jeep.pos.z).normalize(); }

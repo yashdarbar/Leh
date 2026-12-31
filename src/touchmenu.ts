@@ -48,7 +48,7 @@ interface Tile {
 
 const fixed = (n: MenuNow) => n.wheel || (n.camp && !n.day);
 const TILES: Tile[] = [
-  { face: 'M9 4 3 6.5V20l6-2.500 6 2.500 6-2.500V4l-6 2.500ZM9 4v13.500M15 6.500V20', code: 'KeyG', words: () => ['Map', 'Put a marker on it'] },
+  { face: 'M9 4 3 6.5V20l6-2.500 6 2.500 6-2.500V4l-6 2.500ZM9 4v13.500M15 6.500V20', code: 'KeyG', words: () => ['Map', 'Go to any place'] },
   { face: 'M4 7.500h3.500L9 5h6l1.500 2.500H20A1.500 1.500 0 0 1 21.500 9v9A1.500 1.500 0 0 1 20 19.500H4A1.500 1.500 0 0 1 2.500 18V9A1.500 1.500 0 0 1 4 7.500ZM12 9.500a3.700 3.700 0 1 0 0 7.400 3.700 3.700 0 0 0 0-7.400Z', code: 'KeyK', words: () => ['Take a photo', 'The camera flies'] },
   { face: 'M12 6.500C10 5 7 4.500 3 4.500V18c4 0 7 .5 9 2 2-1.500 5-2 9-2V4.500c-4 0-7 .5-9 2ZM12 6.500V20', code: 'KeyL', words: () => ['Logbook', 'Places and photos'] },
   { face: 'M13 3.500a1.700 1.700 0 1 0 0 3.400 1.700 1.700 0 0 0 0-3.400ZM8 12l1.500-3 3-1 2 3.500 3 1M12 8.500 11 14l3 3 .5 4M11 14l-1.500 3.500L7 21', code: 'KeyX', off: (n) => n.camp, words: (n) => (n.foot ? [`Get back ${n.open ? 'on' : 'in'}`, `Stand beside the ${n.word}`] : [`Get ${n.open ? 'off' : 'out'}`, 'And walk']) },

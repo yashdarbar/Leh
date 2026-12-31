@@ -58,6 +58,9 @@ export class Clock {
     this.trip = false;
   }
 
+  /** no longer in step with the road (somebody has gone a long way along it at once: jump.ts); the time stays as it is */
+  loose() { this.trip = false; }
+
   toggle() {
     this.stopped = !this.stopped;
     localStorage.setItem('jullay.sun', this.stopped ? 'stopped' : 'moving');

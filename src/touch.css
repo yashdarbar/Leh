@@ -62,13 +62,14 @@
 /* the little map, the time and the button for the whole screen: the upper left corner */
 .touch #mapbox { display: block; left: var(--l); top: var(--t); bottom: auto; padding: 5px; }
 .touch #mapbox kbd { display: none; }
+.touch #mapbox span { top: 7px; right: 10px; font-size: 12px; }
 .touch #title { left: calc(var(--l) + 178px); top: calc(var(--t) + 49px); padding: 0; background: none; font-size: 0; }
 .touch #title b { display: none; }
 .touch #clock { font-size: 13px; font-weight: 600; text-shadow: 0 1px 4px rgba(9, 15, 27, 0.8); }
 .touch #screen { left: calc(var(--l) + 178px); right: auto; top: var(--t); }
 .touch #screen button { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center; touch-action: manipulation; }
 .touch #screen .do-menu { order: -1; }
-.touch #screen span, .touch #screen .do-look, .touch #screen .do-keys { display: none; }
+.touch #screen span, .touch #screen .do-look, .touch #screen .do-map, .touch #screen .do-keys { display: none; }
 /* the gauges: the speed, the height and the way to go, in the upper right one */
 .touch #gauges { right: var(--r); top: var(--t); bottom: auto; min-width: 0; width: 182px; grid-template-columns: 56px 1fr; gap: 0 8px; padding: 5px 14px 8px 8px; }
 .touch #pedal, .touch #rpmbar, .touch #gears, .touch #gear, .touch #gear + .unit { display: none; }
@@ -120,6 +121,8 @@
 .touch #map h2 { font-size: 18px; }
 .touch #map p { min-height: 57px; font-size: 13px; line-height: 1.45; }
 .touch #map #map-close { top: 2px; right: 2px; min-width: 60px; height: 44px; }
+.touch #map #map-go { min-height: 44px; margin-top: 4px; padding: 5px 10px; font-size: 14px; touch-action: manipulation; }
+.touch #map #map-go kbd { display: none; }
 .touch #map #map-away { min-height: 40px; margin: 0; font-size: 14px; }
 .touch #map #map-away[hidden] { display: none; }
 .touch #map .list { padding: 0 6px 10px; overscroll-behavior: contain; }
