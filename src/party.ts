@@ -382,6 +382,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
     // (a blanket on it)
     for (const [c, k, r] of [[[0x8a2f28, 0x2d5d7a, 0x7a6a3a, 0x6a2f4a][Math.floor(t) % 4], 0.21, 0.205], [0xe3d3ae, 0.19, 0.21], [[0x5f1713, 0x1c3a55, 0x54481f, 0x45182f][Math.floor(t) % 4], 0.13, 0.213]]) pole(P, F.to(u - e.x * w * k, h + 0.275, v - e.z * w * k), F.to(u + e.x * w * k, h + 0.275, v + e.z * w * k), r, c, 0.4, 'cyl');
     for (const k of [-0.55, 0, 0.55]) F.block(u + e.x * k, v + e.z * k, 0.24);
+    colliders.seats.add(F.x(u, v), F.y + h + 0.47, F.z(u, v), { along: F.ry + Math.atan2(-e.z, e.x), long: w - 0.4 });
   }
   for (let k = 0; k < 12; k++) { const j = k % 4, r = Math.floor(k / 4), a = 1.95 + j * 0.2 + (r % 2) * 0.1, b = 9.35; pole(M, V(X + a, g(a, b) + 0.11 + r * 0.17, Z + b - 0.4), V(X + a, g(a, b) + 0.11 + r * 0.17, Z + b + 0.4), 0.095, 0x5e4838, K.wood); }
   block(2.3, 9.35, 0.55);

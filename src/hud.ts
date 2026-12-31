@@ -135,16 +135,16 @@ export class Hud {
     this.msgTimer = secs;
   }
 
-  /** a line at the foot of the screen that stays: what a key would do now, and maybe another one, or what is going on (null: nothing) */
-  prompt(text: string | null, key = '', then?: [text: string, key: string]) {
-    const now = text === null ? null : text + key + (then ?? '');
+  /** a line at the foot of the screen that stays: what a key would do now, and maybe others, or what is going on (null: nothing) */
+  prompt(text: string | null, key = '', ...then: [text: string, key: string][]) {
+    const now = text === null ? null : text + key + then.join();
     if (now === this.promptWas) return;
     this.promptWas = now;
-    if (this.taps) { this.said = text === null ? [] : then ? [[text, key], then] : [[text, key]]; return this.tapped(); }
+    if (this.taps) { this.said = text === null ? [] : [[text, key], ...then]; return this.tapped(); }
     this.promptBox.classList.toggle('on', text !== null);
     if (text === null) return; // (it fades out with its words still on it)
     const line = (t: string, key: string) => { const k = document.createElement('kbd'); k.textContent = key; return key ? [k, ` ${t}`] : [t]; };
-    this.promptBox.replaceChildren(...line(text, key), ...(then ? ['\u2003\u2002', ...line(...then)] : []));
+    this.promptBox.replaceChildren(...line(text, key), ...then.flatMap((t) => ['\u2003\u2002', ...line(...t)]));
   }
 
   /** a phone's own buttons beside it: for keys that a computer has no need to show all the time */

@@ -1,6 +1,6 @@
 # Haven: phones, jumping to places, sitting, camp life and flat tyres
 
-The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 to 4 are built and wait for your look.
+The plan for your list of 31 December 2026. We build **one step at a time**, with one commit each, and stop after each one so you can look at it. Steps 1 to 5 are built and wait for your look.
 
 ## The steps
 
@@ -10,7 +10,7 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 | 2 | Phone controls: driving | Medium | Built (waiting for your look) |
 | 3 | Phone controls: everything else | Medium | Built (waiting for your look) |
 | 4 | "Go there": jump to any place | Medium | Built (waiting for your look) |
-| 5 | Sit down when you are on foot | Small | To do |
+| 5 | Sit down when you are on foot | Small | Built (waiting for your look) |
 | 6 | Camp: walk about, sit on the stool, light the fire | Large | To do |
 | 7 | Flat tyres for the pickup | Medium | To do |
 | 8 | Flat tyres for the van | Medium | To do |
@@ -137,14 +137,33 @@ There is no sound this way: browsers allow the game's sound only on `https`. On 
 
 **Now:** you can only walk, run and stand.
 
-- [ ] `C` sits you down where you are, and `C` or any walking key gets you up. On foot that key does nothing now.
-- [ ] Your eyes go down slowly to sitting height, with the small movements of a real person.
-- [ ] You can look around for as long as you like, and take a photo from there.
-- [ ] On a rock, a low wall or a log you sit on top of it, at its height.
-- [ ] Not in water, and not on a steep slope.
-- [ ] The hint "Sit · C" shows when you stand still for a while, not all the time.
+- [x] `C` sits you down where you are, and `C` or any walking key gets you up. On foot that key does nothing now.
+- [x] Your eyes go down slowly to sitting height, with the small movements of a real person.
+- [x] You can look around for as long as you like, and take a photo from there.
+- [x] On a rock, a low wall or a log you sit on top of it, at its height.
+- [x] Not in water, and not on a steep slope.
+- [x] The hint "Sit · C" shows when you stand still for a while, not all the time.
 
 **Good to know:** on foot you see through your own eyes and have no body. If you'd like to see your own legs when you sit and look down, I'll make pictures of that first and you decide.
+
+**How it works now**
+
+- **Sit:** `C` on foot. It takes about a second and a half: you bend forward a little, go down, and settle. If you are walking, you stop first.
+- **What you sit on:** the best thing within about a metre, and what is in front of you comes first. That is a rock with a flat enough top, a dry-stone wall, a chair, a bench, a log at the party, a block at the edge of the road or a white stone at a viewpoint. If there is nothing, you sit on the ground.
+- **A chair** turns you round, so that your back is to its back.
+- **Look around** as long as you like, and `K` takes a photo from there. After a few seconds all lines go away, so nothing is over the view.
+- **Get up:** `C`, or any key to walk with. From a wall or a rock you get up on the side you want to go to, if there is room.
+- **Where you can't sit** it says why: in the water, on a steep slope, or in a field of tall barley.
+- **The other keys work from there too:** `X` gets you into the vehicle beside you, `F` pitches the tent, `R` takes you back to the vehicle.
+- **The hint** "Sit down · C" comes after four seconds of standing still, stays for eight, and comes again only after you have walked.
+- **On a phone** there is a round button with a chair beside the wheel button. It is gold while you sit. The thumb pad gets you up too.
+- `C` is also on the list of keys (`H`) and in the line you see when you get out.
+
+**Tested:** the game's own code with the real keys. 94 checks with the van, and nearly the same ones with the jeep and the motorcycle: going down and up without a jump, each key to walk with, changing your mind half-way, the photo, the map, the tent, `X` and `R` from where you sit. Of the things to sit on I tried all 61 chairs, all 114 white stones, 158 of the 316 benches, logs and road blocks, 96 of the 245 pieces of wall and 468 rocks. All worked but 9 rocks. On rocks and walls you sit at the height that is drawn (at most 6 cm off). `C` was also worked out at 3,314 places along all roads. By the lake at sunset you sit with your eyes 0.76 m over the shore and open water before you. On a phone's settings the new button passed too. The world and the driving are exactly the same as before, the older tests passed, and the game builds.
+
+**Not tested:** how the movement feels, and all of it on a real phone.
+
+**How to look at it:** `npm run dev`, stop, `X` to get out, `C` to sit. Then try a rock beside the road, the plastic chairs at the tea stall on Chang La, and the shore at Pangong in the evening (`G`, pick Pangong Tso, `Enter`; `N` moves the time on).
 
 **Done when:** you can sit by the lake and watch the sun go down.
 

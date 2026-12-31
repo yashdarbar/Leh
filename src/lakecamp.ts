@@ -182,7 +182,7 @@ class Cloth {
 const steps = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
 export function buildLakeCamps(plan: LakeCamps, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags) {
-  const group = new THREE.Group(), g = (x: number, z: number) => T.heightAt(x, z), { walls } = colliders;
+  const group = new THREE.Group(), g = (x: number, z: number) => T.heightAt(x, z), { walls, seats } = colliders;
   const glow = { value: new THREE.Color(0, 0, 0) };
   atNight(glow.value, 0xffa65c, 0.34);
   const canvas = clothMaterial(glow);
@@ -371,6 +371,8 @@ export function buildLakeCamps(plan: LakeCamps, T: Terrain, colliders: Colliders
       part(0, 0.42, 0, 0.46, 0.035, 0.44); part(0, 0.7, -0.24, 0.44, 0.5, 0.03, -0.2);
       for (const u of [-0.24, 0.24]) { part(u, 0.62, -0.02, 0.045, 0.03, 0.44); for (const v of [-0.2, 0.19]) part(u, v < 0 ? 0.21 : 0.31, v, 0.04, v < 0 ? 0.42 : 0.62, 0.04); }
       wall(x, z, 0.5, 0.5, 0.75);
+      const [a, b] = W(x, z);
+      seats.add(a, top + 0.44, b, { face: q.ry + turn });
     };
     const drum = (x: number, z: number, r: number, h: number, y: number, hex: number, r1 = r) => C.add(new THREE.CylinderGeometry(r1, r, h, low ? 6 : 12).translate(x, y + h / 2, z), 0, 0, () => lit * 0.45, hex);
     if (big) {

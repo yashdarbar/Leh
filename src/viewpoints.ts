@@ -192,6 +192,7 @@ export class Viewpoints {
       geo.computeVertexNormals();
       all.push(geo);
       colliders.add(x, z, r * 0.9);
+      colliders.seats.add(x, y + r * tall * 1.5, z);
     }
     return new THREE.Mesh(mergeGeometries(all), mat);
   }

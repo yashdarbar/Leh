@@ -10,6 +10,8 @@ export const STEP = 0.5;
 
 interface Box { x: number; z: number; cos: number; sin: number; hw: number; hd: number; bottom: number; top: number }
 
+const holds = (b: Box, x: number, z: number) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.cos - dz * b.sin) <= b.hw && Math.abs(dx * b.sin + dz * b.cos) <= b.hd; };
+
 export class Walls {
   private cell = 8;
   private map = new Map<number, Box[]>();
@@ -39,6 +41,21 @@ export class Walls {
       if (Math.abs(dx * b.cos - dz * b.sin) <= b.hw && Math.abs(dx * b.sin + dz * b.cos) <= b.hd) top = b.top;
     }
     return top;
+  }
+
+  /** The tops of the boxes round a place, for a seat (seats.ts): into a square of n by n cells, each `cell` wide, with its middle
+   *  there; x runs from row to row. Nothing that only begins above `head` */
+  over(x: number, z: number, cell: number, n: number, top: Float32Array, head: number) {
+    const half = (n - 1) / 2;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const px = x + (a - half) * cell, pz = z + (b - half) * cell, i = a * n + b;
+      for (const q of this.map.get(this.key(Math.floor(px / this.cell), Math.floor(pz / this.cell))) ?? []) if (q.top > top[i] && q.bottom < head && holds(q, px, pz)) top[i] = q.top;
+    }
+  }
+
+  /** is there a wall there that is higher than y? */
+  tall(x: number, z: number, y: number) {
+    return (this.map.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell))) ?? []).some((b) => b.bottom < y && b.top > y && holds(b, x, z));
   }
 
   /** every box that stands in the way of somebody r round and `tall` high, and the way out of it (the shortest) */

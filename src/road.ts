@@ -215,6 +215,7 @@ if (wetK + gloss > 0.01) {
           wallCol.push(stone);
         }
         if (w) colliders.later(bx, bz, 0.55); else colliders.add(bx, bz, 0.55);
+        colliders.seats.add(bx, pt[1] + 0.68, bz, { along: e.y, long: 1 });
       }
     }
     if ((Math.abs(s - L.sChangLa) < L.sKm(22) || s < 430 - L.side.sTop) && Math.round(s / 2.6) % 10 === 0) {

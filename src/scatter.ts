@@ -125,6 +125,49 @@ export class Scatter {
     }
   }
 
+  /** is it in a bush there? (a tree has room under it) */
+  bush(x: number, z: number) {
+    for (const p of this.patches) {
+      if (x < p.box.min.x || x > p.box.max.x || z < p.box.min.z || z > p.box.max.z) continue;
+      for (const i of p.items) {
+        const K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
+        if (K.top * s > 0.4 && K.top * s < 1.9 && Math.hypot(this.at[i * 4] - x, this.at[i * 4 + 2] - z) < K.girth * s && K.near.geometry.attributes.leaf) return true;
+      }
+    }
+    return false;
+  }
+
+  /** How high the rocks and the dry-stone walls reach round a place, for a seat (seats.ts): into a square of n by n cells, each
+   *  `cell` wide, with its middle there; x runs from row to row. They are looked at from above, triangle by triangle, so it is
+   *  what you see */
+  over(x: number, z: number, cell: number, n: number, top: Float32Array) {
+    const half = (n - 1) / 2, r = half * cell * 1.42, v = _v, { at, mats } = this;
+    for (const p of this.patches) {
+      if (x < p.box.min.x - r || x > p.box.max.x + r || z < p.box.min.z - r || z > p.box.max.z + r) continue;
+      for (const i of p.items) {
+        const K = this.kinds[this.kind[i]], geo = K.near.geometry;
+        if (Math.hypot(at[i * 4] - x, at[i * 4 + 2] - z) > r + K.radius * at[i * 4 + 3] || !(geo.userData.rock || geo.userData.wall)) continue;
+        const { position } = geo.attributes, { index } = geo, m = i * 16;
+        for (let t = 0, k = index ? index.count : position.count; t + 2 < k; t += 3) {
+          for (let c = 0; c < 3; c++) {
+            const q = index ? index.getX(t + c) : t + c, a = position.getX(q), b = position.getY(q), d = position.getZ(q);
+            v[c * 3] = (mats[m] * a + mats[m + 4] * b + mats[m + 8] * d + mats[m + 12] - x) / cell + half;
+            v[c * 3 + 1] = mats[m + 1] * a + mats[m + 5] * b + mats[m + 9] * d + mats[m + 13];
+            v[c * 3 + 2] = (mats[m + 2] * a + mats[m + 6] * b + mats[m + 10] * d + mats[m + 14] - z) / cell + half;
+          }
+          const [ax, ay, az, bx, by, bz, cx, cy, cz] = v, area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+          if (Math.abs(area) < 1e-6) continue;
+          for (let a = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), a1 = Math.min(n - 1, Math.floor(Math.max(ax, bx, cx))); a <= a1; a++) {
+            for (let b = Math.max(0, Math.ceil(Math.min(az, bz, cz))), b1 = Math.min(n - 1, Math.floor(Math.max(az, bz, cz))); b <= b1; b++) {
+              const u = ((a - ax) * (cz - az) - (cx - ax) * (b - az)) / area, w = ((bx - ax) * (b - az) - (a - ax) * (bz - az)) / area;
+              if (u >= -1e-4 && w >= -1e-4 && u + w <= 1.0001) top[a * n + b] = Math.max(top[a * n + b], ay + (by - ay) * u + (cy - ay) * w);
+            }
+          }
+        }
+      }
+    }
+  }
+
   // where the stones lie, for the wheels: which copies are in each square of the ground
   private stones: Map<number, number[]> | null = null;
   /** the biggest stone a wheel rolls over on its way from one place to the next (-1: none), and how big one is (m) */
@@ -202,4 +245,4 @@ export class Scatter {
     }
   }
 }
-const _f = new THREE.Vector3();
+const _f = new THREE.Vector3(), _v = new Array<number>(9).fill(0);

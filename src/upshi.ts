@@ -105,7 +105,7 @@ export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boo
 
   // --- tables, plastic chairs, gas bottles and cans before the eating places; old tyres -------------
   const table = (ds: number, a: number) => {
-    const { part, to } = stand(ds, a, 0.8, 0.8);
+    const { part, to, hi, ry } = stand(ds, a, 0.8, 0.8);
     part('cyl', PLANK, 0, 0.72, 0, 0.5, 0.06, 0.5, K.wood);
     part('cylLo', WOOD, 0, 0.33, 0, 0.15, 0.76, 0.15, K.wood);
     for (let k = 0; k < 3; k++) part('cylLo', 0xc98a4a, -0.15 + k * 0.17, 0.8, (k % 2) * 0.16, 0.035, 0.1, 0.035, K.glass);
@@ -115,6 +115,8 @@ export function buildUpshi(L: Layout, T: Terrain, colliders: Colliders, low: boo
       const q = (lx: number, ly: number, lz: number, sx: number, sy: number, sz: number) => part('box', col, u + lx * c + lz * s, ly, v - lx * s + lz * c, sx, sy, sz, K.tin, 0, 0, t + Math.PI);
       q(0, 0.43, 0, 0.44, 0.04, 0.44); q(0, 0.68, -0.21, 0.44, 0.46, 0.035);
       for (const e of [-1, 1]) for (const f of [-1, 1]) q(e * 0.19, 0.2, f * 0.19, 0.04, 0.44, 0.04);
+      const [x, z] = to(u, v);
+      colliders.seats.add(x, hi + 0.45, z, { face: ry + t + Math.PI });
     }
   };
   for (const [ds, a] of [[-18.6, -7.6], [22.6, -8.2], [22.4, -11.4], [24, 8.6], [23.6, 11]]) table(ds, a);

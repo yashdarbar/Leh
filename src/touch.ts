@@ -3,7 +3,7 @@ import './touch.css';
 
 // Playing with your thumbs, on a phone or a tablet (PHONE in quality.ts; a computer never makes any of this). The left thumb
 // steers: how far it slides is how far the wheel turns. The right one goes, and brakes or backs up. Above them are the few
-// other keys a drive needs. On foot the left thumb walks and there is a button to run; in the photo mode it flies the camera.
+// other keys a drive needs. On foot the left thumb walks and there are buttons to run and to sit down; in the photo mode it flies the camera.
 // A finger anywhere else turns the view (camera.ts). Each finger is followed by itself, so that all of it works at the same
 // time. What else a key would do just then is a button at the foot of the screen (Taps), and all the rest is in the menu
 // (touchmenu.ts).
@@ -30,6 +30,7 @@ export const icon = (d: string) => { const i = make('i'); i.innerHTML = `<svg vi
 const VIEW = 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z';
 const ROAD = 'M8 3 4 21M16 3l4 18M12 4v2.5M12 10.5V14M12 18v2.5';
 const HORN = 'M4 9.5v5h3.5L14 19V5L7.5 9.5ZM17.5 9a4.2 4.2 0 0 1 0 6M20 6.5a8 8 0 0 1 0 11';
+const SEAT = 'M7 3.5V14h10M7 14v6.5M17 14v6.5';
 const WHEEL = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM3.4 10.6l6.2.8M20.6 10.6l-6.2.8M12 14.5V21';
 
 /** the same as that key on a keyboard, with all that goes with it (main.ts) */
@@ -62,6 +63,7 @@ export class Touch {
   private brake = make('div', 'pedal brake', 'Brake');
   private gas = make('div', 'pedal gas', 'Go');
   private back!: HTMLElement;
+  private seat!: HTMLElement;
   private pad = make('div', 'pad');
   private ball = make('b');
   private runs!: HTMLElement;
@@ -77,6 +79,7 @@ export class Touch {
   private upright = false;
   private lost = false;
   private want = false;
+  private sat = false;
 
   constructor(private hooks: TouchHooks) {
     this.dial.append(this.knob);
@@ -89,11 +92,12 @@ export class Touch {
     // on foot: the pad, the way back to what you drive, and a button that is pressed once to run (the right thumb has to look about)
     this.pad.append(this.ball);
     const walk = make('div', 'walk', this.pad), home = this.button('Back to it', icon(WHEEL), () => send('KeyR'), true);
+    this.seat = this.button('Sit down', icon(SEAT), () => send('KeyC'), true);
     this.runs = this.button('Run', make('span', '', 'Run'), () => { this.run = !this.run; this.runs.classList.toggle('want', this.run); });
     // the photo mode: up and down
     const up = this.button('Higher', icon('M12 19V5m-6 6 6-6 6 6'), () => { this.rise = 1; }, false, () => { this.rise = 0; }), down = this.button('Lower', icon('M12 5v14m-6-6 6 6 6-6'), () => { this.rise = -1; }, false, () => { this.rise = 0; });
-    for (const [e, for_] of [[view, 'drive'], [this.back, 'drive'], [horn, 'drive'], [wheel, 'drive'], [gears, 'drive'], [pedals, 'drive'], [home, 'foot'], [this.runs, 'foot run'], [walk, 'pads'], [up, 'fly'], [down, 'fly']] as const) e.classList.add(...`for-${for_}`.split(' '));
-    this.box.append(make('div', 'left', make('div', 'few', view, this.back, horn, home, up, down), wheel, walk), make('div', 'right', gears, pedals, this.runs));
+    for (const [e, for_] of [[view, 'drive'], [this.back, 'drive'], [horn, 'drive'], [wheel, 'drive'], [gears, 'drive'], [pedals, 'drive'], [home, 'foot'], [this.seat, 'foot'], [this.runs, 'foot run'], [walk, 'pads'], [up, 'fly'], [down, 'fly']] as const) e.classList.add(...`for-${for_}`.split(' '));
+    this.box.append(make('div', 'left', make('div', 'few', view, this.back, horn, home, this.seat, up, down), wheel, walk), make('div', 'right', gears, pedals, this.runs));
     this.turn.id = 'upright';
     document.body.append(this.turn);
     document.getElementById('first')!.replaceChildren(make('span', '', 'Slide your left thumb to steer. Drag anywhere else to look around'));
@@ -212,8 +216,8 @@ export class Touch {
   /** it goes nowhere: the way back on the road stays lit until it rolls again */
   stuck() { this.lost = true; }
 
-  /** once a frame: which controls. down: what you drive lies on its side or its roof */
-  show(mode: Mode, down = false, speed = 0) {
+  /** once a frame: which controls. down: what you drive lies on its side or its roof; sits: you sit (its button is lit, and gets you up) */
+  show(mode: Mode, down = false, speed = 0, sits = false) {
     if (mode !== this.mode) {
       this.mode = mode;
       this.box.className = mode && `on ${mode}`;
@@ -222,6 +226,7 @@ export class Touch {
     if (speed > 2) this.lost = false;
     const want = mode === 'drive' && (down || this.lost);
     if (want !== this.want) this.back.classList.toggle('want', (this.want = want));
+    if (sits !== this.sat) { this.seat.classList.toggle('want', (this.sat = sits)); this.seat.setAttribute('aria-label', sits ? 'Get up' : 'Sit down'); }
   }
 
   /** is it held upright? Then it asks for the other way. going: you are on your way */
