@@ -57,6 +57,7 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 - [x] Two fingers at once must work, so you can steer and brake together.
 - [x] Keep clear of the notch and the rounded corners. The speed and the little map move to make room.
 - [x] Held upright, the game asks you to turn the phone sideways.
+- [x] The start screen has two buttons on a phone, from the first moment on: **Turn sideways** and **Full screen** (`src/sideways.ts`). Where the phone lets a page do it, a tap does it. Where not, a few words say how to do it by hand. What is done gets a tick, and when both are done they go away. They are never on a computer.
 - [x] Fullscreen where the phone allows it. Android phones get it when you tap Start, and the game asks to be held sideways. An iPhone's browser allows it only for videos. There you use Share → Add to Home Screen and open Haven from that icon.
 
 **Tested:** made-up fingers on the game's own code: 44 checks with each of the four vehicles, then the whole road from Leh to Pangong with the jeep, by touch only. It arrived, and was never more than 3.5 m from the middle of the road. The keys, the tent and the start screen on a computer passed their tests as before.

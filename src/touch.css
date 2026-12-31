@@ -16,6 +16,29 @@
 .touch .panel, .touch #screen button { backdrop-filter: none; }
 .touch #start { --edge: max(clamp(20px, 5vw, 96px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
 
+/* the start screen: how to hold it (sideways.ts). Upright it is under the name; sideways only what is left to do, at the top in the middle */
+#hold { display: none; }
+.touch #start header { z-index: 3; margin-top: env(safe-area-inset-top, 0px); }
+.touch #hold.on { display: block; margin-top: 16px; font-size: 15px; font-weight: 500; line-height: 1.35; letter-spacing: 0; }
+#hold .says::before { content: ''; display: inline-block; width: 12px; height: 20px; margin-right: 13px; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -5px; animation: sideways 2.8s ease-in-out infinite; }
+#hold .two { display: inline-flex; gap: 8px; margin-top: 9px; }
+#hold button { display: flex; align-items: center; height: 44px; padding: 0 15px 0 12px; border: 0; border-radius: 999px; background: rgba(14, 22, 34, 0.62); color: #fff; font: inherit; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42); touch-action: manipulation; }
+#hold button:active { background: #fff; color: #1c2434; }
+#hold i { display: flex; margin-right: 8px; }
+#hold svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#hold i + i, #hold .done i { display: none; }
+#hold .done i + i { display: flex; }
+#hold .done { opacity: 0.72; box-shadow: none; pointer-events: none; }
+#hold .note span { display: inline-block; max-width: min(330px, 84vw); margin-top: 8px; padding: 8px 13px; border-radius: 10px; background: rgba(14, 22, 34, 0.9); font-size: 14px; text-shadow: none; text-align: left; }
+#hold .note span:empty { display: none; }
+/* (the start screen of main has a button of its own for the whole screen) */
+.touch #start .also .do-full { display: none; }
+@media (orientation: landscape) {
+  .touch #hold.on { position: fixed; top: var(--t); left: 45%; margin: 0; transform: translateX(-50%); text-align: center; }
+  #hold .says, #hold .done { display: none; }
+  #hold .two { margin: 0; }
+}
+
 #thumbs, #upright { display: none; }
 #thumbs, #thumbs *, #upright { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .touch #thumbs.on { display: block; }
@@ -180,4 +203,4 @@
 .touch #upright.on { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14, 22, 34, 0.86); color: #fff; font-size: 20px; line-height: 1.4; text-align: center; }
 .touch #upright::before { content: ''; flex: none; width: 34px; height: 60px; margin-right: 26px; border: 2px solid #fff; border-radius: 8px; animation: sideways 2.8s ease-in-out infinite; }
 @keyframes sideways { 0%, 25% { transform: none; } 55%, 90% { transform: rotate(-90deg); } 100% { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .touch #upright::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .touch #upright::before, #hold .says::before { animation: none; } }

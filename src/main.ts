@@ -5,6 +5,7 @@ import { Terrain } from './terrain';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
 import { buildWater, addRipple, leaveTo } from './water';
 import { FordWater } from './fordwater';
+import { sideways } from './sideways';
 import { Splash } from './splash';
 import { Clods } from './clods';
 import { wetOf } from './trail';
@@ -76,7 +77,7 @@ renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the 
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const dynres = new DynamicResolution(tier);
-if (PHONE) { finerPictures(-0.8); document.body.classList.add('touch'); }
+if (PHONE) { finerPictures(-0.8); document.body.classList.add('touch'); sideways(); }
 renderer.setPixelRatio(dynres.ratio);
 const post = new Post(renderer, tier);
 post.exposure = 1.0;
