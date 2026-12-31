@@ -342,7 +342,7 @@ async function init() {
   /** you have been told that you can get out, or found it out */
   let walked = false, rolled = false, stood = 0;
   addEventListener('pointerdown', () => sound.start());
-  if (PHONE) addEventListener('pointerup', () => sound.start()); // (a finger only counts when it goes up)
+  if (PHONE) for (const n of ['pointerup', 'touchend', 'click']) addEventListener(n, () => sound.start(), true); // (a finger only counts when it goes up)
   /** the next colour */
   const repaint = () => {
     const paint = jeep.setPaint(jeep.paintIndex + 1);
@@ -864,7 +864,7 @@ async function init() {
 
   // the screen's ticks come 17 or 33 ms apart in turn; evened out, the drive runs smoothly over them
   let was = 0, pace = 1 / 60;
-  const speed = SpeedNote.asked ? new SpeedNote(renderer, post, dynres, tier) : null;
+  const speed = SpeedNote.asked ? new SpeedNote(renderer, post, dynres, tier, sound) : null;
   renderer.setAnimationLoop((now: number) => {
     // (a phone's screen may tick 120 times a second. Sixty are enough: twice as many would only heat it, and then it slows down)
     if (PHONE && now - was < 10) return;

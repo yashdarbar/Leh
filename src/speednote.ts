@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Post } from './post';
+import type { Sound } from './sound';
 import { PHONE, type DynamicResolution, type Tier } from './quality';
 
 /**
@@ -17,7 +18,7 @@ export class SpeedNote {
   /** the slowest second since the start (after the first ten, in which much is still being made) */
   private least = Infinity;
 
-  constructor(private renderer: THREE.WebGLRenderer, private post: Post, private dynres: DynamicResolution, private tier: Tier) {
+  constructor(private renderer: THREE.WebGLRenderer, private post: Post, private dynres: DynamicResolution, private tier: Tier, private sound: Sound) {
     const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
     if (ext) this.chip = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
     // (on a phone the little map has the corner, so it goes below that)
@@ -40,6 +41,7 @@ export class SpeedNote {
       `drawn ${t.width} x ${t.height}, shown ${c.width} x ${c.height}`,
       `screen ${Math.round(innerWidth * devicePixelRatio)} x ${Math.round(innerHeight * devicePixelRatio)} (${devicePixelRatio.toFixed(2)})`,
       `loaded in ${this.loaded.toFixed(0)} s, ${this.tier}, size ${this.dynres.size.toFixed(2)}`,
+      this.sound.says,
       this.chip,
     ].join('\n');
     this.from = now;

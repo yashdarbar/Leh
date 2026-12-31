@@ -58,6 +58,8 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 - [x] Keep clear of the notch and the rounded corners. The speed and the little map move to make room.
 - [x] Held upright, the game asks you to turn the phone sideways.
 - [x] The start screen has two buttons on a phone, from the first moment on: **Turn sideways** and **Full screen** (`src/sideways.ts`). Where the phone lets a page do it, a tap does it. Where not, a few words say how to do it by hand. What is done gets a tick, and when both are done they go away. They are never on a computer.
+- [x] Sound in every phone browser (`src/sound.ts`). Before, the game had one way to make its sound, and browsers allow that way only on `https`; without it the game was silent and said nothing. Now there is a second way that also works on `http`. On an iPhone the silent switch no longer silences the game (it stops your own music while you play).
+- [x] Loud enough for a phone's small speaker. Such a speaker plays almost nothing below 500 Hz, and most of an engine is below that: an idling jeep came out at about -45 dB. On phones the higher part is now louder, which makes it about -25 dB. A computer sounds as before.
 - [x] Fullscreen where the phone allows it. Android phones get it when you tap Start, and the game asks to be held sideways. An iPhone's browser allows it only for videos. There you use Share → Add to Home Screen and open Haven from that icon.
 
 **Tested:** made-up fingers on the game's own code: 44 checks with each of the four vehicles, then the whole road from Leh to Pangong with the jeep, by touch only. It arrived, and was never more than 3.5 m from the middle of the road. The keys, the tent and the start screen on a computer passed their tests as before.
@@ -70,10 +72,11 @@ The plan for your list of 31 December 2026. We build **one step at a time**, wit
 
 1. The phone and this computer must be on the same Wi-Fi.
 2. On this computer, in the project folder: `npx vite --host`. It prints a few addresses. Take the one that begins with `http://192.168.`
-3. Open that address on the phone, with `?speed=1` at its end. A small box under the map then shows the pictures a second.
+   - `node ../light-tools/phone.mjs` gives an `https` address, as the real site has. The phone warns you once, because this computer made its own certificate.
+3. Open that address on the phone, with `?speed=1` at its end. A small box under the map then shows the pictures a second, and what became of the sound.
 4. Pick a vehicle, start, and hold the phone sideways.
 
-There is no sound this way: browsers allow the game's sound only on `https`. On the real site it should work, but I can't try that from here.
+**If you hear nothing:** turn up the phone's media volume while the game is open, then read the `sound:` line in that box. `running` means that the game plays and the phone keeps it quiet. Anything else is the game's fault: send me that line.
 
 **Please tell me:** is the picture clear, what does the box say (a photo of it is enough), are the buttons where your thumbs are, and is the steering too soft or too sharp?
 
