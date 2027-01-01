@@ -24,7 +24,7 @@ import { KeyList } from './keylist';
 import { makeNearest } from './polyline';
 import { byTouch, detectTier, DynamicResolution, finerPictures, PHONE, worded } from './quality';
 import { SpeedNote } from './speednote';
-import { Touch } from './touch';
+import { Touch, outer } from './touch';
 import { TouchMenu } from './touchmenu';
 import { Post } from './post';
 import { GroundCover } from './cover';
@@ -63,7 +63,11 @@ import { Loading, Title, drawWay } from './title';
 import { blow } from './wind';
 import { Weather } from './weather';
 
-if (import.meta.env.PROD) inject();
+// (the count of visits. On a phone it goes in the page round the game: that one has the real address, and knows where you came from)
+if (import.meta.env.PROD) {
+  if (outer === globalThis) inject();
+  else outer.document.head.append(Object.assign(outer.document.createElement('script'), { src: '/_vercel/insights/script.js', defer: true }));
+}
 
 const tier = detectTier();
 const low = tier === 'low';

@@ -36,17 +36,20 @@ const WHEEL = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5
 /** the same as that key on a keyboard, with all that goes with it (main.ts) */
 export const send = (code: string, ...types: string[]) => { for (const type of types.length ? types : ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { code })); };
 
+/** the browser's own window: on a phone the game lies in a frame in it (index.html), and the whole screen is asked for out there */
+export const outer = (() => { try { if (parent !== window && 'haven' in parent) return parent as unknown as typeof globalThis; } catch { /* in someone else's page */ } return globalThis; })();
 /** held upright, and too narrow to drive on like that */
-export const upright = () => innerHeight > innerWidth && innerWidth < NARROW;
+export const upright = (w = globalThis) => w.innerHeight > w.innerWidth && w.innerWidth < NARROW;
 /** the whole screen, where a phone gives it to a page (an iPhone doesn't: there the game can go on the home screen) */
 export const fill = async () => {
-  if (document.fullscreenElement) return;
-  if (!document.fullscreenEnabled) throw new Error('no whole screen here');
-  await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  const page = outer.document;
+  if (page.fullscreenElement) return;
+  if (!page.fullscreenEnabled) throw new Error('no whole screen here');
+  await page.documentElement.requestFullscreen({ navigationUI: 'hide' });
 };
 /** and that is held sideways, whichever way the phone is, where it lets a page do that */
 export const lie = async () => {
-  const way = screen.orientation as (ScreenOrientation & { lock?: (to: string) => Promise<void> }) | undefined;
+  const way = outer.screen.orientation as (ScreenOrientation & { lock?: (to: string) => Promise<void> }) | undefined;
   if (!way?.lock) throw new Error('no turning here');
   await way.lock('landscape');
 };
@@ -140,7 +143,7 @@ export class Touch {
     this.follow(pedals, (e) => { if (e.isPrimary) this.feet.clear(); foot(e); }, (e) => { if (this.feet.has(e.pointerId)) foot(e); }, (e) => { if (this.feet.delete(e.pointerId)) this.press(); });
     for (const n of ['blur', 'pagehide']) addEventListener(n, () => this.let());
     // the whole screen by the button on the way (display.ts) is held sideways too; on the start screen that has its own (sideways.ts)
-    document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement && !document.body.classList.contains('menu')) lie().catch(() => {}); });
+    outer.document.addEventListener('fullscreenchange', () => { if (outer.document.fullscreenElement && !document.body.classList.contains('menu')) lie().catch(() => {}); });
   }
 
   /** a finger goes down on it, moves (also off it) and goes away, or the phone takes it away */

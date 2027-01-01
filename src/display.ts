@@ -1,5 +1,6 @@
 import type { ChaseCam } from './camera';
 import { worded } from './quality';
+import { outer } from './touch';
 
 // The mouse and the screen. The game takes the mouse when you set off: the cursor goes away, so it can't leave the
 // window, and moving the mouse turns the camera with no button held. Esc lets it go; a click in the game, or "Mouse
@@ -8,6 +9,8 @@ import { worded } from './quality';
 
 /** after Esc a browser won't give the mouse away again for a little more than a second (ms) */
 const REST = 1400;
+/** the page that can have the whole screen (on a phone the one round the game) */
+const page = outer.document;
 
 export class Display {
   /** something is open that needs the cursor (the logbook, the photo mode) */
@@ -29,13 +32,13 @@ export class Display {
     }
     canvas.addEventListener('click', (e) => this.enter(e));
     for (const b of this.fulls) {
-      b.hidden = !document.fullscreenEnabled;
+      b.hidden = !page.fullscreenEnabled;
       b.addEventListener('click', () => { b.blur(); this.fill(); });
     }
     document.addEventListener('pointerlockchange', () => this.changed());
     document.addEventListener('pointerlockerror', () => this.refused());
-    document.addEventListener('fullscreenchange', () => {
-      for (const b of this.fulls) b.querySelector('span')!.textContent = document.fullscreenElement ? 'Leave fullscreen' : 'Fullscreen';
+    page.addEventListener('fullscreenchange', () => {
+      for (const b of this.fulls) b.querySelector('span')!.textContent = page.fullscreenElement ? 'Leave fullscreen' : 'Fullscreen';
     });
   }
 
@@ -89,8 +92,8 @@ export class Display {
   }
 
   private fill() {
-    if (document.fullscreenElement) void document.exitFullscreen();
+    if (page.fullscreenElement) void page.exitFullscreen();
     // (the whole page, not only the picture: the gauges, the map and the logbook lie over it)
-    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => this.say(worded('The browser would not go fullscreen. F11 may do it', 'This browser would not give the game the whole screen'), 4));
+    else page.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => this.say(worded('The browser would not go fullscreen. F11 may do it', 'This browser would not give the game the whole screen'), 4));
   }
 }

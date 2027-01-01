@@ -3,22 +3,22 @@
 .touch {
   /* a round button: big enough for a thumb, and a bit bigger on a tablet */
   --b: clamp(44px, 12.5vmin, 62px);
-  /* clear of the notch, of the round corners and of the bar at the foot of the screen */
-  --l: max(16px, env(safe-area-inset-left, 0px));
-  --r: max(16px, env(safe-area-inset-right, 0px));
-  --t: max(12px, env(safe-area-inset-top, 0px));
-  --u: max(14px, env(safe-area-inset-bottom, 0px));
+  /* clear of the notch, of the round corners and of the bar at the foot of the screen (--in-…: from the page round this one, index.html) */
+  --l: max(16px, var(--in-l, env(safe-area-inset-left, 0px)));
+  --r: max(16px, var(--in-r, env(safe-area-inset-right, 0px)));
+  --t: max(12px, var(--in-t, env(safe-area-inset-top, 0px)));
+  --u: max(14px, var(--in-b, env(safe-area-inset-bottom, 0px)));
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
 /* (blurring what is behind them, sixty times a second, is a lot of work for a phone) */
 .touch .panel, .touch #screen button { backdrop-filter: none; }
-.touch #start { --edge: max(clamp(20px, 5vw, 96px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+.touch #start { --edge: max(clamp(20px, 5vw, 96px), var(--in-l, env(safe-area-inset-left, 0px)), var(--in-r, env(safe-area-inset-right, 0px))); }
 
-/* the start screen: how to hold it (sideways.ts). Upright it is under the name; sideways only what is left to do, at the top in the middle */
+/* the start screen: how to hold it (sideways.ts). Upright it is under the name; sideways only what is left to do: the words at the top in the middle, the button in the right upper corner */
 #hold { display: none; }
-.touch #start header { z-index: 3; margin-top: env(safe-area-inset-top, 0px); }
+.touch #start header { z-index: 3; margin-top: var(--in-t, env(safe-area-inset-top, 0px)); }
 .touch #hold.on { display: block; margin-top: 16px; font-size: 15px; font-weight: 500; line-height: 1.35; letter-spacing: 0; }
 #hold .says::before { content: ''; display: inline-block; width: 12px; height: 20px; margin-right: 13px; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -5px; animation: sideways 2.8s ease-in-out infinite; }
 #hold .two { display: inline-flex; gap: 8px; margin-top: 9px; }
@@ -34,9 +34,15 @@
 /* (the start screen of main has a button of its own for the whole screen) */
 .touch #start .also .do-full { display: none; }
 @media (orientation: landscape) {
-  .touch #hold.on { position: fixed; top: var(--t); left: 45%; margin: 0; transform: translateX(-50%); text-align: center; }
+  /* (in one row with the name, whose middle is 41 px down; as far from the right edge as the name is from the left) */
+  .touch #hold.on { --row: calc(var(--in-t, env(safe-area-inset-top, 0px)) + 19px); margin: 0; }
   #hold .says, #hold .done { display: none; }
-  #hold .two { margin: 0; }
+  #hold .two { position: fixed; top: var(--row); right: var(--edge); margin: 0; }
+  #hold .note { position: fixed; top: calc(var(--row) + 44px); right: var(--edge); text-align: right; }
+  /* (the page lies, the phone is still upright. The same room is left free on both sides, for the name and for the button: so this
+     is in the very middle and never over them, and on a small phone it takes two lines) */
+  #hold.lying .says { position: fixed; top: var(--row); left: calc(var(--edge) + 162px); right: calc(var(--edge) + 162px); display: flex; align-items: center; justify-content: center; height: 44px; text-wrap: balance; text-shadow: 0 1px 8px rgba(9, 15, 27, 0.6); pointer-events: none; }
+  #hold.lying .says::before { flex: none; }
 }
 
 #thumbs, #upright { display: none; }
