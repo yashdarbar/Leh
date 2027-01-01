@@ -38,8 +38,8 @@ export class Noises {
     if (!ctx || ctx.state !== 'running') return;
     if (!this.out) {
       this.out = new GainNode(ctx, { gain: 0 });
-      // (a small speaker plays nothing of an engine but its upper half: sound.ts)
-      if (PHONE) this.out.connect(new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 700, gain: 12 })).connect(new DynamicsCompressorNode(ctx, { threshold: -24, knee: 12, ratio: 6 })).connect(ctx.destination);
+      // (on a phone loud and soft come closer together: sound.ts)
+      if (PHONE) this.out.connect(new DynamicsCompressorNode(ctx, { threshold: -24, knee: 12, ratio: 6 })).connect(ctx.destination);
       else this.out.connect(ctx.destination);
     }
     const t = ctx.currentTime;
@@ -95,7 +95,7 @@ export class Noises {
     const from = (KINDS[p.ride] ?? KINDS.jeep).horn.map((frequency) => new OscillatorNode(ctx, { type: 'sawtooth', frequency }));
     for (const o of from) { o.connect(low); o.start(); }
     low.connect(gain).connect(side).connect(this.out!);
-    gain.gain.setTargetAtTime(0.16 * Math.min(1, (12 / Math.max(d, 1)) ** 0.8) * (1 - smoothstep(HORN_TO * 0.6, HORN_TO, d)), ctx.currentTime, 0.012);
+    gain.gain.setTargetAtTime((PHONE ? 0.32 : 0.16) * Math.min(1, (12 / Math.max(d, 1)) ** 0.8) * (1 - smoothstep(HORN_TO * 0.6, HORN_TO, d)), ctx.currentTime, 0.012);
     this.horns.set(p.id, { from, gain, side });
   }
   private hush(id: number, h: Horn, t: number) {
@@ -107,7 +107,7 @@ export class Noises {
   /** a piece of that engine, a little at a time between the pictures */
   private async make(ctx: AudioContext, kind: string) {
     this.loops[kind] = 'coming';
-    const sr = ctx.sampleRate, s = new JeepSound(sr), p = new Float32Array(SIGNALS), B = 128;
+    const sr = ctx.sampleRate, s = new JeepSound(sr, PHONE), p = new Float32Array(SIGNALS), B = 128;
     p[SIG.motor] = KINDS[kind].motor; p[SIG.engine] = 1; p[SIG.rpm] = KINDS[kind].at; p[SIG.load] = 0.45; p[SIG.gear] = 1; p[SIG.behind] = 0.7; p[SIG.near] = 1;
     // (started, and settled)
     const skip = Math.round(3.2 * sr / B) * B, want = Math.round((LONG + OVER) * sr), L = new Float32Array(Math.ceil((skip + want) / B) * B), R = new Float32Array(B);
