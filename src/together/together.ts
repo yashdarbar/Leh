@@ -13,7 +13,7 @@ import { clamp } from '../noise';
 import { H_SCALE, ROAD_HALF } from '../layout';
 import { kmText } from '../goal';
 import { worded } from '../quality';
-import { HEALTH, HIDES } from './address';
+import { HEALTH } from './address';
 import { Crowd } from './crowd';
 import type { Berth, Host } from './door';
 import { fetchModels } from './models';
@@ -68,7 +68,7 @@ export class Together {
   constructor(private h: Host, private changed: () => void) {
     this.net = new Net({
       hello: () => this.dress(),
-      onRoom: (note) => this.in(note.people.map((c) => c.id), note.ice),
+      onRoom: (note) => this.in(note.people.map((c) => c.id), note.ice, note.relay),
       onIn: () => { this.sent = 0; this.seen(); },
       onOut: (p) => { this.voice.gone(p.id); this.first.delete(p.id); this.seen(); },
       onChange: () => this.seen(),
@@ -155,12 +155,12 @@ export class Together {
 
   // --- in and out
 
-  private in(before: number[], ice?: RTCIceServer[]) {
+  private in(before: number[], ice?: RTCIceServer[], relay?: boolean) {
     const { net, voice } = this;
     this.first = new Set(before);
     this.came = performance.now();
     this.sent = this.stirred = 0;
-    voice.begin(ice, HIDES);
+    voice.begin(ice, !!relay);
     if (voice.mic) net.tell({ t: 'voice', on: true });
     this.dressed();
     this.seen();
