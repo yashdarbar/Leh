@@ -15,6 +15,7 @@ export class SpeedNote {
   private from = 0;
   private count = 0;
   private worst = 0;
+  private work = 0;
   /** the slowest second since the start (after the first ten, in which much is still being made) */
   private least = Infinity;
 
@@ -26,10 +27,11 @@ export class SpeedNote {
     document.body.appendChild(this.box);
   }
 
-  /** once a picture. now: ms; dt: how long the last one took (s) */
-  tick(now: number, dt: number) {
+  /** once a picture. now: ms; dt: how long the last one took (s); done: when the game's own work for this one was over (ms) */
+  tick(now: number, dt: number, done: number) {
     if (!this.from) this.from = now;
     this.count++;
+    this.work += done - now;
     this.worst = Math.max(this.worst, dt);
     const gone = (now - this.from) / 1000;
     if (gone < 1) return;
@@ -37,7 +39,7 @@ export class SpeedNote {
     if (performance.now() / 1000 > this.loaded + 10) this.least = Math.min(this.least, fps);
     this.box.textContent = [
       `${fps.toFixed(0)} pictures a second${this.least < 1e3 ? ` (least ${this.least.toFixed(0)})` : ''}`,
-      `slowest one ${(this.worst * 1000).toFixed(0)} ms`,
+      `slowest one ${(this.worst * 1000).toFixed(0)} ms, the processor's part ${(this.work / this.count).toFixed(0)} ms`,
       `drawn ${t.width} x ${t.height}, shown ${c.width} x ${c.height}`,
       `screen ${Math.round(innerWidth * devicePixelRatio)} x ${Math.round(innerHeight * devicePixelRatio)} (${devicePixelRatio.toFixed(2)})`,
       `loaded in ${this.loaded.toFixed(0)} s, ${this.tier}, size ${this.dynres.size.toFixed(2)}, for ${this.dynres.goal} a second (${this.dynres.found})`,
@@ -45,6 +47,6 @@ export class SpeedNote {
       this.chip,
     ].join('\n');
     this.from = now;
-    this.count = this.worst = 0;
+    this.count = this.worst = this.work = 0;
   }
 }

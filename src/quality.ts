@@ -63,8 +63,14 @@ const _px = new Uint8Array(4);
  * A phone's screen has two or three dots to each of the page's, all of them too small to miss but not too small to
  * see when they are not there. So its finished picture is made twice as fine as the page (ratio), out of scenes that
  * are drawn no larger than the chip can manage: here `size` counts the scene's dots to one of the page's, and can go
- * well past 1. If even the smallest scenes are too slow, the finished picture gets coarser too.
+ * well past 1. The picture comes first there: with fewer than 415 thousand dots whatever is small goes soft, and first of
+ * all the vehicle (SHARP). Only a phone that can't do 22 a second with that, and is quicker with less, gets less (SOFT).
+ * And where smaller pictures turn out no quicker, because something else holds the phone up, the large one comes back.
  */
+const SOFT = 3e5, SHARP = 4.15e5, FIRST = 6.5e5, MOST_AT_30 = 9.4e5, MOST = 1.2e6;
+/** the size that makes so many dots of this page */
+const sizeFor = (dots: number) => Math.sqrt(dots / (innerWidth * innerHeight));
+
 export class DynamicResolution {
   /** the scene's size: of the canvas's on a computer, of the page's on a phone */
   size: number;
@@ -84,6 +90,10 @@ export class DynamicResolution {
   private most = 2;
   private coarse = 0;
   private slow = 0;
+  /** smaller pictures are being tried since this one (its size, and how slow it was); and for how much longer that isn't done again (s) */
+  private since: { size: number; ms: number } | null = null;
+  private vain = 0;
+  private vainly = 0;
   /** the last picture, to ask the card whether it is done with it: when the next one is begun (`behind`: how many weren't), and at 30
    *  also on the tick in between (`early`: how many were, of those `asked` about) */
   private gl: WebGL2RenderingContext | null = null;
@@ -106,10 +116,10 @@ export class DynamicResolution {
   found = '';
 
   constructor(private tier: Tier, private phone = PHONE) {
-    [this.low, this.high] = phone ? [0.6, 1.8] : tier === 'low' ? [0.6, 1] : [0.6, 1];
+    this.low = phone ? Math.min(2, sizeFor(SHARP)) : 0.6;
+    this.high = phone ? Math.max(this.low, Math.min(2, sizeFor(MOST))) : 1;
     this.step = phone ? 0.1 : 0.05;
-    // (a small screen starts finer than a tablet's, for the same work)
-    this.size = phone ? Math.round(Math.min(0.9, Math.max(0.7, Math.sqrt(3.2e5 / (innerWidth * innerHeight)))) * 10) / 10 : tier === 'low' ? 0.7 : 1;
+    this.size = phone ? Math.min(this.high, sizeFor(FIRST)) : tier === 'low' ? 0.7 : 1;
     this.steady = tier === 'low';
     this.sixtyAtMost = phone;
   }
@@ -123,6 +133,12 @@ export class DynamicResolution {
 
   /** how large the scene is drawn, as a part of the canvas's size */
   get scale() { return this.phone ? Math.min(1, this.size / this.ratio) : this.size; }
+
+  /** (the largest only at 60: a phone that is busy enough at 30 would get hot over what hardly shows) */
+  private get top() { return this.phone && this.steady ? Math.max(this.low, Math.min(this.high, sizeFor(MOST_AT_30))) : this.high; }
+  /** less than sharp, for a minute and a half at least */
+  private soften() { this.low = Math.min(2, sizeFor(SOFT)); this.most = 1.5; this.coarse = 90; }
+  private sharpen() { this.low = Math.min(2, sizeFor(SHARP)); this.most = 2; if (this.size < this.low) this.size = this.low; }
 
   /** pictures a second it is going for */
   get goal() { return this.steady ? 30 : 60; }
@@ -146,14 +162,15 @@ export class DynamicResolution {
     }
     // (at the very least a third of it goes with the number of dots: less than that was chance)
     const dots = s1 * s1 - s0 * s0, b = Math.max((t1 - t0) / dots, (0.33 * t1) / (s1 * s1)), a = Math.max(0, t1 - b * s1 * s1);
-    const fits = (ms: number) => Math.sqrt(Math.max(0, ms - a) / b), least = this.phone ? 0.7 : this.low;
+    const fits = (ms: number) => Math.sqrt(Math.max(0, ms - a) / b), least = this.low;
     // (a good card that seems too slow for sixty is more likely busy with something else just now: `sixty` finds out)
     this.steady = this.tier === 'low' && fits(SIXTY) < least;
     // (and it starts no lower than this)
     const want = Math.max(fits(this.steady ? THIRTY : SIXTY), this.tier === 'high' ? 0.8 : 0);
-    if (this.phone && want < this.low) this.most = want < this.low * 0.75 ? 1 : 1.5;
-    this.coarse = this.most < 2 ? 90 : 0;
-    this.size = Math.round(Math.max(this.low, Math.min(this.high, want)) * 20) / 20;
+    // (softer than that only if it is really slow, and if it helps)
+    if (this.phone && a + b * s0 * s0 > 45 && b * (s0 * s0 - sizeFor(SOFT) ** 2) > 0.07 * (a + b * s0 * s0)) { this.since = { size: s0, ms: a + b * s0 * s0 }; this.soften(); this.size = this.low; }
+    // (at 30 a phone starts well sharp: that it is slow need not be for the dots, and if it is, they are soon fewer)
+    else this.size = Math.max(this.low, Math.min(this.top, Math.round(Math.max(want, this.phone && this.steady ? sizeFor(FIRST) : 0) * 20) / 20));
     this.cool = 1.5;
     this.found = `${a.toFixed(1)} + ${b.toFixed(1)} ms`;
   }
@@ -183,6 +200,7 @@ export class DynamicResolution {
     this.cool -= dt;
     this.coarse -= dt;
     this.noSixty -= dt;
+    this.vain -= dt;
     if ((this.badFor -= dt) < 0) this.bad = 9;
     if (this.cool > 0) { this.clear(); return this.scale; }
     this.acc += dt;
@@ -221,23 +239,33 @@ export class DynamicResolution {
     const { step } = this;
     if (ms > 35.5) {
       this.wait = this.ease = 0;
-      if (!card) return;
-      // (nothing left to make smaller, and still slow twice running: a coarser canvas, for a minute and a half at least)
+      if (!card || this.vain > 0) return;
+      if (!this.phone) { if (this.size > this.low + 0.001) this.fail(ms > 42 ? 3 * step : step); return; }
+      if (this.most < 2 && !this.since && this.size <= this.low + 0.001) return; // (it has been tried, and it helps)
+      this.since ??= { size: this.size, ms };
+      const helps = ms < this.since.ms * 0.93;
       if (this.size > this.low + 0.001) this.fail(ms > 42 ? 3 * step : step);
-      else if (this.phone && ++this.slow >= 2 && this.most > 1) { this.most -= 0.5; this.coarse = 90; this.slow = 0; this.cool = 0.7; }
+      else if (this.most === 2 && ms > 45 && (helps || ms > 60)) { this.soften(); this.fail(3 * step); }
+      else if (++this.slow >= 2) {
+        // (as small as it gets. If that was no help, back to the large one, and each time it is longer before this is tried again)
+        if (!helps) { const { size } = this.since; if (this.most < 2) this.sharpen(); this.set(size); this.vain = 45 * 2 ** Math.min(3, this.vainly++); }
+        this.slow = 0;
+        this.since = null;
+      }
       return;
     }
     this.slow = 0;
+    this.since = null;
     if (room < 0.9) { this.wait = this.ease = 0; return; }
     // done in half the time, at a size worth looking at: then sixty it is. (A phone that idled while it was measured looks slower
     // than it is)
-    if (this.noSixty < 0 && this.most === 2 && this.size >= (this.phone ? 0.7 : this.low)) {
+    if (this.noSixty < 0 && this.most === 2 && this.size >= this.low) {
       if (++this.ease >= 2) { this.steady = false; this.ease = this.wait = 0; this.bad = 9; this.drop(); this.cool = 0.7; }
       return;
     }
     if (++this.wait < 2) return;
     this.wait = 0;
-    if (this.phone && this.most < 2 && this.coarse < 0 && this.size >= 0.9) { this.most += 0.5; this.cool = 0.7; }
+    if (this.phone && this.most < 2 && this.coarse < 0 && this.size >= sizeFor(SHARP) - 0.001) { this.sharpen(); this.cool = 0.7; }
     else if (this.size + step < this.bad - 0.001) this.set(this.size + step);
   }
 
@@ -247,13 +275,14 @@ export class DynamicResolution {
     this.slow = this.wait = this.ease = 0;
     this.bad = 9;
     this.noSixty = this.sulk = Math.min(600, this.sulk * 2);
+    this.since = null;
     if (card) this.set(this.low * 1.25);
     this.cool = 0.7;
   }
   private fail(by: number) { this.bad = this.size; this.badFor = 45; this.set(this.size - by); }
 
   private set(s: number) {
-    s = Math.round(Math.max(this.low, Math.min(this.high, s)) * 100) / 100;
+    s = Math.round(Math.max(this.low, Math.min(this.top, s)) * 100) / 100;
     if (s === this.size) return;
     this.size = s;
     this.cool = 0.7;

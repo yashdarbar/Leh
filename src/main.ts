@@ -908,7 +908,7 @@ async function init() {
     stops.update(camera.position);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
-    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : jump.dark || measuring ? dynres.scale : dynres.sample(real);
+    post.scale = photo.on ? photo.scale(PHONE ? dynres.scale : low ? 0.85 : 1) : jump.dark || measuring ? dynres.scale : dynres.sample(real);
     if (!photo.on && renderer.getPixelRatio() !== dynres.ratio) renderer.setPixelRatio(dynres.ratio);
     post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
@@ -968,7 +968,7 @@ async function init() {
     pace += (dt - pace) * (dt > 0.08 ? 1 : 0.2);
     frame(pace, dt);
     dynres.drawn(renderer);
-    speed?.tick(now, dt);
+    speed?.tick(now, dt, performance.now());
   });
 }
 

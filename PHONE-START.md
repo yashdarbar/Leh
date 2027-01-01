@@ -32,6 +32,18 @@ All four were finished on 1 January 2027. On one real phone (Android) the start 
 
 The world is the same as before: every shape, placed thing, texture and collider was compared, with all four vehicles.
 
+## A sharp picture (asked for on 1 January 2027)
+
+On phones the vehicles, and much else, looked blurred.
+
+- **Why:** when a phone was slow, the game drew a smaller and smaller picture to get quicker, down to 480 × 216 dots on a screen of 2400 × 1080. But many phones are held up by the work before the drawing, and that takes as long for a small picture as for a large one. So they ended with the blurriest picture there is, and were not one bit quicker.
+- **Now:** how fast the phone is, is measured behind the loading screen, and it begins with what it can do: up to about 1.2 million dots at 60 pictures a second and 940 thousand at 30, where it never begins with less than 650 thousand (it was 233). Smaller pictures are only tried when it is the graphics chip that is late, and if they don't make it quicker, the large one comes back.
+- **The least** is 415 thousand dots (about 960 × 432). Only a phone that can't do 22 pictures a second with that, and is quicker with less, gets less (300 thousand).
+- In `src/quality.ts`: `DynamicResolution`, for phones and computers. (It was made out of two: `PhoneResolution`, with these limits, and the one of step 58 in `IMPROVEMENTS.md`, which measures before the start and holds an even 60 or 30.)
+- `?speed=1` now also says how long the processor's part of a picture takes. If that is most of the time, the next thing to work on is the number of things drawn, not the size.
+
+Checked on the laptop with made-up phones and real drawings (`light-tools/pictures/phone/12-sharp-vehicles.png`), **not yet on a real phone**.
+
 ## How it works
 
 - `index.html`: on a phone the page is only a frame round the game (the same page with `?in=1`). While the phone is upright the frame lies on its side.
