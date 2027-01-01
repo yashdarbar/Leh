@@ -39,6 +39,20 @@ export function finerPictures(by: number) {
   THREE.ShaderChunk.dithering_pars_fragment = `#undef texture2D\n#define texture2D(s, uv) texture(s, uv, ${by.toFixed(2)})\n${THREE.ShaderChunk.dithering_pars_fragment}`;
 }
 
+/** how large the scene is drawn, and the finished picture (the canvas) */
+export interface Sizes {
+  /** the scene's size: of the canvas's on a computer, of the page's on a phone */
+  readonly size: number;
+  /** the canvas's dots to one of the page's */
+  readonly ratio: number;
+  /** how large the scene is drawn, as a part of the canvas's size */
+  readonly scale: number;
+  /** once a picture, dt: how long the last one took (s). Returns the scale to draw this one at */
+  sample(dt: number): number;
+}
+
+export const sizesFor = (tier: Tier, phone = PHONE): Sizes => (phone ? new PhoneResolution() : new DynamicResolution(tier));
+
 /**
  * Sets how much of the screen's size the scene is drawn at (upscale.ts brings it up to the full size), to hold the
  * frame rate.
@@ -47,18 +61,11 @@ export function finerPictures(by: number) {
  * choices are 60 a second, 30, 20, and unsteady mixtures of them. A machine that can keep to 60 is held there (or not
  * far under: the picture is what this game is for). One that can't is held to a steady 30, with as much detail as
  * leaves nearly every frame ready in time; drawing smaller than that would gain nothing but a restless picture.
- *
- * A phone's screen has two or three dots to each of the page's, all of them too small to miss but not too small to
- * see when they are not there. So its finished picture is made twice as fine as the page (ratio), out of scenes that
- * are drawn no larger than the chip can manage: here `size` counts the scene's dots to one of the page's, and can go
- * well past 1. If even the smallest scenes are too slow, the finished picture gets coarser too.
  */
-export class DynamicResolution {
-  /** the scene's size: of the canvas's on a computer, of the page's on a phone */
+class DynamicResolution implements Sizes {
   size: number;
-  private low: number;
+  private low = 0.6;
   private high: number;
-  private step: number;
   private acc = 0;
   private frames = 0;
   private cool = 3;
@@ -68,60 +75,38 @@ export class DynamicResolution {
   private badFor = 0;
   /** going for a steady 30 */
   private steady: boolean;
-  /** a phone's finished picture: the most dots to one of the page's; for how much longer it stays coarse (s) */
-  private most = 2;
-  private coarse = 0;
-  private slow = 0;
 
-  constructor(private tier: Tier, private phone = PHONE) {
-    [this.low, this.high] = phone ? [0.6, 1.5] : tier === 'low' ? [0.6, 0.85] : [0.6, 1];
-    this.step = phone ? 0.1 : 0.05;
-    // (a small screen starts finer than a tablet's, for the same work)
-    this.size = phone ? Math.round(Math.min(0.9, Math.max(0.7, Math.sqrt(3.2e5 / (innerWidth * innerHeight)))) * 10) / 10 : tier === 'low' ? 0.7 : 1;
+  constructor(private tier: Tier) {
+    this.high = tier === 'low' ? 0.85 : 1;
+    this.size = tier === 'low' ? 0.7 : 1;
     this.steady = tier === 'low';
   }
 
-  /** the canvas's dots to one of the page's */
-  get ratio() {
-    if (!this.phone) return Math.min(devicePixelRatio, this.tier === 'low' ? 1 : 1.75);
-    // (a tablet's screen has so many that twice as fine would be too much work: 2.4 million at the most)
-    return Math.max(1, Math.min(devicePixelRatio, this.most, Math.sqrt(2.4e6 / (innerWidth * innerHeight))));
-  }
+  get ratio() { return Math.min(devicePixelRatio, this.tier === 'low' ? 1 : 1.75); }
+  get scale() { return this.size; }
 
-  /** how large the scene is drawn, as a part of the canvas's size */
-  get scale() { return this.phone ? Math.min(1, this.size / this.ratio) : this.size; }
-
-  /** returns the size to draw at */
   sample(dt: number) {
     this.cool -= dt;
-    this.coarse -= dt;
     if ((this.badFor -= dt) < 0) this.bad = 9;
-    if (this.cool > 0) { this.acc = this.frames = 0; return this.scale; }
+    if (this.cool > 0) { this.acc = this.frames = 0; return this.size; }
     this.acc += dt;
     this.frames++;
-    if (this.acc < 1.5) return this.scale;
-    const ms = (this.acc / this.frames) * 1000, step = this.step;
+    if (this.acc < 1.5) return this.size;
+    const ms = (this.acc / this.frames) * 1000, step = 0.05;
     this.acc = this.frames = 0;
     // (a 60 Hz screen never shows a frame quicker than 16.7 ms, so there is no asking for less)
     if (ms < 20.5) this.steady = false;
     if (ms > (this.steady ? 34.5 : 25.5)) {
-      // (nothing left to make smaller, and still slow twice running: a coarser canvas, for a minute and a half at least)
-      if (!this.phone || !this.steady || this.size > this.low || ms < 37) this.slow = 0;
-      else if (++this.slow >= 2 && this.most > 1) { this.most -= 0.5; this.coarse = 90; this.slow = 0; this.cool = 0.7; }
       this.bad = this.size; this.badFor = 20;
       // as small as it goes and still nowhere near 60: then 30, properly
       if (!this.steady && this.size <= this.low) { this.steady = true; this.bad = 9; }
       this.set(this.size - (ms > (this.steady ? 39 : 32) ? 2 * step : step));
       this.wait = 0;
     } else if (ms < (this.steady ? 32.4 : 20.5)) {
-      this.slow = 0;
       // (a few quiet seconds first)
-      if (++this.wait >= 2) {
-        if (this.phone && this.most < 2 && this.coarse < 0 && this.size >= 0.9) { this.most += 0.5; this.cool = 0.7; this.wait = 0; }
-        else if (this.size + step < this.bad - 0.001) { this.set(this.size + step); this.wait = 0; }
-      }
-    } else this.wait = this.slow = 0;
-    return this.scale;
+      if (++this.wait >= 2 && this.size + step < this.bad - 0.001) { this.set(this.size + step); this.wait = 0; }
+    } else this.wait = 0;
+    return this.size;
   }
 
   private set(s: number) {
@@ -129,5 +114,115 @@ export class DynamicResolution {
     if (s === this.size) return;
     this.size = s;
     this.cool = 0.7;
+  }
+}
+
+/**
+ * The same for a phone, where the picture comes first. Its screen has two or three dots to each of the page's, too small
+ * to see but not too small to miss. So the finished picture is twice as fine as the page, and the scene in it is drawn
+ * with at least 415 thousand dots: with fewer, whatever is small in the picture goes soft, and first of all the vehicle.
+ *
+ * Many phones are not held up by the dots but by the work before them (what stands where, which thing is drawn next), and
+ * that takes as long for a small picture as for a large one. So when it's slow, a smaller picture is only tried: if that
+ * doesn't make it quicker, the large one comes back, and stays.
+ */
+const STEPS: readonly (readonly [dots: number, fine: number])[] = [
+  // the scene's dots, in thousands; the canvas's to one of the page's, each way
+  [1200, 2.5], [1200, 2], [940, 2], [780, 2], [650, 2], [520, 2], [415, 2],
+  // only for a phone that can't do 22 a second otherwise
+  [415, 1.5], [300, 1.5],
+];
+const FIRST = 4, SHARP = 6, LAST = STEPS.length - 1;
+
+class PhoneResolution implements Sizes {
+  private at = FIRST;
+  private took: number[] = [];
+  private sum = 0;
+  private now = 0;
+  /** nothing is measured before this (s): the start has much else to do, and a change of size too */
+  private from = 3;
+  private quiet = 0;
+  /** going for 60 a second, not 30; and when that may be tried again */
+  private sixty = false;
+  private sixtyFrom = 0;
+  /** when it last went up a step; for each step that was too much: when it may be tried again, and how often it was */
+  private rose = -99;
+  private shut = STEPS.map(() => ({ till: 0, times: 0 }));
+  /** smaller pictures being tried: how slow each was (ms). And when that may be done again */
+  private tries: { at: number; ms: number }[] = [];
+  private triesFrom = 0;
+  private vain = 0;
+  /** nothing makes it quicker than this here (ms; 0: it's as quick as it should be) */
+  private allow = 0;
+
+  get ratio() {
+    // (a tablet's page is so large that twice as fine would be too much work: 2.4 million dots at the most)
+    return Math.max(1, Math.min(devicePixelRatio, STEPS[this.at][1], Math.sqrt(2.4e6 / (innerWidth * innerHeight))));
+  }
+  get size() { return Math.min(this.ratio, Math.sqrt((STEPS[this.at][0] * 1e3) / (innerWidth * innerHeight))); }
+  get scale() { return this.size / this.ratio; }
+
+  sample(dt: number) {
+    this.now += dt;
+    if (this.now < this.from) return this.scale;
+    this.took.push(dt);
+    this.sum += dt;
+    if (this.sum < 1.5) return this.scale;
+    // (without the slowest in ten: now and then something new is made, and that is no reason to draw smaller)
+    const q = this.took.sort((a, b) => a - b), n = Math.ceil(q.length * 0.9);
+    let ms = 0;
+    for (let i = 0; i < n; i++) ms += (q[i] * 1000) / n;
+    this.took = [];
+    this.sum = 0;
+    this.judge(ms);
+    return this.scale;
+  }
+
+  private judge(ms: number) {
+    const { at, now } = this, up = at - 1;
+    if (this.tries.length) { this.tried(ms); return; }
+    if (ms < 32) this.allow = 0;
+    if (ms < 20.5 && at <= FIRST && now > this.sixtyFrom) this.sixty = true;
+    const limit = this.sixty ? 25.5 : Math.max(34.5, this.allow);
+    if (ms > limit) {
+      this.quiet = 0;
+      if (this.sixty && at >= FIRST) { this.sixty = false; this.sixtyFrom = now + 60; } // (then 30, and sharp)
+      else if ((at < SHARP || (at < LAST && ms > 45)) && (this.sixty || now < this.rose + 12)) { // (the last step up was one too many)
+        this.shut[at].till = now + 30 * 2 ** Math.min(4, this.shut[at].times++);
+        this.go(at + 1);
+      } else if (at < LAST && now > this.triesFrom) { this.tries.push({ at, ms }); this.smaller(ms > limit * 1.15 ? 3 : 1, ms); }
+      return;
+    }
+    // is there room for more? (The screen's ticks hide how much is left, so the next step is simply tried, now and then)
+    // (the two largest only at 60: a phone that is busy enough at 30 would get hot over what hardly shows)
+    if (up < (this.sixty ? 0 : 2) || now < this.shut[up].till || ms > (this.sixty ? 20.5 : limit * 0.98)) this.quiet = 0;
+    else if (++this.quiet >= 2) { this.quiet = 0; this.rose = now; this.go(up); }
+  }
+
+  /** try a smaller picture; false: there is none that would do */
+  private smaller(by: number, ms: number) {
+    if (this.at < SHARP) this.go(Math.min(SHARP, this.at + by));
+    else if (this.at < LAST && ms > 45 && (ms > 60 || ms < this.tries[0].ms * 0.93)) this.go(LAST); // (a soft one only where smaller ones do help)
+    else return false;
+    return true;
+  }
+
+  private tried(ms: number) {
+    const t = this.tries;
+    if (t[t.length - 1].at !== this.at) t.push({ at: this.at, ms });
+    if (ms > 34.5 && this.smaller(2, ms)) return;
+    // the largest that is about as quick as the quickest
+    const most = Math.max(34.5, Math.min(...t.map((o) => o.ms)) * 1.07), best = t.find((o) => o.ms <= most)!;
+    this.allow = ms > 34.5 ? most : 0;
+    this.vain = best.at === t[0].at ? this.vain + 1 : 0;
+    this.triesFrom = this.now + (this.vain ? 45 * 2 ** Math.min(3, this.vain - 1) : 10);
+    this.tries = [];
+    this.go(best.at);
+  }
+
+  private go(at: number) {
+    if (at === this.at) return;
+    this.at = at;
+    this.from = this.now + 0.5;
   }
 }
