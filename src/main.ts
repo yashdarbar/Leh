@@ -6,6 +6,7 @@ import landUrl from 'virtual:land';
 import { fetchLand } from './landfile';
 import { breath, gently, shown } from './breath';
 import { Ahead, rehearse } from './rehearse';
+import { mind, stuck } from './lost';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
 import { buildWater, addRipple, leaveTo } from './water';
 import { FordWater } from './fordwater';
@@ -83,6 +84,8 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 // no canvas MSAA: the scene is drawn into the post chain's own (multisampled on the high tier) target
 // (nor a depth buffer, and opaque, so that the browser needn't blend the whole picture with the page behind it)
 const context = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext;
+if (!context) stuck('card');
+mind(canvas);
 const renderer = new THREE.WebGLRenderer({ canvas, context });
 renderer.debug.checkShaderErrors = !import.meta.env.PROD; // (asking for each one's faults makes the browser wait for it)
 renderer.setSize(innerWidth, innerHeight);
@@ -946,4 +949,4 @@ async function init() {
   });
 }
 
-init();
+init().catch((e) => { console.error(e); stuck('start'); });
