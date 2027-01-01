@@ -226,6 +226,13 @@ const AIR = /* glsl */ `
     outColor = cur;
   }`;
 
+/** what it needs to know of the lake, and the banks the haze lies in */
+export function* bakeAir(L: Layout, T: Terrain) {
+  const zone = bakeZone(L, T);
+  yield;
+  return { zone, noise: bakeNoise3() };
+}
+
 export class PangongAir {
   private rts: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
   readonly mat: THREE.ShaderMaterial;
@@ -240,11 +247,7 @@ export class PangongAir {
   /** this frame's air (rgb: light added, a: what's left of the scene behind) */
   get target() { return this.rts[0]; }
 
-  constructor(L: Layout, T: Terrain, tier: Tier) {
-    const t0 = performance.now();
-    const z = bakeZone(L, T);
-    const n3 = bakeNoise3();
-    console.info(`[pangong] baked in ${(performance.now() - t0).toFixed(0)} ms`);
+  constructor(L: Layout, { zone: z, noise: n3 }: { zone: ReturnType<typeof bakeZone>; noise: THREE.Data3DTexture }, tier: Tier) {
     const high = tier === 'high';
     this.part = high ? 2 : 3;
     const mk = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });

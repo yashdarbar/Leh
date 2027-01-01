@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { clamp } from './noise';
 import { ARM, AXLES, SHAPE, SPARE, TYRE, buildArm, buildAxle, buildPickup, buildWheel, type PickupMats, type PickupParts } from './pickupmodel';
 import type { Kind } from './ride';
+import { atOnce, type Steps } from './breath';
 import { decalTexture, netTexture, sidewallTexture } from './realparts';
 import { dialsTexture, plateTexture, swing } from './shapes';
 import type { Controls, Spec, World } from './vehicle';
@@ -77,9 +78,10 @@ export class Pickup extends Tyred {
   private camped = false;
   private open = 0;
 
-  constructor() {
+  /** later: whoever asks for it has it built (`build`), a little at a time */
+  constructor(later = false) {
     super(KIND);
-    this.buildModel();
+    if (!later) atOnce(this.build());
   }
 
   setPaint(i: number) {
@@ -147,7 +149,7 @@ export class Pickup extends Tyred {
     this.finish.outside = !(Math.abs(x) < 0.8 && y > 1 && y < 1.75 && z > -0.95 && z < 0.9);
   }
 
-  private buildModel() {
+  *build(): Steps {
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => { const m = new THREE.MeshStandardMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const P0 = PAINTS[0], face = dialsTexture(...KIND.dial, FULL);
@@ -188,7 +190,7 @@ export class Pickup extends Tyred {
       cab: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       load: F.on(std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }, 1), { dust: 0.14, fold: 0.12 }),
     };
-    this.parts = buildPickup(this.group, mats);
+    this.parts = yield* buildPickup(this.group, mats);
     this.shod(mats.tyre, RUBBER(), SHAPE, 0.322, mats.nut);
     PICKUP.wheels.forEach(([x, z], i) => {
       const pivot = new THREE.Group(), spin = new THREE.Group(), side = Math.sign(x);
@@ -215,7 +217,7 @@ export class Pickup extends Tyred {
     this.axle = buildAxle(PICKUP.wheels[0][0] - 0.1, mats);
     this.axle.position.z = AXLES[1];
     this.group.add(this.axle);
-    this.finish.bake(this.group, [-1.3, -0.05, -3.1], [1.3, 1.95, 2.75]);
+    yield* this.finish.bake(this.group, [-1.3, -0.05, -3.1], [1.3, 1.95, 2.75]);
   }
 }
 

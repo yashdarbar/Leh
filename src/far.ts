@@ -12,6 +12,14 @@ const FINE = 1500; // pieces within this far of the map keep every cell, the oth
 export const ROAM = 4000;
 const FAR_COARSE = 2;
 
+/** baseAt: how high the country stands; floor(i, j): the map's valley floor there and whether it is one (ramp 0) */
+interface FarFrom {
+  baseAt: (x: number, z: number) => number;
+  floor: (i: number, j: number) => { h: number; ramp: number };
+  ukAt: (x: number, z: number) => number;
+  talusAt: (x: number, z: number) => number;
+}
+
 export class Far {
   readonly nx: number;
   readonly nz: number;
@@ -24,20 +32,18 @@ export class Far {
   readonly i1: number;
   readonly j1: number;
 
-  /** mapNx, mapNz: the map in cells of 40 m; floor(i, j): its valley floor there and whether it is one (null: hills) */
-  constructor(
-    mapX0: number, mapZ0: number, mapNx: number, mapNz: number,
-    baseAt: (x: number, z: number) => number,
-    floor: (i: number, j: number) => { h: number; ramp: number },
-    ukAt: (x: number, z: number) => number,
-    talusAt: (x: number, z: number) => number,
-  ) {
+  /** mapNx, mapNz: the map in cells of 40 m; from: what it is raised from, or its heights if they are known already */
+  constructor(mapX0: number, mapZ0: number, mapNx: number, mapNz: number, from: FarFrom | Float32Array) {
     this.i1 = PAD + mapNx;
     this.j1 = PAD + mapNz;
     this.nx = mapNx + 2 * PAD + 1;
     this.nz = mapNz + 2 * PAD + 1;
     this.x0 = mapX0 - PAD * FAR_CELL;
     this.z0 = mapZ0 - PAD * FAR_CELL;
+    this.h = from instanceof Float32Array ? from : this.raise(from);
+  }
+
+  private raise({ baseAt, floor, ukAt, talusAt }: FarFrom) {
     const noise = new Simplex2(77);
 
     const make = (step: number, from: Relief | null): Relief => {
@@ -72,7 +78,7 @@ export class Far {
     const b = make(1, a);
     erode(b, 9);
     settle(b, 1, 0.05);
-    this.h = b.h;
+    return b.h;
   }
 
   /** height of the far mesh's own surface along the grid's lines (straight between its points) */

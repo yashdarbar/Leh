@@ -3,6 +3,7 @@
 // back to one takes no time. The game remembers the last one. A new vehicle is a Ride (ride.ts) and a line in RIDES.
 import { Jeep } from './jeep';
 import type { Ride } from './ride';
+import { gently } from './breath';
 
 const $ = (id: string) => document.getElementById(id)!;
 const KEPT = 'jullay.vehicle';
@@ -19,19 +20,19 @@ export interface Choice {
   note: string;
   /** seen from the side, its nose to the right: the picture's width and height, and what is drawn in it (each piece's holes by the even-odd rule) */
   shape: [number, number, string[]];
-  /** null: not built yet */
+  /** (`get` has it built, a little at a time.) null: not built yet */
   make: (() => Promise<Ride>) | null;
 }
 
 export const RIDES: Choice[] = [
   {
-    id: 'jeep', name: 'Jeep', note: 'Goes anywhere', make: async () => new Jeep(),
+    id: 'jeep', name: 'Jeep', note: 'Goes anywhere', make: async () => new Jeep(true),
     shape: [100, 52, [
       'M9 42V13Q9 10 12 10H54Q56 10 57 12L63 24L85 26Q89 27 89 31V37H93V42H84A11 11 0 0 0 62 42H36A11 11 0 0 0 14 42Z M14 14H31V23H14Z M35 14H53L57.500 23H35Z',
       'M12 6H52V8H12Z M17 2H33V6H17Z M36 3.500H46V6H36Z', 'M3 18Q3 16 5 16H7V34H5Q3 34 3 32Z', wheel(25, 42, 8.5, 3), wheel(73, 42, 8.5, 3)]],
   },
   {
-    id: 'motorcycle', name: 'Motorcycle', note: 'Light and quick', make: async () => new (await import('./motorcycle')).Motorcycle(),
+    id: 'motorcycle', name: 'Motorcycle', note: 'Light and quick', make: async () => new (await import('./motorcycle')).Motorcycle(true),
     shape: [100, 58, [
       wheel(19, 43, 13, 9.5), wheel(81, 42, 14, 10.5), wheel(19, 43, 3, 1), wheel(81, 42, 3, 1),
       'M79.500 42L64 11L67 9.500L82.500 41Z', 'M42 25Q45 15 55 15L65 17L68 25L58 31L44 30Z', 'M43 29L38 24L13 21Q9 21 10 24L24 28L41 32Z',
@@ -39,13 +40,13 @@ export const RIDES: Choice[] = [
       'M71 24L92 27L90 29.500L72 27Z', 'M8 25H25V37H11Z', 'M42 42L24 37L25 34L43 38Z']],
   },
   {
-    id: 'van', name: 'Camper van', note: 'Sleep inside', make: async () => new (await import('./van')).Van(),
+    id: 'van', name: 'Camper van', note: 'Sleep inside', make: async () => new (await import('./van')).Van(true),
     shape: [120, 60, [
       'M5 50V16Q5 11 10 11H84Q89 11 91.500 15L101 31L112 34.500Q115 36 115 40V50H106A10 10 0 0 0 86 50H37A10 10 0 0 0 17 50Z M11 17H30V29H11Z M34 17H53V29H34Z M57 17H75V29H57Z M79 17H87L95 31H79Z',
       'M14 9L18 4H66L70 9Z', wheel(27, 50, 8, 3), wheel(96, 50, 8, 3)]],
   },
   {
-    id: 'pickup', name: 'Pickup', note: 'Long and steady', make: async () => new (await import('./pickup')).Pickup(),
+    id: 'pickup', name: 'Pickup', note: 'Long and steady', make: async () => new (await import('./pickup')).Pickup(true),
     shape: [120, 48, [
       'M5 38V20H44L49 8Q50 6 53 6H72Q74 6 75 7L85 20L108 22Q113 23 113 28V33H115V38H104A11 11 0 0 0 82 38H38A11 11 0 0 0 16 38Z M51.500 10H62V19H48Z M66 10H72L79 19H66Z',
       'M10 18V12H26V18Z M28 18V14.500H38V18Z', wheel(27, 38, 8.5, 3), wheel(93, 38, 8.5, 3)]],
@@ -57,6 +58,8 @@ interface Host {
   why: () => string | null;
   /** drive this one from now on */
   take: (ride: Ride) => void;
+  /** it is made, but not in the world yet: its shaders */
+  dress: (ride: Ride) => Promise<void>;
   say: (text: string) => void;
   onOpen: () => void;
   onClose: () => void;
@@ -93,7 +96,10 @@ export class Garage {
   }
 
   private async get(c: Choice) {
-    const ride = this.made.get(c.id) ?? await c.make!();
+    const kept = this.made.get(c.id);
+    if (kept) return kept;
+    const ride = await c.make!();
+    await gently(ride.build());
     this.made.set(c.id, ride);
     return ride;
   }
@@ -135,6 +141,7 @@ export class Garage {
     let ride: Ride | null = null;
     try {
       ride = await this.get(c);
+      await this.o.dress(ride);
       this.o.take(ride);
       this.now = c.id;
       localStorage.setItem(KEPT, c.id);

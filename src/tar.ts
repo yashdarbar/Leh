@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Steps } from './breath';
 import { mulberry32 } from './noise';
 
 // What the road is made of, baked once into two tiling pictures laid flat over the world (x, z), so that they need no
@@ -36,15 +37,21 @@ function soft(rnd: () => number, p: number, n: number) {
   return out;
 }
 
-export function tarPicture(n: number, aniso: number) {
+export function* tarPicture(n: number, aniso: number): Steps<THREE.DataTexture> {
   const rnd = mulberry32(4471), px = TAR_M / n;
-  const chip = soft(rnd, (n >> 8) * 80, n), fine = soft(rnd, n >> 1, n), wx = soft(rnd, 26, n), wy = soft(rnd, 26, n), wide = soft(rnd, 7, n);
+  const chip = soft(rnd, (n >> 8) * 80, n);
+  yield;
+  const fine = soft(rnd, n >> 1, n), wx = soft(rnd, 26, n);
+  yield;
+  const wy = soft(rnd, 26, n), wide = soft(rnd, 7, n);
+  yield;
   const crack = new Float32Array(n * n);
   // a net of cracks: the borders between cells of c a side. Each border opens in its own turn (between lo and hi).
-  const net = (c: number, width: number, lo: number, hi: number, bend: number) => {
+  const net = function* (c: number, width: number, lo: number, hi: number, bend: number): Steps {
     const X = Float32Array.from({ length: c * c }, () => 0.12 + 0.76 * rnd()), Y = Float32Array.from({ length: c * c }, () => 0.12 + 0.76 * rnd());
     const id = Float32Array.from({ length: c * c }, () => rnd() * 97), size = TAR_M / c, w = width / size;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (!i && j % 32 === 0) yield;
       const q = j * n + i, x = (i / n) * c + (wx[q] - 0.5) * bend + (fine[q] - 0.5) * 0.06, y = (j / n) * c + (wy[q] - 0.5) * bend + (chip[q] - 0.5) * 0.06;
       const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
       let d1 = 9, d2 = 9, k1 = 0, k2 = 0;
@@ -58,13 +65,15 @@ export function tarPicture(n: number, aniso: number) {
       if (v > crack[q]) crack[q] = v;
     }
   };
-  net(20, 0.012, 0.3, 0.72, 0.5); // crocodile skin, a hand across
-  net(4, 0.018, 0.62, 1, 0.34); // and the long cracks, which come first
+  yield* net(20, 0.012, 0.3, 0.72, 0.5); // crocodile skin, a hand across
+  yield* net(4, 0.018, 0.62, 1, 0.34); // and the long cracks, which come first
+  yield;
   const H = new Float32Array(n * n), data = new Uint8Array(n * n * 4);
   for (let q = 0; q < H.length; q++) {
     const c = chip[q] * 0.4 + fine[q] * 0.6;
     H[q] = Math.min(1, Math.max(0, 0.5 + (c - 0.5) * 1.75 + (wide[q] - 0.5) * 0.16));
   }
+  yield;
   const bump = 0.0045 / px; // (the chips stand a few millimetres proud)
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const q = j * n + i, l = j * n + ((i + n - 1) % n), r = j * n + ((i + 1) % n), u = ((j + n - 1) % n) * n + i, d = ((j + 1) % n) * n + i;

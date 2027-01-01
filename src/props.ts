@@ -21,12 +21,12 @@ import { planLakeCamps, buildLakeCamps } from './lakecamp';
 import { buildPass, passSpots } from './pass';
 import { buildKhardungTop } from './khardungtop';
 import { buildTrailMarks } from './trailmarks';
-import { buildParty } from './party';
+import { buildParty, type Party } from './party';
 import { buildUpshi } from './upshi';
 import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
-export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
+export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
   const group = new THREE.Group(), { walls: onFoot } = colliders;
   let rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
@@ -53,9 +53,11 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const finish = (M: Merge) => { const m = M.build(material); if (m) group.add(m); };
 
+  yield;
   // --- villages ---------------------------------------------------------------
   const homes: { x: number; z: number; v: string }[] = [];
   for (const v of L.villages) {
+    yield;
     const M = new Merge();
     const roofs: THREE.Vector3[] = [];
     let placed = 0;
@@ -98,6 +100,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     finish(M);
   }
 
+  yield;
   // --- monasteries on their hills -----------------------------------------------
   const monastery = (hill: Hill, blocks: number, mainScale: number) => {
     const M = new Merge();
@@ -203,6 +206,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     finish(M);
   }
 
+  yield;
   // Leh Palace: a tall tapering mud-brick stack; Namgyal Tsemo above it
   {
     const M = new Merge();
@@ -246,6 +250,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     finish(M);
   }
 
+  yield;
   // Shanti Stupa: white dome on a two-tier platform
   {
     const M = new Merge();
@@ -265,6 +270,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   }
 
   const boards: number[][] = []; // where the road signs stand, and which way the road runs there: no tree may hide them
+  yield;
   // --- Chang La: chortens, flags across the road, the BRO board (the rest of it: pass.ts) -----------------
   const pt = [0, 0, 0, 0, 0];
   {
@@ -322,6 +328,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     placeSign(sign, pt, -1, 7.6);
   }
 
+  yield;
   // --- the summits: a cairn, a mast, and prayer flags down to the rocks round it -------------
   const wood = new THREE.MeshLambertMaterial({ color: 0x5a4a3a });
   /** where the summits' strings are tied down: a stone goes on each */
@@ -351,7 +358,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     }
     colliders.add(x, z, wide);
   };
-  for (const p of peaks) mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05, 1.25, tied);
+  for (const p of peaks) { yield; mastWithFlags(p.x, p.z, 6.5, 9, 7, 13, 0.05, 1.25, tied); }
   // and in Spangmik, where the two roads meet by the lake
   {
     L.road.at(L.road.length, pt);
@@ -360,6 +367,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     mastWithFlags(ex, ez, 8, 12, 9, 17, 0.05);
   }
 
+  yield;
   // slogan boards up the climb, and the welcome board in Leh
   const slogans = [
     ['THIN AIR', 'GO EASY ON THE THROTTLE'],
@@ -388,6 +396,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     boards.push([sx, sz, tx, tz]);
   }
 
+  yield;
   // --- Spangmik camps on the lake shore ------------------------------------------
   const camps = planLakeCamps(L, T);
   /** Where tents once stood by chance. The camps are laid out in rows now (lakecamp.ts), but all that is dealt out after this
@@ -407,6 +416,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     colliders.add(x, z, 2);
   }
 
+  yield;
   // --- the villages' trees, walls and fields ---------------------------------------
   const rockMat = rockMaterial(), wallMat = rockMaterial(true);
   // (on the low setting neither they throw shadows nor their leaves take them; small shrubs never do: they would mostly
@@ -448,6 +458,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   colliders.each((c) => { if (c.r > 1.2) T.noField(c.x, c.z, c.r); });
   const walls = makeWalls(low);
   for (const v of L.greens) {
+    yield;
     const R = v.r * 1.9;
     // dry stone walls where the fields come down to the road, with a way in here and there
     for (const side of [-1, 1]) {
@@ -477,6 +488,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       // (it stops a wheel; told only once it all stands, so that it isn't in its own way)
       for (const [x, z] of stop) colliders.add(x, z, 0.5);
     }
+    yield;
     // poplars along the road, in runs, with the valley to be seen between them
     for (let s = v.s - v.r * 1.4; s < v.s + v.r * 1.4; s += 6) {
       L.road.at(s, pt);
@@ -485,6 +497,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
         for (let k = 0, off = 9.6 + rnd(); k < 6; k++, off += 0.9) if (plant(pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off, rnd() < 0.86 ? 'poplar' : 'willow')) break;
       }
     }
+    yield;
     // rows along the banks between the fields: poplars, or pollard willows (fewer away from the houses, so that the river
     // and the mountains across it are still in view)
     const home = 'green' in v;
@@ -504,11 +517,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
         x -= dz * best; z += dx * best;
       }
     }
+    yield;
     // single ones about the village and out to the edge of the green
     for (let k = 0, left = v.r * 0.55 * treeScale; k < 600 && left > 0; k++) {
       const a = rnd() * 6.28, r = Math.sqrt(rnd()) * v.r * 1.8, q = rnd();
       if (plant(v.x + Math.cos(a) * r, v.z + Math.sin(a) * r, q < 0.34 ? 'poplar' : q < 0.54 ? 'broad' : q < 0.76 ? 'willow' : 'osier')) left--;
     }
+    yield;
     // plots of young poplars, planted close in rows
     for (let grove = 0, tries = 0; grove < (low ? 1 : 2) && tries < 60; tries++) {
       const a = rnd() * 6.28, r = (0.5 + 0.9 * rnd()) * v.r, x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r, turn = rnd() * 3.14, c = Math.cos(turn), d = Math.sin(turn);
@@ -521,6 +536,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       }
     }
   }
+  yield;
   // apricots by the houses, where it is low enough and warm enough for them
   for (const h of homes) {
     if (h.v !== 'Leh' && h.v !== 'Shey' && h.v !== 'Thiksey') continue;
@@ -529,6 +545,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   // the sheaves of the fields already cut, set up to dry in rows
   const sheaf = [0, 1].map(stook);
   for (const v of L.greens) {
+    yield;
     for (let x = v.x - v.r * 1.9; x < v.x + v.r * 1.9; x += 4.4) for (let z = v.z - v.r * 1.9; z < v.z + v.r * 1.9; z += 4.4) {
       const p = T.plotAt(x, z);
       if (!p.on || p.kind !== CUT || p.edge < 1.8 || rnd() < 0.25) continue;
@@ -538,6 +555,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
   }
   const pr = [0, 0, 0, 0, 0];
   for (let s = 0; s < L.river.length; s += 9 / treeScale) {
+    yield;
     L.river.at(s, pr);
     for (const side of [-1, 1]) {
       if (rnd() < 0.45) continue;
@@ -545,6 +563,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       plant(pr[0] - pr[4] * side * off, pr[2] + pr[3] * side * off, q < 0.34 ? 'osier' : q < 0.62 ? 'willow' : q < 0.88 ? 'poplar' : 'broad');
     }
   }
+  yield;
   // sea buckthorn thickets along the river banks
   const shrubAt = (x: number, z: number, set: THREE.BufferGeometry[], cols: THREE.Color[], sc: number) => {
     if (roadDist(x, z) < ROAD_HALF + 2.5 || riverDist(x, z) < 9 || lakeDist(x, z) < 3 || leant(x, z) > 0.42 || T.inField(x, z) || !colliders.free(x, z, 0.6)) return false;
@@ -555,14 +574,17 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     return true;
   };
   for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
+    yield;
     L.river.at(s, pr);
     const side = rnd() < 0.5 ? -1 : 1, off = 10 + rnd() * 16;
     const cx = pr[0] - pr[4] * side * off, cz = pr[2] + pr[3] * side * off;
     for (let k = 0, n = 2 + Math.floor(rnd() * 5); k < n; k++) shrubAt(cx + (rnd() - 0.5) * 7, cz + (rnd() - 0.5) * 7, bushes, bushCols, 1);
   }
+  yield;
   // dry shrubs dotted over the desert either side of the road
   const shrubNoise = new Simplex2(77);
   for (let k = 0, placed = 0; k < 30000 && placed < (low ? 1700 : 3200); k++) {
+    if (k % 128 === 0) yield;
     const s = rnd() * L.road.length;
     L.road.at(s, pt);
     const side = rnd() < 0.5 ? -1 : 1;
@@ -574,6 +596,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
   }
 
+  yield;
   // --- boulders on the valley floors and scree ----------------------------------
   const spots = passSpots(L);
   const rockGeos = makeRocks(3, low ? 1 : 2);
@@ -600,6 +623,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     return true;
   };
   for (let k = 0, placed = 0; k < 9000 && placed < (low ? 700 : 1300); k++) {
+    if (k % 128 === 0) yield;
     L.road.at(rnd() * L.road.length, pt);
     const side = rnd() < 0.5 ? -1 : 1;
     const off = ROAD_HALF + 6 + Math.pow(rnd(), 1.6) * 140;
@@ -609,6 +633,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12) continue;
     if (boulder(x, z, 0.4 + Math.pow(rnd(), 3) * 2.6, 2)) placed++;
   }
+  yield;
   // the cairns under the summits' masts: a ring on the ground, each stone on its own, and the rest leaning in on top of it
   for (const p of peaks) for (let k = 0; k < 26; k++) {
     const up = Math.floor(k / 9), a = k * 2.4, r = (1.15 - up * 0.42) * (0.75 + rnd() * 0.4), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, sc = 0.42 + rnd() * 0.2;
@@ -634,8 +659,10 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     const sc = 0.4 + own() * 0.16;
     scatter.add(stoneGeos[Math.floor(own() * 2)], mat(e.x, bedded(e.x, e.z, sc * 0.7) + sc * 0.28, e.z, own() * 6.28, sc * 1.15, sc, sc, 0, 0), rockCols[Math.floor(own() * rockCols.length)], 500);
   }
+  yield;
   // stones, a fist to a football: strewn thickly in the stream beds and in patches, thinly everywhere else
   for (let k = 0, placed = 0; k < 90000 && placed < (low ? 14000 : 26000); k++) {
+    if (k % 128 === 0) yield;
     L.road.at(rnd() * L.road.length, pt);
     const side = rnd() < 0.5 ? -1 : 1;
     const off = ROAD_HALF + 1.2 + Math.pow(rnd(), 1.4) * 95;
@@ -644,6 +671,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     if (rnd() > much) continue;
     if (boulder(x, z, 0.12 + Math.pow(rnd(), 2.2) * 0.42, 0.7)) placed++;
   }
+  yield;
   // and beside the road to Khardung La: boulders, stones, and shrubs on its lower half
   {
     const { road, sTop } = L.side;
@@ -656,24 +684,27 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     // (not on another leg of the road, nor where people stop on top)
     const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !(road.nearest(x, z, 15 + r, nr) && nr.s > sTop - 62);
     for (let k = 0, placed = 0; k < 2600 && placed < (low ? 150 : 280); k++) {
+      if (k % 128 === 0) yield;
       const [x, z] = beside(road.length, 5, 1.6, 120), sc = 0.4 + Math.pow(rnd(), 3) * 2.4, lean = T.slopeAt(x, z);
       if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 2 + sc)) continue;
       if (boulder(x, z, sc, 2)) placed++;
     }
     for (let k = 0, placed = 0; k < 18000 && placed < (low ? 2600 : 5000); k++) {
+      if (k % 128 === 0) yield;
       const [x, z] = beside(road.length, 1.2, 1.4, 80), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
       const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.08;
       if (rnd() > much || !free(x, z, 0.7 + sc)) continue;
       if (boulder(x, z, sc, 0.7)) placed++;
     }
     for (let k = 0, placed = 0; k < 6000 && placed < (low ? 260 : 480); k++) {
+      if (k % 128 === 0) yield;
       const [x, z] = beside(640, 4, 1.5, 90);
       if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.16 || T.slopeAt(x, z) > 0.5 || !free(x, z, 2)) continue;
       if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
     }
   }
   // the same beside the road up the Indus (not in Upshi, nor on its ledge), and beside the one to Hemis (not in the river, nor in the monastery's gorge)
-  const along = (road: Polyline, share: number, kept: (x: number, z: number, r: number) => boolean) => {
+  const along = function* (road: Polyline, share: number, kept: (x: number, z: number, r: number) => boolean) {
     const beside = (near: number, power: number, far: number) => {
       road.at(road.start + rnd() * (road.length - road.start), pt);
       const side = rnd() < 0.5 ? -1 : 1, off = ROAD_HALF + near + Math.pow(rnd(), power) * far;
@@ -681,31 +712,34 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     };
     const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !kept(x, z, r);
     for (let k = 0, placed = 0; k < 1500 * share && placed < (low ? 60 : 110) * share; k++) {
+      if (k % 128 === 0) yield;
       const [x, z] = beside(4, 1.5, 90), sc = 0.4 + Math.pow(rnd(), 3) * 2.2, lean = T.slopeAt(x, z);
       if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 1.5 + sc)) continue;
       if (boulder(x, z, sc, 2)) placed++;
     }
     for (let k = 0, placed = 0; k < 9000 * share && placed < (low ? 1000 : 2000) * share; k++) {
+      if (k % 128 === 0) yield;
       const [x, z] = beside(1.2, 1.4, 60), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
       const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.1;
       if (rnd() > much || !free(x, z, 0.5 + sc)) continue;
       if (boulder(x, z, sc, 0.7)) placed++;
     }
     for (let k = 0, placed = 0; k < 4000 * share && placed < (low ? 120 : 220) * share; k++) {
+      if (k % 128 === 0) yield;
       const [x, z] = beside(3.5, 1.4, 60);
       if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.1 || T.slopeAt(x, z) > 0.6 || !free(x, z, 1.5)) continue;
       if (shrubAt(x, z, shrubs, shrubCols, 1)) placed++;
     }
   };
-  along(L.upshi.branch.road, 1, (x, z) => { const { branch: { road }, at } = L.upshi; return road.nearest(x, z, 30, nr) && nr.s > road.start + at - 50; });
-  along(L.hemis.branch.road, 0.55, (x, z, r) => L.river.nearest(x, z, 24 + r, nr) || (x < L.hemis.park.x + 40 && z > L.hemis.park.z - 58));
+  yield* along(L.upshi.branch.road, 1, (x, z) => { const { branch: { road }, at } = L.upshi; return road.nearest(x, z, 30, nr) && nr.s > road.start + at - 50; });
+  yield* along(L.hemis.branch.road, 0.55, (x, z, r) => L.river.nearest(x, z, 24 + r, nr) || (x < L.hemis.park.x + 40 && z > L.hemis.park.z - 58));
   // and beside the trail above Spangmik (not down among the tents)
-  along(L.trail.branch.road, 1.6, (x, z, r) => roadDist(x, z) < 34 + r || lakeDist(x, z) < 30);
+  yield* along(L.trail.branch.road, 1.6, (x, z, r) => roadDist(x, z) < 34 + r || lakeDist(x, z) < 30);
   // and beside the road up the Indus and over the plains, from its own pack, so that nothing after it is dealt otherwise
   {
     const pack = rnd;
     rnd = mulberry32(1962); fresh = true;
-    along(L.plains.branch.road, 4.6, (x, z, r) => T.riverland.wet(x, z) < 11 + r || roadDist(x, z) < 34 + r || lakeDist(x, z) < 5 || L.upshi.branch.road.nearest(x, z, 40, nr));
+    yield* along(L.plains.branch.road, 4.6, (x, z, r) => T.riverland.wet(x, z) < 11 + r || roadDist(x, z) < 34 + r || lakeDist(x, z) < 5 || L.upshi.branch.road.nearest(x, z, 40, nr));
     rnd = pack; fresh = false;
   }
   const lying = (m: THREE.Matrix4, shade: number, snow?: boolean) => {
@@ -714,9 +748,10 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
     else scatter.add(geo, m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).multiplyScalar(0.8 + 0.3 * ((shade * 31) % 1)), 700);
     return geo;
   };
+  yield;
   const pass = buildPass(L, T, colliders, low, material, flags, lying);
   group.add(pass.group);
-  let party!: ReturnType<typeof buildParty>;
+  let party!: Party;
   {
     const keepOff = scatter.keepOff;
     scatter.keepOff = null; // (what lies on top of Khardung La is meant to lie there)
@@ -726,11 +761,16 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       scatter.add(geos[Math.floor(chance() * geos.length)], mat(x, g(x, z) - 0.1, z, chance() * 6.28, s, s * (0.9 + chance() * 0.25), s), cols[Math.floor(chance() * cols.length)]);
       colliders.later(x, z, 0.45);
     };
+    yield;
     group.add(buildUpshi(L, T, colliders, low, material, flags, plant));
+    yield;
     group.add(buildHemis(L, T, colliders, low, material, flags, plant));
+    yield;
     for (const b of L.roads.branches) if (b.rough) edgeStones(b);
+    yield;
     group.add(buildTrailMarks(L, T, colliders, low, material, flags, lying, (m, shade) => scatter.add(stoneGeos[shade < 0.5 ? 0 : 1], m, tint.copy(rockCols[Math.floor(shade * 97) % 4]).lerp(PALE, 0.65).multiplyScalar(0.8 + 0.4 * ((shade * 31) % 1)), 60)));
-    party = buildParty(L, T, colliders, low, material, flags, lying);
+    yield;
+    party = yield* buildParty(L, T, colliders, low, material, flags, lying);
     group.add(party.group);
     scatter.keepOff = keepOff;
   }
@@ -758,6 +798,7 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       }
     }
   }
+  yield;
   // which way to go, in Leh; then up the road to the pass. Each where no tree or house hides it
   {
     const board = (road: Polyline, from: number, to: number, sides: number[], sign: THREE.Group) => {
@@ -837,10 +878,13 @@ export function buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: V
       colliders.later(sx, sz, 1.4);
     }
   }
+  yield;
   group.add(scatter.build());
+  yield;
   colliders.drop((c) => c.r === 2 && pitches.some((p) => p.x === c.x && p.z === c.z));
-  group.add(buildLakeCamps(camps, T, colliders, low, material, flags));
+  group.add(yield* buildLakeCamps(camps, T, colliders, low, material, flags));
 
+  yield;
   const flagGroup = flags.build();
   group.add(flagGroup);
 

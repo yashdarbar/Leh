@@ -76,6 +76,8 @@ export class Riverland {
   gone(x: number, z: number) { return this.near(x, z) && (this.wet(x, z) < 11 || this.moved(x, z)); }
   /** did the valley move the ground here by more than a stone would hide (terrain.ts says) */
   moved: (x: number, z: number) => boolean = () => false;
+  /** ... for every point of the map's grid in the box, row by row: that is all there is to know of it (landfile.ts) */
+  movedAt = new Uint8Array(0);
 
   /** how much of it may change here: nothing on the roads that were there before, nor in the lake, nor on the river's banks before the bend */
   private spare(x: number, z: number) {

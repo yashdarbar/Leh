@@ -14,6 +14,7 @@ import { ROUND, around, line, pad, pipe, raised, sheet, span, straight, through,
 import { along, dome, facetBowl, frame, planar, ring, rows, seam, steelWheel, tyre } from './realparts';
 import { Parts, V, box, castAsOne, cyl, rb as rounded } from './parts';
 import { inward, loft, mirrored, solid, tint } from './shapes';
+import type { Steps } from './breath';
 
 export type VanMats = Record<'paint' | 'top' | 'trim' | 'rubber' | 'steel' | 'alloy' | 'gun' | 'gloss' | 'gap' | 'net' | 'mirror' | 'chrome' | 'glass' | 'screen' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'rim' | 'hub' | 'disc' | 'dash' | 'face' | 'bulb' | 'solar' | 'home' | 'cloth' | 'awning', THREE.Material>;
 
@@ -169,7 +170,7 @@ const LONG = 2.94;
 /** the awning: where it is rolled up; how far it reaches, how much it falls; from where to where along the van */
 export const AWNING = { x: 0.95, y: 2.35, reach: 2.25, fall: 0.3, z: [-2.1, 0.62] as P2 };
 
-export function buildVan(group: THREE.Group, m: VanMats): VanParts {
+export function* buildVan(group: THREE.Group, m: VanMats): Steps<VanParts> {
   const P = new Parts(), both = [-1, 1];
   const two = (mat: THREE.Material, g: THREE.BufferGeometry, Q = P) => { Q.add(mat, g); Q.add(mat, mirrored(g)); };
   /** something of the home's, in its colour */
@@ -187,6 +188,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   };
   const moulding = (mat: THREE.Material, y: number, sec: P2[], ss: number[], ends: number[] = []) => two(mat, sheet(rail(y, sec, ends), rows(sec.length - 1), ss, IN));
 
+  yield;
   // --- the lower body: before and behind the doorway; the bonnet; the roof; the corners behind
   // (rows close together where the channel is pressed in)
   const UP = [0, 0.03, 0.09, 0.18, 0.28, 0.39, 0.5, 0.6, 0.7, 0.78, 0.815, 0.826, 0.836, 0.846, 0.87, 0.892, 0.902, 0.912, 0.925, 0.96, 1];
@@ -223,6 +225,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   // the leaf springs the axles hang on
   for (const za of AXLES) two(m.steel, pipe([[0.6, 0.44, za + 0.6], [0.6, 0.33, za + 0.25], [0.6, 0.31, za], [0.6, 0.33, za - 0.25], [0.6, 0.44, za - 0.6]], 0.026, 14, false, 5));
 
+  yield;
   // --- lines and strips: a moulding where the two colours meet, a cream line in the channel under it, a rubber strip low on the
   // side that takes the knocks, the gutter along the roof, the sills
   const WAIST: P2[] = [[-0.004, -0.012], [0.007, -0.011], [0.01, -0.004], [0.01, 0.004], [0.006, 0.011], [-0.004, 0.013]];
@@ -254,6 +257,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
     }, rows(6), ks, IN));
   }
 
+  yield;
   // --- the windows. A panel with a hole in it, the inner skin with the same hole, a rubber seal round it, the glass, and curtains
   const loop = (n: number) => [0, 1, 2, 3].flatMap((i) => span(0, 1, n).slice(0, n).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
   const window = (f: Face, c: P2, h: P2, o: { Q?: Parts; side?: number; n?: number; curtain?: boolean; lining?: number; sq?: number; slide?: boolean }) => {
@@ -322,6 +326,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
     }
   }
 
+  yield;
   // --- the sliding doors: each a piece of the side with a window in it; the frame it closes, the rail it slides on, a step
   const doors = [1, -1].map((side) => {
     const Q = new Parts(), D = new THREE.Group(), g = 0.005, put = (mat: THREE.Material, geo: THREE.BufferGeometry) => Q.add(mat, side > 0 ? geo : mirrored(geo));
@@ -352,6 +357,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   for (const x of [0.875, 0.905, 0.935, 0.965, 0.995]) two(m.rubber, rb(0.013, 0.008, 0.68, 0.003).translate(x, 0.387, 0.03));
   two(m.alloy, rb(0.008, 0.028, 0.725, 0.003).translate(1.052, 0.376, 0.03));
 
+  yield;
   // --- the cab's doors: shut lines, handles; big mirrors on arms; the filler; side lamps
   const cut: P2[] = [[DOOR[1] + 0.05, H1 - 0.05], ...span(H0, 0.62, 5).map((y): P2 => [DOOR[1] + 0.05, y]), [DOOR[1] + 0.07, 0.565], [DOOR[1] + 0.13, 0.555], [1.06, 0.555], ...span(0.35, 1.45, 8).map((a): P2 => [AXLES[0] - (AR + 0.05) * Math.cos(a), AY + (AR + 0.05) * Math.sin(a)]), [1.72, 1], [1.74, H0 - 0.02]];
   slot(body, fine(cut.slice(1)), 0.0065);
@@ -390,6 +396,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   two(m.chrome, rb(0.172, 0.235, 0.004, 0.0015).translate(1.128, 1.707, 1.6185));
   two(m.chrome, rb(0.172, 0.1, 0.004, 0.0015).rotateX(-0.12).translate(1.128, 1.525, 1.6185));
 
+  yield;
   // --- the nose: a black panel right across it, set in a little, with the round lamps in it and the grille between them; the
   // turn lamps at its corners; the bumper and the plate
   {
@@ -447,6 +454,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   for (const x of [-0.19, 0.19]) P.add(m.gun, cyl(0.006, 0.006, 0.004, 8), x, 0.602, 2.703, PI / 2);
   slot((x, z) => [x, lid(x, z), z], fine([[0.72, 1.9], [0.71, 2], [0.685, 2.14], [0.64, 2.27], [0.56, 2.37], [0.41, 2.43], [0.2, 2.46], [0, 2.465]], 0.03), 0.0065);
 
+  yield;
   // --- the tail: two doors, lamps one above the other at the corners, a step, a ladder to the roof
   slot((x, y) => [x, y, body(ZT - 1.5, y)[2]], fine([[0, 0.62], [0, H0 - 0.012]]), 0.007, m.paint, 0);
   slot((x, y) => [x, y, body(ZT - 1.5, y)[2]], fine([[0, H0 + 0.014], [0, H1 - 0.02]]), 0.007, m.top, 0);
@@ -483,6 +491,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   }
   for (const y of [0.95, 1.22, 1.49, 1.76, 2.03, 2.3]) { const z = TAIL - (y < 1.3 ? 0.09 : lerp(0.09, 0.045, (y - 1.3) / 0.9)); P.add(m.alloy, cyl(0.012, 0.012, 0.36, 9), -0.42, y, z, 0, 0, PI / 2); P.add(m.rubber, rb(0.27, 0.006, 0.02, 0.002), -0.42, y + 0.0125, z); }
 
+  yield;
   // --- the awnings, rolled up along the edge of the roof (the cloth that comes out is below)
   const [A0z, A1z] = AWNING.z, AL = A1z - A0z, AM = (A0z + A1z) / 2;
   // (a drawn aluminium case: its front rail, which goes out with the cloth, sits in it with a gap all round)
@@ -499,6 +508,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   P.build(group);
   castAsOne(group, THREE.DoubleSide);
 
+  yield;
   // --- the lid, with a panel that makes electricity and a round vent; under it the cloth
   const top = new THREE.Group(), L = new Parts(), [, hy, hz] = HINGE.toArray();
   const LID = loft([[-2.4, 0, 2.565, 0.58, 0.03, 0.03, 4], [-2.35, 0, 2.57, 0.7, 0.055, 0.05, 5], [-2.1, 0, 2.575, 0.74, 0.07, 0.055, 6], [-0.8, 0, 2.58, 0.75, 0.085, 0.06, 6], [0.4, 0, 2.575, 0.745, 0.08, 0.058, 6], [0.66, 0, 2.57, 0.71, 0.06, 0.05, 5], [0.73, 0, 2.565, 0.6, 0.03, 0.03, 4]], 36, 4);
@@ -525,6 +535,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   cloth.visible = false;
   group.add(cloth);
 
+  yield;
   // --- the awning, out to the left: striped, with a scalloped edge and a string of small lamps; it stands on two legs
   const awning = new THREE.Group(), W = new Parts();
   W.add(m.awning, awningCloth());
@@ -542,6 +553,7 @@ export function buildVan(group: THREE.Group, m: VanMats): VanParts {
   const pole = (g: THREE.BufferGeometry, mat: THREE.Material) => { const o = new THREE.Mesh(g, mat); o.castShadow = true; o.visible = false; group.add(o); return o; };
   const legs = [0, 1].map(() => pole(leg, m.chrome)), cords = [0, 1].map(() => pole(cord, m.top));
 
+  yield;
   // --- at the wheel
   const wheel = new THREE.Group(), S = new Parts();
   S.add(m.dash, new THREE.TorusGeometry(0.2, 0.0155, 10, 40));

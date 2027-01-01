@@ -16,6 +16,8 @@ import { Cutting } from './cutting';
 import { Riverland } from './riverland';
 import { Crown } from './crown';
 import { findTops, type Top } from './peaks';
+import type { Land } from './landfile';
+import { atOnce, breath, gently, late, type Steps } from './breath';
 
 const CELL = 8;
 const CHUNK = 40;
@@ -196,8 +198,48 @@ export class Terrain implements Surface {
   get width() { return (this.nx - 1) * CELL; }
   get depth() { return (this.nz - 1) * CELL; }
 
-  build() {
+  /** land: as it was worked out before (landfile.ts), or null: then it is worked out here, which takes many times as long */
+  async build(land: Land | null = null) {
+    await gently(this.kind.fill());
+    const { dRoad, dRiver, dLake } = land ? this.take(land) : this.shape(), noise = new Simplex2(1234), noise2 = new Simplex2(98);
+    await breath();
+    const normals = this.computeNormals();
+    const colors = await this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
+    this.cutUp(normals, colors);
+    await breath();
+    await this.buildFar(noise, noise2);
+    this.makeTextures(colors, normals);
+    await breath();
+  }
+
+  /** The land as it was worked out before. */
+  private take(l: Land): Land {
+    this.heights.set(l.heights); this.patchOf.set(l.patchOf);
+    this.patchH = l.patchH; this.patchR = l.patchR;
+    this.before = l.before;
+    this.floors = l.floors;
+    this.far = new Far(this.x0, this.z0, ((this.nx - 1) * CELL) / FAR_CELL, ((this.nz - 1) * CELL) / FAR_CELL, l.far);
+    this.movedBy(l.moved);
+    this.tops = l.tops; this.crowns = l.crowns.map(Crown.from);
+    this.L.ford.dip(this.L.road, this.L.line);
+    return l;
+  }
+
+  /** where the valley from Upshi to the lake has moved the ground (1), for the map's points in its box */
+  private movedBy(by: Uint8Array<ArrayBuffer>) {
+    const { riverland: V } = this, at = within(V.box, this.nx, this.nz, CELL, this.x0, this.z0), wide = at.i1 - at.i0 + 1;
+    V.movedAt = by;
+    V.moved = (px, pz) => {
+      const i = Math.round((px - this.x0) / CELL), j = Math.round((pz - this.z0) / CELL);
+      return i >= at.i0 && i <= at.i1 && j >= at.j0 && j <= at.j1 && by[(j - at.j0) * wide + i - at.i0] > 0;
+    };
+  }
+
+  /** Work the land out: the whole of its shape, and how far each point of it is from the road and the water. It changes the
+   *  road too, where the stream runs over it. Long: a browser only does it if the finished land hasn't come. */
+  shape(): Land {
     const { L, nx, nz } = this;
+    atOnce(this.kind.fill());
     const N = nx * nz;
     const noise = new Simplex2(1234);
     const noise2 = new Simplex2(98);
@@ -291,8 +333,8 @@ export class Terrain implements Surface {
     const ukAt = (x: number, z: number) => 34 * this.kind.get('high', x, z) * (0.72 + 0.56 * smoothstep(-0.6, 0.6, noise2.noise(x / 1500, z / 1500)));
     const talusAt = (x: number, z: number) => this.kind.get('steep', x, z) * (0.88 + 0.22 * smoothstep(-0.6, 0.6, noise2.noise(x / 1250 + 31, z / 1250)) + 0.1 * noise.noise(x / 210, z / 210));
     const F = FAR_CELL / CELL;
-    const far = (this.far = new Far(this.x0, this.z0, (nx - 1) / F, (nz - 1) / F, baseAt,
-      (i, j) => { const k = j * F * nx + i * F; return { h: floorH[k], ramp: ramp[k] }; }, ukAt, talusAt));
+    const far = (this.far = new Far(this.x0, this.z0, (nx - 1) / F, (nz - 1) / F,
+      { baseAt, floor: (i, j) => { const k = j * F * nx + i * F; return { h: floorH[k], ramp: ramp[k] }; }, ukAt, talusAt }));
     const level = (step: number, from: Relief | null): Relief => {
       const mx = (nx - 1) / step + 1, mz = (nz - 1) / step + 1, M = mx * mz;
       const g: Relief = { nx: mx, nz: mz, cell: CELL * step, h: new Float32Array(M), fixed: new Uint8Array(M), uk: new Float32Array(M), talus: new Float32Array(M) };
@@ -391,11 +433,12 @@ export class Terrain implements Surface {
     for (let k = 0; k < N; k++) dRiver[k] = Math.min(dRiver[k], this.riverland.wet(this.x0 + (k % nx) * CELL, this.z0 + ((k / nx) | 0) * CELL, 260));
     this.wear();
     this.wash();
-    const normals = this.computeNormals();
-    const colors = this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
-    this.cutUp(normals, colors);
-    this.buildFar(noise, noise2);
-    this.makeTextures(colors, normals);
+    // (how far a point of the 2 m ground is from the road is only for what grows there: to a few centimetres, and half the size)
+    for (let k = 0; k < this.patchR.length; k++) this.patchR[k] = Math.round(this.patchR[k] * 32) / 32;
+    return {
+      heights: this.heights, patchOf: this.patchOf, patchH: this.patchH, patchR: this.patchR, before: this.before as Land['before'], floors: this.floors, far: far.h,
+      moved: this.riverland.movedAt, dRoad, dRiver, dLake, tops: this.tops, crowns: this.crowns.map((c) => c.plain),
+    };
   }
 
   /** per grid point: how much it lies in a dry stream bed, and whether the ground there is its own (not lake or river) */
@@ -447,17 +490,9 @@ export class Terrain implements Surface {
   private refine() {
     const { nx, nz, patchOf } = this, road = this.L.road, nr = makeNearest();
     const cells: number[] = [];
-    // how much a point belongs to a waterline (0 from `out` metres off it)
-    const { lake, river, lakeHalfWidth } = this.L;
-    const shoreDist = (x: number, z: number) => {
-      let d = river.nearest(x, z, 40, nr) ? Math.max(0, nr.d - 10) : 1e4;
-      if (lake.nearest(x, z, lakeHalfWidth + 40, nr)) d = Math.min(d, Math.abs(nr.d - lakeHalfWidth));
-      return d;
-    };
-    const shoreK = (x: number, z: number) => 1 - smoothstep(SHORE_IN, SHORE_OUT, shoreDist(x, z));
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const x = this.x0 + (i + 0.5) * CELL, z = this.z0 + (j + 0.5) * CELL;
-      if (road.nearest(x, z, ROAD_OUT + CELL * 0.75, nr) || shoreDist(x, z) < SHORE_OUT + CELL * 0.75) { patchOf[j * nx + i] = cells.length; cells.push(j * nx + i); }
+      if (road.nearest(x, z, ROAD_OUT + CELL * 0.75, nr) || this.shoreDist(x, z) < SHORE_OUT + CELL * 0.75) { patchOf[j * nx + i] = cells.length; cells.push(j * nx + i); }
     }
     const H = new Float32Array(cells.length * SV * SV), R = new Float32Array(H.length).fill(99);
     cells.forEach((k, p) => {
@@ -465,7 +500,7 @@ export class Terrain implements Surface {
       for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
         const x = this.x0 + (i + u / SUB) * CELL, z = this.z0 + (j + v / SUB) * CELL;
         let h = this.triMix(this.heights, 1, 0, i, j, u / SUB, v / SUB);
-        const wk = shoreK(x, z);
+        const wk = this.shore(x, z);
         if (wk > 0) h = lerp(h, this.smoothAt(i, j, u / SUB, v / SUB), wk);
         if (road.nearest(x, z, 40, nr)) { R[(p * SV + v) * SV + u] = nr.d; h = lerp(nr.y - ROAD_BED, h, smoothstep(ROAD_FLAT, ROAD_OUT, nr.d)); }
         H[(p * SV + v) * SV + u] = h;
@@ -473,9 +508,20 @@ export class Terrain implements Surface {
     });
     this.patchH = H;
     this.patchR = R;
-    this.shoreK = shoreK;
   }
-  private shoreK: (x: number, z: number) => number = () => 0;
+
+  /** how far it is to the edge of the river or the lake (m) */
+  private shoreDist(x: number, z: number) {
+    const { lake, river, lakeHalfWidth } = this.L, nr = this.ns;
+    let d = river.nearest(x, z, 40, nr) ? Math.max(0, nr.d - 10) : 1e4;
+    if (lake.nearest(x, z, lakeHalfWidth + 40, nr)) d = Math.min(d, Math.abs(nr.d - lakeHalfWidth));
+    return d;
+  }
+  private ns = makeNearest();
+  /** how much a point belongs to that waterline, 0..1 (0 from SHORE_OUT metres off it) ... */
+  private shore(x: number, z: number) { return 1 - smoothstep(SHORE_IN, SHORE_OUT, this.shoreDist(x, z)); }
+  /** ... or to the banks of the river in the valley from Upshi to the lake */
+  private bank(x: number, z: number) { return 1 - smoothstep(SHORE_IN, SHORE_OUT, Math.max(0, this.riverland.wet(x, z) - 10)); }
 
   /** a piece of a grid of heights (w by d, its first point at ox, oz), as erode.ts takes it; `back` puts it in again */
   private piece(h: Float32Array, w: number, d: number, cell: number, ox: number, oz: number, box: Cutting['box']) {
@@ -528,14 +574,11 @@ export class Terrain implements Surface {
       this.floors[k * 2 + 1] *= smoothstep(9, 16, wet);
     }
     // (by how much it moved the ground, at the corners of the map's cells)
-    const wide = at.i1 - at.i0 + 1, by = new Float32Array(wide * (at.j1 - at.j0 + 1));
-    for (let j = at.j0; j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) by[(j - at.j0) * wide + i - at.i0] = Math.abs(H[j * nx + i] - was[j * nx + i]);
-    V.moved = (px, pz) => {
-      const i = Math.round((px - this.x0) / CELL), j = Math.round((pz - this.z0) / CELL);
-      return i >= at.i0 && i <= at.i1 && j >= at.j0 && j <= at.j1 && by[(j - at.j0) * wide + i - at.i0] > 2.5;
-    };
+    const wide = at.i1 - at.i0 + 1, by = new Uint8Array(wide * (at.j1 - at.j0 + 1));
+    for (let j = at.j0; j <= at.j1; j++) for (let i = at.i0; i <= at.i1; i++) by[(j - at.j0) * wide + i - at.i0] = Math.fround(Math.abs(H[j * nx + i] - was[j * nx + i])) > 2.5 ? 1 : 0;
+    this.movedBy(by);
     // its banks in 2 m cells, like those further down; and those that were there already, where the ground has moved
-    const cells: number[] = [], S1 = this.patchH.length / S, old = this.shoreK, bank = (px: number, pz: number) => 1 - smoothstep(SHORE_IN, SHORE_OUT, Math.max(0, V.wet(px, pz) - 10));
+    const cells: number[] = [], S1 = this.patchH.length / S;
     let count = S1;
     for (let j = at.j0; j < at.j1; j++) for (let i = at.i0; i < at.i1; i++) {
       const k = j * nx + i, fine = V.wet(this.x0 + (i + 0.5) * CELL, this.z0 + (j + 0.5) * CELL) - 10 < SHORE_OUT + CELL * 0.75;
@@ -547,7 +590,7 @@ export class Terrain implements Surface {
     for (const k of cells) {
       const i = k % nx, j = (k / nx) | 0;
       for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) {
-        const o = (patchOf[k] * SV + v) * SV + u, w = bank(this.x0 + (i + u / SUB) * CELL, this.z0 + (j + v / SUB) * CELL);
+        const o = (patchOf[k] * SV + v) * SV + u, w = this.bank(this.x0 + (i + u / SUB) * CELL, this.z0 + (j + v / SUB) * CELL);
         let h = this.triMix(H, 1, 0, i, j, u / SUB, v / SUB);
         if (patchOf[k] < S1) h += P[o] - this.triMix(was, 1, 0, i, j, u / SUB, v / SUB);
         P[o] = w > 0 ? lerp(h, this.smoothAt(i, j, u / SUB, v / SUB), w) : h;
@@ -555,7 +598,6 @@ export class Terrain implements Surface {
     }
     this.patchH = P;
     this.patchR = R;
-    this.shoreK = (px, pz) => Math.max(old(px, pz), bank(px, pz));
   }
 
   /** Cut one road into the land. at: the part of the grid that may have changed since its heights were `was`; others: the roads
@@ -750,16 +792,17 @@ export class Terrain implements Surface {
     return out;
   }
 
-  private computeColors(
+  private async computeColors(
     N: Float32Array, dRoad: Float32Array, dRiver: Float32Array, dLake: Float32Array,
     noise: Simplex2, noise2: Simplex2,
-  ): Float32Array {
+  ): Promise<Float32Array> {
     const { nx, nz, heights: H, L } = this;
     const out = new Float32Array(nx * nz * 3);
     const cover = (this.cover = new Uint8Array(nx * nz * 4)), was = (this.dealing = new Uint8Array(nx * nz * 4)), B = this.before.heights;
     this.crag = new Float32Array(nx * nz * 2);
     const c = new THREE.Color(), t1 = new THREE.Color();
     for (let j = 0; j < nz; j++) {
+      if (late()) await breath();
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i;
         const x = this.x0 + i * CELL, z = this.z0 + j * CELL;
@@ -864,7 +907,7 @@ export class Terrain implements Surface {
   private t1 = new THREE.Color();
 
   /** The far ranges' mesh: 40 m cells near the map, 80 m ones further out, in pieces that can be culled. */
-  private buildFar(noise: Simplex2, noise2: Simplex2) {
+  private async buildFar(noise: Simplex2, noise2: Simplex2) {
     const F = this.far, { nx, nz, h } = F, P = FAR_PIECE;
     const nor = (i: number, j: number) => {
       const a = (q: number, w: number) => h[clamp(w, 0, nz - 1) * nx + clamp(q, 0, nx - 1)];
@@ -873,6 +916,7 @@ export class Terrain implements Surface {
     const inMap = (i: number, j: number) => i >= F.i0 && i < F.i1 && j >= F.j0 && j < F.j1;
     const c = new THREE.Color();
     for (let cj = 0; cj < nz - 1; cj += P) for (let ci = 0; ci < nx - 1; ci += P) {
+      if (late()) await breath();
       const st = F.step(ci, cj);
       const ei = Math.min(nx - 1, ci + P), ej = Math.min(nz - 1, cj + P);
       const w = Math.ceil((ei - ci) / st) + 1, d = Math.ceil((ej - cj) / st) + 1;
@@ -949,11 +993,7 @@ export class Terrain implements Surface {
   fill(camera: THREE.PerspectiveCamera, ms: number) {
     if (!this.raw) return;
     const eye = camera.position;
-    // (the camera's own matrix is still the last picture's)
-    VIEW.setFromProjectionMatrix(PV.compose(eye, camera.quaternion, ONE).invert().premultiply(camera.projectionMatrix));
-    // as wide as the view, but however high or low: the lake's mirror looks the same way, from under the ground
-    const inView = ({ box }: Piece) => VIEW.intersectsBox(TALL.set(LOW.set(box.min.x, -1e4, box.min.z), HIGH.set(box.max.x, 1e4, box.max.z)));
-    for (const c of this.chunks) if (!c.geos.length && c.mesh.visible && inView(c)) this.finish(c, eye);
+    for (const c of this.wanted(camera)) this.finish(c, eye);
     const until = performance.now() + ms;
     do {
       if (!this.making) {
@@ -969,6 +1009,14 @@ export class Terrain implements Surface {
       if (this.making.work.next().done) { this.level(this.making.c, eye); this.making = null; }
     } while (performance.now() < until);
   }
+  /** the pieces in the camera's view that aren't there yet */
+  private wanted(camera: THREE.PerspectiveCamera) {
+    // (the camera's own matrix is still the last picture's)
+    VIEW.setFromProjectionMatrix(PV.compose(camera.position, camera.quaternion, ONE).invert().premultiply(camera.projectionMatrix));
+    // as wide as the view, but however high or low: the lake's mirror looks the same way, from under the ground
+    const inView = ({ box }: Piece) => VIEW.intersectsBox(TALL.set(LOW.set(box.min.x, -1e4, box.min.z), HIGH.set(box.max.x, 1e4, box.max.z)));
+    return this.chunks.filter((c) => !c.geos.length && c.mesh.visible && inView(c));
+  }
   private finish(c: Piece, eye: THREE.Vector3) {
     const work = this.making?.c === c ? this.making.work : this.make(c);
     if (this.making?.c === c) this.making = null;
@@ -977,10 +1025,14 @@ export class Terrain implements Surface {
   }
   /** The piece of land at a place, there before the first picture and drawn wherever the camera looks, until it has: so that
    *  the ground's shaders are ready before they are needed. */
-  first(at: THREE.Vector3) {
+  *first(at: THREE.Vector3): Steps {
     const c = this.chunks.reduce((a, b) => (b.box.distanceToPoint(at) < a.box.distanceToPoint(at) ? b : a));
-    if (!c.geos.length) this.finish(c, at);
+    if (!c.geos.length) { yield* this.make(c); this.level(c, at); }
     c.mesh.frustumCulled = false;
+  }
+  /** and all of them that the first picture shows */
+  *seen(camera: THREE.PerspectiveCamera): Steps {
+    for (const c of this.wanted(camera)) { yield* this.make(c); this.level(c, camera.position); yield; }
   }
 
   /**
@@ -1141,7 +1193,7 @@ export class Terrain implements Surface {
         const x = this.x0 + (i + fu) * CELL, z = this.z0 + (j + fv) * CELL;
         pos[l * 3] = x; pos[l * 3 + 1] = this.patchH[h0 + v * SV + u]; pos[l * 3 + 2] = z;
         // its own slope near the road, turning into the coarse grid's where they join
-        let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shoreK(x, z));
+        let near = Math.max(this.L.road.nearest(x, z, ROAD_OUT + 1, nr) ? 1 - smoothstep(ROAD_OUT - 4, ROAD_OUT, nr.d) : 0, this.shore(x, z), this.bank(x, z));
         for (const c of this.cuttings) near = Math.max(near, c.fine(x, z));
         for (const c of this.crowns) near = Math.max(near, c.own(x, z));
         near = Math.max(near, this.L.ford.own(x, z));

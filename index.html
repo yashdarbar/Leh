@@ -10,10 +10,40 @@
     <title>Haven · Leh to Pangong</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="/src/assets/icon.svg" />
     <link rel="apple-touch-icon" href="/src/assets/icon.png" />
+    <script>
+      // Haven is played sideways. A link opens upright on a phone, and no page may turn the phone; but it can lie down in it. So
+      // on a phone this page is only a frame round the game (the same page once more, with ?in), and as long as the phone is
+      // upright that frame lies on its side: everything in it is sideways from the first moment, its touches and its sizes too.
+      // When the phone is turned as well, it stands straight. (ES5, and before all the rest: nothing upright is ever drawn.)
+      (function () {
+        var asked = new URLSearchParams(location.search), inside = null, frame, edge;
+        try { if (parent !== window && parent.haven) return parent.haven(document.documentElement); } catch (e) { /* someone else's page */ }
+        if (self !== top || !(asked.has('phone') ? asked.get('phone') !== '0' : matchMedia('(pointer: coarse)').matches)) return;
+        function lay() {
+          var w = innerWidth, h = innerHeight, up = h > w && w < 600, s = frame.style, e = getComputedStyle(edge);
+          s.width = (up ? h : w) + 'px';
+          s.height = (up ? w : h) + 'px';
+          s.transform = up ? 'translateX(' + w + 'px) rotate(90deg)' : 'none';
+          // (the notch and the round corners, which only the page outside knows about: its top is the left side of the one that lies)
+          if (inside) [['l', 'Left', 'Top'], ['t', 'Top', 'Right'], ['r', 'Right', 'Bottom'], ['b', 'Bottom', 'Left']].forEach(function (q) { inside.style.setProperty('--in-' + q[0], e['padding' + q[up ? 2 : 1]]); });
+        }
+        window.haven = function (root) { inside = root; lay(); };
+        document.write('<style>html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #22365c; } #edge { position: fixed; visibility: hidden; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); } #turned { position: fixed; left: 0; top: 0; border: 0; transform-origin: 0 0; }</style><div id="edge"></div><iframe id="turned" title="Haven" allow="fullscreen; autoplay"></iframe>');
+        frame = document.getElementById('turned');
+        edge = document.getElementById('edge');
+        // (some phones tell the new size a little late)
+        addEventListener('resize', function () { lay(); setTimeout(lay, 300); });
+        lay();
+        asked.set('in', '1');
+        frame.src = '?' + asked;
+        // the rest of this page is for the one inside: here it is never read
+        document.write('<plaintext hidden>');
+      })();
+    </script>
     <style>
       :root { --ink: #fff; --shade: rgba(14, 22, 34, 0.55); --gold: #ffd36b; }
       * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd0e6; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #22365c; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); }
       canvas#game { display: block; width: 100vw; height: 100vh; touch-action: none; }
       .panel { position: fixed; background: var(--shade); backdrop-filter: blur(6px); border-radius: 14px; padding: 10px 14px; pointer-events: none; }
       #title { top: 16px; left: 16px; font-size: 13px; letter-spacing: 0.04em; }

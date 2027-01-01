@@ -2,6 +2,7 @@
 // dust on it and the soft shade under it, all on top of the physics in vehicle.ts. The jeep (jeep.ts) is one; what makes
 // it a jeep and nothing else is in its Kind and its model. Which one you drive is picked in garage.ts.
 import * as THREE from 'three';
+import type { Steps } from './breath';
 import { Finish } from './finish';
 import { fogLamp, lampSide } from './light';
 import { clamp } from './noise';
@@ -101,6 +102,9 @@ function dirty<T extends THREE.MeshStandardMaterial>(m: T, how: 'body' | 'all', 
 }
 
 export abstract class Ride {
+  /** makes the model. (A new one does it at once, unless told that it will be done later, bit by bit) */
+  abstract build(): Steps;
+
   readonly group = new THREE.Group(); // the body's pose
   readonly phys: Vehicle;
   /** a soft dark patch on the ground under it, for the sky-lit shade the sun's shadow does not give */

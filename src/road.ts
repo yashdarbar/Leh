@@ -15,7 +15,7 @@ export const ROAD_LIFT = 0.04;
 /** a bridge: how far its deck reaches either side of the road's middle, and how far below it you have to be to be under it (m) */
 export const DECK = ROAD_HALF + 1.4, BENEATH = 1.5;
 
-export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
+export function* buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
   const group = new THREE.Group();
   const attrs = (g: THREE.BufferGeometry, list: [string, number[], number][]) => { for (const [k, v, size] of list) g.setAttribute(k, new THREE.Float32BufferAttribute(v, size)); return g; };
   /** where the metres painted along a road begin: on the main line at Leh, on a branch where it leaves (roads.ts) */
@@ -30,7 +30,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
   // the tar has FINE rows to each of the road's own, on a curve through them, so that its lines bend without corners
   const FINE = 3;
   /** what one road is made of: its tar, then its shoulders */
-  const shapes = (R: Polyline) => {
+  const shapes = function* (R: Polyline) {
     // of the tar, at each point: where it is (metres off the middle, metres along, and the way the road goes), how worn it
     // is (layout.ts: age, broken, mended, gone to gravel), and its paint (middle, edges, yellow, a line without gaps)
     const pos: number[] = [], nor: number[] = [], at: number[] = [], wear: number[] = [], paint: number[] = [];
@@ -46,6 +46,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
       return a + 0.5 * f * (b - p + f * (2 * p - 5 * a + 4 * b - q + f * (3 * (a - b) + q - p)));
     };
     for (let j = 0; j < tRows; j++) {
+      if (j % 32 === 0) yield;
       const i = Math.min(rows - 2, Math.floor(j / FINE)), f = j / FINE - i, d = 0.12;
       const x = curve(R.x, i, f), z = curve(R.z, i, f), y = R.y[i] + (R.y[i + 1] - R.y[i]) * f, s = R.s[i] + (R.s[i + 1] - R.s[i]) * f;
       // (the way it goes: from a little before to a little after, across the joint between two rows)
@@ -69,6 +70,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
       }
     }
     for (let i = 0; i < rows; i++) {
+      if (i % 32 === 0) yield;
       const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
       let tx = R.x[i1] - R.x[i0], tz = R.z[i1] - R.z[i0];
       const tl = Math.hypot(tx, tz) || 1;
@@ -83,6 +85,7 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
         T.skin(x, z, sCol, sCov);
       }
     }
+    yield;
     const geo = attrs(new THREE.BufferGeometry(), [['position', pos, 3], ['normal', nor, 3], ['aRoad', at, 4], ['aWear', wear, 4], ['aPaint', paint, 4], ['aMeet', meet, 2]]);
     const sGeo = attrs(new THREE.BufferGeometry(), [['position', sPos, 3], ['normal', sNor, 3], ['color', sCol, 3], ['cover', sCov, 4]]);
     return [geo, sGeo];
@@ -102,7 +105,11 @@ export function buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Vi
     }
     return idx;
   };
-  const tTar = { value: tarPicture(low ? 512 : 1024, low ? 4 : 8) }, tGrit = { value: gritPicture(low ? 512 : 1024, 4) };
+  yield;
+  const tTar = { value: yield* tarPicture(low ? 512 : 1024, low ? 4 : 8) };
+  yield;
+  const tGrit = { value: gritPicture(low ? 512 : 1024, 4) };
+  yield;
   /** the tar; or its edges, for the road that begins and ends here (m); and with what lies on it, if that is more than gravel */
   const surface = (edge: boolean, ends = new THREE.Vector3(), over = 0, lies?: TrailGround) => {
     const mat = new THREE.MeshLambertMaterial({ transparent: edge, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -145,10 +152,11 @@ if (wetK + gloss > 0.01) {
   const PIECE = 300, TIP = 5;
   for (const [n, R] of L.roads.lines.entries()) {
     // (a branch begins on another road's tar: it isn't worn there; and it goes under that one's edge, so it is drawn first)
-    const [geo, sGeo] = shapes(R), rows = R.n, branch = L.roads.on(R.s[1]), rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), L.roads.goesOn(R.length) ? 1e6 : R.length - zeroOf(R), branch?.rough ? 0.25 : 1), n ? 0 : 1, branch?.lies);
+    const [geo, sGeo] = yield* shapes(R), rows = R.n, branch = L.roads.on(R.s[1]), rim = surface(true, new THREE.Vector3(n ? -1e6 : R.start - zeroOf(R), L.roads.goesOn(R.length) ? 1e6 : R.length - zeroOf(R), branch?.rough ? 0.25 : 1), n ? 0 : 1, branch?.lies);
     const middle = branch?.lies ? surface(false, undefined, 0, branch.lies) : mid;
     const under = n ? geo.attributes.aMeet.array : undefined;
     for (let r0 = 0; r0 < rows - 1; r0 += PIECE) {
+      yield;
       const r1 = Math.min(rows - 1, r0 + PIECE);
       const box = new THREE.Box3();
       for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(R.x[r], R.y[r], R.z[r]));
@@ -193,6 +201,7 @@ if (wetK + gloss > 0.01) {
   // along the road to Pangong, then along the one to Khardung La, then along every branch (but not a rough one: props.ts)
   const ways = [{ R: L.line, from: 0, on: 1, long: L.line.length }, { R: L.line, from: 0, on: -1, long: -L.line.start }, ...L.roads.branches.filter((b) => !b.rough).map(({ road: R }) => ({ R, from: R.start, on: 1, long: R.length - R.start }))];
   for (const [w, { R, from, on, long }] of ways.entries()) for (let k = 0; 20 + k * 2.6 < long - 20; k++) {
+    if (k % 64 === 0) yield;
     const s = from + on * (20 + k * 2.6);
     R.at(s, pt);
     for (const side of L.roads.bridged(s, 0.8) ? [] : [-1, 1]) { // (a bridge has its own)

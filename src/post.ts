@@ -4,6 +4,7 @@ import type { Tier } from './quality';
 import { SUN_POS, MOON_DIR, atTimes, numAtTimes } from './daytime';
 import { nightU } from './night';
 import type { PangongAir } from './pangong';
+import type { Pass } from './rehearse';
 import { Upscale } from './upscale';
 
 // The scene is drawn once, in linear HDR, into a half-float target. Then:
@@ -440,6 +441,12 @@ export class Post {
     this.upscale.setSize(w, h, v.x, v.y);
   }
   private out = new THREE.Vector2();
+
+  /** everything it does after the scene is drawn, and where to (rehearse.ts) */
+  get passes(): Pass[] {
+    this.fit();
+    return [[this.bright, this.bA], [this.blur, this.bB], [this.streak, this.sA], [this.rays, this.rA], [this.finish, this.upscale.input], ...this.upscale.passes];
+  }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, jeep: THREE.Matrix4, t: number) {
     const r = this.renderer;

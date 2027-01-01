@@ -10,6 +10,7 @@ import { clamp } from './noise';
 import { V } from './parts';
 import { netTexture, sidewallTexture } from './realparts';
 import { Ride, type Kind } from './ride';
+import { atOnce, type Steps } from './breath';
 import { dialsTexture, plateTexture, swing } from './shapes';
 import type { Spec, World } from './vehicle';
 import { AWNING, AXLES, LAMP, LOFT, OPEN, TYRE, buildAxle, buildVan, buildWheel, lamplit, solarTexture, type Lamp, type VanMats, type VanParts } from './vanmodel';
@@ -83,9 +84,10 @@ export class Van extends Ride {
     awning: { glow: { value: new THREE.Color(0, 0, 0) }, at: { value: V(KIND.lantern![0] - AWNING.x, KIND.lantern![1] - AWNING.y, KIND.lantern![2]) } },
   };
 
-  constructor() {
+  /** later: whoever asks for it has it built (`build`), a little at a time */
+  constructor(later = false) {
     super(KIND);
-    this.buildModel();
+    if (!later) atOnce(this.build());
   }
 
   setPaint(i: number) {
@@ -177,7 +179,7 @@ export class Van extends Ride {
     prayer.rotation.y = -0.35 * p.wheels[2].spin;
   }
 
-  private buildModel() {
+  *build(): Steps {
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => { const m = new THREE.MeshStandardMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const P0 = PAINTS[0], face = dialsTexture(...KIND.dial, FULL);
@@ -216,7 +218,7 @@ export class Van extends Ride {
       solar: F.on(phy({ map: solarTexture(), roughness: 0.35, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 }), { dust: 0.12 }),
       home: lamplit(this.lamps.home), cloth: lamplit(this.lamps.loft), awning: lamplit(this.lamps.awning),
     };
-    this.parts = buildVan(this.group, mats);
+    this.parts = yield* buildVan(this.group, mats);
     VAN.wheels.forEach(([x, z]) => {
       const pivot = new THREE.Group(), spin = new THREE.Group();
       pivot.position.set(x, TYRE, z);
@@ -228,7 +230,7 @@ export class Van extends Ride {
     });
     for (const z of AXLES) { const ax = buildAxle(VAN.wheels[0][0] - 0.1, mats); ax.position.z = z; this.group.add(ax); this.axles.push(ax); }
     // (as it stands on the road: lid down, doors shut)
-    this.finish.bake(this.group, [-1.35, -0.05, -3.2], [1.35, 2.85, 2.85]);
+    yield* this.finish.bake(this.group, [-1.35, -0.05, -3.2], [1.35, 2.85, 2.85]);
   }
 }
 

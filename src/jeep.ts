@@ -15,6 +15,7 @@ import { exterior, pulled } from './jeepbody';
 import { finsTexture, sidewallTexture, steelWheel, tyre } from './realparts';
 import { plateTexture as realPlate } from './shapes';
 import type { Kind } from './ride';
+import { atOnce, type Steps } from './breath';
 import { Tyred, type Change } from './wheelset';
 import { JEEP, WHEELS, TRACK, MOUNT_Y, STATIC_LEN, WR, type Ground, type World, type Controls } from './vehicle';
 
@@ -98,9 +99,10 @@ export class Jeep extends Tyred {
   private coatMat!: THREE.MeshPhysicalMaterial;
   private mirrorMat!: THREE.MeshStandardMaterial;
 
-  constructor() {
+  /** later: whoever asks for it has it built (`build`), a little at a time */
+  constructor(later = false) {
     super(KIND);
-    this.buildModel();
+    if (!later) atOnce(this.build());
   }
 
   /** repaint the body with PAINTS[i] (wraps around); returns the paint's name */
@@ -125,7 +127,7 @@ export class Jeep extends Tyred {
     this.finish.outside = this.fromOutside.visible = !this.fromSeat.visible;
   }
 
-  private buildModel() {
+  *build(): Steps {
     const dirty = this.dirty.bind(this) as typeof this.dirty;
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => {
       const m = new THREE.MeshStandardMaterial(o);
@@ -155,6 +157,7 @@ export class Jeep extends Tyred {
     const olive = std({ color: 0x46502c, roughness: 0.8 }, 0.4);
     const orange = std({ color: 0xc8571d, roughness: 0.75 }, 0.4);
     const plate = std({ map: plateTexture('LA 02 J 4512'), roughness: 0.35, metalness: 0.2 }, 0.8);
+    yield;
     // --- the surfaces of the outside (finish.ts)
     const F = this.finish;
     const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
@@ -220,6 +223,7 @@ export class Jeep extends Tyred {
       }
     };
 
+    yield;
     // --- the body: one side profile with the wheel arches cut in, extruded across the width, edges rounded ---
     const AR = 0.56, AY = 0.5, BOT = 0.58;
     const dz = Math.sqrt(AR * AR - (BOT - AY) ** 2), a0 = Math.atan2(BOT - AY, dz);
@@ -280,6 +284,7 @@ export class Jeep extends Tyred {
       for (const [, wz] of [WHEELS[0], WHEELS[2]]) P.add(trim, box(0.26, 0.3, 0.012), sx * 0.8, 0.36, wz - 0.63);
     }
 
+    yield;
     // --- the front -------------------------------------------------------------------------------
     const FZ = 2.085; // the front face (the rounded edge brings it out past the profile)
     P.add(trim, rb(1.12, 0.4, 0.05, 0.02), 0, 0.97, FZ - 0.01);
@@ -316,6 +321,7 @@ export class Jeep extends Tyred {
     // antenna, on the left wing
     P.add(trim, cyl(0.006, 0.01, 1.0, 5), SX - 0.05, 1.82, 0.7, -0.12);
 
+    yield;
     // --- windscreen, soft top, cabin ---------------------------------------------------------------
     const ws = new THREE.Group();
     ws.position.set(0, 1.34, 0.6);
@@ -356,6 +362,7 @@ export class Jeep extends Tyred {
     this.steeringWheel.add(swm);
     this.body.add(this.steeringWheel);
 
+    yield;
     // --- the back: tail lamps, bumper, plate, exhaust, spare wheel on its carrier ---------------------
     for (const sx of [-1, 1]) {
       P.add(trim, rb(0.17, 0.4, 0.04, 0.015), sx * 0.76, 1.0, -2.04);
@@ -370,10 +377,12 @@ export class Jeep extends Tyred {
     P.add(trim, rb(0.04, 0.12, 0.04, 0.012), 0.52, 1.05, -2.055);
     P.add(steel, rb(0.5, 0.08, 0.12, 0.02), 0, 1.0, -2.08);
 
+    yield;
     // --- underneath: chassis rails, fuel tank -----------------------------------------------------------
     for (const sx of [-0.5, 0.5]) P.add(steel, box(0.1, 0.16, 3.7), sx, 0.5, 0.05);
     P.add(trim, rb(0.75, 0.22, 0.6, 0.04), 0.1, 0.45, -0.95);
 
+    yield;
     // --- roof rack and the load: jerry cans, a duffel, a rolled tent ------------------------------------
     for (const sx of [-1, 1]) {
       P.add(steel, box(0.04, 0.05, 2.3), sx * 0.8, 2.22, -0.75);
@@ -390,14 +399,19 @@ export class Jeep extends Tyred {
 
     flags(P);
     P.build(this.fromSeat);
+    yield;
     // --- and the outside, for every other view -----------------------------------------------------------
     const E = new Parts();
-    exterior(E, out);
+    yield* exterior(E, out);
+    yield;
     cabinParts(E, inOut);
+    yield;
     E.build(this.fromOutside);
+    yield;
     this.fromSeat.visible = false; // (until seenFrom says so)
     this.body.add(this.fromSeat, this.fromOutside);
 
+    yield;
     // --- wheels -----------------------------------------------------------------------------------------
     const wheelParts = (side: number, Q: Parts) => {
       tyre(Q, rubber, TYRE);
@@ -457,10 +471,14 @@ export class Jeep extends Tyred {
       this.shocks.push(s);
     }
     // the shadows: each body its own, then what moves (thin sheets of canvas and steel throw one from either side)
+    yield;
     castAsOne(this.fromSeat);
+    yield;
     castAsOne(this.fromOutside, THREE.DoubleSide);
+    yield;
     castAsOne(this.body);
-    F.bake(this.group, [-1.3, -0.05, -2.65], [1.3, 2.85, 2.45]);
+    yield;
+    yield* F.bake(this.group, [-1.3, -0.05, -2.65], [1.3, 2.85, 2.45]);
   }
 
   syncObject() {

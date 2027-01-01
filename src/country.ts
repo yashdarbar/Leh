@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Layout } from './layout';
 import { H_SCALE } from './layout';
 import { Simplex2, smoothstep, clamp } from './noise';
+import type { Steps } from './breath';
 
 // What kind of mountains stand where. Every stretch of the road has its own country, as the real one does: how high and
 // steep it stands, how broken it is, what stone it is made of. Each kind is set out below as numbers, read off the
@@ -94,25 +95,35 @@ export class Country {
   private nz: number;
   private g: Record<Key, Float32Array>;
   private t: Record<Tone, Float32Array>;
+  /** it is all filled in (fill): until then no number of it is right */
+  private full = false;
+  private maps = { stone: { value: null as THREE.Texture | null }, ways: { value: null as THREE.Texture | null }, box: { value: new THREE.Vector4() } };
+  private pins: { x: number; z: number; k: number }[] = [];
 
   /** over x0, z0 .. x1, z1 */
   constructor(L: Layout, private x0: number, private z0: number, x1: number, z1: number) {
     const nx = (this.nx = Math.ceil((x1 - x0) / CELL) + 1), nz = (this.nz = Math.ceil((z1 - z0) / CELL) + 1), N = nx * nz;
+    this.maps.box.value.set(x0 - CELL / 2, z0 - CELL / 2, 1 / (nx * CELL), 1 / (nz * CELL));
     const names = Object.keys(KINDS) as (keyof typeof KINDS)[];
-    const pins: { x: number; z: number; k: number }[] = [];
     const town = -L.riverSide, end = L.road.length;
     for (const [name, from, to, every, off, side] of PINS) for (let km = from; km <= to + 1e-6; km += every) {
       const s = (km * 1000) / H_SCALE, p = L.road.at(clamp(s, 0, end)), past = s - clamp(s, 0, end); // (beyond either end: straight on)
       for (const sd of side === 'B' ? [1, -1] : [side === 'T' ? town : -town]) {
-        pins.push({ x: p[0] + p[3] * past - p[4] * off * sd, z: p[2] + p[4] * past + p[3] * off * sd, k: names.indexOf(name) });
+        this.pins.push({ x: p[0] + p[3] * past - p[4] * off * sd, z: p[2] + p[4] * past + p[3] * off * sd, k: names.indexOf(name) });
       }
     }
-    const rgb = Object.fromEntries(TONES.map((t) => [t, names.map((n) => new THREE.Color(KINDS[n][t]))])) as Record<Tone, THREE.Color[]>;
     this.g = Object.fromEntries(KEYS.map((k) => [k, new Float32Array(N)])) as Record<Key, Float32Array>;
     this.t = Object.fromEntries(TONES.map((k) => [k, new Float32Array(N * 3)])) as Record<Tone, Float32Array>;
+  }
+
+  /** Work out every cell of it. To be done before anything is asked of it. */
+  *fill(): Steps {
+    if (this.full) return;
+    const { nx, nz, x0, z0, pins } = this, names = Object.keys(KINDS) as (keyof typeof KINDS)[];
+    const rgb = Object.fromEntries(TONES.map((t) => [t, names.map((n) => new THREE.Color(KINDS[n][t]))])) as Record<Tone, THREE.Color[]>;
     const noise = new Simplex2(401), w = new Float64Array(names.length), near = new Float64Array(names.length);
     const P = pins.length, px = Float64Array.from(pins, (p) => p.x), pz = Float64Array.from(pins, (p) => p.z), pk = Uint8Array.from(pins, (p) => p.k);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++, yield) for (let i = 0; i < nx; i++) {
       const q = j * nx + i, X = x0 + i * CELL, Z = z0 + j * CELL;
       // the borders between them wander
       const x = X + 110 * noise.noise(X / 620, Z / 620), z = Z + 110 * noise.noise(X / 620 + 40, Z / 620);
@@ -131,6 +142,9 @@ export class Country {
         for (const t of TONES) { const c = rgb[t][n], o = this.t[t]; o[q * 3] += v * c.r; o[q * 3 + 1] += v * c.g; o[q * 3 + 2] += v * c.b; }
       }
     }
+    yield;
+    this.paint();
+    this.full = true;
   }
 
   private i = 0;
@@ -156,8 +170,9 @@ export class Country {
   }
 
   /** what the ground's shader needs of it, on the same grid: the second stone and how much of it lies in beds; then how
-   *  much runs down in streaks, how dark the crags are, and how far down the snow comes (m) */
-  textures() {
+   *  much runs down in streaks, how dark the crags are, and how far down the snow comes (m). (The pictures come with fill.) */
+  textures() { return this.maps; }
+  private paint() {
     const { nx, nz, g, t } = this, N = nx * nz, half = THREE.DataUtils.toHalfFloat;
     const a = new Uint16Array(N * 4), b = new Uint16Array(N * 4);
     for (let k = 0; k < N; k++) {
@@ -171,7 +186,7 @@ export class Country {
       T.needsUpdate = true;
       return T;
     };
-    return { stone: { value: tex(a) }, ways: { value: tex(b) }, box: { value: new THREE.Vector4(this.x0 - CELL / 2, this.z0 - CELL / 2, 1 / (nx * CELL), 1 / (nz * CELL)) } };
+    this.maps.stone.value = tex(a); this.maps.ways.value = tex(b);
   }
   /** how much whole hills of the second stone there are at a place, from a slow noise 0..1 */
   static hills(mixed: number, n: number) { return smoothstep(0.98 - mixed, 1.2 - mixed, n) * Math.min(1, mixed * 3); }

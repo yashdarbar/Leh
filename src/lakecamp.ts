@@ -9,6 +9,7 @@ import { mulberry32 } from './noise';
 import { noiseTexture } from './noisetex';
 import { atNight } from './daytime';
 import { tentGeometry } from './camp';
+import type { Steps } from './breath';
 
 // The tent camps at Spangmik, on the slope above the shore of Pangong Tso, as they stand there every summer: rows of
 // cottage tents that face the lake. Each has a room of ochre canvas, and over it on a steel frame, not touching it, a white
@@ -181,7 +182,7 @@ class Cloth {
 
 const steps = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
 
-export function buildLakeCamps(plan: LakeCamps, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags) {
+export function* buildLakeCamps(plan: LakeCamps, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags): Steps<THREE.Group> {
   const group = new THREE.Group(), g = (x: number, z: number) => T.heightAt(x, z), { walls, seats } = colliders;
   const glow = { value: new THREE.Color(0, 0, 0) };
   atNight(glow.value, 0xffa65c, 0.34);
@@ -192,7 +193,11 @@ export function buildLakeCamps(plan: LakeCamps, T: Terrain, colliders: Colliders
   const first = plan.places.findIndex((q, k) => k > 0 && Math.hypot(q.x - plan.places[k - 1].x, q.z - plan.places[k - 1].z) > 60);
   for (const part of [plan.places.slice(0, first), plan.places.slice(first)]) {
     const C = new Cloth(), M = new Merge();
-    for (const q of part) ({ sleep: () => cottage(C, M, q, SLEEP), dine: () => cottage(C, M, q, DINE), bell: () => bell(C, M, q), dome: () => dome(C, q) })[q.kind]();
+    for (const q of part) {
+      yield;
+      ({ sleep: () => cottage(C, M, q, SLEEP), dine: () => cottage(C, M, q, DINE), bell: () => bell(C, M, q), dome: () => dome(C, q) })[q.kind]();
+    }
+    yield;
     group.add(C.build(canvas, !low));
     const solid = M.build(material, !low);
     if (solid) group.add(solid);
