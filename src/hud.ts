@@ -1,7 +1,7 @@
 import { fineness, PHONE } from './quality';
 import type { Layout } from './layout';
 import { placeSpot, toRealKm } from './layout';
-import { drawPin } from './goal';
+import { drawPin, OTHERS } from './goal';
 import { Taps } from './touch';
 
 /** the little map, as wide as this (px): on a phone there is less room */
@@ -107,6 +107,8 @@ export class Hud {
   /** the marker from the big map, on the little one too */
   mark(at: { x: number; z: number } | null) { this.marked = at; this.wait = 0; }
   private marked: { x: number; z: number } | null = null;
+  /** where the others are, if you drive together with some (together/) */
+  others: (() => { x: number; z: number }[]) | null = null;
 
   showPlace(name: string, sub: string) {
     this.bannerName.textContent = name;
@@ -217,6 +219,12 @@ export class Hud {
     // (off the little map's edge, the arrow waits at its rim)
     const inside = (q: [number, number]) => [Math.min(this.map.width - rim, Math.max(rim, q[0])), Math.min(this.map.height - rim, Math.max(rim, q[1]))];
     if (this.marked) { const [mx, my] = inside(this.proj(this.marked.x, this.marked.z)); drawPin(ctx, mx, my, 0.62 * dpr); }
+    for (const o of this.others?.() ?? []) {
+      const [ox, oz] = this.proj(o.x, o.z);
+      ctx.beginPath(); ctx.arc(ox, oz, 3.4 * dpr, 0, 7);
+      ctx.fillStyle = OTHERS; ctx.fill();
+      ctx.lineWidth = 1.2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
+    }
     const [px, pz] = inside(this.proj(x, z));
     ctx.save();
     ctx.translate(px, pz);

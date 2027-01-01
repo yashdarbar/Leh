@@ -65,7 +65,7 @@ export class Midnight {
       if (this.asked) { this.asked = false; if (this.awaited) { day.strike(); this.striking = true; } }
     }
     // (nothing is counted while the sun stands still, or while N hurries it along)
-    this.counting = this.awaited && left <= COUNT && (day.sliding ? this.striking : !day.stopped);
+    this.counting = this.awaited && left <= COUNT && (day.sliding ? this.striking : !day.still);
     if (this.counting) {
       this.told = true;
       // the first shell has to be on its way before midnight, to burst as it strikes
@@ -82,7 +82,7 @@ export class Midnight {
     if (left <= 0 || day.time < 1) this.told = false;
     else if (this.awaited && !this.told && !camped && !day.sliding && hud.quiet && left > COUNT + 5) {
       this.told = true;
-      hud.message(day.stopped ? worded('Press N for midnight', 'The sun stands still. For midnight, tap Next time of day in the menu') : worded('Midnight is not far off. Wait for it up here, or press N', 'Midnight is not far off. Wait for it up here'), 6);
+      hud.message(day.shared ? 'Midnight is not far off. Wait for it up here' : day.stopped ? worded('Press N for midnight', 'The sun stands still. For midnight, tap Next time of day in the menu') : worded('Midnight is not far off. Wait for it up here, or press N', 'Midnight is not far off. Wait for it up here'), 6);
     }
 
     // on the way up: no faster than you can be there

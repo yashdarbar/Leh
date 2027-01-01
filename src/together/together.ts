@@ -1,0 +1,349 @@
+// Driving together: everybody who has joined is on this same map, in one room (server/). This is all of it in one place: the
+// line to the room (net.ts), who is there and what they look like (person.ts, crowd.ts, tags.ts), what you hear of them
+// (voice.ts, noises.ts), the sheet where you join (panel.ts), and what you yourself send: where you are, some twelve times a
+// second. The game loads it when it is first asked for (door.ts); who drives alone never does.
+import * as THREE from 'three';
+import './together.css';
+import { clamp } from '../noise';
+import { H_SCALE, ROAD_HALF } from '../layout';
+import { kmText, type Spot } from '../goal';
+import { makeNearest } from '../polyline';
+import { worded } from '../quality';
+import { Crowd } from './crowd';
+import type { Berth, Host } from './door';
+import { fetchModels } from './models';
+import { Net } from './net';
+import { Noises } from './noises';
+import { Panel } from './panel';
+import type { Person } from './person';
+import { Tags } from './tags';
+import { Voice } from './voice';
+import { pack, state } from './wire';
+
+/** how often where you are is sent (ms): while anything moves; no sooner than, when a lamp or the horn goes on; and when all is still */
+const OFTEN = 80, SOON = 35, SELDOM = 1000;
+/** on the road beside each other (m): how far from the middle; how far apart one behind the other; how close is too close */
+const LANE = ROAD_HALF * 0.47, STEP = 9, TIGHT = 5;
+/** how long somebody can be in your way until you get through them (s) */
+const PATIENCE = 4;
+/** nobody is stopped by somebody of whom there has been no word for so long (ms) */
+const LOST = 4000;
+
+const get = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* (then not) */ } };
+
+/** somebody close by, as circles on the ground: their vehicle's, and their own if they have got out */
+interface Close { p: Person; y: number; rounds: number[]; feet: boolean; hit: boolean }
+
+export class Together {
+  /** while you have not joined: whether you want the microphone then */
+  wish = false;
+  sunny = get('jullay.together.sun') !== 'own';
+  private called = get('jullay.name')?.trim() || `Traveller ${10 + Math.floor(Math.random() * 90)}`;
+  readonly net: Net; readonly voice: Voice; readonly panel: Panel;
+  private noises: Noises;
+  private crowd: Crowd | null = null; private tags: Tags | null = null; private making: Promise<void> | null = null;
+  /** your own clock (ms), evened out as the game's time is: what you send is dated by it */
+  private own = performance.now();
+  private mine = state(); private sent = 0; private stirred = 0; private told = ''; private was = state();
+  private foot = new THREE.Vector3(); private walk = new THREE.Vector3(); private walking = false;
+  private close: Close[] = [];
+  /** who was there before you: you make room for them, and not they for you */
+  private first = new Set<number>(); private joined = 0;
+  /** whom you are on your way to */
+  private to: { spot: Spot; id: number } | null = null;
+  private said = -1e9; private hinted = false; private back = false;
+  private n = makeNearest();
+
+  constructor(private h: Host, private changed: () => void) {
+    this.net = new Net({
+      hello: () => ({ name: this.called, ...this.dress() }),
+      onRoom: (note) => this.in(note.people.map((c) => c.id), note.ice, note.relay),
+      onIn: (p) => { this.news(`${p.name} has joined`); this.seen(); },
+      onOut: (p) => { this.voice.gone(p.id); this.first.delete(p.id); if (this.net.mood === 'in') this.news(`${p.name} has left`); this.seen(); },
+      onChange: () => this.seen(),
+      onSay: (from, what) => this.voice.heard(from, what),
+      onEnd: (why) => this.out(why),
+      onMood: () => { if (this.net.mood === 'again') { this.back = true; this.voice.end(); if (!this.panel.on) this.h.say('The line to the others broke. Trying again…', 4); } this.seen(); },
+    });
+    this.voice = new Voice({
+      you: () => this.net.you, people: () => this.net.people,
+      say: (to, what) => this.net.tell({ t: 'say', to, what }),
+      onMic: () => { this.net.tell({ t: 'voice', on: this.voice.mic }); this.seen(); },
+    });
+    this.voice.hear = get('jullay.together.hear') !== 'no';
+    this.noises = new Noises(this.voice);
+    this.panel = new Panel(this);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.post(true, 0, true); });
+  }
+
+  /** in the room, or on the way back into it */
+  get here() { return this.net.mood === 'in' || this.net.mood === 'again'; }
+  get name() { return this.net.mood === 'out' ? this.called : this.net.name || this.called; }
+  set name(n: string) { this.called = n; keep('jullay.name', n); }
+
+  // --- what the sheet does (panel.ts)
+
+  join() {
+    this.voice.wake();
+    this.net.join();
+    void this.ready();
+    if (this.wish) void this.mic(true);
+  }
+  leave() { this.net.leave(); }
+  async mic(on: boolean) {
+    const alone = () => this.net.mood === 'out';
+    if (alone()) { this.wish = on; return; }
+    this.voice.wake();
+    const no = await this.voice.turn(on);
+    if (alone()) return void this.voice.turn(false); // (left meanwhile)
+    this.wish = this.voice.mic;
+    if (this.panel.on) { this.panel.say(no ?? ''); this.panel.show(); } else this.h.say(no ?? (this.voice.mic ? 'Microphone on. Those near you can hear you' : 'Microphone off'), no ? 5 : 3);
+    this.changed();
+  }
+  hear(on: boolean) { this.voice.hear = on; keep('jullay.together.hear', on ? 'yes' : 'no'); }
+  sun(on: boolean) { this.sunny = on; keep('jullay.together.sun', on ? 'shared' : 'own'); }
+  way(p: Person) { const d = this.voice.far(p); return d < 60 ? 'close enough to talk' : `${kmText((d * H_SCALE) / 1000)} away`; }
+  go(p: Person) {
+    const no = this.h.why();
+    if (no) return `To go there, ${no}`;
+    if (!p.known) return 'One moment: there is no word yet of where they are';
+    const { x, y, z } = p.where;
+    this.to = { id: p.id, spot: { kind: 'mine', name: p.name, x, y, z, s: null } };
+    this.panel.close();
+    this.h.go(this.to.spot);
+    return null;
+  }
+  onOpen() { this.h.onOpen(); }
+  onClose() { this.h.onClose(); this.changed(); }
+
+  // --- in and out
+
+  private in(before: number[], ice?: RTCIceServer[], relay?: boolean) {
+    const { h, net, voice } = this, n = net.people.size;
+    this.first = new Set(before);
+    this.joined = performance.now();
+    this.sent = this.stirred = 0;
+    voice.begin(ice, relay);
+    if (voice.mic) net.tell({ t: 'voice', on: true });
+    this.dressed();
+    void this.ready();
+    h.say(this.back ? 'Back with the others' : n === 0 ? 'You are on the road together. Nobody else is here yet' : `You are on the road with ${n === 1 ? 'one other' : `${n} others`}`, 4);
+    this.back = false;
+    this.seen();
+  }
+  private out(why: string | null) {
+    this.voice.end(); void this.voice.turn(false);
+    this.noises.end();
+    this.h.sound.duck(1);
+    this.h.day.shared = null;
+    this.back = false; this.to = null; this.close.length = 0;
+    if (this.crowd) this.h.scene.remove(this.crowd.group);
+    this.tags?.update([], this.h.camera, false);
+    if (this.panel.on) this.panel.say(why ?? ''); else this.h.say(why ?? 'You drive on alone', 5);
+    this.seen();
+  }
+  /** their shapes, and the shaders for them */
+  private ready() {
+    return (this.making ??= (async () => {
+      const crowd = new Crowd(await fetchModels());
+      crowd.update([], this.h.camera, 0, this.h.sky());
+      crowd.show(true);
+      await this.h.warm(crowd.group);
+      crowd.show(false);
+      this.tags = new Tags(crowd, this.h.landAt);
+      this.crowd = crowd;
+    })().catch((e) => { console.error(e); this.making = null; this.net.leave(); this.panel.say('The others could not be loaded. Are you online?'); }));
+  }
+
+  private seen() { this.panel?.show(); this.changed(); }
+  /** who came and who went: not one after the other when there are many */
+  private news(text: string) {
+    const now = performance.now();
+    if (now - this.said < 8000 || !this.h.quiet() || this.panel.on) return;
+    this.said = now;
+    this.h.say(text);
+  }
+
+  private dress() { const j = this.h.jeep; return { ride: j.kind.id, paint: j.paintIndex }; }
+  /** you drive something else, or in another colour */
+  dressed() { const d = this.dress(); if (this.net.mood === 'in') this.net.tell({ t: 'dress', ...d }); }
+
+  // --- every picture
+
+  /** the game goes on. acc: how much later it is now than where everything stands (s) */
+  frame(dt: number, acc: number) {
+    const { h } = this;
+    h.day.shared = this.here && this.sunny && !h.camping() ? () => this.net.clock / 1000 : null;
+    if (!this.here) return;
+    this.tick(dt);
+    for (const p of this.net.people.values()) p.update(dt, performance.now());
+    // --- how fast you walk
+    const w = h.walker;
+    if (w.on) {
+      if (this.walking && dt > 0) { _v.subVectors(w.pos, this.foot).divideScalar(dt); if (_v.lengthSq() < 100) this.walk.lerp(_v, Math.min(1, dt * 10)); else this.walk.set(0, 0, 0); } else this.walk.set(0, 0, 0);
+      this.foot.copy(w.pos);
+    }
+    this.walking = w.on;
+    this.about(dt);
+    this.post(false, acc);
+    this.hearAll(dt, h.sound.loudness);
+    if (this.joined && performance.now() - this.joined > 700) { this.joined = 0; this.makeRoom(); }
+    // (the first time somebody comes close: how to talk to them)
+    if (!this.hinted && !this.voice.mic && h.quiet() && [...this.net.people.values()].some((p) => this.voice.far(p) < 40)) {
+      this.hinted = true;
+      h.say(worded('Somebody is close by. Press U for your microphone, and talk', 'Somebody is close by. Tap the microphone, and talk'), 6);
+    }
+  }
+
+  /** the game waits; still: also for what is in the picture (the photo mode) */
+  wait(dt: number, still: boolean) {
+    if (!this.here) return;
+    this.tick(dt);
+    if (!still) for (const p of this.net.people.values()) p.update(dt, performance.now());
+    this.post(true, 0);
+    this.hearAll(dt, 0);
+  }
+
+  /** the others in the picture, now that the camera stands where it will */
+  draw() {
+    const { crowd, tags, h } = this;
+    if (!crowd || !tags || !this.here) return;
+    if (!crowd.group.parent) h.scene.add(crowd.group);
+    h.camera.updateMatrixWorld();
+    crowd.update(this.net.people.values(), h.camera, h.night(), h.sky());
+    tags.update(crowd.order, h.camera, h.names());
+  }
+  /** the nearest vehicles of the others, and how they moved (upscale.ts) */
+  get group() { return this.here ? this.crowd?.group ?? null : null; }
+  get moving() { return this.here ? this.crowd?.moving ?? NONE : NONE; }
+
+  private tick(dt: number) {
+    const now = performance.now();
+    this.own += dt * 1000;
+    this.own = Math.abs(now - this.own) > 250 ? now : this.own + (now - this.own) * 0.02;
+  }
+
+  private hearAll(dt: number, loud: number) {
+    const { h, voice } = this, e = h.camera.matrixWorld.elements, k = Math.hypot(e[0], e[2]) || 1, me = h.me();
+    voice.stand(me.x, me.y, me.z, e[0] / k, e[2] / k);
+    this.noises.update(this.net.people.values(), dt, loud);
+    h.sound.duck(voice.spoken ? 0.45 : 1);
+  }
+
+  // --- where you are, for the others
+
+  /** halt: the game waits, so nothing of it moves. at once: also if it isn't time yet */
+  private post(halt: boolean, acc: number, atOnce = false) {
+    if (this.net.mood !== 'in') return;
+    const now = performance.now(), since = now - this.sent, { h, mine: s, was } = this, j = h.jeep, w = h.walker;
+    if (since < SOON && !atOnce) return;
+    s.foot = w.on; s.sits = w.on && w.sits;
+    s.lamps = h.lamps(); s.brake = !w.on && j.phys.braking > 0.1; s.reverse = !w.on && j.phys.gear < 0; s.horn = !halt && h.sound.horn; s.talking = this.voice.talking;
+    const flags = `${s.foot}${s.sits}${s.lamps}${s.brake}${s.reverse}${s.horn}${s.talking}`;
+    s.pos.copy(j.group.position); s.turn.copy(j.group.quaternion); s.feet.copy(w.pos); s.face = w.yaw;
+    if (halt) s.vel.set(0, 0, 0); else if (w.on) s.vel.copy(this.walk); else s.vel.copy(j.vel);
+    s.steer = j.phys.steer;
+    if (s.pos.distanceToSquared(was.pos) > 1e-4 || Math.abs(s.turn.dot(was.turn)) < 0.999998 || Math.abs(s.steer - was.steer) > 0.02 || (s.foot && (s.feet.distanceToSquared(was.feet) > 1e-4 || Math.abs(s.face - was.face) > 0.03))) this.stirred = now;
+    if (!atOnce && flags === this.told && since < (now - this.stirred < 1000 ? OFTEN : SELDOM)) return;
+    this.lifts();
+    s.time = this.own - acc * 1000;
+    this.net.state(pack(s));
+    this.sent = now; this.told = flags;
+    was.pos.copy(s.pos); was.turn.copy(s.turn); was.feet.copy(s.feet); was.steer = s.steer; was.face = s.face;
+  }
+
+  /** how high each wheel is, against where it is in what the others see (they have none of your springs) */
+  private lifts() {
+    const { lift } = this.mine, j = this.h.jeep, m = this.crowd?.model(j.kind.id);
+    lift.fill(0);
+    if (!m) return;
+    const v = j as unknown as { model?: { front?: THREE.Object3D; rear?: THREE.Object3D }; wheelSpins?: THREE.Object3D[]; spins?: THREE.Object3D[] };
+    const wheels = v.model?.front && v.model.rear ? [v.model.front, v.model.rear] : v.wheelSpins?.length ? v.wheelSpins : v.spins ?? [];
+    _m.copy(j.group.matrixWorld).invert();
+    for (let i = 0; i < Math.min(4, wheels.length, m.at.length); i++) lift[i] = clamp(_v.setFromMatrixPosition(wheels[i].matrixWorld).applyMatrix4(_m).y - m.at[i][1], -0.4, 0.4);
+  }
+
+  // --- bumping into each other
+
+  /** who is so close that you could */
+  private about(dt: number) {
+    const { h, close } = this, me = h.me(), j = h.jeep.pos, now = performance.now();
+    for (const c of close) {
+      // (stuck in each other, or somebody who won't move: after a while you get through)
+      c.p.touching = c.hit ? c.p.touching + dt : Math.max(0, c.p.touching - dt);
+      if (c.p.touching > PATIENCE) { c.p.solid = false; c.p.touching = 0; }
+    }
+    close.length = 0;
+    for (const p of this.net.people.values()) {
+      if (!p.known || p.quiet(now) > LOST) continue;
+      const s = p.now, by = (q: THREE.Vector3) => Math.min(Math.hypot(q.x - me.x, q.z - me.z), Math.hypot(q.x - j.x, q.z - j.z)), d = by(s.pos), on = s.foot ? by(s.feet) : 99;
+      if (d > 16 && on > 6) { p.solid = true; continue; }
+      if (!this.crowd) continue;
+      const { half, mid } = this.crowd.model(p.ride), r = half[0], long = half[2] - r, n = Math.max(2, Math.ceil((2 * long) / (1.3 * r)) + 1);
+      if (d > half[2] + 4 && on > 1.5) p.solid = true;
+      _v.set(0, 0, 1).applyQuaternion(s.turn);
+      const rounds: number[] = [];
+      for (let i = 0; i < n; i++) { const at = mid[2] + long * ((2 * i) / (n - 1) - 1); rounds.push(s.pos.x + _v.x * at, s.pos.z + _v.z * at, r); }
+      close.push({ p, y: s.pos.y, rounds, feet: false, hit: false });
+      if (s.foot) close.push({ p, y: s.feet.y, rounds: [s.feet.x, s.feet.z, 0.3], feet: true, hit: false });
+    }
+  }
+
+  /** a circle (x, z, r) at the height y: what of the others it runs into. foot: it is you, walking. (A vehicle is not stopped by people: they get out of its way) */
+  push(x: number, z: number, r: number, y: number, fn: (nx: number, nz: number, pen: number) => void, foot: boolean) {
+    for (const c of this.close) {
+      if (!c.p.solid || (c.feet && !foot) || Math.abs(c.y - y) > 3) continue;
+      for (let i = 0; i < c.rounds.length; i += 3) {
+        const dx = x - c.rounds[i], dz = z - c.rounds[i + 1], d = Math.hypot(dx, dz), pen = r + c.rounds[i + 2] - d;
+        if (pen <= 0) continue;
+        c.hit = true;
+        // (not all of it at once: somebody may have come from nowhere)
+        fn(d > 1e-4 ? dx / d : 1, d > 1e-4 ? dz / d : 0, Math.min(pen, 0.2));
+      }
+    }
+  }
+
+  // --- a place on the road among the others
+
+  /** a free one from s on, every few metres that way (dir: 1 or -1 along the road), on the left first */
+  private berth(s: number, dir: number, look: number): Berth {
+    const { L } = this.h, others = [...this.net.people.values()].filter((p) => p.known), on = (at: number) => { const { start, length } = L.roads.line(at); return clamp(at, start + 14, length - 14); };
+    const at = (q: number, side: number): Berth => {
+      const p = L.roads.at(q), yaw = Math.atan2(p[3] * look, p[4] * look);
+      return { s: q, yaw, x: p[0] + Math.cos(yaw) * LANE * side, y: p[1], z: p[2] - Math.sin(yaw) * LANE * side };
+    };
+    const free = (b: Berth) => others.every((p) => { const q = p.now.pos; return Math.abs(q.y - b.y) > 4 || Math.hypot(q.x - b.x, q.z - b.z) > TIGHT; });
+    for (let k = 0, q = on(s); k < 60; k++) {
+      for (const side of [1, -1]) { const b = at(q, side); if (free(b)) return b; }
+      const next = on(L.roads.along(q, dir * STEP));
+      if (next === q) break;
+      q = next;
+    }
+    return at(on(s), 1);
+  }
+
+  /** you have just joined, and stand where somebody stands already (everybody begins in Leh): a little further on, then */
+  private makeRoom() {
+    const at = this.h.parked();
+    if (!at) return;
+    const j = this.h.jeep, full = [...this.net.people.values()].some((p) => this.first.has(p.id) && p.known && p.now.pos.distanceTo(j.pos) < TIGHT);
+    if (!full) return;
+    const p = this.h.L.roads.at(at.s), look = Math.sin(j.yaw) * p[3] + Math.cos(j.yaw) * p[4] < 0 ? -1 : 1;
+    this.h.park(this.berth(this.h.L.roads.along(at.s, look * STEP), look, look));
+  }
+
+  /** it is dark, and you come to somebody (`go` above): a few metres behind them, facing the way they do. null: this is no such trip */
+  beside(to: Spot): Berth | null {
+    if (to !== this.to?.spot) return null;
+    const { L } = this.h, who = this.net.people.get(this.to.id), at = who?.known ? who.where : to;
+    this.to = null;
+    L.roads.nearest(at.x, at.z, 12000, this.n);
+    const p = L.roads.at(this.n.s);
+    let look = 1;
+    if (who) { _v.set(0, 0, 1).applyQuaternion(who.now.turn); if (_v.x * p[3] + _v.z * p[4] < 0) look = -1; who.solid = false; }
+    return { ...this.berth(L.roads.along(this.n.s, -look * 11), -look, look), far: this.n.d > 60 };
+  }
+}
+const NONE: Crowd['moving'] = [];
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4();

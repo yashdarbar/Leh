@@ -19,6 +19,8 @@ export function wayTo(roads: Roads, to: Spot, at: Here) {
 export const kmText = (km: number) => (km < 0.975 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : km < 9.95 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString('en-IN')} km`);
 export const wayText = (roads: Roads, to: Spot, at: Here) => `${kmText(wayTo(roads, to, at))} ${to.s !== null ? 'by road' : 'in a straight line'}`;
 
+/** the dots of those you drive together with, on both maps */
+export const OTHERS = '#2f9e5b';
 /** the pin on a map, with its point at x, y */
 export function drawPin(c: CanvasRenderingContext2D, x: number, y: number, k: number) {
   const r = 8.5 * k, up = y - 20 * k;

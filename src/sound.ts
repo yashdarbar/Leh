@@ -35,6 +35,15 @@ export class Sound {
   private load = 0;
   private steps = 0;
   // kept between visits
+  /** how loud all of it is, 0..1 */
+  get loudness() { return this.muted ? 0 : this.volume ** 2; }
+  private soft = 1;
+  /** softer for now, while somebody talks to you (together/): so much of it */
+  duck(k: number) {
+    if (k === this.soft) return;
+    this.soft = k;
+    if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.volume ** 2 * k, this.ctx.currentTime, 0.12);
+  }
   private volume = clamp(Number(localStorage.getItem('jullay.volume') ?? (PHONE ? 1 : 0.8)) || 0, 0, 1);
   /** the game stands still (the photo mode) */
   private held = false;
@@ -63,7 +72,7 @@ export class Sound {
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback';
     const use = (node: AudioNode, way: string, tell: (p: Float32Array) => void) => {
-      this.out = new GainNode(ctx, { gain: this.volume ** 2 });
+      this.out = new GainNode(ctx, { gain: this.volume ** 2 * this.soft });
       (PHONE ? this.small(ctx, node) : node).connect(this.out).connect(ctx.destination);
       this.node = node; this.tell = tell; this.way = way;
       this.wake();
@@ -114,7 +123,7 @@ export class Sound {
     if (this.muted) return by > 0 ? this.toggleMute() : 'Sound: off';
     this.volume = clamp(Math.round((this.volume + by) * 10) / 10, 0, 1);
     localStorage.setItem('jullay.volume', String(this.volume));
-    if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.volume ** 2, this.ctx.currentTime, 0.03); // (squared: even steps to the ear)
+    if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.volume ** 2 * this.soft, this.ctx.currentTime, 0.03); // (squared: even steps to the ear)
     return `Sound: ${Math.round(this.volume * 100)}%`;
   }
 

@@ -28,7 +28,7 @@
           if (inside) [['l', 'Left', 'Top'], ['t', 'Top', 'Right'], ['r', 'Right', 'Bottom'], ['b', 'Bottom', 'Left']].forEach(function (q) { inside.style.setProperty('--in-' + q[0], e['padding' + q[up ? 2 : 1]]); });
         }
         window.haven = function (root) { inside = root; lay(); };
-        document.write('<style>html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #22365c; } #edge { position: fixed; visibility: hidden; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); } #turned { position: fixed; left: 0; top: 0; border: 0; transform-origin: 0 0; }</style><div id="edge"></div><iframe id="turned" title="Haven" allow="fullscreen; autoplay"></iframe>');
+        document.write('<style>html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #22365c; } #edge { position: fixed; visibility: hidden; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); } #turned { position: fixed; left: 0; top: 0; border: 0; transform-origin: 0 0; }</style><div id="edge"></div><iframe id="turned" title="Haven" allow="fullscreen; autoplay; microphone; clipboard-write"></iframe>');
         frame = document.getElementById('turned');
         edge = document.getElementById('edge');
         // (some phones tell the new size a little late)
