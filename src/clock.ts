@@ -11,8 +11,6 @@ const SECS = [270, 210, 150, 70, 200, 90, 110, 130, 260];
 const HOURS = [15.5, 17.75, 18.85, 19.5, 21, 29, 29.8, 31.2, 33.5, 39.5];
 /** the time of day (in stages) at the first sight of the lake, and the end of the road */
 const AT_LAKE = 1.75, LAKE = 0.9;
-/** how long a whole day takes (s) */
-const WHOLE = SECS.reduce((a, b) => a + b);
 /** midnight, in stages */
 export const MIDNIGHT = 4 + (24 - HOURS[4]) / (HOURS[5] - HOURS[4]);
 
@@ -22,10 +20,6 @@ export class Clock {
   stopped = localStorage.getItem('jullay.sun') === 'stopped';
   /** the camp sits under the stars (camp.ts): no time passes until it says so */
   held = false;
-  /** you drive together with others, under the same sun (together/): the seconds it goes by, the same for all. It can't be stopped then. null: it is yours */
-  shared: (() => number) | null = null;
-  /** it was somewhere else, and hurries there */
-  private late = false;
   /** how fast it goes, against its own pace (midnight.ts) */
   ease = 1;
   /** N was pressed, or the camp's night goes by: it slides on to this stage, so many stages a second (0: N's own pace) */
@@ -36,9 +30,7 @@ export class Clock {
 
   constructor(time: number, trip: boolean) { this.time = time; this.trip = trip; }
 
-  get sliding() { return this.to !== null || (this.late && !!this.shared); }
-  /** it stands still because you want it to */
-  get still() { return this.stopped && !this.shared; }
+  get sliding() { return this.to !== null; }
   /** how long until midnight at the clock's own pace (s); less than nothing once it has passed */
   get toMidnight() { return (MIDNIGHT - this.time) * this.perStage; }
   /** the seconds it has for the stage midnight is in, from nightfall to dawn */
@@ -80,8 +72,7 @@ export class Clock {
     if (this.to !== null) {
       this.time = Math.min(this.to, this.time + dt * (this.pace || (this.time < 4 ? 0.22 : 0.4)));
       if (this.time >= this.to) this.to = null;
-    } else if (this.shared && !this.held) this.follow(dt, this.shared());
-    else if (this.stopped || this.held) return false;
+    } else if (this.stopped || this.held) return false;
     else {
       let k = 1 / SECS[Math.floor(this.time)];
       if (this.trip) {
@@ -93,19 +84,6 @@ export class Clock {
     }
     if (this.time >= DAY_LENGTH) { this.time -= DAY_LENGTH; if (this.to !== null) this.to -= DAY_LENGTH; }
     return true;
-  }
-
-  /** with everybody else's sun, which has gone on for so many seconds */
-  private follow(dt: number, secs: number) {
-    let k = 0, s = secs % WHOLE;
-    while (s >= SECS[k]) s -= SECS[k++];
-    const gap = (k + s / SECS[k] - this.time + DAY_LENGTH) % DAY_LENGTH;
-    this.trip = false;
-    this.late = false;
-    // (a little ahead of it: slower, never back)
-    if (gap > DAY_LENGTH - 0.3) this.time += (dt * 0.3) / SECS[Math.floor(this.time)];
-    else if (gap < 0.02) this.time += gap;
-    else { this.late = true; this.time += Math.min(gap, dt * Math.max(this.time < 4 ? 0.22 : 0.4, gap / 8)); }
   }
 
   /** "5:40 pm" */

@@ -1,6 +1,6 @@
 // The one room everybody drives in. It knows who is there and where they are, and tells each of them about the others: about
 // those nearby at every beat, about those far away once in a while. It also carries the few notes two people near each other
-// need to start talking (voice.ts in the game); the voices themselves never come here, they go straight from one to the other.
+// need to start talking (voice.ts in the game); the voices themselves never come here.
 // Nothing is kept: who leaves is forgotten.
 //
 // What is said (text, JSON):    the game: hi, dress, voice, say      the room: room, in, out, dress, voice, say, full, old, idle
@@ -54,6 +54,7 @@ export class Room {
       had: new Uint32Array(256), when: new Float64Array(256),
     };
     for (const o of this.people.values()) { o.had[id] = 0; o.when[id] = 0; }
+    // (now: a page from before the voices had their switches takes the sun's time from it)
     line.send(JSON.stringify({ t: 'room', you: id, name: me.name, most: this.most, now, people: [...this.people.values()].map(card), ...this.extras() }));
     this.tell({ t: 'in', who: card(me) });
     this.people.set(id, me);
@@ -90,7 +91,9 @@ export class Room {
     if (n.t === 'dress') {
       if (RIDES.includes(n.ride)) me.ride = n.ride;
       me.paint = paintOf(n.paint);
-      this.tell({ t: 'dress', id: me.id, ride: me.ride, paint: me.paint }, me);
+      if (n.name !== undefined) me.name = cleanName(n.name);
+      // (to them as well: that is how their name is shown)
+      this.tell({ t: 'dress', id: me.id, name: me.name, ride: me.ride, paint: me.paint });
     } else if (n.t === 'voice') {
       me.voice = n.on === true;
       this.tell({ t: 'voice', id: me.id, on: me.voice }, me);

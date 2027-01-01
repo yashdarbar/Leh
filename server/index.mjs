@@ -1,6 +1,6 @@
 // The room server: `npm install` once, then `npm start`. One process is one room, so run exactly one of it.
 //
-// GET /health   how many are in the room (the game shows it before you join)
+// GET /health   how many are in the room
 // /room         the WebSocket the game talks to
 //
 // It is set by the environment, and runs without any of it:
@@ -8,13 +8,14 @@
 //   HOST          where it listens (all addresses of this machine)
 //   ORIGINS       the sites whose game may join, with commas: https://havens.pixlbrew.space (this machine and the home network always may)
 //   MOST          100    how many may be in the room
-//   PER_ADDRESS   30     how many from one internet address (many phones in India share one)
+//   PER_ADDRESS   100    how many from one internet address (many phones in India share one)
 //   BEHIND_PROXY  1      the host puts a proxy before it: believe its X-Forwarded-For
 //   IDLE_MINUTES  20     who stands still and silent so long has to make room (0: never)
-//   STUN_URLS     stun:stun.l.google.com:19302      how two players find the way to each other for the voice
-//   TURN_URLS     turn:host:3478?transport=udp,turns:host:5349     a relay for those who have no straight way (coturn)
+//   CF_TURN_KEY, CF_TURN_TOKEN     the relay all voices go by (Cloudflare's), so that no player can find out another's internet
+//                 address. Or both in the file .turn.json beside this one: {"key":"…","token":"…"}. Without a relay there are no
+//                 voices, but for the home network, where they go straight
+//   TURN_URLS     turn:host:3478?transport=udp,turns:host:5349     a relay of your own (coturn), instead of it or as well
 //   TURN_SECRET   coturn's static-auth-secret: each player gets a pass of their own from it, good for TURN_HOURS (12)
-//   RELAY_ONLY    1      voices only by the relay: then no player can find out another's internet address
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -31,8 +32,8 @@ const BIGGEST = 16 * 1024;
 const AT_THE_DOOR = 10e3, TRY = 15e3;
 
 export function start(env = process.env, log = console.log) {
-  const origins = new Set(list(env.ORIGINS ?? 'https://havens.pixlbrew.space')), perAddress = Number(env.PER_ADDRESS) || 30;
-  const stun = list(env.STUN_URLS ?? 'stun:stun.l.google.com:19302'), turn = list(env.TURN_URLS), hours = Number(env.TURN_HOURS) || 12;
+  const origins = new Set(list(env.ORIGINS ?? 'https://havens.pixlbrew.space')), perAddress = Number(env.PER_ADDRESS) || 100;
+  const turn = list(env.TURN_URLS), hours = Number(env.TURN_HOURS) || 12;
   const idle = env.IDLE_MINUTES === undefined ? 20 : Number(env.IDLE_MINUTES) || 0;
 
   // Voice relay (Cloudflare TURN), matching Outlier: reads .turn.json (or CF_TURN_KEY/CF_TURN_TOKEN),
@@ -66,16 +67,16 @@ export function start(env = process.env, log = console.log) {
   const cfTimer = setInterval(refreshCfTurn, 3600_000);
   cfTimer.unref?.();
 
-  /** the ways to another player, with a pass for the relay that runs out by itself */
+  /** the way to the relay, with a pass that runs out by itself and says nothing of who has it */
   const ways = () => {
     refreshCfTurn();
-    const ice = stun.length ? [{ urls: stun }] : [];
-    if (cfIce.length) ice.push(...cfIce);
+    const ice = [...cfIce];
     if (turn.length && env.TURN_SECRET) {
       const username = `${Math.floor(Date.now() / 1000) + hours * 3600}:haven`;
       ice.push({ urls: turn, username, credential: createHmac('sha1', env.TURN_SECRET).update(username).digest('base64') });
     }
-    return { ice, relay: env.RELAY_ONLY === '1' };
+    // (relay: a page from before goes by nothing else either)
+    return { ice, relay: true };
   };
   const room = new Room({ most: Number(env.MOST) || 100, idle: idle * 60e3, extras: ways });
   const allowed = (origin) => !!origin && (origins.has(origin) || HOME.test(origin));

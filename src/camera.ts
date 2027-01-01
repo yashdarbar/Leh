@@ -102,6 +102,15 @@ export class ChaseCam {
     this.staged = !!pos;
     if (pos && at) { this.stagePos.copy(pos); this.stageAt.copy(at); this.stageSecs = secs; this.stageLow = low; }
   }
+  /** how far it still is from the stage to behind the jeep: 1 on the stage, 0 there */
+  get swing() { return this.stageK; }
+  /** what it follows stands somewhere else at once, and is seen there just as it was here: the stage comes along (from and to: where
+   *  it was and is, and which way it faced and faces) */
+  carry(from: THREE.Vector3, was: number, to: THREE.Vector3, yaw: number) {
+    const c = Math.cos(yaw - was), s = Math.sin(yaw - was);
+    for (const p of [this.stagePos, this.stageAt]) { p.sub(from); p.set(p.x * c + p.z * s, p.y, p.z * c - p.x * s).add(to); }
+    this.cut();
+  }
   /** the same on foot, from your eyes and back to them, round `middle` (after Walker.see) */
   fromEyes(dt: number, middle: THREE.Vector3, groundAt: (x: number, z: number) => number) { this.toStage(dt, middle, groundAt, 0); }
   private toStage(dt: number, j: THREE.Vector3, groundAt: (x: number, z: number) => number, least = 4) {
