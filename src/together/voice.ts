@@ -1,6 +1,11 @@
-// Talking to whoever is near. The voices do not go through the room: two players who are close are linked to each other
-// directly (WebRTC), and the room only carries the few notes it takes to find one another. So a voice is as quick as it can
-// be, and the room has no work with it. The louder the nearer, from the side they are on, and gone at sixty metres.
+// Talking to whoever is near. The voices do not go through the room: two players who are close are linked to each other (WebRTC),
+// and the room only carries the few notes it takes to find one another. The louder the nearer, from the side they are on, and
+// gone at sixty metres.
+//
+// Linked straight, each of the two devices would know the other's internet address, and with that roughly where somebody lives.
+// So out on the internet (`hides`) they are linked by a relay on the room's server, and by nothing else: no other address is
+// looked for, and none is ever told. Without the relay there are no voices. It can't listen: only the two have the key. On the
+// home network they are linked straight.
 //
 // Of every two, the one with the lower number calls. The other can ask for it ("call"). Nobody is linked while neither of the
 // two has a microphone on.
@@ -49,8 +54,8 @@ export class Voice {
   readonly muted = new Set<number>();
   /** you are speaking just now; somebody near is */
   talking = false; spoken = false;
-  /** from the room: where to ask for a way through (STUN, TURN), and whether everything has to go by a relay */
-  ice: RTCIceServer[] = []; relay = false;
+  /** from the room: the relay. And whether everything has to go by it, so that nobody finds out an address */
+  private ice: RTCIceServer[] = []; private hides = true;
   /** where sounds come out (made by a tap or a key: browsers want that) */
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -67,8 +72,9 @@ export class Voice {
   constructor(private h: Hooks) { document.addEventListener('visibilitychange', () => this.shown()); }
 
   get mic() { return !!this.mine; }
-  /** is there a way to talk in this browser, on this page? */
-  get can() { return 'RTCPeerConnection' in window; }
+  /** why nobody can talk in this browser, or from here ('': they can) */
+  get why() { return !('RTCPeerConnection' in window) ? 'This browser cannot send a voice' : this.hides && !this.ice.length ? 'Voices do not work just now' : ''; }
+  get can() { return !this.why; }
   linked(id: number) { return !!this.links.get(id)?.up; }
 
   /** during a tap or a key: from now on there can be sound */
@@ -80,12 +86,14 @@ export class Voice {
       this.master = new GainNode(this.ctx, { gain: PHONE ? 1.6 : 1.25 });
       this.master.connect(new DynamicsCompressorNode(this.ctx, { threshold: -14, knee: 10, ratio: 6, attack: 0.005, release: 0.15 })).connect(this.ctx.destination);
     }
-    if (!document.hidden) void this.ctx.resume();
+    if (!document.hidden && this.ctx.state !== 'running') void this.ctx.resume();
   }
 
   /** in the room */
-  begin(ice: RTCIceServer[] | undefined, relay: boolean | undefined) {
-    this.ice = ice ?? []; this.relay = !!relay;
+  begin(ice: RTCIceServer[] | undefined, hides: boolean) {
+    this.hides = hides;
+    // (anybody else who is asked for the way would know your address too)
+    this.ice = (ice ?? []).map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => !hides || /^turns?:/.test(u)) })).filter((s) => s.urls.length);
     this.beat ??= setInterval(() => this.look(performance.now()), 100);
   }
   /** and out of it */
@@ -104,7 +112,7 @@ export class Voice {
 
   private async open(): Promise<string | null> {
     if (!navigator.mediaDevices?.getUserMedia) return window.isSecureContext ? 'This browser gives no page a microphone' : 'The microphone only works on an address that begins with https';
-    if (!this.can) return 'This browser cannot send a voice';
+    if (this.why) return this.why;
     session('play-and-record');
     let got: MediaStream;
     try {
@@ -220,10 +228,10 @@ export class Voice {
 
   private make(id: number, n: number): Link {
     const now = performance.now();
-    const pc = new RTCPeerConnection({ iceServers: this.ice, iceTransportPolicy: this.relay ? 'relay' : 'all', bundlePolicy: 'max-bundle' });
+    const pc = new RTCPeerConnection({ iceServers: this.ice, iceTransportPolicy: this.hides ? 'relay' : 'all', bundlePolicy: 'max-bundle' });
     const l: Link = { id, n, pc, born: now, wanted: now, broken: 0, up: false, sender: null, early: [], out: [], told: false, timer: undefined, ear: null };
     this.links.set(id, l);
-    pc.onicecandidate = ({ candidate }) => { if (candidate?.candidate) { l.out.push(candidate.toJSON()); this.post(l); } };
+    pc.onicecandidate = ({ candidate: c }) => { if (c?.candidate && this.fit(c.candidate)) { l.out.push({ ...c.toJSON(), candidate: this.bare(c.candidate) }); this.post(l); } };
     pc.ontrack = (e) => this.attach(l, e.streams[0] ?? new MediaStream([e.track]));
     pc.onconnectionstatechange = () => {
       if (this.links.get(id) !== l) return;
@@ -234,6 +242,13 @@ export class Voice {
     };
     return l;
   }
+
+  /** may they know of this address? The relay's own; at home any */
+  private fit(line: string) { return !this.hides || / typ relay( |$)/.test(line); }
+  /** and without what some browsers write behind it: where the relay sees us */
+  private bare(text: string) { return this.hides ? text.replace(/ raddr \S+ rport \d+/g, ' raddr 0.0.0.0 rport 0') : text; }
+  /** what we say of ourselves, for them */
+  private self(l: Link) { return this.bare(l.pc.localDescription!.sdp.split('\r\n').filter((s) => !s.startsWith('a=candidate:') || this.fit(s)).join('\r\n')); }
 
   /** our addresses, a few in one note */
   private post(l: Link) {
@@ -247,7 +262,7 @@ export class Voice {
       l.sender = l.pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
       await this.mouth(l);
       await l.pc.setLocalDescription(await l.pc.createOffer());
-      this.h.say(id, { k: 'offer', n: l.n, sdp: l.pc.localDescription!.sdp });
+      this.h.say(id, { k: 'offer', n: l.n, sdp: this.self(l) });
       l.told = true; this.post(l);
     });
   }
@@ -290,7 +305,7 @@ export class Voice {
         await this.mouth(a);
         await this.met(a);
         await a.pc.setLocalDescription(await a.pc.createAnswer());
-        this.h.say(from, { k: 'answer', n: a.n, sdp: a.pc.localDescription!.sdp });
+        this.h.say(from, { k: 'answer', n: a.n, sdp: this.self(a) });
         a.told = true; this.post(a);
         await this.thin(a);
       });

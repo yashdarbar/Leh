@@ -7,5 +7,9 @@ const told = (import.meta.env.VITE_ROOM as string | undefined)?.trim();
 
 /** the room's address, or '' */
 export const ROOM = told || (HOME.test(location.hostname) ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room` : '');
-/** how many are in it, for whoever is not (yet) */
+/** how many are in it, for whoever is not yet */
 export const HEALTH = ROOM.replace(/^ws/, 'http').replace(/\/room\/?$/, '/health');
+/** it is out on the internet, where strangers meet: no player's device may find out the internet address of another's, so all
+ *  voices go by the room's own relay (voice.ts). On the home network there is no relay, and nothing to hide */
+export const HIDES = !HOME.test(host(ROOM));
+function host(url: string) { try { return new URL(url).hostname; } catch { return ''; } }

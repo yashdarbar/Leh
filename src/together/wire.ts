@@ -82,8 +82,8 @@ export function unpack(b: ArrayBuffer, each: (id: number, s: State) => void) {
 export interface Card { id: number; name: string; ride: string; paint: number; voice: boolean }
 /** what the room says */
 export type Note =
-  | { t: 'room'; you: number; name: string; most: number; now: number; people: Card[]; ice?: RTCIceServer[]; relay?: boolean }
+  | { t: 'room'; you: number; name: string; most: number; people: Card[]; ice?: RTCIceServer[] }
   | { t: 'in'; who: Card } | { t: 'out'; id: number }
-  | { t: 'dress'; id: number; ride: string; paint: number } | { t: 'voice'; id: number; on: boolean }
+  | { t: 'dress'; id: number; name?: string; ride: string; paint: number } | { t: 'voice'; id: number; on: boolean }
   | { t: 'say'; from: number; what: unknown }
   | { t: 'full'; most: number } | { t: 'old' } | { t: 'idle' };
