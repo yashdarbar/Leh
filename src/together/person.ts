@@ -3,6 +3,7 @@
 // the longer that moment is. If word stops coming they roll on a little the way they went, and wait.
 import * as THREE from 'three';
 import { clamp, lerp } from '../noise';
+import { JOB } from './doing';
 import { state, type Card, type State } from './wire';
 
 /** a jump further than this is not driven but made at once (m) */
@@ -23,6 +24,8 @@ export class Person {
   rolled = 0;
   /** on foot: how far along in their stride (rad), and how much of one it is (0 standing, 1 walking) */
   stride = 0; pace = 0;
+  /** at a flat tyre: how long this part of the work goes on, and how long their hands have been busy with it (s); how far the jack is under, and how flat the tyre is (0..1) */
+  since = 0; toil = 0; jack = 0; sag = 0;
   /** how far from you they are (m), set by whoever looks at them */
   away = Infinity;
   /** you two have been apart since one of you came there: only then do you bump into each other. And how long you have been touching (s) */
@@ -67,7 +70,7 @@ export class Person {
     if (this.past.length && s.pos.distanceToSquared(this.past[this.past.length - 1].pos) > JUMP * JUMP) { this.past.length = 0; this.at = s.time; this.solid = false; }
     this.past.push(s);
     if (this.past.length > 24) this.past.shift();
-    if (!this.known) { this.known = true; this.at = s.time; this.show(s, s, 0, 0); }
+    if (!this.known) { this.known = true; this.at = s.time; this.show(s, s, 0, 0); this.jack = this.under; this.sag = s.job < 0 ? 0 : 1; }
   }
 
   /** dt: s; now: our clock (ms) */
@@ -78,7 +81,7 @@ export class Person {
     if (Math.abs(off) > 2500) this.at = want;
     else this.at += dt * 1000 * (1 + clamp(off / 400, -0.35, 0.6));
     while (q.length > 2 && q[1].time <= this.at) q.shift();
-    const a = q[0], b = q[1] ?? a, span = b.time - a.time, x = this.now.pos.x, y = this.now.pos.y, z = this.now.pos.z, fx = this.now.feet.x, fz = this.now.feet.z, foot = this.now.foot;
+    const a = q[0], b = q[1] ?? a, span = b.time - a.time, x = this.now.pos.x, y = this.now.pos.y, z = this.now.pos.z, fx = this.now.feet.x, fz = this.now.feet.z, foot = this.now.foot, { job } = this.now;
     const k = span > 0 ? (this.at - a.time) / span : 0;
     if (k <= 1) this.show(a, b, Math.max(0, k), span / 1000);
     else this.show(b, b, 0, 0, Math.min(ON, (this.at - b.time) / 1000));
@@ -91,12 +94,20 @@ export class Person {
     this.pace += (clamp(v / 1.1, 0, 1) - this.pace) * Math.min(1, dt * 9);
     // (a longer stride when they run)
     if (step < 2) this.stride = (this.stride + (step * 4.6) / Math.max(1, v / 2.2)) % (2 * Math.PI);
+    // --- the work at a flat tyre
+    if (this.now.job !== job) this.since = this.toil = 0;
+    this.since += dt;
+    if (this.now.busy) this.toil += dt;
+    this.jack += clamp(this.under - this.jack, -dt / 0.7, dt / 0.7);
+    this.sag = this.now.job < 0 ? 0 : Math.min(1, this.sag + dt / 4);
   }
+  private get under() { const { job } = this.now; return job >= JOB.loosen && job <= JOB.tighten ? 1 : 0; }
 
   /** k of the way from a to b, which are `span` seconds apart; on: so long after b (s) */
   private show(a: State, b: State, k: number, span: number, on = 0) {
     const s = this.now, near = k < 0.5 ? a : b;
-    for (const f of ['foot', 'lamps', 'brake', 'horn', 'reverse', 'talking', 'sits'] as const) s[f] = near[f];
+    for (const f of ['foot', 'lamps', 'brake', 'horn', 'reverse', 'talking', 'sits', 'busy'] as const) s[f] = near[f];
+    s.job = near.job; s.which = near.which; s.high = a.high && b.high ? lerp(a.high, b.high, k) : near.high;
     s.time = this.at;
     if (span > 0) {
       // (a curve that leaves a the way they went there, and comes to b the same)

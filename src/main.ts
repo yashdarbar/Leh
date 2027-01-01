@@ -252,7 +252,7 @@ async function init() {
 
   // everybody else on the road (together/door.ts): O opens its sheet, and the game waits. (First of all that listens for keys)
   const door: Door | null = ROOM ? new Door({
-    L, world, peaks, scene, camera, get jeep() { return jeep; }, get walker() { return walker; }, get sound() { return sound; },
+    L, world, peaks, scene, camera, get jeep() { return jeep; }, get walker() { return walker; }, get sound() { return sound; }, get flat() { return flat; },
     me: () => me(), landAt: (x, z) => T.groundAt(x, z),
     night: () => THREE.MathUtils.smoothstep(eve, 2.5, 2.9), sky: () => ({ tex: envs[env], k: shine01() }),
     lamps: () => !walker.on && !camp.on && flat.headlamps === 1, quiet: () => hud.quiet,

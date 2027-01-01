@@ -15,6 +15,7 @@ import { BY_ROAD, kmText, type Other } from '../goal';
 import { makeNearest } from '../polyline';
 import { worded } from '../quality';
 import { roomBy } from '../spot';
+import type { Ground } from '../vehicle';
 import { HEALTH } from './address';
 import { Crowd } from './crowd';
 import type { Berth, Beside, Host } from './door';
@@ -174,7 +175,7 @@ export class Together {
   others(): Other[] { return this.here ? [...this.net.people.keys()].map((id) => this.other(id)).filter((o) => !!o) : []; }
   other(id: number): Other | null {
     const p = this.net.people.get(id);
-    return p?.known ? { id, name: p.name, what: p.now.foot ? 'On foot' : RIDES[p.ride] ?? RIDES.jeep, x: p.where.x, y: p.where.y, z: p.where.z } : null;
+    return p?.known ? { id, name: p.name, what: p.now.job > 0 ? 'Changing a wheel' : p.now.foot ? 'On foot' : RIDES[p.ride] ?? RIDES.jeep, x: p.where.x, y: p.where.y, z: p.where.z } : null;
   }
 
   // --- in and out
@@ -202,7 +203,7 @@ export class Together {
   /** their shapes, and the shaders for them: only once there is somebody */
   private ready() {
     return (this.making ??= (async () => {
-      const crowd = new Crowd(await fetchModels());
+      const g: Ground = { h: 0, road: false, water: 0, dirt: 0 }, crowd = new Crowd(await fetchModels(), (x, z) => this.h.world.ground(x, z, g).h);
       crowd.update([], this.h.camera, 0, this.h.sky());
       crowd.show(true);
       await this.h.warm(crowd.group);
@@ -227,12 +228,13 @@ export class Together {
     this.tick(dt);
     for (const p of this.net.people.values()) p.update(dt, performance.now());
     // --- how fast you walk
-    const w = h.walker;
-    if (w.on) {
-      if (this.walking && dt > 0) { _v.subVectors(w.pos, this.foot).divideScalar(dt); if (_v.lengthSq() < 100) this.walk.lerp(_v, Math.min(1, dt * 10)); else this.walk.set(0, 0, 0); } else this.walk.set(0, 0, 0);
-      this.foot.copy(w.pos);
+    const w = h.walker, out = w.on || h.flat.on, at = w.on ? w.pos : _feet;
+    if (out) {
+      if (!w.on) h.flat.you(at);
+      if (this.walking && dt > 0) { _v.subVectors(at, this.foot).divideScalar(dt); if (_v.lengthSq() < 100) this.walk.lerp(_v, Math.min(1, dt * 10)); else this.walk.set(0, 0, 0); } else this.walk.set(0, 0, 0);
+      this.foot.copy(at);
     }
-    this.walking = w.on;
+    this.walking = out;
     this.about(dt);
     this.post(false, acc);
     this.hearAll(dt, h.sound.loudness);
@@ -288,22 +290,25 @@ export class Together {
   /** halt: the game waits, so nothing of it moves. at once: also if it isn't time yet */
   private post(halt: boolean, acc: number, atOnce = false) {
     if (this.net.mood !== 'in') return;
-    const now = performance.now(), since = now - this.sent, { h, mine: s, was } = this, j = h.jeep, w = h.walker;
+    const now = performance.now(), since = now - this.sent, { h, mine: s, was } = this, j = h.jeep, w = h.walker, { flat } = h;
     if (since < SOON && !atOnce) return;
-    s.foot = w.on; s.sits = w.on && w.sits;
-    s.lamps = h.lamps(); s.brake = !w.on && j.phys.braking > 0.1; s.reverse = !w.on && j.phys.gear < 0; s.horn = !halt && h.sound.horn; s.talking = this.voice.talking;
-    const flags = `${s.foot}${s.sits}${s.lamps}${s.brake}${s.reverse}${s.horn}${s.talking}`;
-    s.pos.copy(j.group.position); s.turn.copy(j.group.quaternion); s.feet.copy(w.pos); s.face = w.yaw;
-    if (halt) s.vel.set(0, 0, 0); else if (w.on) s.vel.copy(this.walk); else s.vel.copy(j.vel);
+    // (whoever changes a wheel has got out, too)
+    s.foot = w.on || flat.on; s.sits = w.on && w.sits;
+    s.job = flat.part; s.which = Math.max(0, flat.which);
+    s.lamps = h.lamps(); s.brake = !s.foot && j.phys.braking > 0.1; s.reverse = !s.foot && j.phys.gear < 0; s.horn = !halt && h.sound.horn; s.talking = this.voice.talking;
+    s.pos.copy(j.group.position); s.turn.copy(j.group.quaternion); s.feet.copy(w.pos); s.face = w.yaw; s.high = 0; s.busy = false;
+    if (flat.on) { const you = flat.you(s.feet); s.face = you.face; s.high = you.high; s.busy = you.busy && !halt; }
+    if (halt) s.vel.set(0, 0, 0); else if (s.foot) s.vel.copy(this.walk); else s.vel.copy(j.vel);
     s.steer = j.phys.steer;
-    if (s.pos.distanceToSquared(was.pos) > 1e-4 || Math.abs(s.turn.dot(was.turn)) < 0.999998 || Math.abs(s.steer - was.steer) > 0.02 || (s.foot && (s.feet.distanceToSquared(was.feet) > 1e-4 || Math.abs(s.face - was.face) > 0.03))) this.stirred = now;
+    const flags = `${s.foot}${s.sits}${s.lamps}${s.brake}${s.reverse}${s.horn}${s.talking}${s.job}${s.busy}`;
+    if (s.pos.distanceToSquared(was.pos) > 1e-4 || Math.abs(s.turn.dot(was.turn)) < 0.999998 || Math.abs(s.steer - was.steer) > 0.02 || (s.foot && (s.feet.distanceToSquared(was.feet) > 1e-4 || Math.abs(s.face - was.face) > 0.03 || Math.abs(s.high - was.high) > 0.01))) this.stirred = now;
     const some = this.net.people.size > 0;
     if (!atOnce && (flags === this.told || !some) && since < (some && now - this.stirred < 1000 ? OFTEN : SELDOM)) return;
     this.lifts();
     s.time = this.own - acc * 1000;
     this.net.state(pack(s));
     this.sent = now; this.told = flags;
-    was.pos.copy(s.pos); was.turn.copy(s.turn); was.feet.copy(s.feet); was.steer = s.steer; was.face = s.face;
+    was.pos.copy(s.pos); was.turn.copy(s.turn); was.feet.copy(s.feet); was.steer = s.steer; was.face = s.face; was.high = s.high;
   }
 
   /** how high each wheel is, against where it is in what the others see (they have none of your springs) */
@@ -421,4 +426,4 @@ export class Together {
   }
 }
 const NONE: Crowd['moving'] = [];
-const _v = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _v = new THREE.Vector3(), _feet = new THREE.Vector3(), _m = new THREE.Matrix4();

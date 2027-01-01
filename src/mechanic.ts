@@ -76,6 +76,10 @@ export class Mechanic {
 
   get x() { return this.at.x; }
   get z() { return this.at.z; }
+  // for the others, who see you from outside (together/): how high the eyes are over the feet; where those are; and the way to what you look at (in the world)
+  get height() { return this.high; }
+  feet(to: THREE.Vector3) { return to.copy(this.at).applyMatrix4(this.work.matrixWorld); }
+  get facing() { const d = _p.copy(this.look).sub(this.at).transformDirection(this.work.matrixWorld); return d.x * d.x + d.z * d.z > 1e-4 ? Math.atan2(d.x, d.z) : this.body; }
 
   /** a new job: you are there at once */
   begin(x: number, z: number, h: number, look: THREE.Vector3) {

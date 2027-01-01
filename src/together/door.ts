@@ -2,6 +2,7 @@
 // the buttons at the top, and a hand for everything main.ts has to tell or ask. The rest is loaded while the start screen shows,
 // and takes you to the others as soon as you set off. Where there is no room (address.ts) there is no door either.
 import type * as THREE from 'three';
+import type { Flat } from '../flat';
 import type { Other } from '../goal';
 import type { Layout } from '../layout';
 import type { Peak } from '../peaks';
@@ -21,7 +22,7 @@ export interface Beside extends Berth { far: number; behind: boolean }
 /** what it needs of the game (main.ts) */
 export interface Host {
   L: Layout; world: World; peaks: Peak[]; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
-  readonly jeep: Ride; readonly walker: Walker; readonly sound: Sound;
+  readonly jeep: Ride; readonly walker: Walker; readonly sound: Sound; readonly flat: Flat;
   /** where you are, in it or on foot */
   me: () => THREE.Vector3;
   landAt: (x: number, z: number) => number;

@@ -13,6 +13,7 @@ import { TAP } from './jeepsound';
 import { Mechanic } from './mechanic';
 import { Rider } from './rider';
 import { LIMP } from './slack';
+import { JOB } from './together/doing';
 import { SAG, type Ground, type World } from './vehicle';
 import { Tyred } from './wheelset';
 import { BODY, BRACE, LEVER, PLUGGER, SOCKET, brace, hub, jack, lever, nut, nutAngle, plugger } from './wheeltools';
@@ -44,6 +45,8 @@ const READY = 0.95;
 /** the wheel's height off the ground on the jack, and the body's there, with a whole tyre on it (m) */
 const CLEAR = 0.05, RAISE = 0.15;
 const PUMPS = 5;
+/** at the end: when the jack is away, how long each plug takes, and when the old tyre is whole (s) */
+const STOW = { jack: 1.7, plug: 0.66, whole: 1.7 + 0.8 + 3 * 0.66 + 0.2 };
 /** for a spare under the back: how far behind it you are, down on your knees, and how high your eyes are then (m); and how far round to its near edge you take hold of it (rad) */
 const UNDER = { back: 1.26, eyes: 0.5 }, NEAREST = 1.05;
 /** how far the brace is turned for each (rad, to either side of level) */
@@ -99,6 +102,8 @@ export class Flat {
   private lamp = 0;
   private borrowed = false;
   private count = 0;
+  /** your hands are at it (not waiting for the key) */
+  private busyHands = false;
   private said: string | null = null;
   /** the last one you drove that can have a flat tyre; and you are in it now */
   private jeep!: Tyred;
@@ -208,6 +213,18 @@ export class Flat {
   get on() { return this.step !== 'none'; }
   /** a tyre is flat (then there is no camping: the wheel first) */
   get busy() { return this.here && this.which >= 0; }
+  /** how far the work is, as the others see it (together/doing.ts), or -1: no tyre is flat */
+  get part(): number {
+    if (!this.busy) return -1;
+    const { step, t } = this;
+    if (step === 'none') return JOB.flat;
+    if (step === 'swap') return [JOB.away, JOB.fetch, JOB.spare][this.leg];
+    if (step === 'set') return t < 1.75 ? JOB.set : JOB.loosen;
+    if (step === 'stow') return t < 0.95 ? JOB.tighten : t < STOW.jack ? JOB.clear : t < STOW.whole ? JOB.plug : JOB.back;
+    return JOB[step];
+  }
+  /** and you at it: where your feet are, which way you look, how high your eyes are, and if your hands are busy */
+  you(feet: THREE.Vector3) { const me = this.me!; me.feet(feet); return { face: me.facing, high: me.height, busy: this.busyHands }; }
   /** down at the wheel, on the side the light (from `sun`) does not reach: how far your eyes get used to the shade (0..1) */
   shade(sun: THREE.Vector3) { return this.on && !this.torch ? smoothstep(-this.s * _a.set(1, 0, 0).applyQuaternion(this.jeep.phys.q).dot(sun), -0.15, 0.25) * (1 - smoothstep(eveningOf(this.day.time), 1.7, 2.7)) : 0; }
   /** how much of the car's own lamps is left */
@@ -341,7 +358,8 @@ export class Flat {
     const { jeep, step } = this, i = this.which, w = jeep.phys.wheels[i], what = HELD[step];
     this.pose();
     this.t += dt;
-    if (what) { if (held && this.t >= what.ready) this.k = Math.min(1, this.k + dt / (what.secs ?? what.each! * this.nuts.length)); this.say(what.say, 'F'); }
+    this.busyHands = !what || (held && this.t >= what.ready);
+    if (what) { if (this.busyHands) this.k = Math.min(1, this.k + dt / (what.secs ?? what.each! * this.nuts.length)); this.say(what.say, 'F'); }
 
     if (step === 'set') this.set();
     else if (step === 'loosen') { this.heave(1); if (this.k === 1) this.go('jack'); }
@@ -584,7 +602,7 @@ export class Flat {
 
   /** the jack is pulled out; the old tyre is plugged, rolled round and put where the spare was */
   private stow() {
-    const { jeep, s, face, own, t } = this, { old } = own, { R, under } = jeep.change, me = this.me!, CUT = jeep.slack.at, l = this.lying(), P = 1.7, EVERY = 0.66, C = P + 0.8 + 3 * EVERY + 0.2;
+    const { jeep, s, face, own, t } = this, { old } = own, { R, under } = jeep.change, me = this.me!, CUT = jeep.slack.at, l = this.lying(), P = STOW.jack, EVERY = STOW.plug, C = STOW.whole;
     if (t < P) {
       this.say('Taking the jack away…');
       this.layBrace();

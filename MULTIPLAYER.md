@@ -27,6 +27,7 @@ It was made simpler on the same day: everybody is in the room by itself, and the
 What you see and can do:
 
 - The others' vehicles in their colours, with lights, brake lights, turning wheels and names. People on foot too.
+- **Somebody with a flat tyre:** the tyre is flat on the ground while they limp on. When they stop to change it, you see them at it: crouched at the wheel with the jack and the brace, the wheel off, the spare fetched from the back and rolled round, the old one lying there meanwhile. At night they have the lantern, and the torch on their head. The list of players says **Changing a wheel**. Both need this version of the game; the room server needs nothing new.
 - Names stand over the others when you look from outside: clear up to 45 m, fading out until 150 m. They are not shown in the driver's seat.
 - They are green dots on the small map, and stand on the big map with their names.
 - **Go to anybody:** open the big map (`G`), pick a player from the list or by their green dot, and press **Go to …**. Or `O`, then **Go there** beside their name. You stand about 11 m behind them on the road, or beside them on open ground if they have left it. If there is no room near them (a summit, a steep slope), you come to the nearest road, and a marker shows the rest of the way. If they drive on, the marker follows them. You have to be in your vehicle, with the tent packed.
