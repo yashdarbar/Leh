@@ -35,7 +35,9 @@ A click on it (or `O`) opens "Players and voice": your name, the two switches, a
 
 ## What I took out again
 
-Join and Leave, the same sun for everybody (`N` and `T` are your own again), "Go there" to another player, and the link for friends. Each can come back if you miss it.
+Join and Leave, the same sun for everybody (`N` and `T` are your own again), and the link for friends. Each can come back if you miss it.
+
+"Go there" to another player was out too. It is back since 2 January 2027, from the big map and from the list of players: see `MULTIPLAYER.md`.
 
 ## How it behaves
 

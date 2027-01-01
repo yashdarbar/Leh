@@ -29,6 +29,8 @@ What you see and can do:
 - The others' vehicles in their colours, with lights, brake lights, turning wheels and names. People on foot too.
 - Names stand over the others when you look from outside: clear up to 45 m, fading out until 150 m. They are not shown in the driver's seat.
 - They are green dots on the small map, and stand on the big map with their names.
+- **Go to anybody:** open the big map (`G`), pick a player from the list or by their green dot, and press **Go to …**. Or `O`, then **Go there** beside their name. You stand about 11 m behind them on the road, or beside them on open ground if they have left it. If there is no room near them (a summit, a steep slope), you come to the nearest road, and a marker shows the rest of the way. If they drive on, the marker follows them. You have to be in your vehicle, with the tent packed.
+- Everybody can come to everybody, without asking first.
 - You can't drive through each other. If somebody blocks you for 4 seconds, you get through.
 - You hear their engines and horns when they are near.
 - The time of day is your own, as when you play alone.
@@ -123,7 +125,7 @@ Old pages that are still open go on working with the new server.
 ## Later, if you want it
 
 - A filter for bad names.
-- "Go there" to another player, the same sun for everybody: taken out to keep it simple.
+- The same sun for everybody: taken out to keep it simple.
 - A way to report or ban somebody.
 - Private rooms for friends, by a link.
 - The same weather for everybody, others' tents, dust behind their tyres.

@@ -2,20 +2,25 @@
 // the buttons at the top, and a hand for everything main.ts has to tell or ask. The rest is loaded while the start screen shows,
 // and takes you to the others as soon as you set off. Where there is no room (address.ts) there is no door either.
 import type * as THREE from 'three';
+import type { Other } from '../goal';
 import type { Layout } from '../layout';
+import type { Peak } from '../peaks';
 import { PHONE } from '../quality';
 import type { Ride } from '../ride';
 import type { Sound } from '../sound';
 import { icon, make } from '../touch';
+import type { World } from '../vehicle';
 import type { Walker } from '../walker';
 import type { Together } from './together';
 
-/** a place on the road to stand: s along it, and which way to face */
+/** a place to stand, and which way to face. s: where on the roads it is, or what of them is nearest to it */
 export interface Berth { s: number; x: number; y: number; z: number; yaw: number }
+/** the same, by somebody you went to: how far from them it is, and whether they are behind you there */
+export interface Beside extends Berth { far: number; behind: boolean }
 
 /** what it needs of the game (main.ts) */
 export interface Host {
-  L: Layout; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
+  L: Layout; world: World; peaks: Peak[]; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
   readonly jeep: Ride; readonly walker: Walker; readonly sound: Sound;
   /** where you are, in it or on foot */
   me: () => THREE.Vector3;
@@ -32,6 +37,8 @@ export interface Host {
   /** you have just set off, and the camera still swings round: where you are (else null). And to stand somewhere else then,
    *  before you have begun to drive */
   starting: () => { s: number } | null; park: (at: Berth) => void;
+  /** what has to be done before you can go anywhere at once, or null; and go to one of them (jump.ts) */
+  why: () => string | null; go: (to: Other) => void;
   /** have the shaders for this made */
   warm: (o: THREE.Object3D) => Promise<unknown>;
   /** the game waits, or goes on */
@@ -86,8 +93,12 @@ export class Door {
   }
   /** the nearest vehicles of the others, and how they moved (upscale.ts) */
   get moving() { return this.all?.moving ?? []; }
-  /** where the others are, for the maps */
-  others() { return this.all?.here ? [...this.all.net.people.values()].filter((p) => p.known).map((p) => ({ x: p.where.x, z: p.where.z, name: p.name })) : []; }
+  /** who and where the others are, for the maps; one of them (null: no word of them); and are they gone for good, or has only the line broken? */
+  others(): Other[] { return this.all?.others() ?? []; }
+  other(id: number): Other | null { return this.all?.other(id) ?? null; }
+  gone(id: number) { return this.all?.net.mood === 'in' && !this.all.net.people.has(id); }
+  /** where to stand if you go to this one now, or null: there is no word of them */
+  beside(id: number): Beside | null { return this.all?.beside(id) ?? null; }
   /** they themselves, in the scene */
   get group() { return this.all?.group ?? null; }
 

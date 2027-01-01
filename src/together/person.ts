@@ -64,7 +64,7 @@ export class Person {
     this.ahead = Math.max(ahead, this.ahead - 0.02 * this.gap);
     const late = this.ahead - ahead;
     this.late = late > this.late ? lerp(this.late, late, 0.5) : lerp(this.late, late, 0.03);
-    if (this.past.length && s.pos.distanceToSquared(this.past[this.past.length - 1].pos) > JUMP * JUMP) { this.past.length = 0; this.at = s.time; }
+    if (this.past.length && s.pos.distanceToSquared(this.past[this.past.length - 1].pos) > JUMP * JUMP) { this.past.length = 0; this.at = s.time; this.solid = false; }
     this.past.push(s);
     if (this.past.length > 24) this.past.shift();
     if (!this.known) { this.known = true; this.at = s.time; this.show(s, s, 0, 0); }

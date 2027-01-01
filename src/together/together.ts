@@ -11,15 +11,17 @@ import * as THREE from 'three';
 import './together.css';
 import { clamp } from '../noise';
 import { H_SCALE, ROAD_HALF } from '../layout';
-import { kmText } from '../goal';
+import { BY_ROAD, kmText, type Other } from '../goal';
+import { makeNearest } from '../polyline';
 import { worded } from '../quality';
+import { roomBy } from '../spot';
 import { HEALTH } from './address';
 import { Crowd } from './crowd';
-import type { Berth, Host } from './door';
+import type { Berth, Beside, Host } from './door';
 import { fetchModels } from './models';
 import { Net, type End } from './net';
 import { Noises } from './noises';
-import { Panel } from './panel';
+import { Panel, RIDES } from './panel';
 import type { Person } from './person';
 import { Tags } from './tags';
 import { Voice } from './voice';
@@ -30,6 +32,9 @@ import { pack, state } from './wire';
 const OFTEN = 80, SOON = 35, SELDOM = 1000;
 /** on the road beside each other (m): how far from the middle; how far apart one behind the other; how close is too close */
 const LANE = ROAD_HALF * 0.47, STEP = 9, TIGHT = 5;
+/** you come to somebody: so far behind them (m), and rather that than to have them behind you, unless it is so much further. And no
+ *  nearer to a summit than this, which you have to climb yourself */
+const BEHIND = 11, RATHER = 30, SUMMIT = 22;
 /** everybody begins at the same spot: so nobody is in your way until you are this far from where you began (m) */
 const START = 200;
 /** how long somebody can be in your way until you get through them (s) */
@@ -60,6 +65,7 @@ export class Together {
   private first = new Set<number>(); private came = 0;
   /** where you set off */
   private home = new THREE.Vector3();
+  private near = makeNearest();
   /** you gave up your place for now: you stood still for long, or the game is not on the screen */
   private resting = false;
   /** you have been told that you are not alone, how to talk, and where your name goes */
@@ -146,12 +152,30 @@ export class Together {
   /** everybody else's */
   hear(on: boolean) { this.voice.hear = on; keep('jullay.together.hear', on ? 'yes' : 'no'); }
   way(p: Person) { const d = this.voice.far(p); return d < 60 ? 'close enough to talk' : `${kmText((d * H_SCALE) / 1000)} away`; }
+  /** go to them: why not, or null */
+  go(p: Person) {
+    const no = this.h.why(), to = this.other(p.id);
+    if (no) return `To go there, ${no}`;
+    if (!to) return 'One moment: there is no word yet of where they are';
+    if (this.voice.far(p) < 20) return `${p.name} is right beside you`;
+    this.panel.close();
+    this.h.go(to);
+    return null;
+  }
   onOpen() {
     this.wake();
     this.greeted ||= this.net.people.size > 0;
     this.h.onOpen();
   }
   onClose() { this.h.onClose(); this.changed(); }
+
+  // --- for the maps
+
+  others(): Other[] { return this.here ? [...this.net.people.keys()].map((id) => this.other(id)).filter((o) => !!o) : []; }
+  other(id: number): Other | null {
+    const p = this.net.people.get(id);
+    return p?.known ? { id, name: p.name, what: p.now.foot ? 'On foot' : RIDES[p.ride] ?? RIDES.jeep, x: p.where.x, y: p.where.y, z: p.where.z } : null;
+  }
 
   // --- in and out
 
@@ -337,21 +361,27 @@ export class Together {
 
   // --- a place on the road among the others
 
-  /** a free one from s on, every few metres the way you look (1 or -1 along the road), on the left first. skip: not the first so many */
-  private berth(s: number, look: number, skip: number): Berth {
-    const { L } = this.h, others = [...this.net.people.values()].filter((p) => p.known), on = (at: number) => { const { start, length } = L.roads.line(at); return clamp(at, start + 14, length - 14); };
+  /** does nobody's vehicle stand there? */
+  private free(x: number, y: number, z: number) {
+    for (const p of this.net.people.values()) { const q = p.now.pos; if (p.known && Math.abs(q.y - y) < 4 && Math.hypot(q.x - x, q.z - z) < TIGHT) return false; }
+    return true;
+  }
+
+  /** a free one from s on, every few metres, on the left first, or null. look: the way you face (1 or -1 along the road); skip: not the
+   *  first so many; dir: the way to go on looking */
+  private berth(s: number, look: number, skip: number, dir = look): Berth | null {
+    const { L } = this.h, on = (at: number) => { const { start, length } = L.roads.line(at); return clamp(at, start + 14, length - 14); };
     const at = (q: number, side: number): Berth => {
       const p = L.roads.at(q), yaw = Math.atan2(p[3] * look, p[4] * look);
       return { s: q, yaw, x: p[0] + Math.cos(yaw) * LANE * side, y: p[1], z: p[2] - Math.sin(yaw) * LANE * side };
     };
-    const free = (b: Berth) => others.every((p) => { const q = p.now.pos; return Math.abs(q.y - b.y) > 4 || Math.hypot(q.x - b.x, q.z - b.z) > TIGHT; });
     for (let k = 0, q = on(s); k < 60; k++) {
-      for (const side of [1, -1]) { const b = at(q, side); if (free(b) && skip-- <= 0) return b; }
-      const next = on(L.roads.along(q, look * STEP));
+      for (const side of [1, -1]) { const b = at(q, side); if (this.free(b.x, b.y, b.z) && skip-- <= 0) return b; }
+      const next = on(L.roads.along(q, dir * STEP));
       if (next === q) break;
       q = next;
     }
-    return at(on(s), 1);
+    return null;
   }
 
   /** you have just set off, and somebody stands there already (everybody begins at the same spot): a little further on, then */
@@ -363,7 +393,31 @@ export class Together {
     if (!taken) return;
     const p = this.h.L.roads.at(at.s), look = Math.sin(j.yaw) * p[3] + Math.cos(j.yaw) * p[4] < 0 ? -1 : 1;
     // (not always the nearest: several may set off at the same moment)
-    this.h.park(this.berth(this.h.L.roads.along(at.s, look * STEP), look, Math.floor(Math.random() * 3)));
+    const from = this.h.L.roads.along(at.s, look * STEP), to = this.berth(from, look, Math.floor(Math.random() * 3)) ?? this.berth(from, look, 0);
+    if (to) this.h.park(to);
+  }
+
+  /** it is dark, and you come to this one: where to stand, as they are now. On the road a little behind them, looking the way they do;
+   *  by them on open ground if they have left it; or on the road nearest to them, if there is no room up there. null: no word of them */
+  beside(id: number): Beside | null {
+    const who = this.net.people.get(id), { world, peaks, L: { roads } } = this.h, n = this.near;
+    if (this.net.mood !== 'in' || !who?.known) return null;
+    const { x, y, z } = who.where, far = (b: Berth | null) => (b ? Math.hypot(b.x - x, b.z - z) : 1e9);
+    _v.set(0, 0, 1).applyQuaternion(who.now.turn);
+    const face = who.now.foot ? who.now.face : Math.atan2(_v.x, _v.z);
+    roads.nearest(x, z, 12000, n);
+    const room = n.d > BY_ROAD ? roomBy(world, x, y, z, face, (px, pz) => this.free(px, y, pz) && peaks.every((p) => Math.hypot(p.x - px, p.z - pz) > SUMMIT)) : null;
+    let to: Berth, behind = false;
+    if (room) to = { s: n.s, x: room[0], y: room[1], z: room[2], yaw: room[3] };
+    else {
+      const p = roads.at(n.s), look = Math.sin(face) * p[3] + Math.cos(face) * p[4] < 0 ? -1 : 1;
+      const [back, on] = [-look, look].map((dir) => this.berth(roads.along(n.s, dir * BEHIND), look, 0, dir));
+      behind = far(on) + RATHER < far(back);
+      // (full in both directions: then in the middle of it all. Nobody is in anybody's way, see below)
+      to = (behind ? on : back) ?? { s: n.s, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(p[3] * look, p[4] * look) };
+    }
+    for (const p of this.net.people.values()) if (Math.hypot(p.now.pos.x - to.x, p.now.pos.z - to.z) < 30) { p.solid = false; p.touching = 0; }
+    return { ...to, far: far(to), behind };
   }
 }
 const NONE: Crowd['moving'] = [];

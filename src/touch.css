@@ -161,6 +161,7 @@
 .touch #map #map-away[hidden] { display: none; }
 .touch #map .list { padding: 0 6px 10px; overscroll-behavior: contain; }
 .touch #map .list button { align-items: center; min-height: 44px; }
+.touch #map-players { max-height: 154px; }
 .touch #map-land { touch-action: manipulation; }
 /* the logbook */
 .touch #book .cover { width: min(1320px, calc(100vw - var(--l) - var(--r))); height: min(800px, calc(100vh - 16px)); height: min(800px, calc(100dvh - 16px)); }

@@ -50,7 +50,7 @@ import { Flat } from './flat';
 import { Tyred } from './wheelset';
 import { Photo } from './photo';
 import { BigMap } from './bigmap';
-import { Goal, type Spot } from './goal';
+import { Goal, onPlayer, type Spot } from './goal';
 import { Jump, landing } from './jump';
 import { Logbook } from './logbook';
 import { Viewpoints } from './viewpoints';
@@ -252,7 +252,7 @@ async function init() {
 
   // everybody else on the road (together/door.ts): O opens its sheet, and the game waits. (First of all that listens for keys)
   const door: Door | null = ROOM ? new Door({
-    L, scene, camera, get jeep() { return jeep; }, get walker() { return walker; }, get sound() { return sound; },
+    L, world, peaks, scene, camera, get jeep() { return jeep; }, get walker() { return walker; }, get sound() { return sound; },
     me: () => me(), landAt: (x, z) => T.groundAt(x, z),
     night: () => THREE.MathUtils.smoothstep(eve, 2.5, 2.9), sky: () => ({ tex: envs[env], k: shine01() }),
     lamps: () => !walker.on && !camp.on && flat.headlamps === 1, quiet: () => hud.quiet,
@@ -263,6 +263,7 @@ async function init() {
     can: () => started && !trip.arrived && !photo.on && !book.on && !map.on && !garage.on && !keyList.on && !menu?.on && !jump.on,
     starting: () => (started && chase.swing > 0.25 && !trip.arrived && !walker.on && !camp.on && !flat.on && jeep.speed < 3 && offRoad < ROAD_HALF ? { s: lastS } : null),
     park: (at) => { const from = jeep.pos.clone(), was = jeep.yaw; stand(at); jeep.syncObject(); chase.carry(from, was, jeep.pos, jeep.yaw); },
+    why: () => notNow(), go: (to) => jump.go(onPlayer(L.roads, to)),
     warm: async (o) => {
       const own = new Ahead(renderer, scene, camera, pictures);
       own.add(o);
@@ -556,11 +557,21 @@ async function init() {
   await breath();
   // the big map (bigmap.ts): G or a click on the little one opens it, and the game waits; the marker you put on it (goal.ts)
   const goal = new Goal(L.roads);
+  /** why you can't be somewhere else at once just now: what has to be done first */
+  const notNow = () => (!camp.packed ? (jeep.kind.home ? 'pack up first' : 'pack up the tent first') : walker.on ? `get back ${jeep.kind.open ? 'on' : 'in'} first` : flat.on || flat.headlamps < 1 ? 'finish the wheel first' : null);
+  /** the marker is on another player: it goes where they go, and it goes away when they leave. (If only the line broke, it waits) */
+  const follow = () => {
+    const to = goal.spot;
+    if (to?.kind !== 'player' || !door) return;
+    const o = door.other(to.id!);
+    if (o) onPlayer(L.roads, o, to);
+    else if (door.gone(to.id!)) { goal.set(null); hud.mark(null); hud.message(`${to.name} has left`, 4); }
+  };
   const map: BigMap = new BigMap({
     L, T, peaks, views: stops.views, goal, floor, been: (name) => book.been(name), can: () => started && !trip.arrived && !photo.on && !book.on, at: () => ({ ...here(), yaw: walker.on ? walker.yaw : jeep.yaw }),
-    why: () => (!camp.packed ? (jeep.kind.home ? 'pack up first' : 'pack up the tent first') : walker.on ? `get back ${jeep.kind.open ? 'on' : 'in'} first` : flat.on || flat.headlamps < 1 ? 'finish the wheel first' : null),
+    why: notNow,
     go: (to) => jump.go(to),
-    others: door ? () => door.others() : undefined,
+    others: door ? () => door.others() : undefined, follow,
     onMark: (spot) => hud.mark(spot),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
@@ -617,21 +628,29 @@ async function init() {
   };
   /** the places and viewpoints you came to without driving: they don't count for the logbook until you have been away from them */
   const skipped = new Map<string, number>();
-  /** it is dark now (jump.ts): there, on the road, as if you had just stopped */
+  /** it is dark now (jump.ts): there, on the road, as if you had just stopped. Or by another player, wherever they are now */
   function goTo(to: Spot) {
     map.close();
-    const s = landing(L, to);
+    const who = to.kind === 'player' ? door?.beside(to.id!) ?? null : null;
+    if (to.kind === 'player' && !who) return hud.message(door?.gone(to.id!) ? `${to.name} has just left` : `No word from ${to.name} just now. Try again in a moment`, 4);
+    const s = who ? who.s : landing(L, to);
     outward(s);
     acc = stuckTime = rested = stood = offRoad = 0;
     righted = -9;
     settled = t + 0.6;
     lastS = s;
     skids.reset();
+    if (who) stand(who);
     chase.ahead();
     post.upscale.cut();
     trip.jumped(s);
     day.loose();
     for (const p of [...L.places, ...stops.views]) if (L.roads.apart(s, p.s) < 60) skipped.set(p.name, p.s);
+    if (who) {
+      // (no room near them, or none that isn't taken: then the marker shows the rest of the way)
+      if (who.far > 60) { goal.set(to); hud.mark(to); } else if (goal.spot?.id === to.id) { goal.set(null); hud.mark(null); }
+      return hud.message(who.far > 60 ? `The nearest road to ${to.name}. The marker shows you the rest of the way` : who.behind ? `${to.name} is right behind you` : `You are with ${to.name}`, 5);
+    }
     // (a summit is still to be climbed, and a marker off the road to be driven to)
     if (to.kind !== 'summit' && to.s !== null) { goal.set(null); hud.mark(null); }
     if (to.kind === 'place') hud.showPlace(to.name, L.places.find((p) => p.name === to.name)!.sub);
@@ -921,8 +940,9 @@ async function init() {
     hud.clock(day.watch, day.stopped);
     picture(dt, real, at);
     // (no pin in the driver's seat: it would hang over the dash)
+    follow();
     const there = goal.spot && goal.update(dt, here(), camera, (chase.mode !== 2 || walker.on) && !camp.on && !flat.on && !trip.arrived, landAt);
-    if (there) { hud.mark(null); hud.message(there.kind === 'mine' ? 'You are at your marker' : `You have reached your marker: ${there.name}`, 4); }
+    if (there) { hud.mark(null); hud.message(there.kind === 'mine' ? 'You are at your marker' : there.kind === 'player' ? `You are with ${there.name}` : `You have reached your marker: ${there.name}`, 4); }
   };
 
   /** the first picture can be drawn: until then it is only worked out, all but the drawing */

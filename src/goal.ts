@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { H_SCALE, toRealKm } from './layout';
+import { makeNearest } from './polyline';
 import type { Roads } from './roads';
 
 // The marker you put on the map (bigmap.ts): at the top of the screen how far it is and which way, and in the world a
-// small pin where it stands. It goes away when you get there.
+// small pin where it stands. It goes away when you get there. It can also be on somebody you drive together with: then it
+// goes where they go.
 
 const $ = (id: string) => document.getElementById(id)!;
 
-/** somewhere to go. s: where on the roads it lies (roads.ts), or null if you have to leave the road for it */
-export interface Spot { kind: 'place' | 'view' | 'summit' | 'mine'; name: string; x: number; y: number; z: number; s: number | null }
+/** somewhere to go. s: where on the roads it lies (roads.ts), or null if you have to leave the road for it. id: which player it is */
+export interface Spot { kind: 'place' | 'view' | 'summit' | 'mine' | 'player'; name: string; x: number; y: number; z: number; s: number | null; id?: number }
+/** somebody you drive together with (together/), and what: "Camper van", or "On foot" */
+export interface Other { id: number; name: string; what: string; x: number; y: number; z: number }
 /** where the jeep is: s on the roads, and off them (m) */
 export interface Here { x: number; y: number; z: number; s: number; off: number }
 
@@ -18,6 +22,15 @@ export function wayTo(roads: Roads, to: Spot, at: Here) {
 }
 export const kmText = (km: number) => (km < 0.975 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : km < 9.95 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString('en-IN')} km`);
 export const wayText = (roads: Roads, to: Spot, at: Here) => `${kmText(wayTo(roads, to, at))} ${to.s !== null ? 'by road' : 'in a straight line'}`;
+
+/** so near the road (m), somebody counts as being on it */
+export const BY_ROAD = 14;
+const near = makeNearest();
+/** somebody you drive together with, as somewhere to go; was: the same from a moment ago, which is brought up to date */
+export function onPlayer(roads: Roads, o: Other, was?: Spot): Spot {
+  const { id, name, x, y, z } = o, s = roads.nearest(x, z, BY_ROAD, near) ? near.s : null;
+  return Object.assign(was ?? ({} as Spot), { kind: 'player', id, name, x, y, z, s } as const);
+}
 
 /** the dots of those you drive together with, on both maps */
 export const OTHERS = '#2f9e5b';
@@ -38,7 +51,7 @@ export function isThere(roads: Roads, to: Spot, at: Here) {
 }
 
 /** how high over the ground the pin's foot is (m) */
-const OVER = { place: 6, view: 4, summit: 3, mine: 3 };
+const OVER = { place: 6, view: 4, summit: 3, mine: 3, player: 4.5 };
 const _p = new THREE.Vector3(), _d = new THREE.Vector3();
 
 export class Goal {
@@ -81,6 +94,7 @@ export class Goal {
     if (seen) this.pin.classList.toggle('behind', !this.inSight(camera.position, to.x, y, to.z, landAt));
     const text = wayText(this.roads, to, at);
     if (this.far.textContent !== text) this.far.textContent = text;
+    if (this.name.textContent !== to.name) this.name.textContent = to.name; // (they may write another)
     return null;
   }
 
