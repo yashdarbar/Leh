@@ -27,7 +27,7 @@ import { Display } from './display';
 import { Hud } from './hud';
 import { KeyList } from './keylist';
 import { makeNearest } from './polyline';
-import { byTouch, detectTier, DynamicResolution, finerPictures, PHONE, worded } from './quality';
+import { byTouch, detectTier, finerPictures, PHONE, sizesFor, worded } from './quality';
 import { SpeedNote } from './speednote';
 import { Touch, outer } from './touch';
 import { TouchMenu } from './touchmenu';
@@ -92,7 +92,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the finish pass (post.ts)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const dynres = new DynamicResolution(tier);
+const dynres = sizesFor(tier);
 if (PHONE) { finerPictures(-0.8); document.body.classList.add('touch'); sideways(); }
 renderer.setPixelRatio(dynres.ratio);
 const post = new Post(renderer, tier);
@@ -898,7 +898,7 @@ async function init() {
     stops.update(camera.position);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
-    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : jump.dark ? dynres.scale : dynres.sample(real);
+    post.scale = photo.on ? photo.scale(PHONE ? dynres.scale : low ? 0.85 : 1) : jump.dark ? dynres.scale : dynres.sample(real);
     if (!photo.on && renderer.getPixelRatio() !== dynres.ratio) renderer.setPixelRatio(dynres.ratio);
     post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
@@ -945,7 +945,7 @@ async function init() {
     was = now;
     pace += (dt - pace) * (dt > 0.08 ? 1 : 0.2);
     frame(pace, dt);
-    speed?.tick(now, dt);
+    speed?.tick(now, dt, performance.now());
   });
 }
 
