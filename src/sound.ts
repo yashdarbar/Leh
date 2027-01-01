@@ -10,6 +10,8 @@ import type { Ride } from './ride';
 import type { Controls } from './vehicle';
 
 const { clamp, smoothstep } = THREE.MathUtils;
+/** how much louder it all comes out of a phone, after loud and soft have come closer together */
+const SMALL = 0.8;
 const _d = new THREE.Vector3(), _r = new THREE.Vector3();
 
 export class Sound {
@@ -66,8 +68,8 @@ export class Sound {
   }
 
   private open() {
-    // (a little delay is fine for an engine, and keeps it from crackling when the laptop is busy)
-    const ctx = (this.ctx = new AudioContext({ latencyHint: 0.03 }));
+    // (a little delay is fine for an engine, and keeps it from crackling when the laptop is busy; a phone is busier still)
+    const ctx = (this.ctx = new AudioContext({ latencyHint: PHONE ? 0.06 : 0.03 }));
     // (an iPhone with its silent switch on lets no page be heard, unless the page says that it is there to be listened to)
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback';
@@ -80,25 +82,25 @@ export class Sound {
     // browsers have the audio thread only on https and on this computer itself. Without it the same sound is made here,
     // between two pictures: more work for the game, and a little later
     const here = () => {
-      const jeep = new JeepSound(ctx.sampleRate), node = ctx.createScriptProcessor(4096, 1, 2);
+      const jeep = new JeepSound(ctx.sampleRate, PHONE), node = ctx.createScriptProcessor(4096, 1, 2);
       node.onaudioprocess = ({ outputBuffer: o }) => jeep.render(o.getChannelData(0), o.getChannelData(1));
       use(node, 'made between pictures', (p) => jeep.set(p));
     };
     if (!ctx.audioWorklet) return here();
     ctx.audioWorklet.addModule(url).then(() => {
-      const node = new AudioWorkletNode(ctx, 'jeep', { numberOfInputs: 0, outputChannelCount: [2] });
+      const node = new AudioWorkletNode(ctx, 'jeep', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { phone: PHONE } });
       use(node, 'audio thread', (p) => node.port.postMessage(p));
     }).catch((e) => { console.warn('no audio thread:', e); here(); });
   }
 
-  /** A phone's speaker plays next to nothing below 500 Hz, where most of an engine is. So what is above comes up, and loud and
-   *  soft come closer together. (Idling: from -45 dB to about -25 on such a speaker; driving: from -34 to -21.) */
+  /** A phone's speaker plays next to nothing below 500 Hz, where most of an engine is. What it can play has been brought up already,
+   *  each sound in its own way (jeepsound.ts, lift); here loud and soft only come closer together, gently: pressed harder, the
+   *  stones under the tyres come out as loud as the engine and hiss. */
   private small(ctx: AudioContext, node: AudioNode) {
-    const high = new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 700, gain: 12 });
-    const even = new DynamicsCompressorNode(ctx, { threshold: -24, knee: 12, ratio: 8, attack: 0.004, release: 0.2 });
+    const even = new DynamicsCompressorNode(ctx, { threshold: -26, knee: 14, ratio: 3, attack: 0.012, release: 0.3 });
     // (a hard knock still comes out too loud for any speaker: rounded off, not cut off)
     const soft = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 513 }, (_, i) => Math.tanh(i / 128 - 2)) });
-    return node.connect(high).connect(even).connect(new GainNode(ctx, { gain: 0.5 })).connect(soft);
+    return node.connect(even).connect(new GainNode(ctx, { gain: SMALL })).connect(soft);
   }
 
   /** what became of it, for the box of ?speed=1 (speednote.ts) */

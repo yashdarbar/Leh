@@ -6,12 +6,18 @@
 // cylinders are quite alike and no two bangs are the same, which is what keeps it from sounding like an organ.
 // The turbo, the fan, the gears and the starter motor sit on top.
 //
+// Started, each goes the way its own kind does (START, Starter): the clack of the starter throwing itself in, the engine
+// turned over against one squeeze after another, the first uneven bangs, the jump, and then it settles.
+//
 // The tyres hum on tar, crunch on gravel (hundreds of small stones a second, each a tick of its own), knock over
 // rocks and squeal when they slide. Then the wind, the water, the springs, the body hitting things, and the horn.
 //
 // The motorcycle (SIG.motor 1) has an engine of its own, one cylinder (Single); the rest it shares with the jeep, lighter.
 // The camper van (SIG.motor 2) has a bigger, slower one of the jeep's kind: the same four cylinders, by other numbers (FOUR).
 // So has the pickup (SIG.motor 3): a little smoother and deeper than the jeep.
+//
+// A phone's small speaker plays next to nothing of an engine, and far too much of gravel. For one (`phone`) the sounds are
+// brought up each in its own way before they are mixed (lift), and loose ground is made of duller stones.
 //
 // This file knows nothing of the browser: sound.worklet.ts runs it on the browser's audio thread, so a slow frame
 // never makes it stutter, and it can be run and measured on its own.
@@ -71,18 +77,37 @@ interface Four {
   iron: number; body: number;
   /** the turbo: from what rpm it blows, and its note when hardly turning; the fan's note against the jeep's, and how loud */
   blow: [number, number]; whistle: number; fan: [number, number];
-  /** the starter: how fast it turns the engine, how long until that catches, its note, and the jump when it has caught */
-  crank: number; catch: number; saw: number; flare: number;
   /** the two notes of the horn */
   horn: [number, number];
 }
 const FOUR: { [motor: number]: Four } = {
   0: { idle: 850, top: 4200, strong: [1.2, 0.85, 1.08, 0.87], late: [0, 0.0009, 0.0014, 0.0004], rough: 0.1, pipe: [0.0102, 0.0027], deep: 1, warm: 1, mute: [380, 900], knock: 1, iron: 1, body: 1,
-    blow: [1150, 2500], whistle: 1500, fan: [1, 1], crank: 235, catch: 0.72, saw: 590, flare: 620, horn: [396, 498] },
+    blow: [1150, 2500], whistle: 1500, fan: [1, 1], horn: [396, 498] },
   2: { idle: 750, top: 3600, strong: [1.12, 0.9, 1.16, 0.82], late: [0, 0.0014, 0.0006, 0.002], rough: 0.13, pipe: [0.0149, 0.0036], deep: 0.72, warm: 1.5, mute: [330, 720], knock: 1.3, iron: 0.8, body: 0.76,
-    blow: [1050, 1900], whistle: 1250, fan: [0.8, 1.5], crank: 195, catch: 0.9, saw: 470, flare: 480, horn: [311, 392] },
+    blow: [1050, 1900], whistle: 1250, fan: [0.8, 1.5], horn: [311, 392] },
   3: { idle: 800, top: 4100, strong: [1.08, 0.92, 1.05, 0.9], late: [0, 0.0006, 0.0003, 0.001], rough: 0.07, pipe: [0.0123, 0.003], deep: 0.9, warm: 1.12, mute: [350, 800], knock: 0.72, iron: 1.12, body: 0.9,
-    blow: [1200, 2300], whistle: 1900, fan: [1.12, 0.8], crank: 250, catch: 0.6, saw: 640, flare: 560, horn: [349, 440] },
+    blow: [1200, 2300], whistle: 1900, fan: [1.12, 0.8], horn: [349, 440] },
+};
+/** how one is started, by its numbers */
+interface Start {
+  /** how fast the starter turns the engine (rpm), and how much each squeeze of a cylinder holds it up, 0..1 */
+  turn: number; heavy: number;
+  /** from the key to the first bang, and from that until every cylinder fires (seconds) */
+  first: number; take: number;
+  /** how far it jumps up when it runs (rpm), how soon it has settled (seconds), how much it clatters while still cold */
+  flare: number; settle: number; cold: number;
+  /** the starter: its note at that speed (Hz), how loud, how much of it whines (the rest grinds), and the clack when it goes in */
+  note: number; loud: number; whine: number; clack: number;
+}
+const START: { [motor: number]: Start } = {
+  // the jeep: an old diesel. It labours, coughs on two or three cylinders, and is there
+  0: { turn: 212, heavy: 0.4, first: 0.74, take: 0.36, flare: 400, settle: 0.5, cold: 0.8, note: 560, loud: 1, whine: 0.5, clack: 1 },
+  // the motorcycle: a quick small starter, three squeezes of the one big cylinder, and it barks
+  1: { turn: 640, heavy: 0.42, first: 0.7, take: 0, flare: 1250, settle: 0.42, cold: 0, note: 930, loud: 0.62, whine: 1.3, clack: 0.5 },
+  // the van: a big engine and a tired battery. Slow, deep, and it takes its time to run evenly
+  2: { turn: 168, heavy: 0.5, first: 0.98, take: 0.5, flare: 300, settle: 0.85, cold: 1, note: 430, loud: 1.1, whine: 0.35, clack: 1.25 },
+  // the pickup: the newest of them. A short whirr and it runs
+  3: { turn: 262, heavy: 0.27, first: 0.52, take: 0.14, flare: 330, settle: 0.34, cold: 0.3, note: 690, loud: 0.8, whine: 0.9, clack: 0.7 },
 };
 /** the iron of the block, the knock (broad bands, or it would ring like bells); the hollow of the body and floor over the exhaust */
 const BLOCK = [[880, 1.5], [1480, 1.8], [1960, 5], [2700, 1.5], [4600, 1.2]], HOLLOW = [[140, 1.2], [290, 1.3], [520, 1.3]];
@@ -202,18 +227,22 @@ class Single {
   private seed = 5417;
   private ph = 0; private amp = 1; private late = 0; private open = false; private gulp = 0;
   private pipe: Float32Array; private at = 0; private lp = 0; private hp = 0; private hp2 = 0; private pop = 0; private ph1 = 0; private ph2 = 0;
-  private muff: Band; private note: Band; private chest: Band; private bark: Band; private honk: Band; private whir: Band; private saw: Band;
+  private muff: Band; private note: Band; private chest: Band; private bark: Band; private honk: Band; private whir: Band;
   private tick1: Ring[];
   constructor(private sr: number) {
     const band = (f: number, q: number) => new Band(sr, f, q);
     this.pipe = new Float32Array(Math.ceil(sr * 0.012));
-    this.muff = band(1200, 0.7); this.note = band(185, 1.3); this.chest = band(98, 0.9); this.bark = band(460, 0.8); this.honk = band(480, 1.4); this.whir = band(2300, 0.8); this.saw = band(1500, 0.7);
+    this.muff = band(1200, 0.7); this.note = band(185, 1.3); this.chest = band(98, 0.9); this.bark = band(460, 0.8); this.honk = band(480, 1.4); this.whir = band(2300, 0.8);
     this.tick1 = [new Ring(sr, 2350, 0.0035, 0.7), new Ring(sr, 3900, 0.0022, 0.5), new Ring(sr, 940, 0.006, 0.5)];
   }
   private rnd() { return (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0) * 4.656612873077393e-10; }
   private r01() { return this.rnd() * 0.5 + 0.5; }
   /** where it is in its two turns, 0..1 (the starter labours against the squeeze before the bang) */
   get phase() { return this.ph; }
+
+  /** it has just caught: a big bang, a weak one, and then they come evenly */
+  private firsts = 9;
+  caught() { this.firsts = 0; this.ph = 0.985; }
 
   /** n samples: the pipe into ex, the engine itself into bay. fire: 0 (only turned over) .. 1; wheel: m/s */
   run(n: number, rpm: number, load: number, fire: number, wheel: number, ex: Float64Array, bay: Float64Array) {
@@ -236,6 +265,7 @@ class Single {
       if (this.ph >= 1) {
         this.ph -= 1; this.open = false;
         this.amp = 1 + rough * this.rnd() - (rn < 0.06 && this.r01() < 0.05 ? 0.3 : 0); // (idling, one in twenty is a weak one)
+        if (this.firsts < 4) this.amp = [1.5, 0.5, 1.25, 0.8][this.firsts++];
         this.late = 0.0009 * this.r01() * (1 - rn);
         tap = 1;
       } else if (!this.open && this.ph > 0.5) { this.open = true; this.gulp = 1; tap = 0.6; } // the other valves: it breathes in
@@ -264,15 +294,61 @@ class Single {
       bay[i] += b + 0.05 * e;
     }
   }
+}
 
-  /** the starter motor: a quick whirr that sags at each squeeze */
-  start(n: number, t: number, rpm: number, bay: Float64Array) {
-    const { sr } = this, up = Math.min(1, t / 0.025), out = clamp((0.6 - t) / 0.04, 0, 1), inc = rpm / 120 / sr;
+/** The starter motor. A magnet throws its little cog into the big toothed wheel of the engine: a clack. Then teeth grind and
+ *  the motor whines, lower and louder at every squeeze it has to push through. When the engine runs it is let go: the whine
+ *  jumps up, free, and dies away. */
+class Starter {
+  private seed = 771; private t = 9; private gone = 9; private clack = 0;
+  private ph1 = 0; private ph2 = 0; private ph3 = 0; private f = 0; private e = 0;
+  private knock: Ring[]; private grind: Band; private teeth: Band; private body: Band;
+  /** quiet: how much quieter it is made (a phone's speaker plays it far better than the engine) */
+  constructor(private sr: number, private quiet: number) {
+    this.knock = [new Ring(sr, 165, 0.02, 1), new Ring(sr, 430, 0.012, 0.9), new Ring(sr, 960, 0.006, 0.7), new Ring(sr, 2150, 0.003, 0.4)];
+    this.grind = new Band(sr, 800, 0.8); this.teeth = new Band(sr, 2500, 0.7); this.body = new Band(sr, 620, 0.9);
+  }
+  private rnd() { return (this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0) * 4.656612873077393e-10; }
+  /** the key is turned */
+  go() { this.t = 0; this.gone = 9; this.f = this.e = 0; }
+  /** the engine runs by itself */
+  release() { if (this.gone > 1) { this.gone = 0; this.clack = 0.35; } }
+  get on() { return this.t < 9 && this.gone < 0.9 || this.t < 3 && this.gone > 1; }
+  /** rpm: how fast the engine turns; hard: how hard the squeeze is just now, 0..1; pump: (the motorcycle's) how loud its fuel pump hums */
+  run(n: number, o: Start, rpm: number, hard: number, pump: number, out: Float64Array) {
+    const { sr } = this, dt = 1 / sr, free = this.gone < 1, bite = 0.075;
+    const note = free ? o.note * (1.45 * Math.exp(-this.gone / 0.45)) : o.note * rpm / o.turn;
+    const to = free ? 0.3 * Math.exp(-this.gone / 0.1) : this.t < bite ? 0 : 0.2 + 0.8 * hard, kF = 1 - Math.exp(-1 / (0.006 * sr)), kE = 1 - Math.exp(-1 / (0.007 * sr));
+    this.grind.set(560 + 0.5 * note, 0.8);
+    const A = 0.42 * o.loud * this.quiet, whine = 0.2 * o.whine, rough = 0.75 - 0.2 * o.whine;
     for (let i = 0; i < n; i++) {
-      const c = 0.5 + 0.5 * Math.cos(TAU * (this.ph + i * inc)), f = 760 * (1 - 0.24 * c * c) * (0.5 + 0.5 * up);
-      this.ph1 += f / sr; this.ph1 -= this.ph1 | 0; this.ph2 += (f * 3.1) / sr; this.ph2 -= this.ph2 | 0;
-      bay[i] += up * out * (0.012 + 0.02 * c) * (soft(2 * (this.ph1 * 2 - 1)) + 0.5 * Math.sin(TAU * this.ph2) + 2.6 * this.saw.tick(this.rnd()));
+      // it is thrown in, and bites a moment later
+      if (this.t === 0) this.clack = o.clack; else if (this.t < bite && this.t + dt >= bite) this.clack = 0.55 * o.clack;
+      this.t += dt; if (free) this.gone += dt;
+      const c = 0.17 * this.clack * Math.sqrt(this.quiet); this.clack = 0;
+      let y = 0;
+      for (const r of this.knock) y += r.tick(c);
+      const w = this.rnd();
+      this.f += (note - this.f) * kF; this.e += (to - this.e) * kE;
+      this.ph1 += this.f * (1 + 0.05 * w) * dt; this.ph1 -= this.ph1 | 0; this.ph2 += this.f * 2.93 * dt; this.ph2 -= this.ph2 | 0;
+      // every tooth scrapes: the grinding comes and goes with them
+      const p = TAU * this.ph1, tooth = 0.5 + 0.5 * Math.sin(p), x = w * (0.25 + tooth * tooth);
+      const g = rough * (2.1 * this.grind.tick(x) + 0.55 * this.teeth.tick(x)) + 0.7 * rough * this.body.tick(2 * this.ph1 - 1) + whine * (Math.sin(p) + 0.6 * Math.sin(TAU * this.ph2) + 0.25 * Math.sin(2 * p + 1));
+      y += A * this.e * g;
+      if (pump > 0) { this.ph3 += 385 * dt; this.ph3 -= this.ph3 | 0; y += pump * (Math.sin(TAU * this.ph3) + 0.5 * Math.sin(3 * TAU * this.ph3)) * (1 + 0.5 * w); }
+      out[i] += y;
     }
+  }
+}
+
+/** One of the sounds made fit for a small speaker, which plays nothing of it below some 450 Hz: less of what it only
+ *  chokes on, and more of what lies in the middle, round f. Not of the hiss on top: that it plays too well as it is. */
+class Lift {
+  private mid: Band; private lo = 0;
+  constructor(private sr: number, f: number, q: number, private keep: number, private up: number) { this.mid = new Band(sr, f, q); }
+  run(n: number, x: Float64Array) {
+    const { mid, keep, up } = this, k = 1 - Math.exp((-TAU * 200) / this.sr);
+    for (let i = 0; i < n; i++) { const v = x[i]; this.lo += (v - this.lo) * k; x[i] = keep * (v - 0.55 * this.lo) + up * mid.tick(v); }
   }
 }
 
@@ -284,6 +360,11 @@ export class JeepSound {
   // the engine
   private state: 'off' | 'cranking' | 'running' | 'stopped' = 'off';
   private crankT = 0; private rpm = 0; private rpm1 = 0; private flare = 0; private fire = 0;
+  /** being started: how it is done, and by what; whether it has run before (warm, it starts sooner); the push of the first bangs (rpm);
+   *  the seconds since it caught; and how cold it still is */
+  private how = START[0]; private starter: Starter; private warmed = false; private shove = 0; private ran = 99; private cold = 0;
+  /** for a phone's speaker: the engine, the exhaust, the knocks, the road, the air */
+  private lifts: { bay: Lift; ex: Lift; hit: Lift; rl: Lift; rr: Lift; wl: Lift; wr: Lift } | null = null;
   private ph = 0; private cyl = -1; private piloted = false;
   private amp = new Float64Array(4).fill(1); private luck = new Float64Array(4);
   private knock = 0;
@@ -321,7 +402,13 @@ export class JeepSound {
   private snowA: Band; private snowB: Band; private mudA: Band; private mudB: Band; private iceA: Band; private iceB: Band; private cracks: Ring[];
   private sqA: Band; private sqB: Band; private wA: Band; private wB: Band; private wistle: Band; private wat1: Band; private wat2: Band; private slosh: Band; private crunch: Band; private hornB: Band;
 
-  constructor(readonly sr: number) {
+  /** phone: it will be heard from a phone's small speaker */
+  constructor(readonly sr: number, private phone = false) {
+    this.starter = new Starter(sr, phone ? 0.34 : 1);
+    if (phone) {
+      const road = () => new Lift(sr, 900, 0.5, 0.4, 1.5), air = () => new Lift(sr, 900, 0.45, 0.9, 1.8);
+      this.lifts = { bay: new Lift(sr, 1100, 0.45, 1.1, 3.2), ex: new Lift(sr, 700, 0.5, 0.8, 4.5), hit: new Lift(sr, 600, 0.5, 0.7, 1.3), rl: road(), rr: road(), wl: air(), wr: air() };
+    }
     const ring = (f: number, d: number, g: number) => new Ring(sr, f, d, g), band = (f: number, q: number) => new Band(sr, f, q);
     // how fast each reading is followed (seconds)
     const T: Partial<Record<keyof typeof SIG, number>> = { rpm: 0.03, load: 0.035, speed: 0.08, wheel: 0.06, near: 0.1, cab: 0.06, behind: 0.12, pan: 0.12, height: 1, horn: 0.012, squeal: 0.05, slide: 0.05, scrape: 0.03, depth: 0.08, afloat: 0.2 };
@@ -352,21 +439,24 @@ export class JeepSound {
 
   /** this one's engine from now on */
   private fit(motor: number) {
-    this.motor = motor;
+    this.motor = motor; this.how = START[motor] ?? START[0];
     if (motor === 1) { this.single ??= new Single(this.sr); return; }
     const o = this.four = FOUR[motor] ?? FOUR[0];
     BLOCK.forEach(([f, q], j) => this.iron[j].set(f * o.iron, q));
     HOLLOW.forEach(([f, q], j) => this.body[j].set(f * o.body, q));
   }
 
+  /** the key is turned */
+  private key() { this.state = 'cranking'; this.crankT = this.fire = this.shove = 0; this.starter.go(); }
+
   /** the newest readings; the first ones start the engine */
   set(p: ArrayLike<number>) {
     this.want.set(p);
     this.since = 0;
     const w = this.want;
-    if (this.state === 'off') { this.state = 'cranking'; this.crankT = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.fit(w[SIG.motor]); this.lastGear = w[SIG.gear]; this.lastHand = w[SIG.handbrake]; this.wasDepth = w[SIG.depth]; }
+    if (this.state === 'off') { for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.fit(w[SIG.motor]); this.key(); this.lastGear = w[SIG.gear]; this.lastHand = w[SIG.handbrake]; this.wasDepth = w[SIG.depth]; }
     // another vehicle: its engine is started
-    if (w[SIG.motor] !== this.motor) { this.fit(w[SIG.motor]); this.state = 'cranking'; this.crankT = this.fire = this.rpm = this.flare = 0; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.lastGear = w[SIG.gear]; }
+    if (w[SIG.motor] !== this.motor) { this.fit(w[SIG.motor]); this.key(); this.rpm = this.flare = this.cold = 0; this.warmed = false; for (let i = 0; i < SIGNALS; i++) this.s[i] = w[i]; this.lastGear = w[SIG.gear]; }
     this.crash.light = this.motor === 1 ? 1 : 0;
     // the springs: a thump, and what hangs on the jeep rattles
     if (w[SIG.bump] > 0.55 && this.bumpWait <= 0) {
@@ -449,12 +539,12 @@ export class JeepSound {
 
     this.crankshaft(dt);
     if (this.motor === 1 && this.single) {
-      if (this.state === 'cranking') this.single.start(n, this.crankT, this.rpm, this.bay);
       this.single.run(n, this.rpm, s[SIG.load], this.fire, s[SIG.wheel] * (1 - s[SIG.afloat]), this.ex, this.bay);
     } else {
       this.engine(n);
       this.extras(n);
     }
+    if (this.starter.on) this.starter.run(n, this.how, this.rpm, this.squeeze(), this.motor === 1 && this.state === 'cranking' ? 0.004 : 0, this.bay);
     this.tyres(n);
     if (s[SIG.ice] + s[SIG.mud] + s[SIG.snow] > 0.004) this.trail(n);
     this.air(n);
@@ -467,36 +557,54 @@ export class JeepSound {
     this.hearth(n);
     this.smash(n);
     this.horn(n);
+    if (this.lifts) { const { bay, ex, hit, rl, rr, wl, wr } = this.lifts; bay.run(n, this.bay); ex.run(n, this.ex); hit.run(n, this.hit); rl.run(n, this.rl); rr.run(n, this.rr); wl.run(n, this.wl); wr.run(n, this.wr); }
     this.mix(L, R, o, n);
+  }
+
+  /** how hard the next cylinder pushes back while the engine is turned over by hand, as it were: 1 just before its top, gone just after */
+  private squeeze() {
+    const x = this.motor === 1 ? this.single!.phase : (this.ph * 4) % 1;
+    return Math.exp(-(((1 - x) / 0.42) ** 2)) * (1 - Math.exp(-(x / 0.1)));
   }
 
   /** the engine's speed: the starter, the catch, then the game's */
   private crankshaft(dt: number) {
+    const { how } = this;
     // switched off, it shakes to a stop; switched on again, the starter turns it
-    if (this.want[SIG.engine] < 0.5) this.state = 'stopped';
-    else if (this.state === 'stopped') { this.state = 'cranking'; this.crankT = 0; this.fire = 0; }
+    if (this.want[SIG.engine] < 0.5) { if (this.state === 'cranking') this.starter.release(); this.state = 'stopped'; }
+    else if (this.state === 'stopped') this.key();
     if (this.state === 'stopped') {
       this.fire = Math.max(0, this.fire - dt / 0.3);
       this.rpm = Math.max(0, this.rpm - dt * (900 + this.rpm * 0.8));
       this.flare = 0;
       return;
     }
-    if (this.state === 'cranking' && this.motor === 1) { // (a small engine: it catches sooner, and jumps up higher)
-      this.crankT += dt;
-      this.rpm = 330 * Math.min(1, this.crankT / 0.06);
-      if (this.crankT > 0.56) { this.state = 'running'; this.flare = 1300; this.rpm1 = this.rpm; }
-      return;
-    }
     if (this.state === 'cranking') {
-      this.crankT += dt;
-      this.rpm = this.four.crank * Math.min(1, this.crankT / 0.08);
-      if (this.crankT > this.four.catch) { this.state = 'running'; this.flare = this.four.flare; this.rpm1 = this.rpm; }
+      const t = (this.crankT += dt) - 0.075, soon = this.warmed ? 0.72 : 1, first = how.first * soon, take = how.take * soon;
+      // from rest it is slow, and every squeeze holds it up; past the top it is pushed on
+      const x = this.motor === 1 ? this.single!.phase : (this.ph * 4) % 1, held = this.squeeze() - 0.45 * Math.exp(-(((x - 0.14) / 0.15) ** 2));
+      this.shove *= Math.exp(-dt / 0.3);
+      const to = t < 0 ? 0 : how.turn * (1 - 0.5 * Math.exp(-t / 0.2)) * (1.12 - how.heavy * held) + this.shove;
+      this.rpm += (to - this.rpm) * Math.min(1, dt / 0.012);
+      if (this.crankT > first + take) {
+        this.state = 'running'; this.starter.release();
+        this.flare = how.flare; this.ran = 0; this.cold = how.cold * (this.warmed ? 0.4 : 1); this.warmed = true;
+        this.fire = take > 0 ? 0.6 : 1; this.rpm1 = this.rpm;
+        if (this.motor === 1) this.single!.caught();
+      }
       return;
     }
     this.fire = Math.min(1, this.fire + dt / 0.09);
-    this.flare *= Math.exp(-dt / 0.42);
-    const want = this.s[SIG.rpm] + this.flare;
-    this.rpm1 += (want - this.rpm1) * Math.min(1, dt / (this.flare > 60 ? 0.07 : 0.018));
+    // it jumps up, comes down, dips a little under and is steady; given gas, it goes where the gas wants it
+    let jump = 0;
+    if (this.flare > 0) {
+      const k = (this.ran += dt) / how.settle;
+      jump = this.flare * Math.exp(-k) * Math.cos(1.6 * k) * clamp(1 - (this.s[SIG.rpm] - 900 - (this.motor === 1 ? 700 : 0)) / 700, 0, 1);
+      this.cold *= Math.exp(-dt / 0.9);
+      if (k > 6 && this.cold < 0.02) this.flare = this.cold = 0;
+    }
+    const want = this.s[SIG.rpm] + jump;
+    this.rpm1 += (want - this.rpm1) * Math.min(1, dt / (this.flare > 0 && this.ran < how.settle ? 0.05 + 0.14 * how.take : 0.018));
     // idling, it hunts a little
     this.rpm += (this.rpm1 * (1 + 0.012 * this.wob * clamp(1.6 - this.rpm1 / 1000, 0.15, 1)) - this.rpm) * Math.min(1, dt / 0.018);
   }
@@ -507,10 +615,10 @@ export class JeepSound {
     const load = s[SIG.load], pull = clamp(load, 0, 1.15), over = clamp(-load * 9, 0, 1) * smooth(rpm, 1100, 1900);
     const inc = rpm / 120 / sr;
     // the puff: sharper the harder it pulls
-    const a = (0.15 + 0.07 * rn) * (1 - 0.22 * pull), puff = (this.state === 'cranking' ? 0.2 : this.fire * (0.64 + 0.36 * pull)) * (1 - 0.05 * over);
+    const a = (0.15 + 0.07 * rn) * (1 - 0.22 * pull), cranked = this.state === 'cranking', puff = (cranked ? 0.64 : this.fire * (0.64 + 0.36 * pull)) * (1 - 0.05 * over);
     const hiss = 0.12 + 0.3 * pull + 0.12 * rn;
-    const bang = this.fire * (1 + 0.2 * pull) * (1 - 0.82 * over) * (1 - 0.34 * rn), bangK = Math.exp(-1 / ((0.0032 - 0.0014 * rn) * sr));
-    const rough = four.rough + 0.05 * (1 - rn), hard = 0.36 * four.knock, harder = 0.3 * four.knock;
+    const bang = this.fire * (1 + 0.2 * pull) * (1 - 0.82 * over) * (1 - 0.34 * rn) * (1 + 0.8 * this.cold), bangK = Math.exp(-1 / ((0.0032 - 0.0014 * rn) * sr));
+    const rough = four.rough + 0.05 * (1 - rn) + 0.22 * this.cold, hard = 0.36 * four.knock, harder = 0.3 * four.knock;
     const D1 = Math.round(sr * four.pipe[0]), D2 = Math.round(sr * four.pipe[1]), P = pipe.length;
     const wet = s[SIG.afloat];
     this.muff.set(lerp(four.mute[0], four.mute[1], pull * 0.7 + rn * 0.3) * (1 - 0.5 * wet), 0.62);
@@ -525,6 +633,12 @@ export class JeepSound {
         // the next cylinder fires: each has its own strength, and each bang its own luck
         cyl = c;
         amp[c] = strong[c] * (1 + rough * this.rnd());
+        // (turned over by the starter it only pants; then the first of them fire, each bang giving it a push)
+        if (cranked) {
+          const at = this.crankT / (this.warmed ? 0.72 : 1) - this.how.first, lit = at > 0 && this.r01() < 0.35 + 0.6 * (at / this.how.take);
+          amp[c] *= lit ? 1.5 : 0.36;
+          if (lit) { this.shove += 0.17 * four.idle; knock += 1.5 * strong[c]; }
+        }
         this.luck[c] = Math.max(0, late * lag[c] + 0.035 * this.r01());
         knock += bang * strong[(c + 1) & 3] * (0.78 + 0.44 * this.r01());
         this.piloted = false;
@@ -559,23 +673,11 @@ export class JeepSound {
     this.ph = ph; this.cyl = cyl; this.knock = knock; this.pipeAt = pipeAt; this.pipeLp = pipeLp; this.hdrLp = hdrLp; this.exHp = exHp; this.exHp2 = exHp2;
   }
 
-  /** what turns with the engine: valve gear, fan, turbo, gears; and the starter motor */
+  /** what turns with the engine: valve gear, fan, turbo, gears */
   private extras(n: number) {
     const { s, sr, bay, four } = this;
     const rpm = this.rpm, rn = clamp((rpm - four.idle) / (four.top - four.idle), 0, 1), pull = clamp(s[SIG.load], 0, 1.15);
-    if (this.state === 'cranking') {
-      // it labours against each compression
-      const up = Math.min(1, this.crankT / 0.03), out = clamp((four.catch + 0.04 - this.crankT) / 0.05, 0, 1), inc = rpm / 120 / sr;
-      for (let i = 0; i < n; i++) {
-        const c = 0.5 + 0.5 * Math.cos(TAU * 4 * (this.ph + i * inc));
-        const f = four.saw * (1 - 0.17 * c) * (0.55 + 0.45 * up);
-        this.ph1 += f / sr; this.ph1 -= this.ph1 | 0;
-        this.ph2 += (f * 2.94) / sr; this.ph2 -= this.ph2 | 0;
-        const saw = this.ph1 * 2 - 1;
-        bay[i] += up * out * (0.014 + 0.03 * c) * (soft(2 * saw) + 0.45 * Math.sin(TAU * this.ph2) + 3.4 * this.mech.tick(this.rnd()) + 1.6 * this.fan.tick(this.rnd()));
-      }
-      return;
-    }
+    if (this.state === 'cranking') return;
     // the turbo takes a moment to spin up, and sighs when you lift off
     const boost = clamp(pull * 1.05, 0, 1) * smooth(rpm, four.blow[0], four.blow[1]), dt = n / sr;
     if (boost < this.spool - 0.25 && this.spool > 0.45) this.sigh = Math.max(this.sigh, this.spool * 0.8);
@@ -622,7 +724,9 @@ export class JeepSound {
     // gravel and open ground: every stone is a tick, and there are more of them the faster you go
     const loose = gravel + land, sl = s[SIG.slide];
     if (loose > 0.004 && (v > 0.15 || sl > 0.3)) {
-      const go = v + sl * 1.2, rate = clamp(go * 34, 0, 620) * loose * dry, each = 0.62 * (0.45 + 0.55 * smooth(go, 0, 12)) / Math.sqrt(1 + rate / 90);
+      const go = v + sl * 1.2, rate = clamp(go * 34, 0, 620) * loose * dry, each = 0.62 * (0.45 + 0.55 * smooth(go, 0, 12)) / Math.sqrt(1 + rate / 90) * (this.phone ? 1 + 0.4 * this.wob : 1);
+      // (high, sharp stones are what a phone's speaker plays loudest: a steady hiss, hard on the ear. There the dull ones do it, in waves)
+      const [a1, a2, a3, am, high] = this.phone ? [0.36, 0.1, 0, 1.25, 700] : [1, 1, 1, 1, 1900];
       const kS = Math.exp(-1 / (0.0026 * sr)), kR = Math.exp(-1 / (0.011 * sr)), rocks = clamp(go * 5, 0, 55) * (land + 0.25 * gravel + 0.8 * s[SIG.stones]) * dry;
       const pS = rate / sr, pR = rocks / sr, pT = (clamp(v - 2.5, 0, 14) * 0.42 * loose * dry * (1 + 1.6 * s[SIG.stones])) / sr;
       const bed = loose * dry * 0.13 * smooth(go, 0.5, 20), rum = loose * 5 * smooth(v, 0.5, 15), crunch = 0.5 * gravel;
@@ -635,7 +739,7 @@ export class JeepSound {
         if (u > 0.5 && u < 0.5 + pT) {
           // one thrown up against the wheel arch or the floor
           const r = stones[(this.stoneNext = (this.stoneNext + 1) % stones.length)];
-          r.tune(620 + 1900 * this.r01() ** 1.5, 0.004 + 0.009 * this.r01(), 1);
+          r.tune(620 + high * this.r01() ** 1.5, 0.004 + 0.009 * this.r01(), 1);
           this.stoneAt[this.stoneNext] = i; this.stoneA[this.stoneNext] = (0.05 + 0.16 * this.r01() ** 2) * smooth(v, 2, 14);
         }
         this.stoneEnv *= kS; this.rockEnv *= kR;
@@ -643,8 +747,8 @@ export class JeepSound {
         const g1 = this.gr1.tick(w1 * e + w2 * bed), g2 = this.gr2.tick(w1 * e), g3 = this.gr3.tick(w2 * e);
         const r1 = this.lnd1.tick(w2 * (this.rockEnv + crunch * e) + w1 * bed), r2 = this.lnd2.tick(w1 * (this.rockEnv + crunch * e));
         this.lowN2 += (w2 - this.lowN2) * 0.012;
-        const m = 1.1 * r1 + 0.5 * r2 + rum * this.lowN2 * 0.16 + shh * this.scr.tick(w1);
-        rl[i] += 0.55 * g1 + 0.26 * g2 + 0.09 * g3 + m; rr[i] += 0.5 * g1 + 0.16 * g2 + 0.2 * g3 + m;
+        const m = am * (1.1 * r1 + 0.5 * r2) + rum * this.lowN2 * 0.16 + shh * this.scr.tick(w1);
+        rl[i] += 0.55 * a1 * g1 + 0.26 * a2 * g2 + 0.09 * a3 * g3 + m; rr[i] += 0.5 * a1 * g1 + 0.16 * a2 * g2 + 0.2 * a3 * g3 + m;
       }
     }
     for (const [j, r] of this.stones.entries()) {
@@ -848,7 +952,7 @@ export class JeepSound {
   private horn(n: number) {
     const { s, sr, bay, far } = this;
     if (s[SIG.horn] < 0.002 && this.hornA < 0.002) return;
-    this.hornA = s[SIG.horn];
+    this.hornA = s[SIG.horn] * (this.phone ? 0.55 : 1);
     if (this.motor === 1) { // (the motorcycle has one, and a small one)
       for (let i = 0; i < n; i++) {
         this.h1 += 442 / sr; this.h1 -= this.h1 | 0;
