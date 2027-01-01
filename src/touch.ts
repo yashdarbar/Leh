@@ -62,6 +62,9 @@ export interface TouchHooks {
   wait: (on: boolean) => void;
 }
 
+/** the finger stays with what it went down on. (A browser may refuse that: then it works all the same, only not when it slides off) */
+const hold = (e: HTMLElement, ev: PointerEvent) => { try { e.setPointerCapture(ev.pointerId); } catch { /* (as said) */ } };
+
 export class Touch {
   /** the wheel: 1 all the way to the left, -1 to the right */
   steer = 0;
@@ -148,7 +151,7 @@ export class Touch {
 
   /** a finger goes down on it, moves (also off it) and goes away, or the phone takes it away */
   private follow(e: HTMLElement, down: (e: PointerEvent) => void, move: (e: PointerEvent) => void, up: (e: PointerEvent) => void) {
-    e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); e.setPointerCapture(ev.pointerId); down(ev); });
+    e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); hold(e, ev); down(ev); });
     e.addEventListener('pointermove', move);
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) e.addEventListener(n, up);
     e.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -278,7 +281,7 @@ export class Taps {
       const b = this.all.find((q) => q.face === e.target);
       if (!b || this.by !== null || !box.classList.contains('on')) return;
       e.preventDefault();
-      box.setPointerCapture(e.pointerId);
+      hold(box, e);
       this.by = e.pointerId;
       this.held = { ...b };
       b.face.classList.add('on');

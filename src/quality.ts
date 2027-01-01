@@ -39,14 +39,26 @@ export function finerPictures(by: number) {
   THREE.ShaderChunk.dithering_pars_fragment = `#undef texture2D\n#define texture2D(s, uv) texture(s, uv, ${by.toFixed(2)})\n${THREE.ShaderChunk.dithering_pars_fragment}`;
 }
 
+/** Waits until the graphics card has done all it was given. Only for measuring: it costs the time it takes. */
+export function settle(r: THREE.WebGLRenderer) {
+  const gl = r.getContext() as WebGL2RenderingContext;
+  r.setRenderTarget(null);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, _px);
+}
+const _px = new Uint8Array(4);
+
 /**
  * Sets how much of the screen's size the scene is drawn at (upscale.ts brings it up to the full size), to hold the
  * frame rate.
  *
  * Pictures reach the screen on its ticks, 60 a second: a frame that isn't ready for one waits for the next, so the
- * choices are 60 a second, 30, 20, and unsteady mixtures of them. A machine that can keep to 60 is held there (or not
- * far under: the picture is what this game is for). One that can't is held to a steady 30, with as much detail as
- * leaves nearly every frame ready in time; drawing smaller than that would gain nothing but a restless picture.
+ * choices are 60 a second, 30, and unsteady mixtures of them, which are what the eye takes for lagging. A machine that can
+ * keep to 60 is held there. One that can't gets a steady 30: a picture on every second tick and never in between
+ * (`due`), with as much detail as leaves it ready in time.
+ *
+ * Which of the two it is, and how large the scene can be, is measured behind the loading screen (`measure`): a few pictures
+ * small, a few large. So the start screen and the first swing of the camera already run as well as they ever will, and the
+ * sampling afterwards only follows what changes: another place, a warm phone, a busy computer.
  *
  * A phone's screen has two or three dots to each of the page's, all of them too small to miss but not too small to
  * see when they are not there. So its finished picture is made twice as fine as the page (ratio), out of scenes that
@@ -72,13 +84,34 @@ export class DynamicResolution {
   private most = 2;
   private coarse = 0;
   private slow = 0;
+  /** the last picture, to ask the card whether it is done with it: when the next one is begun (`behind`: how many weren't), and at 30
+   *  also on the tick in between (`early`: how many were, of those `asked` about) */
+  private gl: WebGL2RenderingContext | null = null;
+  private fence: WebGLSync | null = null;
+  private behind = 0;
+  private early = 0;
+  private asked = 0;
+  private between = false;
+  /** and how long the game's own work took for them, all together (ms) */
+  private own = 0;
+  private begun = 0;
+  /** at 30 with room to spare, for so many looks in a row: then 60 is worth a try; and for how much longer it isn't (s) */
+  private ease = 0;
+  private noSixty = 0;
+  private sulk = 30;
+  /** never more than sixty: on a phone, and on a fast screen whose every tick is too much for this machine */
+  private sixtyAtMost: boolean;
+
+  /** what `measure` found, for the box of ?speed=1 */
+  found = '';
 
   constructor(private tier: Tier, private phone = PHONE) {
-    [this.low, this.high] = phone ? [0.6, 1.5] : tier === 'low' ? [0.6, 0.85] : [0.6, 1];
+    [this.low, this.high] = phone ? [0.6, 1.8] : tier === 'low' ? [0.6, 1] : [0.6, 1];
     this.step = phone ? 0.1 : 0.05;
     // (a small screen starts finer than a tablet's, for the same work)
     this.size = phone ? Math.round(Math.min(0.9, Math.max(0.7, Math.sqrt(3.2e5 / (innerWidth * innerHeight)))) * 10) / 10 : tier === 'low' ? 0.7 : 1;
     this.steady = tier === 'low';
+    this.sixtyAtMost = phone;
   }
 
   /** the canvas's dots to one of the page's */
@@ -91,38 +124,133 @@ export class DynamicResolution {
   /** how large the scene is drawn, as a part of the canvas's size */
   get scale() { return this.phone ? Math.min(1, this.size / this.ratio) : this.size; }
 
+  /** pictures a second it is going for */
+  get goal() { return this.steady ? 30 : 60; }
+
+  /**
+   * How fast is this machine? `time`: draws a few pictures at a size and says how long one took (ms). A part of that is the same for
+   * any size (a), the rest goes with the number of dots (b).
+   */
+  async measure(time: (size: number) => Promise<number>) {
+    // (the two added up, its own work and the card's, which at best go on side by side; and a little is kept back: a phone gets
+    // slower as it gets warm, and the browser has to lay the page over the picture)
+    const SIXTY = this.phone ? 12.5 : 13.5, THIRTY = this.phone ? 25 : 27;
+    const s0 = this.low, s1 = Math.min(this.high, this.low * 1.6);
+    // (large, small and both again: a card that was idle is slow at first, and would make the one that comes first look bad)
+    let t0 = Infinity, t1 = Infinity;
+    for (let k = 0; k < 2; k++) {
+      t1 = Math.min(t1, await time(s1));
+      if (t1 > 250) { t0 = t1 * 0.7; break; } // (far too slow at any size: no need to make anybody wait for the rest)
+      t0 = Math.min(t0, await time(s0));
+      if (t0 > 60) break; // (clear enough)
+    }
+    // (at the very least a third of it goes with the number of dots: less than that was chance)
+    const dots = s1 * s1 - s0 * s0, b = Math.max((t1 - t0) / dots, (0.33 * t1) / (s1 * s1)), a = Math.max(0, t1 - b * s1 * s1);
+    const fits = (ms: number) => Math.sqrt(Math.max(0, ms - a) / b), least = this.phone ? 0.7 : this.low;
+    // (a good card that seems too slow for sixty is more likely busy with something else just now: `sixty` finds out)
+    this.steady = this.tier === 'low' && fits(SIXTY) < least;
+    // (and it starts no lower than this)
+    const want = Math.max(fits(this.steady ? THIRTY : SIXTY), this.tier === 'high' ? 0.8 : 0);
+    if (this.phone && want < this.low) this.most = want < this.low * 0.75 ? 1 : 1.5;
+    this.coarse = this.most < 2 ? 90 : 0;
+    this.size = Math.round(Math.max(this.low, Math.min(this.high, want)) * 20) / 20;
+    this.cool = 1.5;
+    this.found = `${a.toFixed(1)} + ${b.toFixed(1)} ms`;
+  }
+
+  /** Is a picture due on this tick? since: how long ago the last one was begun (ms) */
+  due(since: number) {
+    // (a phone's screen may tick 120 times a second. Sixty are enough: twice as many would only heat it, and then it slows down)
+    const now = since >= (this.steady ? 28 : this.sixtyAtMost ? 10 : 0);
+    if (this.fence && (now || (since > 12 && !this.between))) {
+      const done = this.gl!.getSyncParameter(this.fence, this.gl!.SYNC_STATUS) === this.gl!.SIGNALED;
+      if (now) { if (!done) this.behind++; this.drop(); } else { this.between = true; this.asked++; if (done) this.early++; }
+    }
+    if (now) this.begun = performance.now();
+    return now;
+  }
+  /** a picture was given to the card */
+  drawn(r: THREE.WebGLRenderer) {
+    this.own += performance.now() - this.begun;
+    this.drop();
+    this.gl = r.getContext() as WebGL2RenderingContext;
+    this.fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  }
+  private drop() { if (this.fence) this.gl!.deleteSync(this.fence); this.fence = null; this.between = false; }
+
   /** returns the size to draw at */
   sample(dt: number) {
     this.cool -= dt;
     this.coarse -= dt;
+    this.noSixty -= dt;
     if ((this.badFor -= dt) < 0) this.bad = 9;
-    if (this.cool > 0) { this.acc = this.frames = 0; return this.scale; }
+    if (this.cool > 0) { this.clear(); return this.scale; }
     this.acc += dt;
     this.frames++;
-    if (this.acc < 1.5) return this.scale;
-    const ms = (this.acc / this.frames) * 1000, step = this.step;
-    this.acc = this.frames = 0;
-    // (a 60 Hz screen never shows a frame quicker than 16.7 ms, so there is no asking for less)
-    if (ms < 20.5) this.steady = false;
-    if (ms > (this.steady ? 34.5 : 25.5)) {
-      // (nothing left to make smaller, and still slow twice running: a coarser canvas, for a minute and a half at least)
-      if (!this.phone || !this.steady || this.size > this.low || ms < 37) this.slow = 0;
-      else if (++this.slow >= 2 && this.most > 1) { this.most -= 0.5; this.coarse = 90; this.slow = 0; this.cool = 0.7; }
-      this.bad = this.size; this.badFor = 20;
-      // as small as it goes and still nowhere near 60: then 30, properly
-      if (!this.steady && this.size <= this.low) { this.steady = true; this.bad = 9; }
-      this.set(this.size - (ms > (this.steady ? 39 : 32) ? 2 * step : step));
-      this.wait = 0;
-    } else if (ms < (this.steady ? 32.4 : 20.5)) {
-      this.slow = 0;
-      // (a few quiet seconds first)
-      if (++this.wait >= 2) {
-        if (this.phone && this.most < 2 && this.coarse < 0 && this.size >= 0.9) { this.most += 0.5; this.cool = 0.7; this.wait = 0; }
-        else if (this.size + step < this.bad - 0.001) { this.set(this.size + step); this.wait = 0; }
-      }
-    } else this.wait = this.slow = 0;
+    if (this.acc < 1) return this.scale;
+    // (Pictures come late. The card was still at the last one when the next was begun, and not because that took the processor all the
+    // time there is? Then it is the card. If not, smaller ones would come just as late, only blurred)
+    const ms = (this.acc / this.frames) * 1000, room = this.asked > 8 ? this.early / this.asked : 0, card = this.behind > this.frames * 0.25 && this.own < this.frames * (this.steady ? 27 : 14.5);
+    this.clear();
+    if (this.steady) this.thirty(ms, room, card); else this.sixty(ms, card);
     return this.scale;
   }
+  private clear() { this.acc = this.frames = this.behind = this.early = this.asked = this.own = 0; }
+
+  /** card: it is the graphics card that is late */
+  private sixty(ms: number, card: boolean) {
+    const { step } = this;
+    // (a screen with 120 ticks a second, and now one of them is missed and now not: that stumbles more than an even sixty)
+    if (!this.sixtyAtMost && ms > 9.2 && ms < 15.5) { this.sixtyAtMost = true; this.cool = 0.5; return; }
+    // (a 60 Hz screen never shows a frame quicker than 16.7 ms: more than that is a frame missed now and then)
+    if (ms > 18.6) {
+      this.wait = 0;
+      // as small as it goes and still missing many, or not for the card's sake: then 30, properly. (A good computer that is busy for a
+      // moment isn't given up so soon)
+      if (!card || this.size <= this.low + 0.001) { if (ms > (this.tier === 'high' ? 24 : 21)) { if (++this.slow >= (this.tier === 'high' ? 4 : 2)) this.hold30(card); } else this.slow = 0; return; }
+      this.fail(ms > 22 ? 3 * step : step);
+    } else if (ms < 17.4) {
+      this.slow = 0;
+      // (a few quiet seconds first)
+      if (++this.wait >= 4 && this.size + step < this.bad - 0.001) { this.set(this.size + step); this.wait = 0; }
+    } else this.wait = 0;
+  }
+
+  /** room: for how many of the pictures the card was done by the tick in between */
+  private thirty(ms: number, room: number, card: boolean) {
+    const { step } = this;
+    if (ms > 35.5) {
+      this.wait = this.ease = 0;
+      if (!card) return;
+      // (nothing left to make smaller, and still slow twice running: a coarser canvas, for a minute and a half at least)
+      if (this.size > this.low + 0.001) this.fail(ms > 42 ? 3 * step : step);
+      else if (this.phone && ++this.slow >= 2 && this.most > 1) { this.most -= 0.5; this.coarse = 90; this.slow = 0; this.cool = 0.7; }
+      return;
+    }
+    this.slow = 0;
+    if (room < 0.9) { this.wait = this.ease = 0; return; }
+    // done in half the time, at a size worth looking at: then sixty it is. (A phone that idled while it was measured looks slower
+    // than it is)
+    if (this.noSixty < 0 && this.most === 2 && this.size >= (this.phone ? 0.7 : this.low)) {
+      if (++this.ease >= 2) { this.steady = false; this.ease = this.wait = 0; this.bad = 9; this.drop(); this.cool = 0.7; }
+      return;
+    }
+    if (++this.wait < 2) return;
+    this.wait = 0;
+    if (this.phone && this.most < 2 && this.coarse < 0 && this.size >= 0.9) { this.most += 0.5; this.cool = 0.7; }
+    else if (this.size + step < this.bad - 0.001) this.set(this.size + step);
+  }
+
+  /** sixty is too much: twice the time for each, so it can be finer again. (And each time that happens it waits longer to try) */
+  private hold30(card: boolean) {
+    this.steady = true;
+    this.slow = this.wait = this.ease = 0;
+    this.bad = 9;
+    this.noSixty = this.sulk = Math.min(600, this.sulk * 2);
+    if (card) this.set(this.low * 1.25);
+    this.cool = 0.7;
+  }
+  private fail(by: number) { this.bad = this.size; this.badFor = 45; this.set(this.size - by); }
 
   private set(s: number) {
     s = Math.round(Math.max(this.low, Math.min(this.high, s)) * 100) / 100;

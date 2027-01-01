@@ -37,7 +37,7 @@ The world is the same as before: every shape, placed thing, texture and collider
 - `index.html`: on a phone the page is only a frame round the game (the same page with `?in=1`). While the phone is upright the frame lies on its side.
 - `vite.config.ts`, `src/bake.ts`, `src/landfile.ts`: the build works out the land and writes `assets/land-….bin`. `npm run dev` has no such file and works it out as before, so **try the loading with the built game**.
 - `src/breath.ts`: long work is a generator with `yield` in it, run by `gently(...)`, which stops every 20 ms. Calling such a function without `gently`, `atOnce` or `yield*` does nothing, and TypeScript does not say so.
-- `src/rehearse.ts`: the first picture is made ready and drawn in parts behind the loading screen. `Ahead` builds the other shaders later. The lake has no mirror until it is done; a jump to the lake does the rest while the screen is dark.
+- `src/rehearse.ts`: the first picture is made ready and drawn in parts behind the loading screen. `Ahead` then gets all the other shaders ready, still behind it (since step 58 in `IMPROVEMENTS.md`; before, that went on during the game and made it stumble).
 - `src/lost.ts`: when the phone takes the graphics card away, the page says so and begins again. If that happens twice in two minutes it stops and shows a button.
 
 ## Notes

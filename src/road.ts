@@ -10,12 +10,13 @@ import { tarPicture, gritPicture, TAR_M, GRIT_M } from './tar';
 import { uPass, uPass2, uPassTime, PASS_GLSL, DRIFT_GLSL, uStall, STALL_GLSL } from './passair';
 import { uGust } from './wind';
 import { TRAIL_GLSL, TRAIL_LOOK, TRAIL_EDGE, type TrailGround } from './trail';
+import type { Lighter } from './lighter';
 
 export const ROAD_LIFT = 0.04;
 /** a bridge: how far its deck reaches either side of the road's middle, and how far below it you have to be to be under it (m) */
 export const DECK = ROAD_HALF + 1.4, BENEATH = 1.5;
 
-export function* buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean) {
+export function* buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, lighter: Lighter) {
   const group = new THREE.Group();
   const attrs = (g: THREE.BufferGeometry, list: [string, number[], number][]) => { for (const [k, v, size] of list) g.setAttribute(k, new THREE.Float32BufferAttribute(v, size)); return g; };
   /** where the metres painted along a road begin: on the main line at Leh, on a branch where it leaves (roads.ts) */
@@ -96,11 +97,12 @@ export function* buildRoad(L: Layout, T: Terrain, colliders: Colliders, stops: V
     for (let r = r0; r < r1; r++) if (!L.roads.bridged(R.s[r]) && !L.roads.bridged(R.s[r + 1])) idx.push(...strip(r, r + 1, V, ks));
     return idx;
   };
-  /** the triangles between row r0 and r1, for these strips across a row of w points (but none that lie well `under` another road) */
-  const strip = (r0: number, r1: number, w: number, ks: number[], under?: ArrayLike<number>) => {
+  /** the triangles between row r0 and r1, for these strips across a row of w points (but none that lie well `under` another road);
+   *  every: only each so many-th row, for a road far off */
+  const strip = (r0: number, r1: number, w: number, ks: number[], under?: ArrayLike<number>, every = 1) => {
     const idx: number[] = [];
-    for (let r = r0; r < r1; r++) for (const k of ks) {
-      const a = r * w + k, b = a + w;
+    for (let r = r0; r < r1; r += every) for (const k of ks) {
+      const a = r * w + k, b = Math.min(r1, r + every) * w + k;
       if (!under || [a, a + 1, b, b + 1].some((q) => under[q * 2 + 1] > ROAD_HALF - 0.8)) idx.push(a, a + 1, b, b, a + 1, b + 1);
     }
     return idx;
@@ -161,23 +163,30 @@ if (wetK + gloss > 0.01) {
       const box = new THREE.Box3();
       for (let r = r0; r <= r1; r++) box.expandByPoint(new THREE.Vector3(R.x[r], R.y[r], R.z[r]));
       box.expandByScalar(8);
-      const piece = (from: THREE.BufferGeometry, idx: number[], mat: THREE.Material, order: number) => {
-        const g = new THREE.BufferGeometry();
-        for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
-        g.setIndex(idx);
-        g.boundingBox = box;
-        g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-        const m = new THREE.Mesh(g, mat);
+      // (from some way off without the rows between the road's own, and from a long way with every third of those: how far that is off
+      // the curve, lighter.ts)
+      const piece = (from: THREE.BufferGeometry, rows: (every: number) => number[], mat: THREE.Material, order: number) => {
+        const levels = [0, 0.04, 0.3].map((grain, k) => {
+          const g = new THREE.BufferGeometry();
+          for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+          g.setIndex(rows(k));
+          g.boundingBox = box;
+          g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+          return { grain, geo: g };
+        });
+        const m = new THREE.Mesh(levels[0].geo, mat);
         m.renderOrder = order;
         m.receiveShadow = true;
         m.matrixAutoUpdate = false;
         group.add(m);
+        lighter.put(m, levels);
       };
+      const TAR = [1, FINE, FINE * 3], LAND = [1, 1, 3];
       // (the first and last few metres are worn away all across, unless another road goes on from there)
       const a0 = n ? r0 : Math.max(r0, TIP), a1 = L.roads.goesOn(R.length) ? r1 : Math.min(r1, rows - 1 - TIP);
-      piece(geo, strip(a0 * FINE, a1 * FINE, W, [1, 2], under), middle, 0);
-      piece(sGeo, (L.roads.on(R.s[r0])?.span ? banks(R, r0, r1, [0, 1, 3, 4]) : strip(r0, r1, V, [0, 1, 3, 4])).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
-      piece(geo, strip(r0 * FINE, r1 * FINE, W, [0, 3], under).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1 - n * 0.01); // (after everything solid, before the skid marks)
+      piece(geo, (k) => strip(a0 * FINE, a1 * FINE, W, [1, 2], under, TAR[k]), middle, 0);
+      piece(sGeo, (k) => (L.roads.on(R.s[r0])?.span ? banks(R, r0, r1, [0, 1, 3, 4]) : strip(r0, r1, V, [0, 1, 3, 4], undefined, LAND[k])).concat(strip(r0, a0, V, [2]), strip(a1, r1, V, [2])), T.material, 4); // (just before the ground around it)
+      piece(geo, (k) => strip(r0 * FINE, r1 * FINE, W, [0, 3], under, TAR[k]).concat(strip(r0 * FINE, a0 * FINE, W, [1, 2]), strip(a1 * FINE, r1 * FINE, W, [1, 2])), rim, -1 - n * 0.01); // (after everything solid, before the skid marks)
     }
   }
 
@@ -236,35 +245,38 @@ if (wetK + gloss > 0.01) {
       }
     }
   }
-  if (blocks.length) {
-    const im = new THREE.InstancedMesh(blockGeo, new THREE.MeshLambertMaterial(), blocks.length);
-    blocks.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, blockCol[i]); });
-    im.castShadow = !low;
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    group.add(im);
-  }
-  if (walls.length) {
-    const im = new THREE.InstancedMesh(wallGeo, dryStone(), walls.length);
-    walls.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, wallCol[i]); });
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    group.add(im);
-  }
+  /** many of one thing along all the roads: a mesh for each stretch of them, so that those out of view aren't drawn */
+  const strew = (geo: THREE.BufferGeometry, mat: THREE.Material, at: THREE.Matrix4[], cols: THREE.Color[] | null, casts: boolean, takes: boolean, far: { grain: number; geo: THREE.BufferGeometry }[] = []) => {
+    const STRETCH = 260, by = new Map<string, number[]>();
+    at.forEach((m, i) => { const key = `${Math.floor(m.elements[12] / STRETCH)}:${Math.floor(m.elements[14] / STRETCH)}`, l = by.get(key); if (l) l.push(i); else by.set(key, [i]); });
+    for (const some of by.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, some.length);
+      some.forEach((i, k) => { im.setMatrixAt(k, at[i]); if (cols) im.setColorAt(k, cols[i]); });
+      im.castShadow = casts;
+      im.receiveShadow = takes;
+      im.computeBoundingSphere();
+      im.computeBoundingBox();
+      group.add(im);
+      if (far.length) lighter.put(im, [{ grain: 0, geo }, ...far]);
+    }
+  };
+  if (blocks.length) strew(blockGeo, new THREE.MeshLambertMaterial(), blocks, blockCol, !low, true);
+  if (walls.length) strew(wallGeo, dryStone(), walls, wallCol, false, true);
   if (poles.length) {
     // black and yellow bands painted through vertex colours
-    const pc = new Float32Array(poleGeo.attributes.position.count * 3);
-    for (let i = 0; i < poleGeo.attributes.position.count; i++) {
-      const y = poleGeo.attributes.position.getY(i);
-      const band = Math.floor((y + 1.1) / 0.36) % 2 === 0 ? black : yellow;
-      const cc = y > 0.95 ? white : band;
-      pc.set([cc.r, cc.g, cc.b], i * 3);
-    }
-    poleGeo.setAttribute('color', new THREE.BufferAttribute(pc, 3));
-    const im = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), poles.length);
-    poles.forEach((m, i) => im.setMatrixAt(i, m));
-    im.computeBoundingSphere();
-    group.add(im);
+    const paint = (g: THREE.BufferGeometry) => {
+      const at = g.attributes.position, pc = new Float32Array(at.count * 3);
+      for (let i = 0; i < at.count; i++) {
+        const y = at.getY(i), band = Math.floor((y + 1.1) / 0.36) % 2 === 0 ? black : yellow, cc = y > 0.95 ? white : band;
+        pc.set([cc.r, cc.g, cc.b], i * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(pc, 3));
+      return g;
+    };
+    paint(poleGeo);
+    // (from afar three sides will do, and nobody can count the bands' steps)
+    const far = [{ grain: 0.03, geo: paint(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 3, 12, true)) }, { grain: 0.18, geo: paint(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 3, 3, true)) }];
+    strew(poleGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), poles, null, false, false, far);
   }
 
   return { group, grit: tGrit.value, kmAt: (s: number) => toRealKm(s) };

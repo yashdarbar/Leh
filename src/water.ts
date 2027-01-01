@@ -409,21 +409,35 @@ export function waterMaterial(look: Look, defines: Record<string, number>, textu
   return mat;
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
 /** What the lake mirrors: the scene drawn from a camera stood upside down under the water, at a fraction of the
- *  screen's size, only while the lake is near (water-world's mirror; the clip plane keeps the bed out of it). */
+ *  screen's size, only while the lake is near (water-world's mirror).
+ *
+ *  The lake's bed has to stay out of it. The camera's near side is laid along the water for that (Lengyel's way, as in
+ *  three's own Reflector): what lies below is cut off before it is drawn. (A clipping plane does the same, but every
+ *  material then needs a second shader just for the mirror: a hundred of them, one stutter each.) */
 class Mirror {
   readonly rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   readonly cam = new THREE.PerspectiveCamera();
   readonly mat = new THREE.Matrix4();
-  readonly planes: THREE.Plane[];
+  private plane = new THREE.Plane();
+  private cut = new THREE.Vector4(); private q = new THREE.Vector4();
   private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Vector3();
   private rot = new THREE.Matrix4();
   private bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   private size = new THREE.Vector2();
   private keep = new THREE.Color();
 
-  constructor(private level: number, private scale: number) {
-    this.planes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -(level - 0.05))];
+  constructor(private level: number, private scale: number) {}
+
+  /** the near side of its view along the water's face */
+  private trim() {
+    const { cam, cut, q } = this, e = cam.projectionMatrix.elements, { normal: n, constant } = this.plane.set(UP, 0.05 - this.level).applyMatrix4(cam.matrixWorldInverse);
+    cut.set(n.x, n.y, n.z, constant);
+    q.set((Math.sign(n.x) + e[8]) / e[0], (Math.sign(n.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    cut.multiplyScalar(2 / cut.dot(q));
+    e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]) {
@@ -439,6 +453,7 @@ class Mirror {
     cam.fov = camera.fov; cam.aspect = camera.aspect; cam.near = camera.near; cam.far = camera.far;
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     this.mat.copy(this.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    this.trim();
 
     const vis = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;
@@ -448,12 +463,10 @@ class Mirror {
     const bg = scene.background;
     scene.background = null; // alpha 0 where there is no land: the water fills in its own clean sky there
     renderer.setClearColor(0x000000, 0);
-    renderer.clippingPlanes = this.planes;
     renderer.setRenderTarget(this.rt);
     renderer.clear();
     renderer.render(scene, cam);
     scene.background = bg;
-    renderer.clippingPlanes = [];
     renderer.shadowMap.autoUpdate = sm;
     renderer.setRenderTarget(prev);
     renderer.setClearColor(this.keep, prevA);
@@ -600,13 +613,14 @@ export function* buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer
       lake.uniforms.uTime.value = river.uniforms.uTime.value = t;
       if (near) waves.update(t);
     },
-    /** where the mirror's picture is cut off (rehearse.ts) */
-    planes: mirror.planes,
+    /** what the mirror's picture is drawn into (rehearse.ts) */
+    mirrored: mirror.rt,
     /** draw what the lake mirrors (call before the frame is drawn); k: how much of the mirror to use (0 off) */
     mirror(scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[], k: number) {
       lake.uniforms.uMirror.value = k;
       if (k <= 0) return;
-      if ((low && frame % 2 === 0) || !lakeSeen.visible) return;
+      // (with the eye in the water there is nothing to mirror)
+      if ((low && frame % 2 === 0) || !lakeSeen.visible || camera.position.y < L.lakeLevel + 0.02) return;
       pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(pv);
       if (!frustum.intersectsSphere(sphere.copy(lakeMesh.geometry.boundingSphere!))) return;

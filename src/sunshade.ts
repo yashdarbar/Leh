@@ -61,7 +61,7 @@ export class SunShade {
   private sun = new THREE.Vector3().copy(LIGHT_DIR);
   private done = 0;
   private blending = 0;
-  private mBlend: THREE.ShaderMaterial;
+  readonly mBlend: THREE.ShaderMaterial;
 
   constructor(private renderer: THREE.WebGLRenderer, T: Terrain, farTex: THREE.Texture) {
     const F = T.far;

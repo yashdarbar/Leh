@@ -8,6 +8,7 @@ import { breath, gently, shown } from './breath';
 import { Ahead, rehearse } from './rehearse';
 import { mind, stuck } from './lost';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
+import { Lighter } from './lighter';
 import { buildWater, addRipple, leaveTo } from './water';
 import { FordWater } from './fordwater';
 import { sideways } from './sideways';
@@ -27,7 +28,7 @@ import { Display } from './display';
 import { Hud } from './hud';
 import { KeyList } from './keylist';
 import { makeNearest } from './polyline';
-import { byTouch, detectTier, DynamicResolution, finerPictures, PHONE, worded } from './quality';
+import { byTouch, detectTier, DynamicResolution, finerPictures, PHONE, settle, worded } from './quality';
 import { SpeedNote } from './speednote';
 import { Touch, outer } from './touch';
 import { TouchMenu } from './touchmenu';
@@ -138,7 +139,9 @@ async function init() {
   await loading.say('Laying the road and the water…', 0.43);
   const colliders = new Colliders();
   const stops = new Viewpoints(L); // (the lay-bys' places are kept free from the start)
-  const road = await gently(buildRoad(L, T, colliders, stops, low));
+  /** what stands far off, with fewer triangles (lighter.ts) */
+  const lighter = new Lighter();
+  const road = await gently(buildRoad(L, T, colliders, stops, low, lighter));
   scene.add(road.group);
   const water = await gently(buildWater(L, T, renderer, low));
   scene.add(water.group);
@@ -338,6 +341,7 @@ async function init() {
   /** what these keys do has to wait until the tent is packed, or the wheel is on */
   const STILL = new Set(['KeyR', 'KeyC', 'KeyN', 'KeyT']);
   const sound = new Sound();
+  sound.prepare();
   /** what stands in a field higher than your eyes when you sit in it */
   const crop = (x: number, z: number) => T.inField(x, z) && ![CUT, EARTH].includes(T.plotAt(x, z).kind);
   /** on foot (walker.ts): X gets you out and back in, C sits you down */
@@ -541,10 +545,14 @@ async function init() {
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); display.release(); },
   });
+  /** what the lake doesn't mirror: the grass and the dust aren't worth drawing twice */
+  const plain: THREE.Object3D[] = [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group];
+  /** the pictures that the scene is drawn into */
+  const pictures = [{ to: post.target, not: [] }, { to: water.mirrored, not: [...plain, water.group] }];
   /** the shaders of another one, before it is shown */
   const dress = (ride: Ride) => {
     ride.setEnv(envs[env]);
-    const own = new Ahead(renderer, scene, camera, post.target);
+    const own = new Ahead(renderer, scene, camera, pictures);
     own.add(ride.group); own.add(ride.shade);
     return own.all();
   };
@@ -564,8 +572,6 @@ async function init() {
     chase.cut();
     post.upscale.cut();
     if (started) hud.message(`Now the ${jeep.kind.word}`); else title.paint(jeep.setPaint(jeep.paintIndex));
-    for (const o of [jeep.group, jeep.shade]) ahead.add(o, water.planes, true);
-    if (post.zone > 0) ahead.rest();
     redraw = 12;
   };
   /** the places and viewpoints you came to without driving: they don't count for the logbook until you have been away from them */
@@ -632,10 +638,10 @@ async function init() {
   // what never moves needn't be asked where it is every frame
   for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group, halls.group]) { await breath(); g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
+  for (const g of [props.group, stops.group, halls.group]) lighter.thin(g);
+
   /** the shaders nothing has needed yet (rehearse.ts) */
-  const ahead = new Ahead(renderer, scene, camera, post.target);
-  /** what the lake doesn't mirror: the grass and the dust aren't worth drawing twice */
-  const plain: THREE.Object3D[] = [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group];
+  const ahead = new Ahead(renderer, scene, camera, pictures);
   await gently(T.first(jeep.pos));
 
   // --- start screen --------------------------------------------------------------
@@ -661,7 +667,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  const handles = { ahead, get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  const handles = { ahead, lighter, get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -831,7 +837,7 @@ async function init() {
       }
     } else if (flat.on) flat.see(camera);
     else {
-      title.look(chase, jeep, t);
+      title.look(chase, jeep, t, ready && !measuring);
       chase.update(dt, jeep, groundAt, landAt, roadAhead(), viewHere());
       // (the first time you have stood still for a moment on the way: that you can get out)
       if (jeep.speed > 5) rolled = true;
@@ -877,6 +883,8 @@ async function init() {
 
   /** the first picture can be drawn: until then it is only worked out, all but the drawing */
   let ready = false;
+  /** how fast this machine is, is being found out */
+  let measuring = false;
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
     jeep.seenFrom(camera.position);
@@ -887,9 +895,11 @@ async function init() {
     driftClouds(t, weather);
     blow(t, weather.wind);
     uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();
-    T.detail(camera.position);
+    const high = renderer.domElement.height;
+    T.detail(camera.position, high);
+    lighter.update(camera, high);
     hidden.update(camera.position);
-    if (ready) T.fill(camera, jump.dark ? 60 : started ? 2 : 8); // (on the start screen there is time for more, and while the screen is dark)
+    if (ready && !measuring && T.fill(camera, jump.dark ? 60 : started || PHONE ? 2 : 4)) lighter.make(jump.dark ? 30 : 1.5); // (on the start screen there is time for more, and while the screen is dark)
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
     camp.fire.sees(camera, post.height);
@@ -898,16 +908,14 @@ async function init() {
     stops.update(camera.position);
 
     // resize (which clears the canvas) before drawing, never after, or the change shows as a blank frame
-    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : jump.dark ? dynres.scale : dynres.sample(real);
+    post.scale = photo.on ? photo.scale(PHONE ? 0.6 : low ? 0.85 : 1) : jump.dark || measuring ? dynres.scale : dynres.sample(real);
     if (!photo.on && renderer.getPixelRatio() !== dynres.ratio) renderer.setPixelRatio(dynres.ratio);
     post.fit();
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
     sky.zone.value = zone;
-    // (what comes later, one shader now and then; each picture, once the lake is near; and all of them while the screen is dark)
-    if (ready && ahead.left) { if (jump.dark) ahead.rest(); else if (zone > 0 || frameNo % (started ? 30 : 6) === 0) ahead.step(); }
     // the lake's mirror, while it's near
-    water.mirror(scene, camera, [...plain], ready && !ahead.left ? THREE.MathUtils.smoothstep(zone, 0.0, 0.2) : 0);
+    water.mirror(scene, camera, [...plain], ready ? THREE.MathUtils.smoothstep(zone, 0.0, 0.2) : 0);
     halls.see(camera, t, post.height);
     post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
     const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);
@@ -927,10 +935,25 @@ async function init() {
   await gently(T.seen(camera));
   await rehearse(renderer, scene, camera, post.target, post.passes);
   ahead.pass(post.air.mat);
+  ahead.pass(shade.mBlend);
   for (const o of scene.children) ahead.add(o);
-  for (const o of scene.children) if (![...plain, water.group, halls.group, flat.work].includes(o)) ahead.add(o, water.planes);
-  if (post.zone > 0) await ahead.all();
+  await ahead.all();
   ready = true;
+  // How large can the scene be here, and how many pictures a second? (One straight after the other, and the quickest counts: a card
+  // that was idle takes a moment to get up to speed, and much is made for the first picture of a size)
+  measuring = true;
+  await dynres.measure(async (size) => {
+    dynres.size = size;
+    await shown();
+    let best = Infinity;
+    // (the third only if they don't take too long)
+    for (let k = 0, since = performance.now(); k < 2 || (k < 12 && performance.now() - since < (k < 3 ? 260 : 130)); k++) { const from = performance.now(); frame(1 / 60, 1 / 60); settle(renderer); if (k) best = Math.min(best, performance.now() - from); }
+    return best;
+  });
+  // (and once at the size it is going to be, for which the card needs new pictures to draw into)
+  frame(1 / 60, 1 / 60);
+  settle(renderer);
+  measuring = false;
   loading.done();
   making = false;
   (window as unknown as { __game: unknown }).__game = handles;
@@ -939,12 +962,12 @@ async function init() {
   let was = 0, pace = 1 / 60;
   const speed = SpeedNote.asked ? new SpeedNote(renderer, post, dynres, tier, sound) : null;
   renderer.setAnimationLoop((now: number) => {
-    // (a phone's screen may tick 120 times a second. Sixty are enough: twice as many would only heat it, and then it slows down)
-    if (PHONE && now - was < 10) return;
+    if (!dynres.due(now - was)) return;
     const dt = Math.min(0.1, Math.max(0.001, (now - was) / 1000));
     was = now;
     pace += (dt - pace) * (dt > 0.08 ? 1 : 0.2);
     frame(pace, dt);
+    dynres.drawn(renderer);
     speed?.tick(now, dt);
   });
 }

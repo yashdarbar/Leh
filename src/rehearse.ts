@@ -5,21 +5,23 @@ import { breath, shown } from './breath';
 // The graphics card has to be given every shader, every picture and every shape before it can draw with it, and a browser
 // that has to do all of that for one picture stands still meanwhile: for seconds, on a phone. So it gets them a few at a
 // time, and is left alone after each few:
-//   rehearse   what is in the first picture, while the loading screen is still up
-//   Ahead      the shaders of what comes later on the way, and of what the lake mirrors: one now and then
+//   rehearse   what is in the first picture
+//   Ahead      the shaders of what comes later on the way
+// Both while the loading screen is still up. Having a shader made isn't enough: the card's driver finishes it only when
+// something is first drawn with it, and the picture waits for that (a fifth of a second, on a first visit). So each is drawn
+// with once, into a single pixel.
 
 type Thing = THREE.Object3D & { material: THREE.Material | THREE.Material[]; isInstancedMesh?: boolean; instanceColor?: unknown };
 const isThing = (o: THREE.Object3D): o is Thing => { const q = o as THREE.Mesh & THREE.Points & THREE.Line & THREE.Sprite; return !!(q.isMesh || q.isPoints || q.isLine || q.isSprite); };
 
-/** have the shaders of this one made, for a picture that is drawn into `target` and cut off at `planes` */
-function ask(r: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget | null, planes: THREE.Plane[] = []) {
-  const was = r.getRenderTarget(), cut = r.clippingPlanes;
+/** have the shaders of this one made, for a picture that is drawn into `target` */
+function ask(r: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget | null) {
+  const was = r.getRenderTarget();
   // (a stand-in with what it looks like and what it is made of, but without what hangs on it: that has its own turn)
   const kids = o.children;
   o.children = [];
   r.setRenderTarget(target);
-  r.clippingPlanes = planes;
-  try { r.compile(o, camera, scene); } finally { o.children = kids; r.clippingPlanes = cut; r.setRenderTarget(was); }
+  try { r.compile(o, camera, scene); } finally { o.children = kids; r.setRenderTarget(was); }
 }
 /** are all the shaders that were asked for there? */
 const made = (r: THREE.WebGLRenderer) => (r.info.programs ?? []).every((p) => (p as unknown as { isReady(): boolean }).isReady());
@@ -33,6 +35,11 @@ const looks = (o: Thing) => `${[o.material].flat().map((m) => m.uuid).join()} ${
 export type Pass = [THREE.ShaderMaterial, THREE.WebGLRenderTarget | null];
 /** (such a one knows nothing of the scene, its lights and its haze) */
 const nowhere = new THREE.Scene(), sheet = new THREE.PlaneGeometry(2, 2);
+// (the one they are really drawn on has no normals, and with them each would be another shader)
+sheet.deleteAttribute('normal');
+
+/** how far round the camera things are got ready that it doesn't look at (m) */
+const NEAR = 900;
 
 /** Everything the next picture of the scene needs, and what is done to it afterwards, made ready bit by bit. */
 export async function rehearse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, target: THREE.WebGLRenderTarget, passes: Pass[]) {
@@ -53,17 +60,23 @@ export async function rehearse(r: THREE.WebGLRenderer, scene: THREE.Scene, camer
   }
   await until(r);
 
-  // the same picture in parts: what isn't drawn this time has no layer. (Hiding it would hide what hangs on it, too)
-  const layers = all.map((o) => o.layers.mask), was = r.getRenderTarget();
+  // the same picture in parts: what isn't drawn this time has no layer. (Hiding it would hide what hangs on it, too.) And what stands
+  // near by is given to the card whichever way it lies: the camera swings right round when you set off, and a village that is sent
+  // over only as it comes into view makes it stumble
+  const layers = all.map((o) => o.layers.mask), was = r.getRenderTarget(), ball = new THREE.Sphere();
+  const near = all.map((o) => {
+    const b = o.isInstancedMesh ? (o as unknown as THREE.InstancedMesh).boundingSphere : (o as unknown as THREE.Mesh).geometry?.boundingSphere;
+    return o.frustumCulled && !!b && ball.copy(b).applyMatrix4(o.matrixWorld).distanceToPoint(camera.position) < NEAR;
+  });
   try {
     for (const o of all) o.layers.mask = 0;
     for (let k = 0, n = 2; k < all.length;) {
       const from = performance.now(), end = Math.min(all.length, k + n);
-      for (let i = k; i < end; i++) all[i].layers.mask = layers[i];
+      for (let i = k; i < end; i++) { all[i].layers.mask = layers[i]; if (near[i]) all[i].frustumCulled = false; }
       r.setRenderTarget(target);
       r.render(scene, camera);
       r.setRenderTarget(was);
-      for (let i = k; i < end; i++) all[i].layers.mask = 0;
+      for (let i = k; i < end; i++) { all[i].layers.mask = 0; if (near[i]) all[i].frustumCulled = true; }
       k = end;
       const took = performance.now() - from;
       n = Math.max(1, took > 24 ? n >> 1 : took < 12 ? n * 2 : n);
@@ -82,44 +95,82 @@ export async function rehearse(r: THREE.WebGLRenderer, scene: THREE.Scene, camer
 
 /** The shaders that nothing has needed yet. */
 export class Ahead {
-  private list: { o: Thing; planes?: THREE.Plane[]; scene?: THREE.Scene }[] = [];
+  private list: { o: Thing; scene?: THREE.Scene }[] = [];
   private asked = new Set<string>();
 
-  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private target: THREE.WebGLRenderTarget) {}
+  /** targets: what the scene is drawn into, in the game, and what is never in it. (The same shader has to be finished once more for
+   *  another kind of picture. The water reads the lake's mirror, so it must not be drawn into that) */
+  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private targets: { to: THREE.WebGLRenderTarget; not: THREE.Object3D[] }[]) {}
 
-  /** whatever there is in this, seen or not; planes: and the same again for a picture that is cut off there; first: before all others */
-  add(root: THREE.Object3D, planes?: THREE.Plane[], first = false) {
-    const more: typeof this.list = [];
+  /** whatever there is in this, seen or not */
+  add(root: THREE.Object3D) {
     root.traverse((o) => {
       if (!isThing(o)) return;
-      const key = looks(o) + (planes ? ' cut' : '');
+      const key = looks(o);
       if (this.asked.has(key)) return;
       this.asked.add(key);
-      more.push({ o, planes });
+      this.list.push({ o });
     });
-    this.list = first ? [...more, ...this.list] : [...this.list, ...more];
   }
 
   /** one that is drawn over the whole picture */
   pass(m: THREE.ShaderMaterial) { this.list.push({ o: new THREE.Mesh(sheet, m), scene: nowhere }); }
 
-  get left() { return this.list.length; }
-
-  /** the next one that isn't there yet (or a few that are), if the one before it is done */
-  step() {
-    if (!made(this.r)) return;
-    const had = this.r.info.programs?.length;
-    for (let k = 0; k < 8 && this.r.info.programs?.length === had; k++) this.next();
-  }
-  private next() {
-    const q = this.list.shift();
-    if (q) ask(this.r, q.o, q.scene ?? this.scene, this.camera, this.target, q.planes);
-  }
-  /** what is left, now */
-  rest() { while (this.list.length) this.next(); }
-  /** what is left, and wait until it is there */
+  /** all of them, and wait until they are there */
   async all() {
-    while (this.list.length) { this.next(); await breath(); }
+    const list = this.list.splice(0);
+    for (const q of list) { ask(this.r, q.o, q.scene ?? this.scene, this.camera, this.targets[0].to); await breath(); }
     await until(this.r);
+    await this.draw(list.filter((q) => !q.scene).map((q) => q.o));
+  }
+
+  /** Each of these once, wherever it is and whether it is shown or not, into a corner of one pixel. (A picture of the game may come
+   *  between two lots: so each lot leaves the world as it was) */
+  private async draw(list: Thing[]) {
+    for (let k = 0, n = 2; k < list.length;) {
+      const from = performance.now();
+      this.lot(list.slice(k, k + n));
+      k += n;
+      const took = performance.now() - from;
+      n = Math.max(1, took > 24 ? n >> 1 : took < 12 ? n * 2 : n);
+      await shown();
+    }
+  }
+  private lot(some: Thing[]) {
+    const { r, scene, camera } = this, back: (() => void)[] = [], was = r.getRenderTarget();
+    const put = <T, K extends keyof T>(o: T, k: K, v: T[K]) => { const had = o[k]; if (had !== v) { o[k] = v; back.push(() => { o[k] = had; }); } };
+    try {
+      // (what isn't in the world yet, like another vehicle, comes into it for this. But not its lamp: with one light more in the
+      // world, every material would need another shader)
+      for (const o of some) {
+        let top: THREE.Object3D = o;
+        while (top.parent) top = top.parent;
+        if (top === scene) continue;
+        top.traverse((l) => { if ((l as THREE.Light).isLight) put(l.layers, 'mask', 0); });
+        scene.add(top);
+        back.push(() => { scene.remove(top); });
+      }
+      scene.traverse((o) => { if (isThing(o)) put(o.layers, 'mask', 0); });
+      for (const o of some) {
+        put(o.layers, 'mask', camera.layers.mask);
+        put(o, 'frustumCulled', false);
+        const im = o as unknown as THREE.InstancedMesh;
+        if (im.isInstancedMesh && im.count === 0) put(im, 'count', 1);
+        for (let p: THREE.Object3D | null = o; p; p = p.parent) { put(p, 'visible', true); if ((p as THREE.LOD).isLOD) put(p as THREE.LOD, 'autoUpdate', false); }
+      }
+      this.targets.forEach(({ to, not }, i) => {
+        for (const o of not) put(o, 'visible', false); // (the last target's: all of it is put back below)
+        put(to, 'scissorTest', true);
+        to.scissor.set(0, 0, 1, 1);
+        back.push(() => { to.scissor.set(0, 0, to.width, to.height); });
+        // (its shadow, too, but once is enough)
+        put(r.shadowMap, 'autoUpdate', i === 0 && some.some((o) => o.castShadow));
+        r.setRenderTarget(to);
+        r.render(scene, camera);
+      });
+    } finally {
+      while (back.length) back.pop()!();
+      r.setRenderTarget(was);
+    }
   }
 }

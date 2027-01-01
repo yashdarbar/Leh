@@ -59,6 +59,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 49 | Better hands for the wheel change | Medium | Built (waiting for your look) |
 | 50 | A second road to Pangong, along the Indus | Large | Built (waiting for your look) |
 | 51 | Real tents at the lake | Medium | Built (waiting for your look) |
+| 58 | No more stumbling, above all on a phone | Large | Built (waiting for your look, and for a real phone) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | Started |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1371,6 +1372,39 @@ This is step 1 of the plan in `RIVERROAD.md`.
 **Speed:** not measured. Nothing more is drawn or worked out.
 
 **Files:** `src/gears.ts`, `src/main.ts`, `src/camp.ts`, `src/flat.ts`, `src/midnight.ts` and `index.html`.
+
+### 58. No more stumbling, above all on a phone
+
+The game lagged, already while the camera swings from the start screen to the vehicle, and on a phone it could hardly be played.
+
+| What was wrong | What is done now |
+|---|---|
+| The card's driver finishes a shader only when something is first drawn with it, and the picture waited for that | Everything is drawn once into a single pixel behind the loading screen (`Ahead`), and all that stands within 900 m is sent to the card there too |
+| The lake's mirror needed a shader of its own for about every material | The mirror cuts off what is under water with its lens, so it uses the same ones: about 105 programs, not 200 |
+| A phone drew villages, road and flags with all their triangles, however far off | Lighter versions from where the difference is under half a pixel (`src/lighter.ts`), and long things cut into stretches, so what is out of view isn't drawn |
+| The size of the picture was found out while you played, and pictures came unevenly | It is measured behind the loading screen. Then it is a steady 60 a second or, where that is too much, a steady 30. The picture only gets smaller when it is the graphics card that is late |
+| The sound was set up at the first tap | It is set up while loading |
+
+**Measured** (the built game in Chrome on a busy M5 laptop, the old and the new one in turn; "phone" is a phone's settings with the processor slowed down four times):
+
+| | Before | Now |
+|---|---|---|
+| Phone: longest wait for a picture in the camera's swing | 720 ms | 41 ms |
+| Phone: pictures later than 25 ms in the swing | 20 of 33 | 1 of 148 |
+| Desktop: longest wait in the swing | 390 ms | 19 ms |
+| Phone at km 14: triangles | 1,174,000 | 815,000 |
+| Phone at km 14: time for a picture | 12.1 ms | 9.8 ms |
+| Desktop at km 14: time for a picture | 32.1 ms | 30.3 ms |
+| iPhone 17 simulator, start screen | 36 a second, size 0.9 | 59 a second, size 1.8 |
+
+- [x] The pictures are the same as before, by day, at night and at the lake, but for single dots at the edges of leaves.
+- [ ] A drive on a real phone. None was tried.
+
+**What it costs:** on that busy laptop loading took 24.3 s and not 20.6 (phone), and 8.3 s and not 5.4 (desktop): more is made ready before the start. On a calm one, before the last changes, it was about the same as the old one.
+
+**See it yourself:** `?speed=1` shows the pictures a second, the size, and what was measured.
+
+**Files:** `src/lighter.ts`, `src/rehearse.ts`, `src/quality.ts`, `src/water.ts`, `src/road.ts`, `src/kit.ts`, `src/terrain.ts`, `src/parts.ts`, `src/sound.ts`, `src/title.ts` and `src/main.ts`.
 
 ---
 

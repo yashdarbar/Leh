@@ -109,10 +109,10 @@ export class Title {
 
   /** The camera meanwhile: low, before it and to its right, where the road to Khardung La climbs away behind it. It sways a
    *  little. In a wide window what you drive stands right of the middle, since the menu is on the left. */
-  look(chase: ChaseCam, jeep: Ride, t: number) {
+  look(chase: ChaseCam, jeep: Ride, t: number, shown: boolean) {
     if (!this.on) return;
-    // (the picture of the lake goes once the first ones of the land are drawn)
-    if (++this.frames === 4) this.box.classList.remove('loading');
+    // (the picture of the lake goes once the first ones of the land are drawn. shown: this is one of them, and not made behind it)
+    if (shown && ++this.frames === 4) this.box.classList.remove('loading');
     const { mid, half } = jeep.kind.whole, { aspect } = chase.camera, wide = THREE.MathUtils.smoothstep(aspect, 0.9, 1.5), tall = Math.tan(THREE.MathUtils.degToRad(23));
     const from = jeep.yaw - 0.68 + (this.still ? 0 : 0.06 * Math.sin(t * 0.16)), far = (3.4 + half[2] * 2.3) * THREE.MathUtils.lerp(1.4, 1, wide), eye = 1.2;
     this.pos.set(Math.sin(from) * far, eye, Math.cos(from) * far).add(jeep.pos);

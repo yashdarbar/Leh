@@ -480,8 +480,6 @@ export class Flags {
     const nrm = new Float32Array(this.pos.length);
     for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
     geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    geo.setIndex(this.idx);
-    geo.computeBoundingSphere();
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     // thin cloth, as bright from behind as from before: in the sun, and in the shade of the ridges
     atTimes(this.uniforms.uLit.value, [0xffdcb4, 0.95], [0xffb480, 0.85], [0x7c8cd0, 0.2], [0x8a9cd8, 0.075]);
@@ -517,9 +515,24 @@ vFold = 1.0 + 0.2 * min(fl, 1.0) * wv;`);
   diffuseColor.rgb *= mix(uShade, uLit, ridgeSun(fogWorld()) * cloudSun(fogWorld())) + min(vLamp, 2.0) * vec3(1.0, 0.9, 0.7);
 }`);
     };
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.frustumCulled = false;
-    group.add(mesh);
+    // (a mesh for each stretch of the country, over the same corners: they hang all along the way, and those behind you needn't be drawn)
+    const STRETCH = 200, by = new Map<string, number[]>(), at = this.pos, box = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0; i < this.idx.length; i += 3) {
+      const a = this.idx[i] * 3, key = `${Math.floor(at[a] / STRETCH)}:${Math.floor(at[a + 2] / STRETCH)}`, l = by.get(key), t = [this.idx[i], this.idx[i + 1], this.idx[i + 2]];
+      if (l) l.push(...t); else by.set(key, t);
+    }
+    for (const idx of by.values()) {
+      const g = new THREE.BufferGeometry();
+      for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+      g.setIndex(idx);
+      box.makeEmpty();
+      for (const i of idx) box.expandByPoint(v.set(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]));
+      g.boundingBox = box.expandByScalar(2.5).clone(); // (as far as the wind carries them)
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(g, m);
+      mesh.userData.asIs = true;
+      group.add(mesh);
+    }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(this.line, 3));
     const string = new THREE.LineBasicMaterial({ color: 0x3a3430 });

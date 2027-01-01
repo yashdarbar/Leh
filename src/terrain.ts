@@ -36,6 +36,8 @@ const LODS: Lod[] = [
   { from: 650, height: 1.15, max: 8 },
   { from: 1300, height: 2.3, max: 16 },
 ];
+/** the screen they are made for: so many pixels high; and as far as shadows are drawn, and a little (m) */
+const FULL = 1500, SHADED = 75;
 const ROAD_FLAT = 5.8;
 const ROAD_OUT = 15;
 const ROAD_BED = 0.14; // how far the ground lies under the road's centreline height
@@ -953,8 +955,12 @@ export class Terrain implements Surface {
 
   readonly chunks: Piece[] = [];
 
-  /** Pick each piece's triangles by how far off it is. */
-  detail(eye: THREE.Vector3) {
+  /** how the screen's height compares with the one that LODS is made for */
+  private sharp = 1;
+
+  /** Pick each piece's triangles by how far off it is. high: how many pixels the picture is high */
+  detail(eye: THREE.Vector3, high: number) {
+    this.sharp = Math.min(1, high / FULL);
     for (const c of this.chunks) this.level(c, eye);
     // past the map's edge: stones underfoot and the jeep's shadow on the piece it is on (the stones stop at 260 m).
     // One piece wears it for the first frames whatever happens, so the shader is ready before it is needed.
@@ -971,7 +977,8 @@ export class Terrain implements Surface {
     if (!c.geos.length) return;
     const d = c.box.distanceToPoint(eye);
     let k = 0;
-    while (k < LODS.length && d > LODS[k].from) k++;
+    // (with fewer pixels the difference is lost sooner; but the vehicle's shadow falls only on the full ground)
+    while (k < LODS.length && d > Math.max(SHADED, LODS[k].from * this.sharp)) k++;
     c.mesh.frustumCulled = true; // (see `first`)
     if (c.mesh.geometry === c.geos[k]) return;
     c.mesh.geometry = c.geos[k];
@@ -988,10 +995,10 @@ export class Terrain implements Surface {
   /**
    * Make the pieces of land that aren't there yet: most of them can't be seen from where you set off, and nobody should
    * have to wait for those. What is in the camera's view is made at once; of the others a little each frame, for `ms` at
-   * the most: first what no hill hides (hidden.ts), the nearest first.
+   * the most: first what no hill hides (hidden.ts), the nearest first. Says whether it is all there.
    */
   fill(camera: THREE.PerspectiveCamera, ms: number) {
-    if (!this.raw) return;
+    if (!this.raw) return true;
     const eye = camera.position;
     for (const c of this.wanted(camera)) this.finish(c, eye);
     const until = performance.now() + ms;
@@ -1003,11 +1010,12 @@ export class Terrain implements Surface {
           const far = c.box.distanceToPoint(eye) + (c.mesh.visible ? 0 : 1e5);
           if (far < best) { best = far; next = c; }
         }
-        if (!next) { this.raw = null; return; }
+        if (!next) { this.raw = null; return true; }
         this.making = { c: next, work: this.make(next) };
       }
       if (this.making.work.next().done) { this.level(this.making.c, eye); this.making = null; }
     } while (performance.now() < until);
+    return false;
   }
   /** the pieces in the camera's view that aren't there yet */
   private wanted(camera: THREE.PerspectiveCamera) {
@@ -1030,9 +1038,10 @@ export class Terrain implements Surface {
     if (!c.geos.length) { yield* this.make(c); this.level(c, at); }
     c.mesh.frustumCulled = false;
   }
-  /** and all of them that the first picture shows */
+  /** And all of them that can be seen from there, whichever way you look: when you set off the camera swings right round, and land
+   *  that is only made as it comes into view makes it stumble. (What a hill hides is left for `fill`) */
   *seen(camera: THREE.PerspectiveCamera): Steps {
-    for (const c of this.wanted(camera)) { yield* this.make(c); this.level(c, camera.position); yield; }
+    for (const c of this.chunks) if (!c.geos.length && c.mesh.visible) { yield* this.make(c); this.level(c, camera.position); yield; }
   }
 
   /**

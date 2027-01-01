@@ -44,11 +44,19 @@ export class Sound {
     document.addEventListener('visibilitychange', () => this.wake());
   }
 
+  /** Made ready while the game loads, silent: to open it takes a phone a tenth of a second, and on the first tap the camera is
+   *  already swinging round. */
+  prepare() { if (!this.ctx && !this.muted && window.AudioContext) try { this.open(); } catch { /* (then on the first tap) */ } }
+
   /** browsers only allow sound after a key or a click: call this on each one */
   start() {
     // (an iPhone wants it woken during a tap, once, or not at all: so also when it has to wait after that)
     if (this.ctx) { if (!this.muted && this.ctx.state !== 'running') void this.ctx.resume(); return this.wake(); }
     if (this.muted || !window.AudioContext) return;
+    this.open();
+  }
+
+  private open() {
     // (a little delay is fine for an engine, and keeps it from crackling when the laptop is busy)
     const ctx = (this.ctx = new AudioContext({ latencyHint: 0.03 }));
     // (an iPhone with its silent switch on lets no page be heard, unless the page says that it is there to be listened to)

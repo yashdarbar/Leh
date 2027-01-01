@@ -40,7 +40,7 @@ export class SpeedNote {
       `slowest one ${(this.worst * 1000).toFixed(0)} ms`,
       `drawn ${t.width} x ${t.height}, shown ${c.width} x ${c.height}`,
       `screen ${Math.round(innerWidth * devicePixelRatio)} x ${Math.round(innerHeight * devicePixelRatio)} (${devicePixelRatio.toFixed(2)})`,
-      `loaded in ${this.loaded.toFixed(0)} s, ${this.tier}, size ${this.dynres.size.toFixed(2)}`,
+      `loaded in ${this.loaded.toFixed(0)} s, ${this.tier}, size ${this.dynres.size.toFixed(2)}, for ${this.dynres.goal} a second (${this.dynres.found})`,
       this.sound.says,
       this.chip,
     ].join('\n');
