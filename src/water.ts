@@ -415,7 +415,7 @@ class Mirror {
   readonly rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   readonly cam = new THREE.PerspectiveCamera();
   readonly mat = new THREE.Matrix4();
-  private planes: THREE.Plane[];
+  readonly planes: THREE.Plane[];
   private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Vector3();
   private rot = new THREE.Matrix4();
   private bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
@@ -461,7 +461,7 @@ class Mirror {
   }
 }
 
-export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer, low: boolean) {
+export function* buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer, low: boolean) {
   const group = new THREE.Group();
 
   // Pangong: a grid over the basin, triangles above dry ground dropped
@@ -484,7 +484,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     const nl = makeNearest();
     const vid = new Int32Array(w * d).fill(-1);
     const depthAt = new Float32Array(w * d);
-    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
+    for (let j = 0; j < d; j++, yield) for (let i = 0; i < w; i++) {
       const x = x0 + i * cell, z = z0 + j * cell;
       const near = L.lake.nearest(x, z, pad + 20, nl) && nl.d < pad;
       depthAt[j * w + i] = near ? L.lakeLevel - T.heightAt(x, z) : -99;
@@ -519,7 +519,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     const dc = Math.max(3, Math.max(x1 - x0, z1 - z0) / 2048);
     const dw = Math.ceil((x1 - x0) / dc) + 1, dd = Math.ceil((z1 - z0) / dc) + 1;
     const dData = new Uint16Array(dw * dd);
-    for (let j = 0; j < dd; j++) for (let i = 0; i < dw; i++) {
+    for (let j = 0; j < dd; j++, yield) for (let i = 0; i < dw; i++) {
       const x = x0 + i * dc, z = z0 + j * dc;
       dData[j * dw + i] = THREE.DataUtils.toHalfFloat(Math.max(-4, Math.min(60, L.lakeLevel - T.heightAt(x, z))));
     }
@@ -530,7 +530,7 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
     const box = new THREE.Vector4(x0 - dc / 2, z0 - dc / 2, 1 / (dw * dc), 1 / (dd * dc));
     const mat = (lake = waterMaterial(PANGONG, {}, { tWaves: waves.tex, tCaust: waves.caust, tDepth: depthTex, tRefl: mirror.rt.texture }, box));
     const drawn = new Uint8Array(w * d);
-    for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
+    for (let j = 0; j < d - 1; j++, yield) for (let i = 0; i < w - 1; i++) {
       const ks = [j * w + i, (j + 1) * w + i, (j + 1) * w + i + 1, j * w + i + 1];
       if (Math.max(...ks.map((k) => depthAt[k])) < -0.4 || !(shore(i, j) || shore(i + 1, j + 1))) continue;
       const [a, b, c, e] = [vert(i, j), vert(i, j + 1), vert(i + 1, j + 1), vert(i + 1, j)];
@@ -600,16 +600,16 @@ export function buildWater(L: Layout, T: Terrain, renderer: THREE.WebGLRenderer,
       lake.uniforms.uTime.value = river.uniforms.uTime.value = t;
       if (near) waves.update(t);
     },
+    /** where the mirror's picture is cut off (rehearse.ts) */
+    planes: mirror.planes,
     /** draw what the lake mirrors (call before the frame is drawn); k: how much of the mirror to use (0 off) */
-    mirror(scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[], k: number, force = false) {
+    mirror(scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[], k: number) {
       lake.uniforms.uMirror.value = k;
       if (k <= 0) return;
-      if (!force) {
-        if ((low && frame % 2 === 0) || !lakeSeen.visible) return;
-        pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-        frustum.setFromProjectionMatrix(pv);
-        if (!frustum.intersectsSphere(sphere.copy(lakeMesh.geometry.boundingSphere!))) return;
-      }
+      if ((low && frame % 2 === 0) || !lakeSeen.visible) return;
+      pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(pv);
+      if (!frustum.intersectsSphere(sphere.copy(lakeMesh.geometry.boundingSphere!))) return;
       hide.push(group);
       mirror.render(renderer, scene, camera, hide);
       lake.uniforms.uReflMat.value.copy(mirror.mat);

@@ -19,8 +19,8 @@ const LOW = 3080, HIGH = 5480;
 /** the names that stay in a narrow window; and the one so close to the next that only a wide one has room for it */
 const MAIN = new Set(['Leh', 'Chang La', 'Pangong Tso']), CLOSE = 'Shey';
 
-/** What is being done just now, and the gold that creeps along the road meanwhile. The page stands still while the land is
- *  made; only what the browser moves by itself goes on, so it is told where to go and how long it has. */
+/** What is being done just now, and the gold that creeps along the road meanwhile. The page is busy while the land is
+ *  made, and only what the browser moves by itself runs on smoothly: so it is told where to go and how long it has. */
 export class Loading {
   private at = 0;
   private from = 0;

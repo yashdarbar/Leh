@@ -22,6 +22,7 @@ import { tentCloth } from './camp';
 import { flameSheets, sparkPoints } from './flames';
 import { flameMaterial } from './hallmat';
 import { topOf } from './trailmarks';
+import type { Steps } from './breath';
 
 type V3 = THREE.Vector3;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -188,8 +189,8 @@ export interface Party {
 }
 
 /** stone: a flat stone or a lump, seen from far (props.ts) */
-export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags,
-  lying: (m: THREE.Matrix4, shade: number, snow?: boolean) => THREE.BufferGeometry): Party {
+export function* buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boolean, material: THREE.Material, flags: Flags,
+  lying: (m: THREE.Matrix4, shade: number, snow?: boolean) => THREE.BufferGeometry): Steps<Party> {
   const { x: X, y: Y, z: Z } = L.trail.yard, rnd = mulberry32(2027 * 7), group = new THREE.Group(), live = new THREE.Group();
   /** a stone; the lamps shine on it too, once they are all there */
   const stones: [THREE.BufferGeometry, THREE.Matrix4][] = [], stone = (m: THREE.Matrix4, shade: number) => { stones.push([lying(m, shade), m.clone()]); };
@@ -223,6 +224,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const FIVE = [0x2f6fd0, 0xf1f0ea, 0xd2352c, 0x2f9a4a, 0xf0c02e], GLOW: [number, number, number][] = [[0.3, 0.6, 1.5], [1.15, 1.0, 0.8], [1.6, 0.22, 0.12], [0.3, 1.25, 0.35], [1.4, 0.8, 0.16]];
   const WARM: [number, number, number] = [1.35, 0.8, 0.34];
 
+  yield;
   // --- the bulbs: where, what colour, how wide the glow, how much it twinkles; and what each gives to the snow below --------
   const bulbs = { pos: [] as number[], col: [] as number[], size: [] as number[] }, lamps: { x: number; y: number; z: number; c: [number, number, number]; k: number }[] = [];
   const glass = new THREE.OctahedronGeometry(1, 0);
@@ -247,6 +249,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
     }
   };
 
+  yield;
   // --- the sign ---------------------------------------------------------------------------------------------------------------
   // On the south side, turned a little to the west: right for those who come up the trail, for those in the yard, and for the
   // village. Open between the letters, with the sky behind them.
@@ -287,6 +290,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const faceGlow = { value: new THREE.Color(0, 0, 0) }, letters = face.build(tentCloth(faceGlow));
   if (letters) group.add(letters);
 
+  yield;
   // --- the mast with the sun and the moon on it, the poles round the yard, and the strings between them ------------------------
   const HIGH = 10.6, mast = [9.6, -2.2] as const, top = at(mast[0], HIGH, mast[1]);
   pole(M, at(mast[0], -0.5, mast[1]), at(mast[0], HIGH + 0.5, mast[1]), 0.1, TIMBER, K.wood);
@@ -317,6 +321,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   string(north[3], east, 0.05, true); string(east, signE, 0.05, true);
   string(west, tentTop, 0.05, true); string(tentTop, signW, 0.05, true);
 
+  yield;
   // --- the fire: logs leaning together in a ring of stones, and logs to sit on round it --------------------------------------
   const F = frame(-1.2, 6.2, 0.3), flame = F.to(0, 0.12, 0);
   for (let k = 0; k < 13; k++) { const t = (k / 13) * 6.28 + rnd() * 0.2, s = 0.17 + rnd() * 0.08; stone(mat(F.x(Math.cos(t) * 0.95, Math.sin(t) * 0.95), F.y + s * 0.45, F.z(Math.cos(t) * 0.95, Math.sin(t) * 0.95), rnd() * 6.28, s * 1.3, s, s), rnd()); }
@@ -334,6 +339,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   for (let k = 0; k < 12; k++) { const j = k % 4, r = Math.floor(k / 4), a = 1.95 + j * 0.2 + (r % 2) * 0.1, b = 9.35; pole(M, V(X + a, g(a, b) + 0.11 + r * 0.17, Z + b - 0.4), V(X + a, g(a, b) + 0.11 + r * 0.17, Z + b + 0.4), 0.095, 0x5e4838, K.wood); }
   block(2.3, 9.35, 0.55);
 
+  yield;
   // --- the tea tent: white cotton with blue sewn on, open to the fire ------------------------------------------------------------
   const E = frame(-8.2, 10, Math.atan2(0.5, -0.86)), cloth: THREE.BufferGeometry[] = [], W = 5.8, D = 3.7, OUT = 1.35, EAVE = 1.95, RIDGE = 3.0, BLUE = 0x1f3f8f, COTTON = 0xf1ece0;
   /** a sheet with its corners at a, b, c, d (round it), hanging in by `slack`; n: which way is out (0 for a flat one) */
@@ -446,6 +452,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   group.add(tent);
   numAtTimes([0.2, 0.22, 0.42, 0.42, 0.34], (v) => { faceGlow.value.setRGB(v, v * 0.68, v * 0.36); });
 
+  yield;
   // --- butter lamps in rows on steps of stone, and on the top one what is made of dough at Losar: ibex, a sun and a moon ----------
   const flames: number[] = [], sizes: number[] = [];
   const lamp = (p: V3, s: number, gives: number) => {
@@ -493,6 +500,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
     for (const u of [-1.7, 1.7]) A.block(u, 0.1, 0.75);
   }
 
+  yield;
   // --- the highest spot: a pile of stones with a bundle of twigs on it, and prayer flags out to all sides ------------------------
   let peak = [-30, 13], high = -1e9;
   for (let a = -34; a <= -26; a += 0.5) for (let b = 10; b <= 17; b += 0.5) { const h = g(a, b) - 0.02 * Math.hypot(a + 29, b - 13); if (h > high) { high = h; peak = [a, b]; } }
@@ -538,6 +546,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
     }
   }
 
+  yield;
   // --- the gifts -----------------------------------------------------------------------------------------------------------------
   const PAPER: [number, number][] = [[0xb3221c, 0xe8c15a], [0x1f4a9a, 0xf0ede4], [0x1f7a48, 0xd8322a], [0xf0ebdf, 0xb3221c], [0xd9a029, 0x7a1f1a], [0x6a2a6a, 0xe8c15a]];
   /** the paper, a ribbon both ways round it, a rim where the lid begins, and a bow. (0, 0, 0): the middle of its foot */
@@ -583,6 +592,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   };
   opens.forEach(pose);
 
+  yield;
   // --- all of it put together ---------------------------------------------------------------------------------------------------------
   for (const m of [M.build(material), P.build(lit)]) if (m) group.add(m);
   group.traverse((o) => { o.renderOrder = 7.5; }); // (after the light on the snow)
@@ -618,6 +628,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
     const ground = topOf(L, T), snap = (v: number, o: number) => o + Math.round(v - o), step = 1;
     const a0 = snap(X - 37, T.x0) - X, b0 = snap(Z - 17, T.z0) - Z, nu = 61, nv = 38, a1 = a0 + nu, b1 = b0 + nv, pos: number[] = [], out: number[] = [], land: number[] = [], way: number[] = [], near = { d: 0, s: 0, y: 0, i: 0, side: 1, tx: 1, tz: 0 };
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      if (!i) yield;
       const a = lerp(a0, a1, i / nu), b = lerp(b0, b1, j / nv), x = X + a, z = Z + b, y = ground(x, z), sum = [0, 0, 0];
       for (const q of lamps) {
         const h = Math.max(0.12, q.y - y), d2 = (q.x - x) ** 2 + (q.z - z) ** 2 + h * h;
@@ -644,6 +655,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   {
     const pos: number[] = [], out: number[] = [], v = new THREE.Vector3(), n = new THREE.Vector3(), turn = new THREE.Matrix3();
     for (const [geo, m] of stones) {
+      yield;
       turn.getNormalMatrix(m);
       const at0 = geo.getAttribute('position'), up = geo.getAttribute('normal'), idx = geo.index, mid = new THREE.Vector3().setFromMatrixPosition(m), by = lamps.filter((q) => (q.x - mid.x) ** 2 + (q.y - mid.y) ** 2 + (q.z - mid.z) ** 2 < 90);
       let most = 0;
@@ -676,6 +688,7 @@ export function buildParty(L: Layout, T: Terrain, colliders: Colliders, low: boo
   const wires = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: 0x1b1a1a }));
   live.add(shine, wires);
 
+  yield;
   // --- while you are there ---------------------------------------------------------------------------------------------------------------
   const middle = V(X, Y + 3, Z), stall = uStall.value, hearth = new THREE.Vector4(flame.x, flame.y + 1.15, flame.z, 0), found = new Set<number>();
   const within = (p: V3) => { let best = -1, least = 1.7; opens.forEach((o, i) => { const d = Math.hypot(o.at.x - p.x, o.at.z - p.z); if (!o.open && d < least && Math.abs(o.at.y - p.y) < 1.5) { least = d; best = i; } }); return best; };

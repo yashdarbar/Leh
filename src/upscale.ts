@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { LIGHT_DIR } from './daytime';
 import { PHONE } from './quality';
+import type { Pass } from './rehearse';
 
 // The picture at full size, put together over time.
 //
@@ -304,6 +305,8 @@ export class Upscale {
     const e = camera.projectionMatrix.elements;
     e[8] = this.p8; e[9] = this.p9;
   }
+
+  get passes(): Pass[] { return [[this.resolve, this.hist[0]], [this.present, null]]; }
 
   render(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, jeep: THREE.Matrix4) {
     const u = this.resolve.uniforms;

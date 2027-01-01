@@ -13,6 +13,7 @@ import { clamp } from './noise';
 import { V } from './parts';
 import { finsTexture, sidewallTexture } from './realparts';
 import { Ride, type Kind } from './ride';
+import { atOnce, type Steps } from './breath';
 import { Pose, Rider } from './rider';
 import { plateTexture } from './shapes';
 import { standingRoom } from './spot';
@@ -79,11 +80,12 @@ export class Motorcycle extends Ride {
   private floor = 0;
   private g: Ground = { h: 0, road: false, water: 0, dirt: 0 };
 
-  constructor() {
+  /** later: whoever asks for it has it built (`build`), a little at a time */
+  constructor(later = false) {
     super(KIND);
     this.balance = new Balance(this.phys);
     this.pair = [0, 2].map((i) => ({ ...this.phys.wheels[i], lx: 0, hit: V(0, 0, 0) }));
-    this.buildModel();
+    if (!later) atOnce(this.build());
   }
 
   get down() { return this.balance.fallen; }
@@ -366,7 +368,7 @@ export class Motorcycle extends Ride {
     for (const i of [0, 1]) now.foot[i].y += 0.3 * Math.sin(Math.PI * k) * (i ? 1 : 0.35);
   }
 
-  private buildModel() {
+  *build(): Steps {
     const std = (o: THREE.MeshStandardMaterialParameters, env = 1) => { const m = new THREE.MeshStandardMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const phy = (o: THREE.MeshPhysicalMaterialParameters, env = 1) => { const m = new THREE.MeshPhysicalMaterial(o); m.userData.env = env; this.envMats.push(m); return m; };
     const P0 = PAINTS[0];
@@ -410,7 +412,7 @@ export class Motorcycle extends Ride {
     this.model = new BikeModel(this.group, mats);
     this.rider = new Rider(F.on(std({ vertexColors: true, ...clothes(), roughness: 0.92 }), { dust: 0.08, worn: 0.15 }), F.on(phy({ vertexColors: true, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.06, specularIntensity: 0.4 }), { dust: 0.08, worn: 0.1 }), phy({ color: 0x0c0e11, roughness: 0.08, metalness: 0.3, clearcoat: 1 }, 1.4));
     // (without the rider, who sits now here, now there)
-    this.finish.bake(this.group, [-0.6, -0.05, -1.35], [0.6, 1.5, 1.25]);
+    yield* this.finish.bake(this.group, [-0.6, -0.05, -1.35], [0.6, 1.5, 1.25]);
     this.group.add(this.rider.group);
   }
 }

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { inject } from '@vercel/analytics';
-import { buildLayout, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
+import { layOut, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
 import { Terrain } from './terrain';
+import landUrl from 'virtual:land';
+import { fetchLand } from './landfile';
+import { breath, gently, shown } from './breath';
+import { Ahead, rehearse } from './rehearse';
 import { buildRoad, ROAD_LIFT, BENEATH } from './road';
 import { buildWater, addRipple, leaveTo } from './water';
 import { FordWater } from './fordwater';
@@ -28,7 +32,7 @@ import { Touch, outer } from './touch';
 import { TouchMenu } from './touchmenu';
 import { Post } from './post';
 import { GroundCover } from './cover';
-import { PangongAir, pangongZone } from './pangong';
+import { bakeAir, PangongAir, pangongZone } from './pangong';
 import { bakeGalaxy, nightU } from './night';
 import { LIGHT_DIR, eveningOf, numAtNight, numAtTimes, setTime, STAGES, SUN_POS } from './daytime';
 import { Clock } from './clock';
@@ -69,6 +73,10 @@ if (import.meta.env.PROD) {
   else outer.document.head.append(Object.assign(outer.document.createElement('script'), { src: '/_vercel/insights/script.js', defer: true }));
 }
 
+/** the world isn't there yet: until it is, no key means anything. (Before all else that listens for them) */
+let making = true;
+for (const n of ['keydown', 'keyup']) addEventListener(n, (e) => { if (making) e.stopImmediatePropagation(); }, true);
+
 const tier = detectTier();
 const low = tier === 'low';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -76,6 +84,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 // (nor a depth buffer, and opaque, so that the browser needn't blend the whole picture with the page behind it)
 const context = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext;
 const renderer = new THREE.WebGLRenderer({ canvas, context });
+renderer.debug.checkShaderErrors = !import.meta.env.PROD; // (asking for each one's faults makes the browser wait for it)
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the finish pass (post.ts)
 renderer.shadowMap.enabled = true;
@@ -96,43 +105,57 @@ addEventListener('resize', () => {
 });
 
 const loading = new Loading();
+/** the land, worked out when the site was built (landfile.ts): on its way while everything here is set up */
+const ground = fetchLand(landUrl);
 
 async function init() {
   // (how much of it is done after each step, going by the time they take)
-  await loading.say('Reading the road…', 0.09);
-  const L = buildLayout();
+  await loading.say('Reading the road…', 0.08);
+  const known = await ground;
+  await breath();
+  const L = await gently(layOut(known?.bends));
+  await breath();
+  await gently(L.trail.branch.lies!.fill());
   drawWay(L);
-  await loading.say('Raising the mountains…', 0.6);
+  await loading.say('Raising the mountains…', 0.3);
   const T = new Terrain(L, low);
-  T.build();
+  await T.build(known?.land);
   scene.add(T.group);
-  await loading.say('Carving the gullies…', 0.62);
+  await loading.say('Carving the gullies…', 0.33);
   const farTex = new THREE.DataTexture(T.far.h, T.far.nx, T.far.nz, THREE.RedFormat, THREE.FloatType);
   farTex.needsUpdate = true;
   T.relief.value = bakeRelief(renderer, T.heightTex, T.crag, { nx: T.nx, nz: T.nz, x0: T.x0, z0: T.z0, cell: 8, texel: low ? 2.6 : 1.7, wave: 66, deep: 6.5 }, T.floors);
+  await shown(); // (the graphics card is busy with each of these for a while)
   T.farRelief.value = bakeRelief(renderer, farTex, T.farCrag(), { nx: T.far.nx, nz: T.far.nz, x0: T.far.x0, z0: T.far.z0, cell: FAR_CELL, texel: low ? 12 : 8, wave: 270, deep: 21 });
+  await shown();
   T.rubble.value = bakeRubble(renderer, low ? 512 : 1024);
+  await shown();
   const shade = new SunShade(renderer, T, farTex);
 
-  await loading.say('Laying the road and the water…', 0.7);
+  await loading.say('Laying the road and the water…', 0.43);
   const colliders = new Colliders();
   const stops = new Viewpoints(L); // (the lay-bys' places are kept free from the start)
-  const road = buildRoad(L, T, colliders, stops, low);
+  const road = await gently(buildRoad(L, T, colliders, stops, low));
   scene.add(road.group);
-  const water = buildWater(L, T, renderer, low);
+  const water = await gently(buildWater(L, T, renderer, low));
   scene.add(water.group);
 
-  await loading.say('Building villages and monasteries…', 1);
+  await loading.say('Building villages and monasteries…', 0.85);
   const peaks = findPeaks(L, T);
-  const props = buildProps(L, T, colliders, stops, low, peaks);
+  await breath();
+  const props = await gently(buildProps(L, T, colliders, stops, low, peaks));
   scene.add(props.group, props.party.live);
+  await breath();
   // the halls at Hemis that you can go into on foot (a group of its own: they are shown and hidden by themselves)
   const halls = new Halls(colliders, renderer, low, (name, sub) => hud.showPlace(name, sub), (p) => sunFrom(p));
   scene.add(halls.group);
+  await breath();
   const tracks = buildTracks(L, T, colliders);
   scene.add(tracks.group);
+  await breath();
   stops.build(T, colliders, props.scatter, road.grit, low);
   scene.add(stops.group);
+  await breath();
   const hidden = new Hidden(T);
   for (const c of T.chunks) hidden.add(c.mesh, c.box);
   hidden.addAll(props.group);
@@ -140,18 +163,23 @@ async function init() {
   hidden.addAll(stops.group);
   hidden.add(water.lakeSeen, water.lakeBox);
   for (const p of props.scatter.patches) hidden.add(p.seen, p.box);
+  await breath();
   const cover = new GroundCover(T, low);
   // the stream over the road, and what the wheels throw up out of it (or out of any water that isn't deep)
+  await breath();
   const ford = new FordWater(L, T, water.ripples, props.lamp, props.rocks, low);
   scene.add(ford.group);
   leaveTo((x, z, k) => ford.step(x, z, k));
   const splash = new Splash(low, props.lamp);
   scene.add(splash.mesh);
   scene.add(cover.group);
+  await breath();
   const lights = buildNightLights();
   scene.add(lights.group);
 
+  await breath();
   const sky = buildSky(scene, low);
+  await breath();
   nightU.uGalaxy.value = bakeGalaxy(renderer, low ? 512 : 1024);
   // the evening and the night are drawn a little brighter than they are: the eye adapts, and a game has to be seen
   let exposure = 1, eyeGain = 0, eye = 1;
@@ -160,7 +188,9 @@ async function init() {
   numAtTimes([0.12, 0.3, 0.4, 0, 0], (v) => { eyeGain = v; });
   numAtTimes([0, 0, 0, 0.35, 1], (v) => { nightU.uNight.value = v; });
   // Pangong Tso's own look (pangong.ts): fades in near the lake. ?pangong=0 or the V key turns it off to compare.
-  post.air = new PangongAir(L, T, tier);
+  await breath();
+  post.air = new PangongAir(L, await gently(bakeAir(L, T)), tier);
+  await breath();
   const zoneAt = pangongZone(L);
   let pangongOn = new URLSearchParams(location.search).get('pangong') !== '0';
   sky.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
@@ -223,6 +253,7 @@ async function init() {
     why: () => (!started || trip.arrived || photo.on || map.on || book.on ? '' : !camp.packed ? (jeep.kind.home ? 'Pack up first' : 'Pack up the tent first') : walker.on ? 'Get back in first' : jeep.words.first && jeep.down ? byTouch(jeep.words.first) : flat.on || flat.headlamps < 1 ? 'Finish the wheel first'
       : jeep.phys.afloat > 0.1 ? 'Get back on land first' : jeep.speed > 0.6 ? worded('Stop first, then press J', 'Stop first') : null),
     take: (ride) => take(ride),
+    dress: (ride) => dress(ride),
     say: (text) => hud.message(text),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
@@ -242,8 +273,12 @@ async function init() {
   bringOut();
   // the skies the paint and glass reflect: the afternoon's, the evening's, the sunrise's and the morning's, dimmed to
   // almost nothing at night. From one to the next they dim for a moment, so the change doesn't show.
-  const envs = [bakeEnvironment(renderer, SUN_POS), bakeEnvironment(renderer, new THREE.Vector3(-0.83, 0.1, -0.54), true),
-    bakeEnvironment(renderer, new THREE.Vector3(0.86, 0.1, -0.5), true), bakeEnvironment(renderer, new THREE.Vector3(0.9, 0.4, -0.1))];
+  const envs: ReturnType<typeof bakeEnvironment>[] = [];
+  for (const [sun, low] of [[SUN_POS, false], [new THREE.Vector3(-0.83, 0.1, -0.54), true], [new THREE.Vector3(0.86, 0.1, -0.5), true], [new THREE.Vector3(0.9, 0.4, -0.1), false]] as const) {
+    await breath();
+    envs.push(bakeEnvironment(renderer, sun, low));
+  }
+  await breath();
   let env = 0, envGain = 1, envDip = 1;
   jeep.setEnv(envs[env]);
   numAtNight(1, 0.05, (v) => { envGain = v; });
@@ -284,6 +319,7 @@ async function init() {
   const outward = (s: number) => { const p = L.roads.at(s); placeOnRoad(s, s < 0 ? Math.atan2(-p[3], -p[4]) : undefined); };
   outward(startS);
 
+  await breath();
   const chase = new ChaseCam(camera, canvas);
   const hud = new Hud(L);
   /** how high the gearbox may go (Q, Z and the numbers) */
@@ -437,7 +473,9 @@ async function init() {
   };
   applyTime();
   reflect(9); reflect(9);
+  await breath();
   shade.update(true);
+  await shown();
 
   // the logbook (logbook.ts): L opens it, and the game waits. (Before the photo mode: while it is open it gets the keys first)
   let started = params.has('auto'), redraw = 0;
@@ -449,8 +487,10 @@ async function init() {
   addEventListener('resize', () => { redraw = 12; });
   const trip = new Trip(L, peaks, hud, chase, day, (note) => book.trip(note));
   hud.drawMap(peaks);
+  await breath();
   const camp = new Camp(L, T, world, colliders, props.scatter, jeep, day, chase, hud, PHONE);
   scene.add(camp.group);
+  await breath();
   // New Year at the party on top of the mountain above Spangmik
   const midnight = new Midnight(L, T, low, day, hud);
   scene.add(midnight.fireworks.group);
@@ -458,6 +498,7 @@ async function init() {
   camp.drive = () => { if (walker.on) getIn(); };
   camp.thud = () => sound.tap(TAP.soft);
   sound.hearth.at = camp.fire.at;
+  await breath();
   // flat tyres (flat.ts); ?flat=1..4 cuts that one as soon as you are on your way, to try it
   const flat = new Flat(world, colliders, props.scatter, jeep, day, hud, sound);
   scene.add(flat.work);
@@ -467,6 +508,7 @@ async function init() {
   let cutFirst = +(params.get('flat') ?? 0) - 1;
   const rn = makeNearest();
   const floor = (x: number, z: number) => { const g = world.ground(x, z, gTmp); return g.h + Math.max(0, g.water); };
+  await breath();
   // the big map (bigmap.ts): G or a click on the little one opens it, and the game waits; the marker you put on it (goal.ts)
   const goal = new Goal(L.roads);
   const map: BigMap = new BigMap({
@@ -496,6 +538,13 @@ async function init() {
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { applyTime(); reflect(9); reflect(9); shade.update(true); sound.hold(false); display.release(); },
   });
+  /** the shaders of another one, before it is shown */
+  const dress = (ride: Ride) => {
+    ride.setEnv(envs[env]);
+    const own = new Ahead(renderer, scene, camera, post.target);
+    own.add(ride.group); own.add(ride.shade);
+    return own.all();
+  };
   /** another vehicle, where this one stands (garage.ts) */
   const take = (ride: Ride) => {
     ride.place(jeep.pos.x, jeep.pos.z, jeep.yaw, world);
@@ -512,7 +561,8 @@ async function init() {
     chase.cut();
     post.upscale.cut();
     if (started) hud.message(`Now the ${jeep.kind.word}`); else title.paint(jeep.setPaint(jeep.paintIndex));
-    warm();
+    for (const o of [jeep.group, jeep.shade]) ahead.add(o, water.planes, true);
+    if (post.zone > 0) ahead.rest();
     redraw = 12;
   };
   /** the places and viewpoints you came to without driving: they don't count for the logbook until you have been away from them */
@@ -577,15 +627,13 @@ async function init() {
   }
 
   // what never moves needn't be asked where it is every frame
-  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group, halls.group]) { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
+  for (const g of [T.group, road.group, props.group, cover.group, tracks.group, stops.group, halls.group]) { await breath(); g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; }
 
-  // compile the mirror's (clip-planed) shaders now rather than at the first sight of the lake
-  const warm = () => {
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group], 1, true);
-    water.mirror(scene, camera, [], 0);
-  };
-  T.first(jeep.pos);
-  warm();
+  /** the shaders nothing has needed yet (rehearse.ts) */
+  const ahead = new Ahead(renderer, scene, camera, post.target);
+  /** what the lake doesn't mirror: the grass and the dust aren't worth drawing twice */
+  const plain: THREE.Object3D[] = [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group];
+  await gently(T.first(jeep.pos));
 
   // --- start screen --------------------------------------------------------------
   const begin = (e: Event) => {
@@ -600,7 +648,6 @@ async function init() {
   const title: Title = new Title({ L, book, garage, keys: keyList, go: begin, repaint });
   title.paint(jeep.setPaint(jeep.paintIndex));
   if (started) title.leave(chase, true);
-  loading.done();
 
   // --- loop -----------------------------------------------------------------------
   const STEP = 1 / 120;
@@ -611,7 +658,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  (window as unknown as { __game: unknown }).__game = { get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  const handles = { ahead, get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -825,6 +872,8 @@ async function init() {
     if (there) { hud.mark(null); hud.message(there.kind === 'mine' ? 'You are at your marker' : `You have reached your marker: ${there.name}`, 4); }
   };
 
+  /** the first picture can be drawn: until then it is only worked out, all but the drawing */
+  let ready = false;
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
     jeep.seenFrom(camera.position);
@@ -837,7 +886,7 @@ async function init() {
     uJeep.value.compose(jeep.group.position, jeep.group.quaternion, jeep.group.scale).invert();
     T.detail(camera.position);
     hidden.update(camera.position);
-    T.fill(camera, jump.dark ? 60 : started ? 2 : 8); // (on the start screen there is time for more, and while the screen is dark)
+    if (ready) T.fill(camera, jump.dark ? 60 : started ? 2 : 8); // (on the start screen there is time for more, and while the screen is dark)
     props.update(t, camera, post.height, jeep.headlight, weather.grey);
     props.party.update(t, dt, camera, post.height, eve);
     camp.fire.sees(camera, post.height);
@@ -852,8 +901,10 @@ async function init() {
     const zone = pangongOn ? zoneAt(camera.position.x, camera.position.z) : 0;
     post.zone = zone;
     sky.zone.value = zone;
-    // the lake's mirror, while it's near (the grass and the dust aren't worth drawing twice)
-    water.mirror(scene, camera, [sky.dome, cover.group, dust.mesh, smoke.mesh, landDust.dust.mesh, skids.mesh, splash.mesh, clods.mesh, powder.mesh, ford.group], THREE.MathUtils.smoothstep(zone, 0.0, 0.2));
+    // (what comes later, one shader now and then; each picture, once the lake is near; and all of them while the screen is dark)
+    if (ready && ahead.left) { if (jump.dark) ahead.rest(); else if (zone > 0 || frameNo % (started ? 30 : 6) === 0) ahead.step(); }
+    // the lake's mirror, while it's near
+    water.mirror(scene, camera, [...plain], ready && !ahead.left ? THREE.MathUtils.smoothstep(zone, 0.0, 0.2) : 0);
     halls.see(camera, t, post.height);
     post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
     const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);
@@ -863,8 +914,23 @@ async function init() {
     post.upscale.blur = photo.on ? photo.lens : 0;
     post.upscale.fine = photo.last;
     if (photo.on) post.upscale.focus = photo.focus;
-    post.render(scene, camera, jeep.group.matrixWorld, t);
+    if (ready) post.render(scene, camera, jeep.group.matrixWorld, t);
   };
+
+  // The first picture, before anybody sees it: all is put where it will be, then the land in it is made, and then the graphics
+  // card gets what it needs for it
+  await loading.say('Letting in the light…', 1);
+  frame(1 / 60, 1 / 60);
+  await gently(T.seen(camera));
+  await rehearse(renderer, scene, camera, post.target, post.passes);
+  ahead.pass(post.air.mat);
+  for (const o of scene.children) ahead.add(o);
+  for (const o of scene.children) if (![...plain, water.group, halls.group, flat.work].includes(o)) ahead.add(o, water.planes);
+  if (post.zone > 0) await ahead.all();
+  ready = true;
+  loading.done();
+  making = false;
+  (window as unknown as { __game: unknown }).__game = handles;
 
   // the screen's ticks come 17 or 33 ms apart in turn; evened out, the drive runs smoothly over them
   let was = 0, pace = 1 / 60;

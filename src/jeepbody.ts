@@ -14,6 +14,7 @@ import { Parts, box, cyl, rb as rounded } from './parts';
 import { WHEELS } from './vehicle';
 import { along, band, clothRoll, dome, facetBowl, planar, ring, rows, seam } from './realparts';
 import { loft, tint } from './shapes';
+import type { Steps } from './breath';
 
 export type P3 = [number, number, number];
 export type P2 = [number, number];
@@ -256,7 +257,7 @@ export const pulled = () => ({ y: H0, z: PULLED.map((k) => wall(k, H0 + 0.05)[2]
 const FLAGS = [0x3f5f8a, 0xd2ccbc, 0x96382e, 0x4f7a55, 0xb8923a];
 
 // --- putting it together --------------------------------------------------------------------------------------
-export function exterior(P: Parts, m: Mats) {
+export function* exterior(P: Parts, m: Mats): Steps {
   const both = [-1, 1];
   const two = (mat: THREE.Material, g: THREE.BufferGeometry) => { P.add(mat, g); P.add(mat, flipX(g)); };
   const arch = (za: number) => span(A0, PI - A0, 24).map((a) => za - AR * Math.cos(a));
@@ -266,6 +267,7 @@ export function exterior(P: Parts, m: Mats) {
   const slot = (f: Face, path: P2[], w: number, twice = true, off = 0.0022) => { const [s, l] = seam(f, path, w, MID, off); if (twice) { two(m.gap, s); two(m.paint, l); } else { P.add(m.gap, s); P.add(m.paint, l); } };
   const load = (g: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { P.add(m.load, tint(g.index ? g.toNonIndexed() : g, color), x, y, z, rx, ry, rz); };
 
+  yield;
   // --- the sheet metal: bonnet, wings and scuttle; the tub; the tail; dark inside the arches and underneath
   two(m.paint, sheet(front, [0, 0.15, 0.28, 0.36, 0.42, 0.48, 0.54, 0.7, 0.85, ...span(1, 2, 8), 2.4, 2.7, ...span(3, 4, 5), 4.15, 4.35, 4.6, 4.8, 5],
     [0.56, 0.6, 0.64, 0.67, ...arch(AXLES[0]), 1.85, 1.9, 1.935, ...span(0, 1, 5).map((t) => NOSE - 0.07 + 0.07 * Math.sin((t * PI) / 2))]));
@@ -292,6 +294,7 @@ export function exterior(P: Parts, m: Mats) {
     P.add(m.steel, rb(0.07, 0.055, 0.06, 0.015), sx * 0.79, 1.35, 0.665);
   }
 
+  yield;
   // --- the flares, bolted on, with the turn lamps in the front ones; mud flaps; steps between the wheels
   for (const za of AXLES) {
     const f = flare(za);
@@ -309,6 +312,7 @@ export function exterior(P: Parts, m: Mats) {
     for (const z of span(-0.32, 0.36, 8)) P.add(m.trim, box(0.084, 0.006, 0.03), sx * 0.915, 0.549, z);
   }
 
+  yield;
   // --- the doors: shut lines, hinges, handles, mirrors; the fuel filler on the left, behind
   const cut = new THREE.Path().moveTo(0.5, 1.345).lineTo(0.5, 0.86).quadraticCurveTo(0.5, 0.745, 0.39, 0.745).lineTo(-0.34, 0.745).quadraticCurveTo(-0.52, 0.745, -0.52, 0.93).lineTo(-0.52, 1.345);
   slot(flank, fine(cut.getPoints(10).map((p): P2 => [p.x, p.y]), 0.025), 0.007);
@@ -330,6 +334,7 @@ export function exterior(P: Parts, m: Mats) {
   P.add(m.trim, pad(flank, [-1.79, 1.05], [0.054, 0.054], 0.007, 2));
   P.add(m.steel, rb(0.02, 0.016, 0.07, 0.006), side(1.05, -1.79) + 0.014, 1.05, -1.79, 0.5);
 
+  yield;
   // --- the face: a curved grille with rounded shoulders round the lamps
   const swept = (g: THREE.BufferGeometry) => {
     const p = g.attributes.position, n = g.attributes.normal, q = new THREE.Vector3();
@@ -373,6 +378,7 @@ export function exterior(P: Parts, m: Mats) {
     for (const e of both) P.add(m.red, cyl(0.0135, 0.0135, 0.013, 12), x + e * 0.022, y, z, 0, 0, PI / 2);
     P.add(m.gun, cyl(0.012, 0.012, 0.01, 6), x + 0.038, y, z, 0, 0, PI / 2);
   };
+  yield;
   // --- the front bumper: swept back at its ends, with the winch, a low hoop, tow rings, fog lamps and the plate
   P.add(m.steel, beamGeo(beam(0.98, 2.1, 0.1, 0.54, 0.105, 0.115), 0.54, 2.1));
   P.add(m.steel, rb(0.6, 0.014, 0.17, 0.006), 0, 0.648, 2.13);
@@ -396,6 +402,7 @@ export function exterior(P: Parts, m: Mats) {
   P.add(m.gun, rb(0.8, 0.012, 0.56, 0.005), 0, 0.412, 1.85, -0.16);
   for (const sx of both) P.add(m.gun, rb(0.012, 0.13, 0.56, 0.005), sx * 0.4, 0.472, 1.85, -0.16);
 
+  yield;
   // --- the snorkel, out of the right-hand wing and up beside the windscreen; the antenna on the left wing
   const breath: P3[] = [[-0.8, 1.15, 1.0], [-0.812, 1.26, 0.94], [-0.87, 1.42, 0.78], [-0.905, 1.62, 0.64], [-0.907, 1.85, 0.565], [-0.9, 2.08, 0.505]], way = curve(breath);
   P.add(m.trim, pipe(breath, 0.043, 28, false, 12));
@@ -406,6 +413,7 @@ export function exterior(P: Parts, m: Mats) {
   P.add(m.trim, cyl(0.006, 0.01, 1.0, 5), 0.84, 1.82, 0.7, -0.12);
   P.add(m.trim, cyl(0.012, 0.022, 0.09, 10), 0.84, 1.31, 0.762, -0.12);
 
+  yield;
   // --- the windscreen: a frame with round corners, narrower at the top, in a rubber seal; wipers
   const lean = new THREE.Matrix4().makeRotationX(-0.24).setPosition(0, 1.34, 0.6);
   const ws = (mat: THREE.Material, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rz = 0) => P.addM(mat, g, lean.clone().multiply(new THREE.Matrix4().makeRotationZ(rz).setPosition(x, y, z)));
@@ -430,6 +438,7 @@ export function exterior(P: Parts, m: Mats) {
     ws(m.trim, box(0.44, 0.014, 0.014), x + 0.2, 0.195, 0.027, 0.1);
   }
 
+  yield;
   // --- the canvas top: door, rear and back panels with clear windows sewn in, the corners, the roof
   const turn = [0, 1, 2, 3].flatMap((i) => span(0, 1, 14).slice(0, 14).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
   const hung = (f: Face, c: P2, h: P2, mirror: boolean) => {
@@ -461,6 +470,7 @@ export function exterior(P: Parts, m: Mats) {
     two(m.gun, rb(0.009, 0.026, 0.036, 0.003).translate(x + 0.015, H0 - 0.03, z));
   }
 
+  yield;
   // --- the tail: gate, lamps, the carrier's arms, the plate; bumper, tow ball, tow rings, exhaust
   const gate: Face = (x, y) => [x, y, TAIL];
   slot(gate, fine([[0.655, 1.34], [0.655, 0.78], [0.649, 0.75], [0.635, 0.73], [0.614, 0.716], [0.585, 0.71], [-0.585, 0.71], [-0.614, 0.716], [-0.635, 0.73], [-0.649, 0.75], [-0.655, 0.78], [-0.655, 1.34]], 0.05), 0.007, false);
@@ -491,12 +501,14 @@ export function exterior(P: Parts, m: Mats) {
   P.add(m.gun, ring([[0.037, -0.05], [0.037, 0.04], [0.034, 0.042], [0.031, 0.038], [0.03, -0.05]], 20), -0.566, 0.353, -2.17, 0, PI);
   P.add(m.gap, new THREE.CircleGeometry(0.031, 16), -0.566, 0.353, -2.17, 0, PI);
 
+  yield;
   // --- underneath: the chassis rails, the fuel tank, the prop shafts' tunnel
   for (const sx of [-0.5, 0.5]) P.add(m.steel, box(0.1, 0.16, 3.7), sx, 0.5, 0.05);
   P.add(m.trim, rb(0.75, 0.22, 0.6, 0.04), 0.1, 0.45, -0.95);
   P.add(m.steel, cyl(0.035, 0.035, 0.9, 10), -0.05, 0.47, 0.75, PI / 2);
   P.add(m.steel, rb(0.34, 0.2, 0.7, 0.06), 0, 0.5, 0.1);
 
+  yield;
   // --- the rack: a basket of tube on legs down to the body, and what it carries
   const loop = (x: number, z0: number, z1: number, y: number, r: number): P3[] => [0, 1, 2, 3].flatMap((i): P3[] => {
     const sx = i < 2 ? 1 : -1, sz = i === 0 || i === 3 ? 1 : -1, cx = sx * (x - r), cz = sz > 0 ? z1 - r : z0 + r;

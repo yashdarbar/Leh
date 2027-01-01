@@ -7,6 +7,7 @@ import { Simplex2, smoothstep, lerp } from './noise';
 import { Roads, type Branch, type Yard } from './roads';
 import { Ford } from './ford';
 import { TrailGround } from './trail';
+import { atOnce, type Steps } from './breath';
 
 export const H_SCALE = 25;
 export const V_SCALE = 12;
@@ -107,9 +108,14 @@ export interface Layout {
   dirt: (s: number) => number;
   surface: (s: number) => Surface;
   bounds: { x0: number; z0: number; x1: number; z1: number };
+  /** how far every point of the two roads over the passes was moved to open their hairpins: all x, then all z */
+  bends: Float64Array[];
 }
 
-export function buildLayout(): Layout {
+/** bends: those, if they are known already (landfile.ts): they take longer than all the rest */
+export const buildLayout = (bends?: Float64Array[]) => atOnce(layOut(bends));
+/** the same bit by bit (breath.ts) */
+export function* layOut(bends?: Float64Array[]): Steps<Layout> {
   // --- road ---------------------------------------------------------------
   const pts = [...gpx.matchAll(/<trkpt lat="([\d.]+)" lon="([\d.]+)"><ele>(-?[\d.]+)<\/ele>/g)];
   const px: number[] = [], pz: number[] = [], pe: number[] = [];
@@ -118,10 +124,12 @@ export function buildLayout(): Layout {
     px.push(x); pz.push(z); pe.push((+m[3] - E0) / V_SCALE);
   }
   const py = smoothSeries(pe, 1.6);
+  yield;
   const fine = resampleSmooth(px, pz, py, 2);
-  const opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 27);
+  const opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 27, bends?.[0]);
   // an even gradient: no crest or dip along the climb sharp enough to unsettle the jeep
   const road = new Polyline(opened.x, opened.z, smoothSeries(opened.y, 12), 24);
+  yield;
 
   const sKm = (km: number) => Math.min(road.length, (km * 1000) / H_SCALE);
   const wp = (lat: number, lon: number) => {
@@ -316,17 +324,22 @@ export function buildLayout(): Layout {
     return Math.max(Math.min(1, pass * 0.9 + patch * 0.7 * column(s, 3, 14)), 0.8 * ford.washed(s));
   };
 
-  const side = khardungLa(road, noise);
+  yield;
+  const [side, sideBends] = khardungLa(road, noise, bends?.[1]);
   // (the second in the list, by how far it is from Leh)
   places.splice(1, 0, P(side.name, `The high pass above Leh · ${fmt(Math.round(toRealAlt(side.road.at(side.sTop)[1]) / 10) * 10)} m`, 45 - side.sTop));
+  yield;
   const S = side.road, back = (v: Float32Array, w: Float32Array) => [...v.slice(1).reverse(), ...w];
   const line = new Polyline(back(S.x, road.x), back(S.z, road.z), back(S.y, road.y), 24, -S.length);
   const roads = new Roads(line);
+  yield;
   const ford = new Ford(road, lakeLevel);
   const upshi = toUpshi(roads, river, sKaru - 28);
   const sUpshi = upshi.branch.road.start + upshi.at;
   const hemis = toHemis(roads, sKaru - 50);
+  yield;
   const trail = aboveSpangmik(roads, 5441);
+  yield;
   const { indus, plains } = upTheIndus(roads, river, lake, upshi.branch);
   const up = (m: number) => plains.branch.road.start + m - 45, high = (m: number) => `${fmt(Math.round(toRealAlt(plains.branch.road.at(plains.branch.road.start + m)[1]) / 10) * 10)} m`;
   places.splice(places.findIndex((p) => p.name === 'Karu') + 1, 0,
@@ -345,14 +358,14 @@ export function buildLayout(): Layout {
 
   return {
     road, side, line, roads, ford, river, indus, lake, lakeHalfWidth, lakeLevel, riverSide, places, hills, villages, greens,
-    sKm, sChangLa, upshi, hemis, trail, plains, valleyWidth, bounds,
+    sKm, sChangLa, upshi, hemis, trail, plains, valleyWidth, bounds, bends: [opened.moved, sideBends],
     dirt: (s) => { const b = roads.on(s); return b ? b.dirt(s - b.road.start) : s < 0 ? side.dirt(-s) : dirt(s); },
     surface: (s) => { const b = roads.on(s); return b ? b.surface(s - b.road.start) : s < 0 ? side.surface(-s) : surface(s); },
   };
 }
 
 /** The road from Leh up to Khardung La, from its real line as far as the top of the pass (khardung.ts raises the land under it). */
-function khardungLa(main: Polyline, noise: Simplex2): Side {
+function khardungLa(main: Polyline, noise: Simplex2, bends?: Float64Array): [Side, Float64Array] {
   const all = [...gpxKhardung.matchAll(/<trkpt lat="([\d.]+)" lon="([\d.]+)"><ele>(-?[\d.]+)<\/ele>/g)].map((m) => [...project(+m[1], +m[2]), (+m[3] - E0) / V_SCALE]);
   let top = 0;
   while (all[top + 1][2] > all[top][2] || all[top + 1][2] < 150) top++;
@@ -363,7 +376,7 @@ function khardungLa(main: Polyline, noise: Simplex2): Side {
     const dx = x - ox, dz = z - oz, a = SWING * smoothstep(40, 420, Math.hypot(dx, dz)), c = Math.cos(a), s = Math.sin(a);
     px.push(ox + dx * c - dz * s); pz.push(oz + dx * s + dz * c); py.push(y);
   }
-  const fine = resampleSmooth(px, pz, smoothSeries(py, 1.2), 2), opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 30);
+  const fine = resampleSmooth(px, pz, smoothSeries(py, 1.2), 2), opened = openHairpins(fine.x, fine.z, smoothSeries(fine.y, 6), 2, 30, bends);
   // it leaves the main road's beginning as if the two were one, and runs on level for a little past the top
   const n = opened.x.length, out = Math.hypot(opened.x[n - 1] - opened.x[n - 12], opened.z[n - 1] - opened.z[n - 12]);
   const cx: number[] = [], cz: number[] = [], cy: number[] = [], p = [0, 0, 0, 0, 0];
@@ -395,11 +408,11 @@ function khardungLa(main: Polyline, noise: Simplex2): Side {
     for (let k = 1; k < table.length; k++) v = lerp(v, table[k][c], smoothstep(table[k][0] - over, table[k][0] + over, s));
     return v;
   };
-  return {
+  return [{
     road, name: 'Khardung La', sTop,
     dirt: (s) => Math.min(1, 0.9 * smoothstep(sTop - 190, sTop - 60, s) + smoothstep(0.3, 0.55, noise.noise(s * 0.014, 31.7)) * 0.75 * column(s, 3, 14)),
     surface: (s) => ({ age: column(s, 1, 1), broken: column(s, 2, 14), mended: column(s, 4, 6), centre: column(s, 5, 4), edge: column(s, 6, 4), yellow: 1 }),
-  };
+  }, opened.moved];
 }
 
 /** The highway goes straight on at Karu, where the road to Pangong turns off for the pass: up the right bank of the Indus, round
@@ -596,7 +609,12 @@ function roundCorners(way: number[][]) {
  * circle of diameter `gap`: legs end up at least `gap` apart and every bend has a radius
  * the jeep can drive round. The shift is smoothed along the road, then resampled.
  */
-function openHairpins(xs: number[], zs: number[], y: number[], spacing: number, gap: number) {
+function openHairpins(xs: number[], zs: number[], y: number[], spacing: number, gap: number, known?: Float64Array) {
+  const n = xs.length, moved = known ?? shiftApart(xs, zs, spacing, gap);
+  return { ...resampleSmooth(xs.map((v, i) => v + moved[i]), zs.map((v, i) => v + moved[n + i]), y, spacing), moved };
+}
+/** how far each point moves: all x, then all z */
+function shiftApart(xs: number[], zs: number[], spacing: number, gap: number) {
   const n = xs.length, R = gap / 2, x = Float64Array.from(xs), z = Float64Array.from(zs);
   // the chord two points P apart along the road must at least have
   const need = (P: number) => (P >= Math.PI * R ? gap : 2 * R * Math.sin(P / (2 * R)));
@@ -680,5 +698,7 @@ function openHairpins(xs: number[], zs: number[], y: number[], spacing: number, 
     unkink(); unkink();
   }
   for (let k = 0; k < 60; k++) unkink();
-  return resampleSmooth(xs.map((v, i) => v + ox[i]), zs.map((v, i) => v + oz[i]), y, spacing);
+  const moved = new Float64Array(n * 2);
+  moved.set(ox); moved.set(oz, n);
+  return moved;
 }

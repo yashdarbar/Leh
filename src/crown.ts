@@ -39,6 +39,10 @@ export class Crown {
     this.down = this.far.map((r, k) => Math.max(0, this.y - (top - end[k])) / (OUT - r - ROUND / 2));
   }
 
+  /** one that was worked out before (landfile.ts) */
+  static from(c: { x: number; z: number; y: number; far: number[]; down: number[] }): Crown { return Object.assign(Object.create(Crown.prototype) as Crown, c); }
+  get plain() { const { x, z, y, far, down } = this; return { x, z, y, far, down }; }
+
   private way(v: number[], x: number, z: number) {
     const a = (Math.atan2(z - this.z, x - this.x) / (Math.PI * 2) + 1) * WAYS, k = Math.floor(a);
     return lerp(v[k % WAYS], v[(k + 1) % WAYS], a - k);

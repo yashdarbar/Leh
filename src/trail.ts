@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { Simplex2, clamp, lerp, smoothstep } from './noise';
 import type { Nearest, Polyline } from './polyline';
 import type { Yard } from './roads';
+import { atOnce, type Steps } from './breath';
 
 /** each 0..1; none of it: the bare gravel */
 export interface Lying { ice: number; mud: number; stones: number; snow: number }
@@ -43,11 +44,21 @@ export class TrailGround {
   private long: number;
   private rough = new Simplex2(611);
   private tex: THREE.DataTexture | null = null;
+  /** it is all worked out (fill) */
+  private full = false;
 
   constructor(private road: Polyline, private yard: Yard) {
-    const W = (this.long = Math.ceil((road.length - road.start) / ALONG) + 1), H = HIGH, D = (this.data = new Uint8Array(W * H * 4)), noise = new Simplex2(2712);
+    this.long = Math.ceil((road.length - road.start) / ALONG) + 1;
+    this.data = new Uint8Array(this.long * HIGH * 4);
+  }
+
+  /** Work it all out. (Whoever asks for something of it before that has it done at once.) */
+  *fill(): Steps {
+    if (this.full) return;
+    const { road, long: W, data: D } = this, H = HIGH, noise = new Simplex2(2712);
     const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0], byte = (v: number) => Math.round(clamp(v, 0, 1) * 255);
     for (let i = 0; i < W; i++) {
+      if (i % 32 === 0) yield;
       const m = i * ALONG, s = road.start + m;
       road.at(Math.max(road.start, s - 4), a); road.at(Math.min(road.length, s + 4), b);
       const turn = Math.atan2(b[4], b[3]) - Math.atan2(a[4], a[3]), bend = up(0.22, 0.6, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
@@ -68,6 +79,7 @@ export class TrailGround {
         D[o] = byte(ice); D[o + 1] = byte(wet > 0.02 ? mud : 0); D[o + 2] = byte(rubble > 0.02 ? stones * clear : 0); D[o + 3] = byte(white > 0 ? snow : 0);
       }
     }
+    this.full = true;
   }
 
   /** is this up on the flat top, where the trail ends? */
@@ -77,6 +89,7 @@ export class TrailGround {
    *  Returns how much higher the ground is for it, or lower (m). */
   under(x: number, z: number, near: Nearest | null, out: Lying) {
     if (!near) { out.snow = 1; return 0; }
+    if (!this.full) atOnce(this.fill());
     const m = near.s - this.road.start, off = near.d * near.side, ao = near.d, W = this.long, D = this.data;
     const u = clamp(m / ALONG, 0, W - 1.001), v = clamp((off + WIDE) / ACROSS, 0, HIGH - 1.001), i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, o = (j * W + i) * 4;
     const read = (c: number) => { const e = o + c, f = e + W * 4; return smoothstep(FROM, FULL, lerp(lerp(D[e], D[e + 4], fu), lerp(D[f], D[f + 4], fu), fv) / 255); };
@@ -96,6 +109,7 @@ export class TrailGround {
   /** the picture, for the graphics card */
   get texture() {
     if (this.tex) return this.tex;
+    atOnce(this.fill());
     const t = (this.tex = new THREE.DataTexture(this.data, this.long, HIGH, THREE.RGBAFormat));
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;

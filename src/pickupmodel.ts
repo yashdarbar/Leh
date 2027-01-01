@@ -14,6 +14,7 @@ import { ROUND, around, pad, pipe, raised, sheet, span, straight, through, type 
 import { Parts, box, castAsOne, cyl, rb as rounded } from './parts';
 import { along, bowl, castWheel, dome, frame, planar, ring, rows, seam, tyre } from './realparts';
 import { inward, loft, mirrored, solid, tint } from './shapes';
+import type { Steps } from './breath';
 
 export type PickupMats = Record<'paint' | 'trim' | 'steel' | 'chrome' | 'rim' | 'alloy' | 'glass' | 'lens' | 'lamp' | 'tail' | 'rev' | 'amber' | 'plate' | 'tyre' | 'dash' | 'face' | 'cab' | 'load' | 'gun' | 'gloss' | 'net' | 'strip' | 'gap' | 'decal' | 'hub' | 'disc' | 'nut' | 'bright', THREE.Material>;
 
@@ -156,7 +157,7 @@ export interface PickupParts {
   wheel: THREE.Group; needles: THREE.Object3D[];
 }
 
-export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
+export function* buildPickup(group: THREE.Group, m: PickupMats): Steps<PickupParts> {
   const P = new Parts(), both = [-1, 1];
   const two = (mat: THREE.Material, g: THREE.BufferGeometry, Q = P) => { Q.add(mat, g); Q.add(mat, mirrored(g)); };
   /** something in the cab, or of the load, in its colour */
@@ -168,6 +169,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   const slot = (f: Face, path: P2[], w: number, from: P3, twice = true, off = 0.0022) => { const [s, l] = seam(f, path, w, from, off); if (twice) { two(m.gap, s); two(m.paint, l); } else { P.add(m.gap, s); P.add(m.paint, l); } };
   const fine = (path: P2[], step = 0.024) => path.flatMap((p, i): P2[] => { const q = path[i + 1]; return q ? span(0, 1, Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / step))).slice(0, -1).map((t): P2 => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)]) : [p]; });
 
+  yield;
   // --- the cab's lower half and the wings; its back; the bonnet; the roof
   // (rows close together at the two pressed lines)
   const UP = [0, 0.05, 0.14, 0.22, 0.29, 0.33, 0.365, 0.374, 0.383, 0.41, 0.46, 0.55, 0.68, 0.82, 1, 1.2, 1.34, 1.42, 1.455, 1.466, 1.477, 1.5, 1.56, 1.63, 1.7, 1.78, 1.86, 1.93, 1.975, 2];
@@ -187,6 +189,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   two(m.paint, sheet(roof, [...span(0, 1, 12), ...span(1, 2, 6).slice(1), ...span(2, 3, 5).slice(1), 3.5, 4], [0, 0.006, 0.02, 0.05, 0.09, 0.13, 0.18, 0.3, 0.55, 0.8, 1], IN));
   two(m.trim, sheet((k, e) => { const p = eaves(k); return [p[0] + 0.002, p[1] + lerp(-0.006, 0.008, e), p[2]]; }, span(1, 2, 8), [0, 1], IN));
 
+  yield;
   // --- the open back: its sides and posts, the liner in it (black, with ribs), boxes over the wheels, a cap along each rail
   two(m.paint, sheet(skirt, [ZB - 2, ZB - 1.5, ...span(ZB - 1, ZB, 5), ZB + 0.12, ZB + 0.2, ZB + 0.28, ZB + 0.36, -2.1, ...arch(AXLES[1]), BED[0]], UP, IN_B));
   const long = BED[0] - BED[1], half = (BED[0] + BED[1]) / 2;
@@ -201,6 +204,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   P.add(m.trim, box(1.42, 0.02, long), 0, FLOOR_B - 0.01, half);
   for (let x = -0.6; x < 0.65; x += 0.15) P.add(m.trim, rb(0.05, 0.014, long - 0.06, 0.005), x, FLOOR_B + 0.004, half);
 
+  yield;
   // --- the wheel arches: the hollow, the black plastic over the edge, a flap behind the wheel
   const OUT = 0.05, WIDE = 0.062;
   for (const za of AXLES) {
@@ -215,6 +219,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
     two(m.trim, rb(0.25, 0.3, 0.014, 0.006).rotateX(0.06).translate(0.79, 0.37, za - 0.53));
   }
 
+  yield;
   // --- underneath: the frame, the engine's pan, the tank, the exhaust, the back springs, the spare
   for (const [a, b] of [[ZT - 0.05, AXLES[0] - DZ], [AXLES[0] + DZ, NOSE - 0.08]]) P.add(m.trim, box(a > 0 ? 1.36 : 1.66, 0.02, b - a), 0, BOT + 0.012, (a + b) / 2);
   P.add(m.trim, box(0.86, 0.02, 1.4), 0, BOT, AXLES[0]);
@@ -230,6 +235,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   P.add(m.steel, rb(0.24, 0.16, 0.6, 0.07), -0.3, 0.39, -0.35);
   two(m.steel, pipe([[0.56, 0.52, AXLES[1] + 0.68], [0.56, 0.35, AXLES[1] + 0.3], [0.56, 0.315, AXLES[1]], [0.56, 0.35, AXLES[1] - 0.3], [0.56, 0.52, AXLES[1] - 0.68]], 0.028, 14, false, 5));
 
+  yield;
   // --- the windows. A panel with a hole in it, the inner skin with the same hole, a rubber seal round it, and the glass
   const loop = (n: number) => [0, 1, 2, 3].flatMap((i) => span(0, 1, n).slice(0, n).map((t) => i + 0.5 - 0.5 * Math.cos(t * PI))).concat(4);
   const window = (f: Face, c: P2, h: P2, o: { one?: boolean; n?: number; sq?: number; ts?: number[]; seal?: number; border?: number }) => {
@@ -266,6 +272,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
     }
   }
 
+  yield;
   // --- the doors: shut lines, handles; mirrors; the filler; side lamps; a step along each side
   const cut = (path: P2[]) => slot(body, fine(path), 0.0075, IN);
   cut([[0.93, H0 - 0.012], [0.94, 1.02], [0.935, 0.8], [0.925, 0.66], [0.9, 0.59], [0.85, 0.562], [0.3, 0.555], [BP, 0.555], [-0.6, 0.555], [-0.72, 0.565], [-0.8, 0.61], [-0.835, 0.7], [-0.845, 0.95], [-0.845, H0 - 0.012]]);
@@ -297,6 +304,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   for (const x of [0.89, 0.93, 0.97]) two(m.steel, box(0.016, 0.006, 1.6).translate(x, 0.455, 0.02));
   for (const z of [-0.7, 0, 0.7]) two(m.steel, straight([0.92, 0.42, z], [0.5, 0.46, z], 0.016, 6));
 
+  yield;
   // --- the nose: a dark grille between lamps that run round the corners; the bumper, painted above and black below
   {
     const c: P2 = [0, 0.92], h: P2 = [0.425, 0.094], wide = (y: number) => 1 + 0.04 * y;
@@ -366,6 +374,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
     }
   }
 
+  yield;
   // --- the tail: lamps round the corners, a bumper you can step on with the plate in it
   {
     const at = (a: number, b: number): P2 => [lerp(ZB + 0.055, ZB - 1.9, a), lerp(0.83, 1.13, b)], f: Face = (a, b) => body(...at(a, b));
@@ -389,6 +398,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   P.add(m.plate, new THREE.PlaneGeometry(0.5, 0.11), 0, 0.54, -2.8415, 0, PI);
   P.add(m.trim, box(1.42, 0.17, 0.02), 0, 0.68, BED[1] + 0.03);
 
+  yield;
   // --- on top: two rails along the roof; the hoop behind the cab, its stays, and prayer flags along it
   for (const sx of both) {
     P.add(m.trim, pipe([[sx * 0.6, 1.735, 0.16], [sx * 0.602, 1.79, 0.08], [sx * 0.605, 1.805, -0.1], [sx * 0.605, 1.805, -0.5], [sx * 0.602, 1.785, -0.68], [sx * 0.6, 1.725, -0.76]], 0.015, 34, false, 7));
@@ -416,6 +426,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   P.build(group);
   castAsOne(group, THREE.DoubleSide);
 
+  yield;
   // --- the tent and the kitchen, which go out to the camp
   const camp = new THREE.Group(), K = new Parts();
   campGear((g, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { K.add(m.load, own(g, color), x, y, z, rx, ry, rz); });
@@ -423,6 +434,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   castAsOne(camp, THREE.DoubleSide);
   group.add(camp);
 
+  yield;
   // --- the tailgate, about its hinge at the foot: a painted plate with a pressed panel in it, a handle; black inside
   const gate = new THREE.Group(), G = new Parts(), gw = IN_X - 0.008, gh = RAIL - 0.745, shut: Face = (x, y) => [x, y, -0.012 - 0.016 * Math.sqrt(clamp(Math.min(gw - Math.abs(x), y, gh - y) / 0.02, 0, 1)) + 0.009 * smoothstep(0.55 - Math.abs(x), 0, 0.03) * smoothstep(0.12 - Math.abs(y - 0.2), 0, 0.03)];
   G.add(m.paint, rb(gw * 2, gh, 0.036, 0.006), 0, gh / 2, 0.006);
@@ -437,6 +449,7 @@ export function buildPickup(group: THREE.Group, m: PickupMats): PickupParts {
   castAsOne(gate);
   group.add(gate);
 
+  yield;
   // --- at the wheel
   const wheel = new THREE.Group(), S = new Parts();
   S.add(m.dash, new THREE.TorusGeometry(0.188, 0.0155, 10, 40));

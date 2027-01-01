@@ -9,6 +9,7 @@
 //   the sheet metal is a little uneven, canvas hangs in folds, and glass shows what it mirrors at full strength.
 import * as THREE from 'three';
 import { noiseTexture } from './noisetex';
+import type { Steps } from './breath';
 
 export interface Look {
   /** the film of dust that is on it even when it is clean, 0..1 */
@@ -29,17 +30,20 @@ export interface Look {
 const CELL = 0.055, RAYS = 40;
 
 /** how much of all directions is open at each cell of a box, and which way it mostly is: r, and gba (a direction, 0.5 = none) */
-export function nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3) {
+export function* nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3): Steps<{ tex: THREE.Data3DTexture; by: THREE.Vector3; at: THREE.Vector3 }> {
   root.updateMatrixWorld(true);
   const size = hi.clone().sub(lo), [nx, ny, nz] = size.toArray().map((s) => Math.ceil(s / CELL) + 1), n = nx * ny * nz, full = new Uint8Array(n);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), at = (x: number, y: number, z: number) => (z * ny + y) * nx + x;
   const inv = root.matrixWorld.clone().invert(), M = new THREE.Matrix4();
-  root.traverse((m) => {
-    if (!(m instanceof THREE.Mesh) || m.userData.forSun || (m.material as THREE.Material).transparent) return;
-    for (let o: THREE.Object3D | null = m; o && o !== root; o = o.parent) if (!o.visible) return;
+  const all: THREE.Object3D[] = [];
+  root.traverse((m) => { all.push(m); });
+  each: for (const m of all) {
+    if (!(m instanceof THREE.Mesh) || m.userData.forSun || (m.material as THREE.Material).transparent) continue;
+    for (let o: THREE.Object3D | null = m; o && o !== root; o = o.parent) if (!o.visible) continue each;
     const g = m.geometry as THREE.BufferGeometry, p = g.attributes.position, ix = g.index, count = ix ? ix.count : p.count;
     M.multiplyMatrices(inv, m.matrixWorld);
     for (let i = 0; i < count; i += 3) {
+      if (i % 768 === 0) yield;
       const [i0, i1, i2] = ix ? [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)] : [i, i + 1, i + 2];
       a.fromBufferAttribute(p, i0).applyMatrix4(M).sub(lo).divideScalar(CELL);
       b.fromBufferAttribute(p, i1).applyMatrix4(M).sub(lo).divideScalar(CELL);
@@ -51,10 +55,10 @@ export function nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3
         if (x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz) full[at(x, y, z)] = 1;
       }
     }
-  });
+  }
   // (only cells close to something are ever looked at)
   const near = new Uint8Array(n);
-  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) if (full[at(x, y, z)])
+  for (let z = 1; z < nz - 1; z++, yield) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) if (full[at(x, y, z)])
     for (let dz = -2; dz <= 2; dz++) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const X = x + dx, Y = y + dy, Z = z + dz;
       if (X >= 0 && Y >= 0 && Z >= 0 && X < nx && Y < ny && Z < nz) near[at(X, Y, Z)] = 1;
@@ -62,7 +66,7 @@ export function nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3
   const dirs = Array.from({ length: RAYS }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / RAYS, r = Math.sqrt(1 - y * y), f = i * 2.399963; return [Math.cos(f) * r, y, Math.sin(f) * r]; });
   const ways = new Float64Array(dirs.flat());
   const out = new Float32Array(n * 4), done = new Uint8Array(n), ground = -lo.y / CELL;
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+  for (let z = 0; z < nz; z++, yield) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = at(x, y, z);
     if (!near[i] || full[i]) continue;
     let open = 0, ox = 0, oy = 0, oz = 0;
@@ -86,7 +90,7 @@ export function nooks(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE.Vector3
   }
   // a cell with something in it takes after the open ones round it, or the dark in it would show through on the open side
   const data = new Uint8Array(n * 4), put = (i: number, o: number, x: number, y: number, z: number) => { data[i * 4] = Math.round(255 * o); [x, y, z].forEach((q, k) => { data[i * 4 + 1 + k] = Math.round(255 * THREE.MathUtils.clamp(0.5 + q * 1.6, 0, 1)); }); };
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+  for (let z = 0; z < nz; z++, yield) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = at(x, y, z);
     if (done[i]) { put(i, out[i * 4], out[i * 4 + 1], out[i * 4 + 2], out[i * 4 + 3]); continue; }
     if (!near[i]) { put(i, 1, 0, 0, 0); continue; }
@@ -127,8 +131,8 @@ export class Finish {
     t.needsUpdate = true;
     this.u.tNook.value = t;
   }
-  bake(root: THREE.Object3D, lo: [number, number, number], hi: [number, number, number]) {
-    const { tex, by, at } = nooks(root, new THREE.Vector3(...lo), new THREE.Vector3(...hi));
+  *bake(root: THREE.Object3D, lo: [number, number, number], hi: [number, number, number]): Steps {
+    const { tex, by, at } = yield* nooks(root, new THREE.Vector3(...lo), new THREE.Vector3(...hi));
     this.u.tNook.value = tex; this.u.uNookBy.value.copy(by); this.u.uNookAt.value.copy(at);
   }
   /** call when the model has moved */
