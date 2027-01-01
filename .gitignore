@@ -1,5 +1,8 @@
 node_modules
 dist
+.env
+.env.*
+.turn.json
 
 # reference photo library (486 MB, third-party photos, not used by the game)
 docs/reference/01-verified-reusable/

@@ -17,6 +17,7 @@
 //   RELAY_ONLY    1      voices only by the relay: then no player can find out another's internet address
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { BEAT, Room, VERSION } from './room.mjs';
@@ -34,9 +35,42 @@ export function start(env = process.env, log = console.log) {
   const stun = list(env.STUN_URLS ?? 'stun:stun.l.google.com:19302'), turn = list(env.TURN_URLS), hours = Number(env.TURN_HOURS) || 12;
   const idle = env.IDLE_MINUTES === undefined ? 20 : Number(env.IDLE_MINUTES) || 0;
 
+  // Voice relay (Cloudflare TURN), matching Outlier: reads .turn.json (or CF_TURN_KEY/CF_TURN_TOKEN),
+  // fetches a 24h login, refreshes every 12h, and filters out port 53 URLs (stalls in browsers).
+  const cfTurn = (() => {
+    if (env.CF_TURN_KEY && env.CF_TURN_TOKEN) return { key: env.CF_TURN_KEY, token: env.CF_TURN_TOKEN };
+    try { return JSON.parse(readFileSync(new URL('./.turn.json', import.meta.url), 'utf8')); } catch { return undefined; }
+  })();
+  let cfIce = [], cfAt = 0, cfFetching = false;
+  const refreshCfTurn = () => {
+    if (!cfTurn?.key || !cfTurn.token || cfFetching) return;
+    if (cfIce.length && Date.now() - cfAt < 12 * 3600_000) return;
+    cfFetching = true;
+    fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${cfTurn.key}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfTurn.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: 86_400 }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Cloudflare TURN: ${res.status} ${await res.text()}`);
+        const data = await res.json();
+        const servers = [data.iceServers].flat().filter(Boolean);
+        cfIce = servers.map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => !/:53(\?|$)/.test(u)) })).filter((s) => s.urls.length);
+        cfAt = Date.now();
+        log(`${time()} Cloudflare TURN ready (${cfIce.length} server group(s))`);
+      })
+      .catch((e) => log(`${time()} ${e}`))
+      .finally(() => { cfFetching = false; });
+  };
+  refreshCfTurn();
+  const cfTimer = setInterval(refreshCfTurn, 3600_000);
+  cfTimer.unref?.();
+
   /** the ways to another player, with a pass for the relay that runs out by itself */
   const ways = () => {
+    refreshCfTurn();
     const ice = stun.length ? [{ urls: stun }] : [];
+    if (cfIce.length) ice.push(...cfIce);
     if (turn.length && env.TURN_SECRET) {
       const username = `${Math.floor(Date.now() / 1000) + hours * 3600}:haven`;
       ice.push({ urls: turn, username, credential: createHmac('sha1', env.TURN_SECRET).update(username).digest('base64') });
@@ -96,7 +130,7 @@ export function start(env = process.env, log = console.log) {
   const beat = setInterval(() => room.beat(), BEAT);
   // (a phone that lost its line does not say goodbye)
   const tries = setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, TRY);
-  const stop = () => new Promise((done) => { clearInterval(beat); clearInterval(tries); for (const ws of wss.clients) ws.close(1012, 'starting again'); http.close(() => done()); setTimeout(() => { for (const ws of wss.clients) ws.terminate(); http.closeAllConnections(); }, 1000).unref(); });
+  const stop = () => new Promise((done) => { clearInterval(beat); clearInterval(tries); clearInterval(cfTimer); for (const ws of wss.clients) ws.close(1012, 'starting again'); http.close(() => done()); setTimeout(() => { for (const ws of wss.clients) ws.terminate(); http.closeAllConnections(); }, 1000).unref(); });
   return new Promise((up) => http.listen(env.PORT === undefined ? 5190 : Number(env.PORT), env.HOST, () => { log(`The room is open on port ${http.address().port}, for ${room.most} people`); up({ room, port: http.address().port, stop }); }));
 }
 const time = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
