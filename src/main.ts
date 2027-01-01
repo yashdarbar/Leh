@@ -67,6 +67,8 @@ import { Sound } from './sound';
 import { Loading, Title, drawWay } from './title';
 import { blow } from './wind';
 import { Weather } from './weather';
+import { Door, type Berth } from './together/door';
+import { ROOM } from './together/address';
 
 // (the count of visits. On a phone it goes in the page round the game: that one has the real address, and knows where you came from)
 if (import.meta.env.PROD) {
@@ -203,7 +205,7 @@ async function init() {
   const world: World = {
     ground(x, z, out: Ground) { return groundFrom(x, z, jeep.pos.y, out); },
     altitude: toRealAlt,
-    collide(x, z, r, fn) { colliders.query(x, z, r, (c, nx, nz, pen) => { if (meets(c, jeep.pos.y)) fn(nx, nz, pen); }); },
+    collide(x, z, r, fn) { colliders.query(x, z, r, (c, nx, nz, pen) => { if (meets(c, jeep.pos.y)) fn(nx, nz, pen); }); door?.push(x, z, r, jeep.pos.y, fn); },
     clampToMap(x, z) {
       const cx = THREE.MathUtils.clamp(x, T.x0 - ROAM, T.x0 + T.width + ROAM), cz = THREE.MathUtils.clamp(z, T.z0 - ROAM, T.z0 + T.depth + ROAM);
       if (cx === x && cz === z) return null;
@@ -244,6 +246,30 @@ async function init() {
 
   // "Go there" on the big map (jump.ts)
   const jump = new Jump((to) => goTo(to));
+
+  // driving together with others (together/door.ts): O opens its sheet, and the game waits. (First of all that listens for keys)
+  const door: Door | null = ROOM ? new Door({
+    L, scene, camera, get jeep() { return jeep; }, get walker() { return walker; }, get day() { return day; }, get sound() { return sound; },
+    me: () => me(), landAt: (x, z) => T.groundAt(x, z),
+    night: () => THREE.MathUtils.smoothstep(eve, 2.5, 2.9), sky: () => ({ tex: envs[env], k: shine01() }),
+    lamps: () => !walker.on && !camp.on && flat.headlamps === 1, camping: () => camp.on, quiet: () => hud.quiet,
+    // (no names in the driver's seat: they would hang over the dash)
+    names: () => (chase.mode !== 2 || walker.on) && !photo.on && !jump.dark && !trip.arrived,
+    say: (text, secs) => hud.message(text, secs),
+    can: () => started && !trip.arrived && !photo.on && !book.on && !map.on && !garage.on && !keyList.on && !menu?.on && !jump.on,
+    why: () => notNow(), go: (to) => jump.go(to),
+    parked: () => (started && !trip.arrived && !walker.on && !camp.on && !flat.on && jeep.speed < 0.5 && offRoad < ROAD_HALF ? { s: lastS } : null),
+    park: (at) => { stand(at); chase.cut(); hud.message('Somebody stood here already, so you stand a little further on', 4); },
+    warm: async (o) => {
+      const own = new Ahead(renderer, scene, camera, post.target);
+      own.add(o);
+      if (!PHONE) own.add(o, water.planes);
+      own.pass(post.upscale.company);
+      await own.all();
+    },
+    onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
+    onClose: () => { sound.hold(false); display.release(); },
+  }) : null;
 
   // the list of keys (keylist.ts): H opens it on the way, and the game waits
   const keyList = new KeyList({
@@ -321,6 +347,16 @@ async function init() {
   /** the same, looking away from Leh */
   const outward = (s: number) => { const p = L.roads.at(s); placeOnRoad(s, s < 0 ? Math.atan2(-p[3], -p[4]) : undefined); };
   outward(startS);
+  /** there, as if you had just stopped */
+  const stand = (at: Berth) => {
+    jeep.pos.y = at.y;
+    jeep.place(at.x, at.z, at.yaw, world);
+    acc = stuckTime = rested = stood = offRoad = 0;
+    settled = t + 0.6;
+    lastS = at.s;
+    skids.reset();
+    post.upscale.cut();
+  };
 
   await breath();
   const chase = new ChaseCam(camera, canvas);
@@ -341,7 +377,7 @@ async function init() {
   /** what stands in a field higher than your eyes when you sit in it */
   const crop = (x: number, z: number) => T.inField(x, z) && ![CUT, EARTH].includes(T.plotAt(x, z).kind);
   /** on foot (walker.ts): X gets you out and back in, C sits you down */
-  const walker = new Walker({ colliders, scatter: props.scatter, crop, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind), things: (x, z, r, fn) => camp.push(x, z, r, fn), thumb: PHONE ? () => touch! : undefined });
+  const walker = new Walker({ colliders, scatter: props.scatter, crop, ground: groundFrom, clampToMap: world.clampToMap, keys, say: (text) => hud.message(text), tap: (kind) => sound.tap(halls.inside ? TAP.soft : kind), things: (x, z, r, fn) => { camp.push(x, z, r, fn); door?.push(x, z, r, walker.pos.y, fn, true); }, thumb: PHONE ? () => touch! : undefined });
   /** where you are, in it or on foot */
   const me = () => (walker.on ? walker.pos : jeep.pos);
   /** in again, or on */
@@ -391,6 +427,7 @@ async function init() {
     const paint = jeep.setPaint(jeep.paintIndex + 1);
     if (paint) localStorage.setItem(paintKey(), String(jeep.paintIndex));
     if (started) hud.message(paint ? `Paint: ${paint}` : 'It comes in this colour only'); else title.paint(paint);
+    door?.dressed();
   };
   /** the only keys here that do something on the start screen (title.ts has its own) */
   const BEFORE = new Set(['KeyM', 'Minus', 'NumpadSubtract', 'Equal', 'NumpadAdd', 'KeyP']);
@@ -427,8 +464,8 @@ async function init() {
     if (e.code === 'KeyC') { if (!walker.on) chase.cycle(); else if (!e.repeat && !e.ctrlKey && !e.metaKey) walker.sit(); }
     if (e.code === 'KeyY' && !e.repeat) hud.message(flat.toggle());
     if (e.code === 'KeyH' && !e.repeat && started) keyList.open();
-    if (e.code === 'KeyN') hud.message(midnight.soon() ?? day.next());
-    if (e.code === 'KeyT') hud.message(day.toggle());
+    if (e.code === 'KeyN') hud.message(door?.sun ?? midnight.soon() ?? day.next());
+    if (e.code === 'KeyT') hud.message(door?.sun ?? day.toggle());
     if (e.code === 'KeyP') repaint();
     if (e.code === 'KeyV') { pangongOn = !pangongOn; hud.message(pangongOn ? 'Pangong air: on' : 'Pangong air: off'); }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
@@ -438,10 +475,10 @@ async function init() {
   /** the thumbs on a phone (touch.ts), and its menu, for all that has a key and no button (touchmenu.ts) */
   const touch = PHONE ? new Touch({ wait: (on) => { keys.clear(); sound.horn = false; sound.hold(on); redraw = 12; } }) : null;
   const menu = PHONE ? new TouchMenu({
-    can: () => started && !trip.arrived && !photo.on && !book.on && !map.on && !garage.on,
+    can: () => started && !trip.arrived && !photo.on && !book.on && !map.on && !garage.on && !door?.on,
     now: () => ({
       word: jeep.kind.word, open: !!jeep.kind.open, home: !!jeep.kind.home && !walker.on, foot: walker.on, camp: camp.on, day: camp.state === 'day', flat: flat.busy, wheel: flat.on,
-      watch: day.watch, stopped: day.stopped, sound: sound.louder(0), flats: jeep instanceof Tyred ? flat.enabled : null, air: pangongOn,
+      watch: day.watch, stopped: day.stopped, shared: !!day.shared, sound: sound.louder(0), flats: jeep instanceof Tyred ? flat.enabled : null, air: pangongOn,
     }),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
@@ -472,8 +509,10 @@ async function init() {
     const low = eve > 1.4 && eve < 3.6, want = day.time < 4 ? (low ? 1 : 0) : low ? 2 : day.time > 5 && day.time < 8.5 ? 3 : 0;
     envDip = want === env ? Math.min(1, envDip + dt * 0.7) : dt > 1 ? 0 : Math.max(0, envDip - dt * 0.9);
     if (envDip === 0) jeep.setEnv(envs[(env = want)]);
-    jeep.setEnvIntensity(envGain * (0.45 + 0.55 * envDip) * (1 - 0.35 * weather.grey));
+    jeep.setEnvIntensity(shine01());
   };
+  /** how much of the sky they reflect */
+  const shine01 = () => envGain * (0.45 + 0.55 * envDip) * (1 - 0.35 * weather.grey);
   applyTime();
   reflect(9); reflect(9);
   await breath();
@@ -514,14 +553,17 @@ async function init() {
   await breath();
   // the big map (bigmap.ts): G or a click on the little one opens it, and the game waits; the marker you put on it (goal.ts)
   const goal = new Goal(L.roads);
+  const notNow = () => (!camp.packed ? (jeep.kind.home ? 'pack up first' : 'pack up the tent first') : walker.on ? `get back ${jeep.kind.open ? 'on' : 'in'} first` : flat.on || flat.headlamps < 1 ? 'finish the wheel first' : null);
   const map: BigMap = new BigMap({
     L, T, peaks, views: stops.views, goal, floor, been: (name) => book.been(name), can: () => started && !trip.arrived && !photo.on && !book.on, at: () => ({ ...here(), yaw: walker.on ? walker.yaw : jeep.yaw }),
-    why: () => (!camp.packed ? (jeep.kind.home ? 'pack up first' : 'pack up the tent first') : walker.on ? `get back ${jeep.kind.open ? 'on' : 'in'} first` : flat.on || flat.headlamps < 1 ? 'finish the wheel first' : null),
+    why: notNow,
     go: (to) => jump.go(to),
+    others: door ? () => door.others() : undefined,
     onMark: (spot) => hud.mark(spot),
     onOpen: () => { keys.clear(); sound.horn = false; sound.hold(true); display.hold(); },
     onClose: () => { sound.hold(false); display.release(); },
   });
+  if (door) hud.others = () => door.others();
   // the photo mode (photo.ts): K stops the game and lets the camera go
   const photo = new Photo({
     camera, renderer, get jeep() { return jeep; }, at: me, day, low, ratio: () => dynres.ratio, can: () => { if (halls.inside) hud.message('No photos inside the halls, please', 4); return started && !halls.inside; }, far: (u, v) => post.distance(u, v),
@@ -567,19 +609,21 @@ async function init() {
     for (const o of [jeep.group, jeep.shade]) ahead.add(o, water.planes, true);
     if (post.zone > 0) ahead.rest();
     redraw = 12;
+    door?.dressed();
   };
   /** the places and viewpoints you came to without driving: they don't count for the logbook until you have been away from them */
   const skipped = new Map<string, number>();
   /** it is dark now (jump.ts): there, on the road, as if you had just stopped */
   function goTo(to: Spot) {
     map.close();
-    const s = landing(L, to);
+    const friend = door?.beside(to) ?? null, s = friend ? friend.s : landing(L, to);
     outward(s);
     acc = stuckTime = rested = stood = offRoad = 0;
     righted = -9;
     settled = t + 0.6;
     lastS = s;
     skids.reset();
+    if (friend) stand(friend);
     chase.ahead();
     post.upscale.cut();
     trip.jumped(s);
@@ -589,6 +633,7 @@ async function init() {
     if (to.kind !== 'summit' && to.s !== null) { goal.set(null); hud.mark(null); }
     if (to.kind === 'place') hud.showPlace(to.name, L.places.find((p) => p.name === to.name)!.sub);
     else if (to.kind === 'view') hud.showPlace(to.name, 'Viewpoint');
+    else if (friend) hud.message(friend.far ? `The nearest road to ${to.name}` : `You are with ${to.name}`, 5);
     else hud.message(to.kind === 'summit' ? `The road at the foot of ${to.name}. The climb is yours` : to.s === null ? 'The nearest road to your marker' : 'You are at your marker', 5);
   }
   /** on foot, R: never lost, and never stuck. Beside it; and straight back onto the motorcycle, which it picks up if it is down */
@@ -661,7 +706,7 @@ async function init() {
   const smokeAt: THREE.Vector3[] = [];
   const dustAt: THREE.Vector3[] = [], snowAt: THREE.Vector3[] = [];
   const sNear = makeNearest(), wNear = makeNearest();
-  const handles = { ahead, get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
+  const handles = { ahead, get jeep() { return jeep; }, garage, keys, controls, touch, L, T, world, colliders, renderer, dynres, placeOnRoad, scene, camera, post, chase, cover, props, water, hidden, dust, landDust, skids, ford, splash, tracks, stops, trip, camp, midnight, flat, walker, halls, photo, book, map, goal, jump, skipped, peaks, shade, sound, day, weather, door, time: (k: number) => { day.time = k; day.stopped = true; applyTime(); reflect(9); reflect(9); shade.update(true); } };
 
   // is the sun's disc in sight past the ridges? (for the glare on the lens)
   let frameNo = 0;
@@ -712,7 +757,7 @@ async function init() {
     jump.update(real);
     // the logbook, the map, the choice of a vehicle or the list of keys is open, or a phone is held upright: nothing moves, so the picture behind it is drawn again only if
     // the window has changed its size or another vehicle stands there
-    if (book.on || map.on || garage.on || menu?.on || (started && keyList.on) || (!photo.on && touch?.wait(started))) { touch?.show(''); if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
+    if (book.on || map.on || garage.on || menu?.on || (started && keyList.on) || door?.on || (!photo.on && touch?.wait(started))) { touch?.show(''); door?.wait(dt); if (redraw > 0) { redraw--; frameNo++; picture(0, real, me()); } return; }
     if (photo.on) {
       touch?.show(photo.bare || photo.busy ? '' : 'fly');
       // the game stands still; only the camera and, if you like, the sun move
@@ -720,6 +765,7 @@ async function init() {
       if (photo.update(dt)) { applyTime(); reflect(9); reflect(9); shade.update(); } else reflect(dt);
       if (!camp.on && !flat.on) shine(THREE.MathUtils.smoothstep(eve, 2.5, 2.9) * (walker.on ? 1 : photo.lamps)); // (else the lamp is the lantern)
       flat.shown = false;
+      door?.wait(dt, true);
       picture(dt, real, photo.middle(mid));
       photo.after();
       return;
@@ -732,6 +778,7 @@ async function init() {
     while (acc >= STEP && n < 10) { jeep.step(STEP, ctl, world); sound.feel(jeep, STEP); if (!walker.on) chase.feel(jeep, STEP); acc -= STEP; n++; }
     if (n === 10) acc = 0;
     jeep.syncObject();
+    door?.frame(dt, acc);
     // out of its depth: it floats
     if (jeep.phys.afloat > 0.9) { if (!afloat) hud.message(PHONE ? 'Afloat! You can paddle and steer as you drive' : 'Afloat! W and S paddle, A and D steer'); afloat = true; } else if (jeep.phys.afloat < 0.1) afloat = false;
     gears.update(dt, ctl.throttle > 0);
@@ -868,7 +915,7 @@ async function init() {
     if (started) trip.update(dt, jeep, lastS || 0, offRoad, walker.on ? at : null);
     hud.update(dt, jeep.speed * 3.6, toRealAlt(at.y), lastS || 0, at.x, at.z, walker.on ? walker.yaw : jeep.yaw);
     hud.drive(jeep.gearLabel, jeep.rpm, jeep.phys.throttle, jeep.phys.brake, jeep.kind.dial);
-    hud.clock(day.watch, day.stopped);
+    hud.clock(day.watch, day.still);
     picture(dt, real, at);
     // (no pin in the driver's seat: it would hang over the dash)
     const there = goal.spot && goal.update(dt, here(), camera, (chase.mode !== 2 || walker.on) && !camp.on && !flat.on && !trip.arrived, landAt);
@@ -880,6 +927,7 @@ async function init() {
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
     jeep.seenFrom(camera.position);
+    door?.draw();
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
     const at = camera.position;
     sky.update(t, middle, weather, weather.grey * passSnow(at.x, at.y, at.z));
@@ -907,7 +955,7 @@ async function init() {
     // (what comes later, one shader now and then; each picture, once the lake is near; and all of them while the screen is dark)
     if (ready && ahead.left) { if (jump.dark) ahead.rest(); else if (zone > 0 || frameNo % (started ? 30 : 6) === 0) ahead.step(); }
     // the lake's mirror, while it's near
-    water.mirror(scene, camera, [...plain], ready && !ahead.left ? THREE.MathUtils.smoothstep(zone, 0.0, 0.2) : 0);
+    water.mirror(scene, camera, PHONE && door?.group ? [...plain, door.group] : [...plain], ready && !ahead.left ? THREE.MathUtils.smoothstep(zone, 0.0, 0.2) : 0);
     halls.see(camera, t, post.height);
     post.indoors += ((halls.inside ? 1 : 0) - post.indoors) * Math.min(1, dt * 2);
     const sun = (eve < 2.9 ? sunInSight() * (1 - weather.grey) : 1) * halls.glare(camera);
@@ -916,6 +964,7 @@ async function init() {
     post.exposure = exposure * eye * (photo.on ? photo.bright : 1) * (1 + 0.2 * post.indoors); // (and what is seen out of the door is bright)
     post.upscale.blur = photo.on ? photo.lens : 0;
     post.upscale.fine = photo.last;
+    if (door) post.upscale.others = door.moving;
     if (photo.on) post.upscale.focus = photo.focus;
     if (ready) post.render(scene, camera, jeep.group.matrixWorld, t);
   };

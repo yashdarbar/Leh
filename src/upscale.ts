@@ -25,10 +25,16 @@ const RESOLVE_VERT = /* glsl */ `
   uniform vec2 uProj;
   out vec2 vUv;
   out vec3 vLand, vJeep, vBox;
+#ifdef OTHERS
+  out vec3 vRay;
+#endif
   void main() {
     vUv = uv;
     vec4 ray = vec4((uv * 2.0 - 1.0) / uProj, -1.0, 0.0);
     vLand = (uRe * ray).xyw; vJeep = (uReJeep * ray).xyw; vBox = (uToJeep * ray).xyz;
+#ifdef OTHERS
+    vRay = ray.xyz;
+#endif
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }`;
 
@@ -41,6 +47,12 @@ const RESOLVE = /* glsl */ `
   uniform float uKeep, uFrame;
   in vec2 vUv;
   in vec3 vLand, vJeep, vBox;
+#ifdef OTHERS
+  // the vehicles of those you drive together with: each as the jeep
+  in vec3 vRay;
+  uniform mat4 uReO[OTHERS], uToO[OTHERS];
+  uniform vec3 uMidO[OTHERS], uHalfO[OTHERS], uLeanO[OTHERS];
+#endif
   out vec4 outColor;
 
   // the last picture, read with a sharp (Catmull-Rom) filter so that it doesn't soften a little more every frame
@@ -95,6 +107,18 @@ const RESOLVE = /* glsl */ `
     vec3 B = vBox * near + uToJeep[3].xyz - uBoxMid, J = abs(B);
     bool onJeep = J.x < uBoxHalf.x && J.y < uBoxHalf.y && J.z < uBoxHalf.z;
     vec3 was = onJeep ? vJeep * near + uReJeep[3].xyw : vLand * near + uRe[3].xyw;
+  #ifdef OTHERS
+    float thrown = 0.0;
+    if (!onJeep) {
+      vec4 V = vec4(vRay * near, 1.0);
+      for (int i = 0; i < OTHERS; i++) {
+        vec3 b = (uToO[i] * V).xyz - uMidO[i], j = abs(b);
+        if (j.x < uHalfO[i].x && j.y < uHalfO[i].y && j.z < uHalfO[i].z) { onJeep = true; was = (uReO[i] * V).xyw; break; }
+        vec2 s = abs(b.xz - uLeanO[i].xy * b.y) - uHalfO[i].xz - uHalfO[i].y * abs(uLeanO[i].xy);
+        thrown = max(thrown, uLeanO[i].z * clamp(1.0 - 1.5 * max(s.x, s.y), 0.0, 1.0));
+      }
+    }
+  #endif
     vec2 h = was.xy / was.z * 0.5 + 0.5, off = abs(h - 0.5);
     if (uKeep < 0.5 || was.z <= 0.0 || max(off.x, off.y) > 0.5) { outColor = vec4(cur, ON_LAND); return; }
 
@@ -110,6 +134,9 @@ const RESOLVE = /* glsl */ `
     // streaks, so it counts for less. (In its shadow: slid towards the sun to the jeep's middle, it's inside the jeep.)
     vec2 S = abs(B.xz - uLean.xy * B.y) - uBoxHalf.xz - uBoxHalf.y * abs(uLean.xy);
     float shade = onJeep ? 0.0 : uLean.z * clamp(1.0 - 1.5 * max(S.x, S.y), 0.0, 1.0);
+  #ifdef OTHERS
+    if (!onJeep) shade = max(shade, thrown);
+  #endif
     // hold it to what the samples round here allow: loosely while the view stands still, tightly in motion
     m1 *= 1.0 / float(TAPS);
     vec3 sd = sqrt(max(m2 * (1.0 / float(TAPS)) - m1 * m1, 0.0)) * mix(2.0, 1.1, moved) * (1.0 - 0.4 * shade) + 0.004;
@@ -240,7 +267,13 @@ function tenBit() {
   return rt;
 }
 
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const mk = (vert: string, frag: string, uniforms: Record<string, THREE.IUniform>, defines = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, defines, vertexShader: vert, fragmentShader: frag });
+
+/** the vehicle of somebody you drive together with (together/crowd.ts): where it stands now and in the last picture, and the box round it */
+export interface Mover { now: THREE.Matrix4; was: THREE.Matrix4; mid: THREE.Vector3; half: THREE.Vector3 }
+/** so many of them at once: the nearest */
+const OTHERS = PHONE ? 2 : 4;
 
 export class Upscale {
   /** the finished picture at the scene's size, for resolve() to take in */
@@ -257,6 +290,9 @@ export class Upscale {
   /** a box round the vehicle, in its own frame: its middle, and half its size */
   readonly boxMid = new THREE.Vector3();
   readonly boxHalf = new THREE.Vector3();
+  /** the others' vehicles that are near, nearest first; none: then nothing here is any different */
+  others: readonly Mover[] = [];
+  private many: THREE.ShaderMaterial | null = null;
   private soft: Record<'to' | 'tiles' | 'reach', THREE.WebGLRenderTarget> & Record<'near' | 'spread' | 'gather' | 'present', THREE.ShaderMaterial> | null = null;
   private frame = 0;
   private keep = false;
@@ -283,6 +319,36 @@ export class Upscale {
       uKeep: { value: 0 }, uFrame: { value: 0 },
     }, PHONE ? { TAPS: 5, FINE: 1, SHADE: 0.3 } : { TAPS: low ? 5 : 9 });
     this.present = mk(VERT, PRESENT, { tSrc: { value: null }, uFrame: { value: 0 }, uSharp: { value: 0.15 } });
+  }
+
+  /** the same as `resolve`, while others are near */
+  get company() {
+    const each = <V>(f: () => V) => ({ value: Array.from({ length: OTHERS }, f) });
+    return (this.many ??= mk(RESOLVE_VERT, RESOLVE, {
+      ...this.resolve.uniforms,
+      uReO: each(() => new THREE.Matrix4()), uToO: each(() => new THREE.Matrix4()),
+      uMidO: each(() => new THREE.Vector3()), uHalfO: each(() => new THREE.Vector3()), uLeanO: each(() => new THREE.Vector3()),
+    }, { ...this.resolve.defines, OTHERS }));
+  }
+  private meet(camera: THREE.PerspectiveCamera) {
+    const u = this.company.uniforms;
+    for (let i = 0; i < OTHERS; i++) {
+      const o = this.others[i];
+      if (!o) { u.uHalfO.value[i].set(-1, -1, -1); u.uLeanO.value[i].set(0, 0, 0); continue; }
+      this.inv.copy(o.now).invert();
+      u.uToO.value[i].multiplyMatrices(this.inv, camera.matrixWorld);
+      u.uReO.value[i].multiplyMatrices(this.prevVP, o.was).multiply(u.uToO.value[i]);
+      u.uMidO.value[i].copy(o.mid); u.uHalfO.value[i].copy(o.half);
+      this.lean(u.uLeanO.value[i], _a.setFromMatrixPosition(o.now).distanceTo(_b.setFromMatrixPosition(o.was)));
+    }
+    return this.company;
+  }
+  /** how far the shadow of what `inv` belongs to slides per metre down, and how fast it goes (by: m since the last picture) */
+  private lean(out: THREE.Vector3, by: number) {
+    this.sun.copy(LIGHT_DIR).transformDirection(this.inv);
+    // (a low sun throws it a long way; four metres out for each one up is enough)
+    const down = Math.max(this.sun.y, 0.25 * Math.hypot(this.sun.x, this.sun.z), 1e-3);
+    out.set(this.sun.x / down, this.sun.z / down, THREE.MathUtils.smoothstep(by, 0.01, 0.12));
   }
 
   /** the next frame's picture has nothing to do with the last one's */
@@ -324,14 +390,11 @@ export class Upscale {
     u.uToJeep.value.multiplyMatrices(this.inv, camera.matrixWorld);
     u.uReJeep.value.multiplyMatrices(this.prevVP, this.prevJeep).multiply(u.uToJeep.value);
     this.jeepPos.setFromMatrixPosition(jeep);
-    this.sun.copy(LIGHT_DIR).transformDirection(this.inv);
-    // (a low sun throws it a long way; four metres out for each one up is enough)
-    const down = Math.max(this.sun.y, 0.25 * Math.hypot(this.sun.x, this.sun.z), 1e-3);
-    u.uLean.value.set(this.sun.x / down, this.sun.z / down, THREE.MathUtils.smoothstep(this.jeepPos.distanceTo(this.jeepWas), 0.01, 0.12));
+    this.lean(u.uLean.value, this.jeepPos.distanceTo(this.jeepWas));
     this.jeepWas.copy(this.jeepPos);
     u.uKeep.value = this.keep ? 1 : 0;
     u.uFrame.value = this.frame % 64;
-    this.quad.material = this.resolve;
+    this.quad.material = this.others.length ? this.meet(camera) : this.resolve;
     r.setRenderTarget(this.hist[0]);
     this.quad.render(r);
     const show = this.blur > 0 ? this.defocus(r) : this.present;

@@ -6,7 +6,7 @@ import type { Peak } from './peaks';
 import type { View } from './viewpoints';
 import { makeNearest } from './polyline';
 import { paintLand } from './mapland';
-import { drawPin, isThere, kmText, wayText, wayTo, type Goal, type Here, type Spot } from './goal';
+import { drawPin, OTHERS, isThere, kmText, wayText, wayTo, type Goal, type Here, type Spot } from './goal';
 
 // The big map: the whole land from Leh to Pangong, with the roads, the places, the viewpoints and the summits. G or a
 // click on the little map opens it, and the game waits. Pick something (or any spot at all) and a marker stands there;
@@ -33,6 +33,8 @@ interface Host {
   /** what has to be done before you can go anywhere at once, or null */
   why: () => string | null;
   go: (to: Spot) => void;
+  /** where those are that you drive together with (together/) */
+  others?: () => { x: number; z: number; name: string }[];
   onMark: (spot: Spot | null) => void;
   onOpen: () => void;
   onClose: () => void;
@@ -61,6 +63,7 @@ export class BigMap {
     // (first in line, and nobody else hears a key while it is open)
     addEventListener('keydown', (e) => this.key(e), true);
     addEventListener('resize', () => { if (this.on) this.draw(); });
+    if (o.others) setInterval(() => { if (this.on && o.others!().length) this.draw(); }, 1000); // (they drive on)
     for (const n of ['pointerdown', 'pointermove', 'pointerup', 'click', 'wheel']) this.box.addEventListener(n, (e) => { e.stopPropagation(); if (n === 'click' && e.target === this.box) this.close(); });
     $('mapbox').addEventListener('click', () => { if (!this.on && o.can()) this.open(); });
     $('map-close').addEventListener('click', () => this.close());
@@ -230,6 +233,7 @@ export class BigMap {
     for (const d of this.dots) this.sign(c, d, d === this.over);
     for (const d of this.dots) if (d.words) this.write(c, d.words);
     this.ruler(c);
+    this.people(c);
     // the jeep (off the map's edge, it waits at the rim)
     c.save();
     c.translate(ax, ay); c.rotate(-at.yaw + Math.PI);
@@ -255,6 +259,21 @@ export class BigMap {
     else { const r = 7 * k; c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.75); c.lineTo(x - r, y + r * 0.75); c.closePath(); }
     c.fillStyle = d.done() ? GOLD : PALE; c.fill();
     c.lineWidth = 2; c.strokeStyle = kind === 'view' ? '#1d5f80' : INK; c.stroke();
+  }
+
+  /** those you drive together with, and their names as far as there is room for them */
+  private people(c: CanvasRenderingContext2D) {
+    const had: [number, number, number][] = [], font = `600 12px ${FACE}`;
+    for (const o of this.o.others?.() ?? []) {
+      const [x, y] = this.px(o.x, o.z);
+      c.beginPath(); c.arc(x, y, 5, 0, 7);
+      c.fillStyle = OTHERS; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+      c.font = font;
+      const w = c.measureText(o.name).width;
+      if (had.some(([a, b, v]) => Math.abs(a - x) < (v + w) / 2 + 4 && Math.abs(b - y) < 14)) continue;
+      had.push([x, y, w]);
+      this.write(c, { x: x - w / 2, y: y - 22, w, h: 14, lines: [[o.name, font]] });
+    }
   }
 
   private write(c: CanvasRenderingContext2D, t: NonNullable<Dot['words']>) {

@@ -1,0 +1,10 @@
+{
+  "name": "haven-room",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The room server of Haven: up to a hundred people drive on the same map",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node index.mjs" },
+  "dependencies": { "ws": "^8.18.0" }
+}

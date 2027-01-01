@@ -27,4 +27,7 @@ function land(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [land()] });
+/** the room in which people drive together (server/), if it runs on this machine too: npm run room */
+const proxy = { '/room': { target: 'ws://localhost:5190', ws: true }, '/health': 'http://localhost:5190' };
+
+export default defineConfig({ plugins: [land()], server: { proxy }, preview: { proxy } });
