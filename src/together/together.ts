@@ -11,15 +11,22 @@ import * as THREE from 'three';
 import './together.css';
 import { clamp } from '../noise';
 import { H_SCALE, ROAD_HALF } from '../layout';
-import { kmText } from '../goal';
+import { BY_ROAD, kmText, type Other } from '../goal';
+import { makeNearest } from '../polyline';
 import { worded } from '../quality';
+import { roomBy } from '../spot';
+import type { Ground } from '../vehicle';
+import { out } from '../walls';
 import { HEALTH } from './address';
+import { FAR, Telling } from './camped';
+import type { Place } from './camps';
 import { Crowd } from './crowd';
-import type { Berth, Host } from './door';
+import { JOB } from './doing';
+import type { Berth, Beside, Host } from './door';
 import { fetchModels } from './models';
 import { Net, type End } from './net';
 import { Noises } from './noises';
-import { Panel } from './panel';
+import { Panel, RIDES } from './panel';
 import type { Person } from './person';
 import { Tags } from './tags';
 import { Voice } from './voice';
@@ -30,6 +37,9 @@ import { pack, state } from './wire';
 const OFTEN = 80, SOON = 35, SELDOM = 1000;
 /** on the road beside each other (m): how far from the middle; how far apart one behind the other; how close is too close */
 const LANE = ROAD_HALF * 0.47, STEP = 9, TIGHT = 5;
+/** you come to somebody: so far behind them (m), and rather that than to have them behind you, unless it is so much further. And no
+ *  nearer to a summit than this, which you have to climb yourself */
+const BEHIND = 11, RATHER = 30, SUMMIT = 22;
 /** everybody begins at the same spot: so nobody is in your way until you are this far from where you began (m) */
 const START = 200;
 /** how long somebody can be in your way until you get through them (s) */
@@ -45,6 +55,9 @@ const keep = (key: string, value: string) => { try { localStorage.setItem(key, v
 /** somebody close by, as circles on the ground: their vehicle's, and their own if they have got out */
 interface Close { p: Person; y: number; rounds: number[]; feet: boolean; hit: boolean }
 
+/** and a camp close by: each thing that stands there (camps.ts: Place.solid) */
+interface Tent { p: Person; q: Place }
+
 export class Together {
   /** the name you wrote ('': none), and what you are called without one */
   name = get('jullay.together.name') ?? ''; readonly traveller = `Traveller ${100 + Math.floor(Math.random() * 900)}`;
@@ -55,11 +68,14 @@ export class Together {
   private own = performance.now();
   private mine = state(); private sent = 0; private stirred = 0; private told = ''; private was = state();
   private foot = new THREE.Vector3(); private walk = new THREE.Vector3(); private walking = false;
-  private close: Close[] = [];
+  private close: Close[] = []; private tents: Tent[] = []; private pitched = new WeakMap<Person, Place>();
+  /** your camp, a piece at a time */
+  private tell = new Telling();
   /** who was there before you: you make room for them, and not they for you. And when you came, until that is done */
   private first = new Set<number>(); private came = 0;
   /** where you set off */
   private home = new THREE.Vector3();
+  private near = makeNearest();
   /** you gave up your place for now: you stood still for long, or the game is not on the screen */
   private resting = false;
   /** you have been told that you are not alone, how to talk, and where your name goes */
@@ -69,7 +85,7 @@ export class Together {
     this.net = new Net({
       hello: () => this.dress(),
       onRoom: (note) => this.in(note.people.map((c) => c.id), note.ice, note.relay),
-      onIn: () => { this.sent = 0; this.seen(); },
+      onIn: () => { this.sent = 0; this.tell.again(); this.seen(); },
       onOut: (p) => { this.voice.gone(p.id); this.first.delete(p.id); this.seen(); },
       onChange: () => this.seen(),
       onSay: (from, what) => this.voice.heard(from, what),
@@ -108,6 +124,8 @@ export class Together {
   /** you set off: from now on you are with the others */
   drive() {
     this.home.copy(this.h.me());
+    // (no tent of yours goes up in somebody's camp, or right by what they drive)
+    this.h.camp.taken = (x, z, r) => this.here && (this.camped(x, z, r) || [...this.net.people.values()].some((p) => p.known && Math.hypot(p.now.pos.x - x, p.now.pos.z - z) < r + 2.4));
     this.net.join();
   }
   /** your place is free for somebody else, until you are back */
@@ -146,12 +164,31 @@ export class Together {
   /** everybody else's */
   hear(on: boolean) { this.voice.hear = on; keep('jullay.together.hear', on ? 'yes' : 'no'); }
   way(p: Person) { const d = this.voice.far(p); return d < 60 ? 'close enough to talk' : `${kmText((d * H_SCALE) / 1000)} away`; }
+  /** go to them: why not, or null */
+  go(p: Person) {
+    const no = this.h.why(), to = this.other(p.id);
+    if (no) return `To go there, ${no}`;
+    if (!to) return 'One moment: there is no word yet of where they are';
+    if (this.voice.far(p) < 20) return `${p.name} is right beside you`;
+    this.panel.close();
+    this.h.go(to);
+    return null;
+  }
   onOpen() {
     this.wake();
     this.greeted ||= this.net.people.size > 0;
     this.h.onOpen();
   }
   onClose() { this.h.onClose(); this.changed(); }
+
+  // --- for the maps
+
+  others(): Other[] { return this.here ? [...this.net.people.keys()].map((id) => this.other(id)).filter((o) => !!o) : []; }
+  other(id: number): Other | null {
+    const p = this.net.people.get(id);
+    const camp = p?.told.camp, home = !!p && !!camp && Math.hypot(camp.x - p.where.x, camp.z - p.where.z) < 25;
+    return p?.known ? { id, name: p.name, what: p.now.job > 0 ? 'Changing a wheel' : home ? 'In camp' : p.now.foot ? 'On foot' : RIDES[p.ride] ?? RIDES.jeep, x: p.where.x, y: p.where.y, z: p.where.z } : null;
+  }
 
   // --- in and out
 
@@ -160,6 +197,7 @@ export class Together {
     this.first = new Set(before);
     this.came = performance.now();
     this.sent = this.stirred = 0;
+    this.tell.again();
     voice.begin(ice, !!relay);
     if (voice.mic) net.tell({ t: 'voice', on: true });
     this.dressed();
@@ -169,7 +207,7 @@ export class Together {
     this.voice.end(); void this.voice.turn(false);
     this.noises.end();
     this.h.sound.duck(1);
-    this.close.length = 0;
+    this.close.length = this.tents.length = 0;
     if (this.crowd) this.h.scene.remove(this.crowd.group);
     this.tags?.update([], this.h.camera, false);
     if (how === 'idle') this.resting = true;
@@ -178,8 +216,8 @@ export class Together {
   /** their shapes, and the shaders for them: only once there is somebody */
   private ready() {
     return (this.making ??= (async () => {
-      const crowd = new Crowd(await fetchModels());
-      crowd.update([], this.h.camera, 0, this.h.sky());
+      const g: Ground = { h: 0, road: false, water: 0, dirt: 0 }, crowd = new Crowd(await fetchModels(), (x, z) => this.h.world.ground(x, z, g).h, this.h.tidy);
+      crowd.update([], this.h.camera, 0, this.h.sky(), this.h.camp);
       crowd.show(true);
       await this.h.warm(crowd.group);
       crowd.show(false);
@@ -203,12 +241,13 @@ export class Together {
     this.tick(dt);
     for (const p of this.net.people.values()) p.update(dt, performance.now());
     // --- how fast you walk
-    const w = h.walker;
-    if (w.on) {
-      if (this.walking && dt > 0) { _v.subVectors(w.pos, this.foot).divideScalar(dt); if (_v.lengthSq() < 100) this.walk.lerp(_v, Math.min(1, dt * 10)); else this.walk.set(0, 0, 0); } else this.walk.set(0, 0, 0);
-      this.foot.copy(w.pos);
+    const w = h.walker, out = w.on || h.flat.on, at = w.on ? w.pos : _feet;
+    if (out) {
+      if (!w.on) h.flat.you(at);
+      if (this.walking && dt > 0) { _v.subVectors(at, this.foot).divideScalar(dt); if (_v.lengthSq() < 100) this.walk.lerp(_v, Math.min(1, dt * 10)); else this.walk.set(0, 0, 0); } else this.walk.set(0, 0, 0);
+      this.foot.copy(at);
     }
-    this.walking = w.on;
+    this.walking = out;
     this.about(dt);
     this.post(false, acc);
     this.hearAll(dt, h.sound.loudness);
@@ -238,7 +277,7 @@ export class Together {
     if (!crowd || !tags || !this.here) return;
     if (!crowd.group.parent) h.scene.add(crowd.group);
     h.camera.updateMatrixWorld();
-    crowd.update(this.net.people.values(), h.camera, h.night(), h.sky());
+    crowd.update(this.net.people.values(), h.camera, h.night(), h.sky(), h.camp);
     tags.update(crowd.order, h.camera, h.names());
   }
   /** the nearest vehicles of the others, and how they moved (upscale.ts) */
@@ -264,22 +303,30 @@ export class Together {
   /** halt: the game waits, so nothing of it moves. at once: also if it isn't time yet */
   private post(halt: boolean, acc: number, atOnce = false) {
     if (this.net.mood !== 'in') return;
-    const now = performance.now(), since = now - this.sent, { h, mine: s, was } = this, j = h.jeep, w = h.walker;
+    const now = performance.now(), since = now - this.sent, { h, mine: s, was } = this, j = h.jeep, w = h.walker, { flat } = h;
     if (since < SOON && !atOnce) return;
-    s.foot = w.on; s.sits = w.on && w.sits;
-    s.lamps = h.lamps(); s.brake = !w.on && j.phys.braking > 0.1; s.reverse = !w.on && j.phys.gear < 0; s.horn = !halt && h.sound.horn; s.talking = this.voice.talking;
-    const flags = `${s.foot}${s.sits}${s.lamps}${s.brake}${s.reverse}${s.horn}${s.talking}`;
-    s.pos.copy(j.group.position); s.turn.copy(j.group.quaternion); s.feet.copy(w.pos); s.face = w.yaw;
-    if (halt) s.vel.set(0, 0, 0); else if (w.on) s.vel.copy(this.walk); else s.vel.copy(j.vel);
+    // (whoever changes a wheel has got out, too)
+    s.foot = w.on || flat.on; s.sits = w.on && w.sits;
+    s.job = flat.part; s.which = Math.max(0, flat.which);
+    s.lamps = h.lamps(); s.brake = !s.foot && j.phys.braking > 0.1; s.reverse = !s.foot && j.phys.gear < 0; s.horn = !halt && h.sound.horn; s.talking = this.voice.talking;
+    s.pos.copy(j.group.position); s.turn.copy(j.group.quaternion); s.feet.copy(w.pos); s.face = w.yaw; s.high = 0; s.busy = false;
+    if (flat.on) { const you = flat.you(s.feet); s.face = you.face; s.high = you.high; s.busy = you.busy && !halt; }
+    if (halt) s.vel.set(0, 0, 0); else if (s.foot) s.vel.copy(this.walk); else s.vel.copy(j.vel);
     s.steer = j.phys.steer;
-    if (s.pos.distanceToSquared(was.pos) > 1e-4 || Math.abs(s.turn.dot(was.turn)) < 0.999998 || Math.abs(s.steer - was.steer) > 0.02 || (s.foot && (s.feet.distanceToSquared(was.feet) > 1e-4 || Math.abs(s.face - was.face) > 0.03))) this.stirred = now;
+    const mine = h.camp.shown, by = s.foot ? s.feet : s.pos, camp = mine && Math.hypot(mine.x - by.x, mine.z - by.z) < FAR ? mine : null;
+    this.tell.set(camp, s.job === JOB.flat ? s.which : -1);
+    if (this.tell.hurry) this.stirred = now;
+    const flags = `${!!camp}${s.foot}${s.sits}${s.lamps}${s.brake}${s.reverse}${s.horn}${s.talking}${s.job}${s.busy}`;
+    if (s.pos.distanceToSquared(was.pos) > 1e-4 || Math.abs(s.turn.dot(was.turn)) < 0.999998 || Math.abs(s.steer - was.steer) > 0.02 || (s.foot && (s.feet.distanceToSquared(was.feet) > 1e-4 || Math.abs(s.face - was.face) > 0.03 || Math.abs(s.high - was.high) > 0.01))) this.stirred = now;
     const some = this.net.people.size > 0;
     if (!atOnce && (flags === this.told || !some) && since < (some && now - this.stirred < 1000 ? OFTEN : SELDOM)) return;
     this.lifts();
     s.time = this.own - acc * 1000;
+    // (at work on a wheel there is no room for it, and they keep what they know)
+    s.part = s.job > JOB.flat ? -1 : this.tell.piece();
     this.net.state(pack(s));
     this.sent = now; this.told = flags;
-    was.pos.copy(s.pos); was.turn.copy(s.turn); was.feet.copy(s.feet); was.steer = s.steer; was.face = s.face;
+    was.pos.copy(s.pos); was.turn.copy(s.turn); was.feet.copy(s.feet); was.steer = s.steer; was.face = s.face; was.high = s.high;
   }
 
   /** how high each wheel is, against where it is in what the others see (they have none of your springs) */
@@ -304,6 +351,7 @@ export class Together {
       if (c.p.touching > PATIENCE) { c.p.solid = false; c.p.touching = 0; }
     }
     close.length = 0;
+    this.camps();
     // (at the start there may be a whole row of them on the road, also some who have gone for tea)
     if (me.distanceToSquared(this.home) < START * START) { for (const p of this.net.people.values()) p.solid = false; return; }
     for (const p of this.net.people.values()) {
@@ -321,8 +369,39 @@ export class Together {
     }
   }
 
+  /** whose camp is so near. It stops you from when you are clear of it: it may have been pitched right where you are */
+  private camps() {
+    const { h, tents, crowd } = this, foot = h.walker.on || h.flat.on, me = h.me(), j = h.jeep.pos, by = foot ? me : j, as = foot ? 1 : 2;
+    tents.length = 0;
+    if (!crowd) return;
+    for (const p of this.net.people.values()) {
+      const q = p.up > 0.3 && p.told.camp ? crowd.camps.place(p) : null;
+      if (!q) { p.firm = 0; continue; }
+      // (and so again when something of it has moved)
+      if (this.pitched.get(p) !== q) { this.pitched.set(p, q); p.firm = 0; }
+      if (Math.hypot(q.x - by.x, q.z - by.z) > 16) { p.firm = as; continue; }
+      if (p.firm !== as && !this.stands(q, by.x, by.z, foot ? 0.4 : 2.3)) p.firm = as;
+      if (p.firm === as) tents.push({ p, q });
+    }
+  }
+  /** does something of that camp stand within r of there? */
+  private stands({ solid: s }: Place, x: number, z: number, r: number) {
+    let yes = false;
+    for (let i = 0; i < s.length && !yes; i += 7) out(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5], x, z, r + s[i + 6], () => { yes = true; });
+    return yes;
+  }
+  /** and of anybody's? */
+  private camped(x: number, z: number, r: number) {
+    for (const p of this.net.people.values()) { const q = p.told.camp && this.crowd ? this.crowd.camps.place(p) : null; if (q && Math.hypot(q.x - x, q.z - z) < r + 12 && this.stands(q, x, z, r)) return true; }
+    return false;
+  }
+
   /** a circle (x, z, r) at the height y: what of the others it runs into. foot: it is you, walking. (A vehicle is not stopped by people: they get out of its way) */
   push(x: number, z: number, r: number, y: number, fn: (nx: number, nz: number, pen: number) => void, foot: boolean) {
+    for (const { p, q: { y: at, solid: s } } of this.tents) {
+      if (p.firm !== (foot ? 1 : 2) || Math.abs(at - y) > 3) continue;
+      for (let i = 0; i < s.length; i += 7) out(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5], x, z, r + s[i + 6], (nx, nz, pen) => fn(nx, nz, Math.min(pen, 0.2)));
+    }
     for (const c of this.close) {
       if (!c.p.solid || (c.feet && !foot) || Math.abs(c.y - y) > 3) continue;
       for (let i = 0; i < c.rounds.length; i += 3) {
@@ -337,21 +416,27 @@ export class Together {
 
   // --- a place on the road among the others
 
-  /** a free one from s on, every few metres the way you look (1 or -1 along the road), on the left first. skip: not the first so many */
-  private berth(s: number, look: number, skip: number): Berth {
-    const { L } = this.h, others = [...this.net.people.values()].filter((p) => p.known), on = (at: number) => { const { start, length } = L.roads.line(at); return clamp(at, start + 14, length - 14); };
+  /** does nobody's vehicle stand there, and no tent? */
+  private free(x: number, y: number, z: number) {
+    for (const p of this.net.people.values()) { const q = p.now.pos; if (p.known && Math.abs(q.y - y) < 4 && Math.hypot(q.x - x, q.z - z) < TIGHT) return false; }
+    return !this.camped(x, z, 3);
+  }
+
+  /** a free one from s on, every few metres, on the left first, or null. look: the way you face (1 or -1 along the road); skip: not the
+   *  first so many; dir: the way to go on looking */
+  private berth(s: number, look: number, skip: number, dir = look): Berth | null {
+    const { L } = this.h, on = (at: number) => { const { start, length } = L.roads.line(at); return clamp(at, start + 14, length - 14); };
     const at = (q: number, side: number): Berth => {
       const p = L.roads.at(q), yaw = Math.atan2(p[3] * look, p[4] * look);
       return { s: q, yaw, x: p[0] + Math.cos(yaw) * LANE * side, y: p[1], z: p[2] - Math.sin(yaw) * LANE * side };
     };
-    const free = (b: Berth) => others.every((p) => { const q = p.now.pos; return Math.abs(q.y - b.y) > 4 || Math.hypot(q.x - b.x, q.z - b.z) > TIGHT; });
     for (let k = 0, q = on(s); k < 60; k++) {
-      for (const side of [1, -1]) { const b = at(q, side); if (free(b) && skip-- <= 0) return b; }
-      const next = on(L.roads.along(q, look * STEP));
+      for (const side of [1, -1]) { const b = at(q, side); if (this.free(b.x, b.y, b.z) && skip-- <= 0) return b; }
+      const next = on(L.roads.along(q, dir * STEP));
       if (next === q) break;
       q = next;
     }
-    return at(on(s), 1);
+    return null;
   }
 
   /** you have just set off, and somebody stands there already (everybody begins at the same spot): a little further on, then */
@@ -363,8 +448,32 @@ export class Together {
     if (!taken) return;
     const p = this.h.L.roads.at(at.s), look = Math.sin(j.yaw) * p[3] + Math.cos(j.yaw) * p[4] < 0 ? -1 : 1;
     // (not always the nearest: several may set off at the same moment)
-    this.h.park(this.berth(this.h.L.roads.along(at.s, look * STEP), look, Math.floor(Math.random() * 3)));
+    const from = this.h.L.roads.along(at.s, look * STEP), to = this.berth(from, look, Math.floor(Math.random() * 3)) ?? this.berth(from, look, 0);
+    if (to) this.h.park(to);
+  }
+
+  /** it is dark, and you come to this one: where to stand, as they are now. On the road a little behind them, looking the way they do;
+   *  by them on open ground if they have left it; or on the road nearest to them, if there is no room up there. null: no word of them */
+  beside(id: number): Beside | null {
+    const who = this.net.people.get(id), { world, peaks, L: { roads } } = this.h, n = this.near;
+    if (this.net.mood !== 'in' || !who?.known) return null;
+    const { x, y, z } = who.where, far = (b: Berth | null) => (b ? Math.hypot(b.x - x, b.z - z) : 1e9);
+    _v.set(0, 0, 1).applyQuaternion(who.now.turn);
+    const face = who.now.foot ? who.now.face : Math.atan2(_v.x, _v.z);
+    roads.nearest(x, z, 12000, n);
+    const room = n.d > BY_ROAD ? roomBy(world, x, y, z, face, (px, pz) => this.free(px, y, pz) && peaks.every((p) => Math.hypot(p.x - px, p.z - pz) > SUMMIT)) : null;
+    let to: Berth, behind = false;
+    if (room) to = { s: n.s, x: room[0], y: room[1], z: room[2], yaw: room[3] };
+    else {
+      const p = roads.at(n.s), look = Math.sin(face) * p[3] + Math.cos(face) * p[4] < 0 ? -1 : 1;
+      const [back, on] = [-look, look].map((dir) => this.berth(roads.along(n.s, dir * BEHIND), look, 0, dir));
+      behind = far(on) + RATHER < far(back);
+      // (full in both directions: then in the middle of it all. Nobody is in anybody's way, see below)
+      to = (behind ? on : back) ?? { s: n.s, x: p[0], y: p[1], z: p[2], yaw: Math.atan2(p[3] * look, p[4] * look) };
+    }
+    for (const p of this.net.people.values()) if (Math.hypot(p.now.pos.x - to.x, p.now.pos.z - to.z) < 30) { p.solid = false; p.touching = 0; p.firm = 0; }
+    return { ...to, far: far(to), behind };
   }
 }
 const NONE: Crowd['moving'] = [];
-const _v = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _v = new THREE.Vector3(), _feet = new THREE.Vector3(), _m = new THREE.Matrix4();

@@ -16,6 +16,7 @@ import { uBare, uHearth } from './cover';
 import { CampFire, FIRE_ROUND, PILE } from './campfire';
 import { out } from './walls';
 import type { Walker } from './walker';
+import { HIGHEST, STRIDE, type Camped } from './together/camped';
 import { eveningOf } from './daytime';
 import { makeNearest } from './polyline';
 
@@ -56,14 +57,14 @@ const LEVEL = 0.15, BUMPY = 0.12, STEEP = 0.5, ROUGH = 0.36;
  *  midnight at the New Year party the lake */
 const SOUTH = Math.atan2(0.15, 1), EAST = Math.atan2(0.87, -0.5), LAKE = Math.atan2(0.79, -0.61);
 /** the tent: half its width, its height, how far back from its middle it goes */
-const TW = 1.05, TH = 1.38, TL = 1.32;
+export const TW = 1.05; const TH = 1.38, TL = 1.32;
 /** how far off the camera stands and how high, and half the height of what it sees (the camera's own stage view: 46 degrees) */
 const BACK = 14.5, EYE = 2.05, HALF = Math.tan(THREE.MathUtils.degToRad(23));
 
 /** the kitchen's place, from the jeep's middle: out to the tent's side, and forward */
-const KIT = [2.15, 1.35];
+export const KIT = [2.15, 1.35];
 /** its two stools, from the middle of the box, and how each is turned */
-const STOOLS = [[0.95, 0.25, 0.5], [-0.35, 0.95, -0.4]] as const;
+export const STOOLS = [[0.95, 0.25, 0.5], [-0.35, 0.95, -0.4]] as const;
 /** with a home: the camera a little further off and higher; and an awning can do with worse ground than a bed */
 const HOME = { back: 17, eye: 2.3, level: 0.2, bumpy: 0.24 };
 /** what is at hand (m): the fire, standing and sitting; the tent's door; a stool. And how far off you are no longer in camp */
@@ -71,12 +72,12 @@ const AT_FIRE = [2.05, 3.2], AT_DOOR = 1.3, AT_STOOL = 1.2, NEAR = 14;
 /** the fire's distance to the nearer stool, and to the other one no more than this (m) */
 const WARMTH = [0.95, 1.2, 1.9, 3];
 /** the awning's legs, in the van's own frame (van.ts): out to the side, and along */
-const LEGS = [3.2, -2.05, 0.57];
+export const LEGS = [3.2, -2.05, 0.57];
 /** stones and shrubs up to this high you clear away for a tent by itself (m) */
-const LOOSE = 0.8;
+export const LOOSE = 0.8;
 /** by itself: the kitchen and the lantern's pole from the middle of the tent (across, and out in front of its door), how high the
  *  lantern hangs, how far off the camera stands; and how far from you it goes up, on foot and from the jeep */
-const LONE = { kit: [2.3, 1.9], pole: [1.15, 2.15], high: 1.4, back: 10.5, foot: [3.7, 4.5, 5.5, 6.7, 8, 10, 12], jeep: [4.6, 5.6, 6.8, 8.2, 10, 12, 14] };
+export const LONE = { kit: [2.3, 1.9], pole: [1.15, 2.15], high: 1.4, back: 10.5, foot: [3.7, 4.5, 5.5, 6.7, 8, 10, 12], jeep: [4.6, 5.6, 6.8, 8.2, 10, 12, 14] };
 
 export interface Spot { x: number; z: number; y: number; yaw: number; side: number; normal: THREE.Vector3; lone?: boolean }
 /** you, if you are on foot (walker.ts) */
@@ -230,7 +231,7 @@ export function lanternGeometry(arm = true) {
 }
 
 /** what it hangs on where there is no roof rack: a pole in the ground, and an arm */
-function poleGeometry() {
+export function poleGeometry() {
   const h = 0x8f949a, x = -0.24;
   return mergeGeometries([rod(V(x, -LONE.high - 0.25, 0), V(x, 0.26, 0), 0.011, h), rod(V(x, 0.26, 0), V(x + 0.06, 0.31, 0), 0.009, h), rod(V(x + 0.06, 0.31, 0), V(0, 0.31, 0), 0.009, h), rod(V(0, 0.31, 0), V(0, 0.21, 0), 0.006, h)], false)!;
 }
@@ -265,6 +266,9 @@ export class Camp {
   /** the fire, and whether there was a place for one */
   readonly fire: CampFire;
   private hearth = false;
+  /** which way from it the spare wood lies (rad); how high it burns, as the others know it (Camped.flame) */
+  private wood = 0;
+  private high = 0;
   /** what stands in your way in it: x, z, cos and sin of how it is turned, half its width and half its depth (m) */
   private solid: number[] = [];
   private stools: THREE.Vector3[] = [];
@@ -283,6 +287,8 @@ export class Camp {
   private gone = 0;
   /** a gift at your feet (the New Year party): F opens it first (main.ts) */
   gift = false;
+  /** does something of somebody else stand so near there? (together.ts) */
+  taken: ((x: number, z: number, r: number) => boolean) | null = null;
   /** under a roof, where no tent goes up (main.ts) */
   indoors = false;
   /** on foot: what F would do here (main.ts writes it, beside what X does) */
@@ -359,6 +365,23 @@ export class Camp {
 
   /** the camera is still on its way between your eyes and the view from outside, or may be */
   get gliding() { return this.on || this.since < 2.4; }
+  /** something of it still stands; and its fire throws light (or else that of somebody else may: together/camps.ts) */
+  get stands() { return this.on || this.up > 0; }
+  get warms() { return this.hearth && this.up > 0 && (this.fire.flame > 0.01 || this.fire.ember > 0.01); }
+  /** what the others need to know of it (together/camped.ts), or null: it is packed up */
+  get shown(): Camped | null {
+    const { spot: s, stools: [p, q], fire: { at, flame, ember } } = this;
+    if (!this.on || !s || !p) return null;
+    // (it flares up and dies down all the time: only when it is more than that)
+    const high = flame < 0.02 ? (ember > 0.05 ? 1 : 0) : 2 + Math.min(1, flame) * (HIGHEST - 2);
+    if (high < 2 || this.high < 2 || Math.abs(high - this.high) > 0.75) this.high = Math.round(high);
+    const steps = (x: number, a: number, b: number) => Math.round((x - (a + b) / 2) / STRIDE);
+    return {
+      lone: !!s.lone, side: s.side, x: s.x, z: s.z, yaw: s.yaw,
+      fire: this.hearth ? { a: steps(at.x, p.x, q.x), b: steps(at.z, p.z, q.z), pile: Math.round((this.wood / Math.PI) * 6) } : null,
+      flame: this.hearth ? this.high : 0, lamp: this.lamp > 0.5,
+    };
+  }
   /** how loud the fire is (0..1) */
   get crackle() { return this.hearth ? this.fire.loud * this.up : 0; }
   /** something in it is at hand, for F */
@@ -535,6 +558,7 @@ export class Camp {
       const px = at.x + Math.cos(at.pile) * PILE, pz = at.z - Math.sin(at.pile) * PILE;
       this.scatter.tidy(at.x, at.z, 0.6, LOOSE); this.scatter.tidy(px, pz, 0.35, LOOSE);
       fire.build(at.x, at.y, at.z, at.normal, at.pile);
+      this.wood = at.pile;
       block(px, pz, at.pile, 0.18, 0.22);
       // (in a field all round it, or it would burn behind the crop)
       uHearth.value.set(lerp(at.x, px, 0.4), lerp(at.z, pz, 0.4), this.T.inField(at.x, at.z) ? 2.2 : 0.95);
@@ -630,7 +654,7 @@ export class Camp {
     return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s - mx) - hx), Math.max(0, Math.abs(dx * s + dz * c - mz) - hz)) > r;
   }
   /** does nothing stand there, what you drive neither? */
-  private empty(x: number, z: number, r: number, stones: number, tall = 0.3) { return this.apart(x, z, r) && this.colliders.free(x, z, r) && this.scatter.clear(x, z, stones, tall); }
+  private empty(x: number, z: number, r: number, stones: number, tall = 0.3) { return this.apart(x, z, r) && this.colliders.free(x, z, r) && this.scatter.clear(x, z, stones, tall) && !this.taken?.(x, z, r); }
 
   /** a place where it stands by itself, its door toward you: straight ahead if it can, else round about, and the more level the better */
   private byItself(from: THREE.Vector3, way: number, dists: number[]): Spot | string {
@@ -673,10 +697,10 @@ export class Camp {
     // (an awning is always at the same place beside the van, and needs less room than a tent with its cords)
     const home = jeep.kind.home, kit = home?.kitchen ?? KIT, outs = home ? [home.awning[0]] : [4.15, 5], alongs = home ? [home.awning[1]] : [-0.5, 0.7, -1.7, 1.9], level = home ? HOME.level : LEVEL, bumpy = home ? HOME.bumpy : BUMPY;
     for (const side of [1, -1]) {
-      const kx = j.x + side * kit[0] * c + kit[1] * sn, kz = j.z - side * kit[0] * sn + kit[1] * c, room = this.colliders.free(kx, kz, 0.9) && this.scatter.clear(kx, kz, 0.8, 0.3);
+      const kx = j.x + side * kit[0] * c + kit[1] * sn, kz = j.z - side * kit[0] * sn + kit[1] * c, room = this.colliders.free(kx, kz, 0.9) && this.scatter.clear(kx, kz, 0.8, 0.3) && !this.taken?.(kx, kz, 0.9);
       for (const out of outs) for (const along of alongs) {
         const x = j.x + side * out * c + along * sn, z = j.z - side * out * sn + along * c;
-        if (!room || this.byRoad(x, z, home ? 2.2 : 3.2) || (T.inField(x, z) && !home) || !this.colliders.free(x, z, home ? 1.5 : 2) || !this.scatter.clear(x, z, home ? 1.4 : 1.7, 0.3)) continue;
+        if (!room || this.byRoad(x, z, home ? 2.2 : 3.2) || (T.inField(x, z) && !home) || !this.colliders.free(x, z, home ? 1.5 : 2) || !this.scatter.clear(x, z, home ? 1.4 : 1.7, 0.3) || this.taken?.(x, z, home ? 1.5 : 2)) continue;
         const u = this.under(x, z, home ? 1.3 : 1.7);
         if (!u || u.slope > level || u.off > bumpy) continue;
         // (the awning rather on the side the camera looks from at night)

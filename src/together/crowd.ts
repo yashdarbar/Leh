@@ -3,15 +3,22 @@
 // Their lamps do not light the road (there is only one real lamp in this game, yours): they are drawn as a glow, which can be
 // seen from the other end of the valley.
 import * as THREE from 'three';
+import type { Camp } from '../camp';
 import { clamp } from '../noise';
 import { PHONE } from '../quality';
-import { STEPS, type Model, type Models } from './models';
+import { Bench, stance } from './bench';
+import { Camps, FRONT, type Place } from './camps';
+import { Lanterns } from './lanterns';
+import { Many, pose, skin, type Coat } from './many';
+import { SITS, STEPS, STOOL, type Model, type Models } from './models';
 import type { Person } from './person';
 
 /** how many are drawn in full and how many more with less, per kind; and how far each goes (m) */
 const NEAR = PHONE ? 3 : 6, NEAR_TO = PHONE ? 24 : 42, MID = PHONE ? 10 : 24, MID_TO = PHONE ? 110 : 190, FAR_TO = 3200;
 /** lamps can be seen this far (m); the shade under somebody is drawn up to here */
 const LAMP_TO = 9000, SHADE_TO = 90;
+/** how bright the lantern is that somebody works by */
+const LANTERN = 1.1;
 const MOST = 100;
 /** everybody's jacket and cap, on foot and on the motorcycle */
 const JACKETS = [0x34383b, 0x6b4333, 0x344658, 0x4b5038, 0x7a6434, 0x55313a, 0x39534f, 0x6a655a], CAPS = [0x6b3428, 0x23262a, 0x7d6a45, 0x3a4f5f, 0x5c5f61, 0x414b36];
@@ -20,81 +27,8 @@ const clothes = (id: number) => { _c1.set(JACKETS[id % JACKETS.length]); _c2.set
 /** what the light needs to know: what they reflect, and how much of it */
 export interface Sky { tex: THREE.Texture | null; k: number }
 
-/** one shape, many times */
-class Many {
-  readonly mesh: THREE.InstancedMesh;
-  private n = 0;
-  private paint?: THREE.InstancedBufferAttribute; private trim?: THREE.InstancedBufferAttribute; private lamp?: THREE.InstancedBufferAttribute;
-  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, readonly most: number, shadow: boolean, painted: boolean) {
-    const m = (this.mesh = new THREE.InstancedMesh(geo, mat, most));
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.castShadow = shadow; m.receiveShadow = true;
-    // (three makes the table of poses for as many as there are now)
-    if (geo.morphAttributes.position) m.setMorphAt(0, _pose as unknown as THREE.Mesh);
-    m.frustumCulled = false; m.visible = false; m.count = 0;
-    m.matrixAutoUpdate = false;
-    if (painted) {
-      const a = (name: string, size: number) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * size), size).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, q); return q; };
-      this.paint = a('iPaint', 4); this.trim = a('iTrim', 4); this.lamp = a('iLamp', 3);
-    }
-  }
-  begin() { this.n = 0; }
-  add(m: THREE.Matrix4, look?: Coat): number {
-    if (this.n >= this.most) return -1;
-    const i = this.n++;
-    this.mesh.setMatrixAt(i, m);
-    if (look && this.paint) {
-      this.paint.setXYZW(i, look.paint.r, look.paint.g, look.paint.b, look.rough);
-      this.trim!.setXYZW(i, look.trim.r, look.trim.g, look.trim.b, look.metal);
-      this.lamp!.setXYZ(i, look.lamps, look.brake, look.reverse);
-    }
-    return i;
-  }
-  end() {
-    const m = this.mesh;
-    m.count = this.n; m.visible = this.n > 0;
-    if (!this.n) return;
-    m.instanceMatrix.needsUpdate = true;
-    for (const a of [this.paint, this.trim, this.lamp]) if (a) a.needsUpdate = true;
-  }
-}
-interface Coat { paint: THREE.Color; trim: THREE.Color; rough: number; metal: number; lamps: number; brake: number; reverse: number }
-
-/** the one material of all of them: each point knows its own look, each vehicle its paint and its lamps */
-function skin(morph: boolean) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-attribute vec4 aLook, aShine, iPaint, iTrim;
-attribute vec3 iLamp;
-varying vec3 vTint, vGlow;
-varying vec2 vShine;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-{
-  float kind = floor(aLook.w * 255.0 + 0.5);
-  vTint = mix(aLook.rgb / 12.92, pow((aLook.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, aLook.rgb));
-  vShine = aShine.xy;
-  vGlow = vec3(0.0);
-  if (kind == 1.0) { vTint = iPaint.rgb; vShine = vec2(iPaint.w, iTrim.w); }
-  else if (kind == 2.0) { vTint = iTrim.rgb; vShine.x = iPaint.w; }
-  else if (kind == 3.0) vGlow = vec3(1.0, 0.96, 0.85) * 14.0 * iLamp.x;
-  else if (kind == 4.0) vGlow = vec3(1.0, 0.012, 0.006) * (0.4 * iLamp.x + iLamp.y * (1.6 - 0.9 * iLamp.x));
-  else if (kind == 5.0) vGlow = vec3(3.0 * iLamp.z);
-}`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint, vGlow;\nvarying vec2 vShine;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vShine.x;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vShine.y;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;');
-  };
-  m.customProgramCacheKey = () => `others ${morph}`;
-  return m;
-}
-
 /** the glow of their lamps: a square for each that always faces the eye */
-class Glows {
+export class Glows {
   readonly mesh: THREE.Mesh;
   private geo = new THREE.InstancedBufferGeometry();
   private at: THREE.InstancedBufferAttribute; private way: THREE.InstancedBufferAttribute; private col: THREE.InstancedBufferAttribute;
@@ -155,12 +89,12 @@ class Fleet {
   readonly parts: Many[];
   readonly body: Many[]; readonly wheels: Many[][]; readonly rider: Many[] | null; readonly far: Many; readonly riderFar: Many | null;
   constructor(readonly model: Model, mat: THREE.Material) {
-    const most = [NEAR, MID], per = model.at.length / model.wheels[0].length;
-    this.body = model.body.map((g, i) => new Many(g, mat, most[i], i === 0 || !PHONE, true));
-    this.wheels = model.wheels.map((w, i) => w.map((g) => new Many(g, mat, most[i] * per, i === 0, false)));
-    this.rider = model.rider?.map((g, i) => new Many(g, mat, most[i], i === 0 || !PHONE, true)) ?? null;
-    this.far = new Many(model.far, mat, MOST, false, true);
-    this.riderFar = model.riderFar ? new Many(model.riderFar, mat, MOST, false, true) : null;
+    const most = [NEAR, MID], per = model.at.length / model.wheels[0].length + (model.change ? 1 : 0); // (and the spare)
+    this.body = model.body.map((g, i) => new Many(g, mat, most[i], i === 0 || !PHONE, 'painted'));
+    this.wheels = model.wheels.map((w, i) => w.map((g) => new Many(g, mat, most[i] * per, i === 0, 'wheel')));
+    this.rider = model.rider?.map((g, i) => new Many(g, mat, most[i], i === 0 || !PHONE, 'painted')) ?? null;
+    this.far = new Many(model.far, mat, MOST, false, 'painted');
+    this.riderFar = model.riderFar ? new Many(model.riderFar, mat, MOST, false, 'painted') : null;
     this.parts = [...this.body, ...this.wheels.flat(), ...(this.rider ?? []), this.far, ...(this.riderFar ? [this.riderFar] : [])];
   }
 }
@@ -171,8 +105,10 @@ export class Crowd {
   readonly group = new THREE.Group();
   private fleets: Record<string, Fleet> = {};
   private walkers: Many[];
-  private mat = skin(false); private matWalk = skin(true);
+  private mat: THREE.MeshStandardMaterial; private matWalk: THREE.MeshStandardMaterial; private matCloth: THREE.MeshStandardMaterial;
   private glows = new Glows(MOST * 4);
+  private bench: Bench; private lanterns: Lanterns;
+  readonly camps: Camps;
   private shades: THREE.InstancedMesh;
   /** everybody of whom there is word, nearest first */
   readonly order: Person[] = [];
@@ -180,35 +116,40 @@ export class Crowd {
   readonly moving: { id: number; now: THREE.Matrix4; was: THREE.Matrix4; half: THREE.Vector3; mid: THREE.Vector3 }[] = [];
   private stood = new Map<number, THREE.Matrix4>();
 
-  constructor(models: Models) {
-    for (const [id, m] of Object.entries(models.kinds)) this.fleets[id] = new Fleet(m, this.mat);
-    this.walkers = models.walker.map((g, i) => new Many(g, this.matWalk, i ? MOST : NEAR * 2, i === 0, true));
+  /** floor: how high the ground is there; tidy: clear away the stones there */
+  constructor(models: Models, floor: (x: number, z: number) => number, tidy: (x: number, z: number, r: number) => void) {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 64;
     const c = cv.getContext('2d')!, gr = c.createRadialGradient(32, 32, 4, 32, 32, 32);
     gr.addColorStop(0, '#fff'); gr.addColorStop(0.5, '#bbb'); gr.addColorStop(1, '#000');
     c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    this.lanterns = new Lanterns(floor);
+    this.mat = skin(false, this.lanterns.lit); this.matWalk = skin(true, this.lanterns.lit); this.matCloth = skin(false, this.lanterns.lit, THREE.DoubleSide);
+    this.bench = new Bench(this.mat, NEAR, floor);
+    this.camps = new Camps(this.mat, this.matCloth, floor, tidy);
+    for (const [id, m] of Object.entries(models.kinds)) this.fleets[id] = new Fleet(m, this.mat);
+    this.walkers = models.walker.map((g, i) => new Many(g, this.matWalk, i ? MOST : NEAR * 2, i === 0, 'painted'));
     this.shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 40);
     this.shades.frustumCulled = false; this.shades.renderOrder = 1; this.shades.count = 0; this.shades.matrixAutoUpdate = false;
-    this.group.add(...this.all.map((m) => m.mesh), this.shades, this.glows.mesh);
+    this.group.add(...this.all.map((m) => m.mesh), this.camps.group, this.shades, this.lanterns.pools, this.glows.mesh);
     this.group.matrixAutoUpdate = false;
   }
-  private get all() { return [...Object.values(this.fleets).flatMap((f) => f.parts), ...this.walkers]; }
+  private get all() { return [...Object.values(this.fleets).flatMap((f) => f.parts), ...this.walkers, ...this.bench.parts]; }
 
   model(ride: string) { return (this.fleets[ride] ?? this.fleets.jeep).model; }
 
   /** a drawing of each shape, so that the card has made itself ready before the first of them comes by */
-  show(all: boolean) { for (const m of this.all) { m.mesh.visible = all; m.mesh.count = all ? 1 : 0; } this.shades.visible = all; this.shades.count = all ? 1 : 0; this.glows.mesh.visible = all; }
+  show(all: boolean) { this.camps.show(all); for (const m of [...this.all, ...this.camps.parts]) { m.mesh.visible = all; m.mesh.count = all ? 1 : 0; } this.shades.visible = all; this.shades.count = all ? 1 : 0; this.glows.mesh.visible = all; this.lanterns.pools.visible = all; this.lanterns.pools.count = all ? 1 : 0; }
 
-  /** night: 0..1, how much the lamps are needed; sky: what they reflect */
-  update(people: Iterable<Person>, camera: THREE.PerspectiveCamera, night: number, sky: Sky) {
-    for (const m of [this.mat, this.matWalk]) {
+  /** night: 0..1, how much the lamps are needed; sky: what they reflect; own: your camp */
+  update(people: Iterable<Person>, camera: THREE.PerspectiveCamera, night: number, sky: Sky, own: Pick<Camp, 'stands' | 'warms'>) {
+    for (const m of [this.mat, this.matWalk, this.matCloth]) {
       if (m.envMap !== sky.tex) { m.needsUpdate ||= !m.envMap !== !sky.tex; m.envMap = sky.tex; }
       m.envMapIntensity = sky.k;
     }
-    const all = this.all;
+    const all = [...this.all, ...this.camps.parts], { camps } = this;
     for (const m of all) m.begin();
-    this.glows.begin();
+    camps.begin(); this.glows.begin(); this.lanterns.begin();
     const from = this.group.position.set(Math.round(camera.position.x), Math.round(camera.position.y), Math.round(camera.position.z));
     this.group.updateMatrix(); this.group.matrixWorldNeedsUpdate = true;
     _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, _m2.copy(camera.matrixWorld).invert()));
@@ -221,25 +162,39 @@ export class Crowd {
     order.sort((a, b) => a.away - b.away);
     this.moving.length = 0;
     let shades = 0;
+    const seen = (x: number, y: number, z: number, r: number) => _frustum.intersectsSphere(_ball.set(_p.set(x, y, z), r));
     for (const p of order) {
       const f = this.fleets[p.ride] ?? this.fleets.jeep, M = f.model, s = p.now, d = s.pos.distanceTo(camera.position), look = d * lens;
-      if (s.foot && p.away * lens < 600) this.walk(p, from);
+      camps.draw(p, from, camera.position, lens, night, this.glows, this.lanterns, seen);
+      const seat = camps.seat(p), rides = !s.foot && !seat;
+      if (!rides && p.away * lens < 600) this.walk(p, from, seat);
       if (d > LAMP_TO) continue;
       const at = _at.compose(_p.copy(s.pos).sub(from), s.turn, _one), lit = s.lamps ? night : 0;
       if (lit > 0 || s.brake) this.lamps(at, M, lit, s.brake);
+      // (they see what they do there by a lantern, or by the torch on their head)
+      if (s.job > 0 && night > 0 && M.change) {
+        const torch = this.bench.lamp(p, M, at, from, _p), x = Math.sin(s.face), z = Math.cos(s.face);
+        // (the torch shines where they look: you see it only when that is towards you)
+        if (torch) _u.set(x, -0.35, z); else _u.copy(camera.position).sub(from).sub(_p);
+        this.glows.add(_p, _u, 3 * night, 2.4 * night, 1.5 * night, 0.3);
+        if (d < 150) this.lanterns.add(_p, from, (torch ? 0.7 : 1) * LANTERN * night, _p.x + (torch ? 0.9 * x : 0), _p.z + (torch ? 0.9 * z : 0));
+      }
       // (near ones also when they are behind you: their shadow may not be)
       if (look > FAR_TO || (d > 60 && !_frustum.intersectsSphere(_ball.set(s.pos, 4)))) continue;
       const P = M.paints[p.paint % M.paints.length] ?? M.paints[0];
       _coat.paint = P.rgb; _coat.trim = P.stripe; _coat.rough = P.rough; _coat.metal = P.metal; _coat.lamps = lit; _coat.brake = s.brake ? 1 : 0; _coat.reverse = s.reverse ? 1 : 0;
       let lod = look < NEAR_TO ? 0 : look < MID_TO ? 1 : 2;
       while (lod < 2 && f.body[lod].add(at, _coat) < 0) lod++;
-      if (lod === 2) { f.far.add(at, _coat); if (!s.foot) f.riderFar?.add(at, clothes(p.id)); } else {
-        if (!s.foot) f.rider?.[lod].add(at, clothes(p.id));
-        const W = f.wheels[lod], spin = p.rolled / M.wr;
+      if (lod === 2) { f.far.add(at, _coat); if (rides) f.riderFar?.add(at, clothes(p.id)); } else {
+        if (rides) f.rider?.[lod].add(at, clothes(p.id));
+        const W = f.wheels[lod], spin = p.rolled / M.wr, { bench } = this;
+        if (M.change) bench.draw(p, M, at, from, W[0]);
         M.at.forEach(([x, y, z], i) => {
+          if (bench.bare(p, i)) return;
           const bike = W.length > 1, flip = !bike && x < 0;
           _q.setFromAxisAngle(Y, (flip ? Math.PI : 0) + (bike || i > 1 ? 0 : s.steer)).multiply(_q2.setFromAxisAngle(X, flip ? -spin : spin));
-          W[bike ? i : 0].add(_w.compose(_p.set(x, y + s.lift[i], z), _q, _one).premultiply(at));
+          _w.compose(_p.set(x, y + s.lift[i], z), _q, _one).premultiply(at);
+          W[bike ? i : 0].add(_w, null, M.wr, bench.flat(p, M, i, _w, from));
         });
       }
       if (d < SHADE_TO && shades < this.shades.instanceMatrix.count) {
@@ -261,23 +216,27 @@ export class Crowd {
     for (const m of this.moving) this.stood.set(m.id, m.now);
     this.shades.count = shades; this.shades.visible = shades > 0;
     if (shades) this.shades.instanceMatrix.needsUpdate = true;
+    camps.end(from, own);
     for (const m of all) m.end();
     for (const w of this.walkers) if (w.mesh.visible && w.mesh.morphTexture) w.mesh.morphTexture.needsUpdate = true;
-    this.glows.end();
+    this.glows.end(); this.lanterns.end();
   }
 
-  private walk(p: Person, from: THREE.Vector3) {
+  /** seat: the stool they sit on */
+  private walk(p: Person, from: THREE.Vector3, seat: Place['stools'][0] | null) {
     const s = p.now;
-    _q.setFromAxisAngle(Y, s.face);
-    _w.compose(_p.copy(s.feet).sub(from), _q, _one);
+    _q.setFromAxisAngle(Y, seat ? seat.face : s.face);
+    if (seat) _p.set(seat.x + FRONT * Math.sin(seat.face), seat.y, seat.z + FRONT * Math.cos(seat.face)); else _p.copy(s.feet);
+    _w.compose(_p.sub(from), _q, _one);
     const look = clothes(p.id), k = this.walkers[0], i = p.away < NEAR_TO * 0.6 ? k.add(_w, look) : -1, m = i >= 0 ? k : this.walkers[1], j = i >= 0 ? i : m.add(_w, look);
     if (j < 0) return;
-    // (the first of the other poses is the first moment of the walk; the last one sits)
-    const w = _pose.morphTargetInfluences;
+    // (the first of the other poses is the first moment of the walk)
+    const w = pose.morphTargetInfluences;
     w.fill(0);
-    if (s.sits) w[STEPS] = 1;
-    else { const t = (p.stride / (2 * Math.PI)) * STEPS, a = Math.floor(t) % STEPS, f = t - Math.floor(t); w[a] += p.pace * (1 - f); w[(a + 1) % STEPS] += p.pace * f; }
-    m.mesh.setMorphAt(j, _pose as unknown as THREE.Mesh);
+    if (seat) w[STOOL] = 1;
+    else if (s.sits) w[SITS] = 1;
+    else { const t = (p.stride / (2 * Math.PI)) * STEPS, a = Math.floor(t) % STEPS, f = t - Math.floor(t); w[a] += p.pace * (1 - f); w[(a + 1) % STEPS] += p.pace * f; if (s.high) stance(p, w); }
+    m.mesh.setMorphAt(j, pose as unknown as THREE.Mesh);
   }
 
   private lamps(at: THREE.Matrix4, M: Model, lit: number, brake: boolean) {
@@ -293,5 +252,3 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), _one = new
 const _at = new THREE.Matrix4(), _w = new THREE.Matrix4(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(), _ball = new THREE.Sphere(), _frustum = new THREE.Frustum();
 const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _coat: Coat = { paint: _c1, trim: _c2, rough: 1, metal: 0, lamps: 0, brake: 0, reverse: 0 }, _cloth: Coat = { ..._coat, rough: 0.9 };
-/** (only its weights are read) */
-const _pose = { morphTargetInfluences: new Array<number>(STEPS + 1).fill(0) };

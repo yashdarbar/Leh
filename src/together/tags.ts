@@ -39,8 +39,9 @@ export class Tags {
     if (show) for (const p of who) {
       const d = p.away * lens;
       if (d > GONE || n >= MOST) break;
-      const s = p.now;
-      if (s.foot) _p.copy(s.feet).y += s.sits ? 1.5 : 2.08;
+      const s = p.now, seat = this.crowd.camps.seat(p);
+      if (seat) _p.set(seat.x, seat.y + 1.55, seat.z);
+      else if (s.foot) _p.copy(s.feet).y += s.sits ? 1.5 : s.high ? s.high + 0.58 : 2.08;
       else { const m = this.crowd.model(p.ride); _p.copy(s.pos).addScaledVector(_u.set(0, 1, 0).applyQuaternion(s.turn), m.mid[1] + m.half[1]).y += 0.5; }
       const x = _p.x, y = _p.y, z = _p.z;
       _p.project(camera);

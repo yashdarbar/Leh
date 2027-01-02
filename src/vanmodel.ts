@@ -694,7 +694,7 @@ export const LAMP = V(0, 2.05, -0.35), LOFT = V(0, 0.3, 1.9);
 
 /** the cloth under the lid, full up, from the hinge: y up, z forward. Three walls that rise to the front, a window of netting in
  *  each with its flap rolled up over it */
-function roofCloth() {
+export function roofCloth() {
   const SAND = 0xdcb980, HEM = 0xa8452a, NET = 0x7d6c55, list: THREE.BufferGeometry[] = [], W = 0.66, slope = Math.tan(OPEN);
   const add = (g: THREE.BufferGeometry, color: number) => list.push(tint(g.index ? g.toNonIndexed() : g, color));
   /** the wall at d forward of the hinge (or across the front), v of the way up; it bellies out, and creases where it folds */
@@ -721,7 +721,7 @@ function roofCloth() {
 }
 
 /** the awning's cloth, from where it is rolled up (0, 0) out along x and down: stripes across, a little slack, a scalloped edge */
-function awningCloth() {
+export function awningCloth() {
   const N = 14, { reach, fall, z: [z0, z1] } = AWNING, pos: number[] = [], nor: number[] = [], col: number[] = [], c = new THREE.Color();
   const at = (u: number, w: number): P3 => [reach * u, -fall * u - 0.05 * Math.sin(PI * u) * (0.6 + 0.4 * Math.cos((w - 0.5) * PI)), lerp(z0, z1, w)];
   const quad = (a: P3, b: P3, d: P3, e: P3, color: THREE.Color) => {

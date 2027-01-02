@@ -13,6 +13,7 @@ import { Ride, type Kind } from './ride';
 import { atOnce, type Steps } from './breath';
 import { dialsTexture, plateTexture, swing } from './shapes';
 import type { Spec, World } from './vehicle';
+export { AWNING, HINGE, OPEN, awningCloth, roofCloth } from './vanmodel';
 import { AWNING, AXLES, LAMP, LOFT, OPEN, TYRE, buildAxle, buildVan, buildWheel, lamplit, solarTexture, type Lamp, type VanMats, type VanParts } from './vanmodel';
 
 const { smoothstep } = THREE.MathUtils;

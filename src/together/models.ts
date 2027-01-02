@@ -16,6 +16,7 @@ interface Head {
   kinds: Record<string, {
     body: Piece[]; wheels: Piece[][]; far: Piece; rider?: Piece[]; riderFar?: Piece;
     at: XYZ[]; wr: number; paints: [rgb: number, rough: number, metal: number, stripe: number][]; lamp: XYZ; tail: XYZ; shade: [number, number]; half: XYZ; mid: XYZ;
+    change?: { R: number; rail: [number, number]; jack: [number, number]; under: boolean; spare: { p: XYZ; q: [number, number, number, number] } };
   }>;
   walker: Piece[];
 }
@@ -31,9 +32,12 @@ export interface Model {
   paints: { rgb: THREE.Color; rough: number; metal: number; stripe: THREE.Color }[];
   /** the headlamp and the tail lamp on the left, the patch of shade under it (w, l), and the box it fits in */
   lamp: XYZ; tail: XYZ; shade: [number, number]; half: XYZ; mid: XYZ;
+  /** one that can have a flat tyre: how big a wheel is, the rail the jack lifts (x, y), how far along from the hub it stands (front, rear); where the spare
+   *  is, one more wheel, and if that is under the back */
+  change: { R: number; rail: [number, number]; jack: [number, number]; under: boolean; spare: THREE.Matrix4; rack: XYZ } | null;
 }
-/** how somebody on foot can stand: still, so many moments of a walk, sitting (the last) */
-export const STEPS = 8;
+/** how somebody on foot can stand: still, so many moments of a walk; then sitting, and at a wheel: crouched with the left hand up, with the right one, with both down; bent over; then on a stool */
+export const STEPS = 8, SITS = STEPS, LEFT = STEPS + 1, RIGHT = STEPS + 2, LOW = STEPS + 3, BENT = STEPS + 4, STOOL = STEPS + 5, POSES = STEPS + 6;
 export interface Models { kinds: Record<string, Model>; walker: THREE.BufferGeometry[] }
 
 export async function fetchModels(): Promise<Models> {
@@ -77,6 +81,7 @@ export async function fetchModels(): Promise<Models> {
     body: k.body.map(piece), wheels: k.wheels.map((w) => w.map(piece)), rider: k.rider?.map(piece) ?? null, far: piece(k.far), riderFar: k.riderFar ? piece(k.riderFar) : null,
     at: k.at, wr: k.wr, lamp: k.lamp, tail: k.tail, shade: k.shade, half: k.half, mid: k.mid,
     paints: k.paints.map(([rgb, rough, metal, stripe]) => ({ rgb: new THREE.Color(rgb), rough, metal, stripe: new THREE.Color(stripe) })),
+    change: k.change ? { ...k.change, spare: new THREE.Matrix4().compose(new THREE.Vector3(...k.change.spare.p), new THREE.Quaternion(...k.change.spare.q), new THREE.Vector3(1, 1, 1)), rack: k.change.spare.p } : null,
   };
   return { kinds, walker: head.walker.map(piece) };
 }

@@ -1,13 +1,14 @@
 // "Players and voice" (O, the button at the top, or the phone's menu): your name, your microphone on or off, the other players'
-// voices on or off, and who is there, each with a button to mute them. That is all there is to set. The game waits while it is
-// open, as it does for the map.
+// voices on or off, and who is there, each with a button to go to them and one to mute them. That is all there is to it. The game
+// waits while it is open, as it does for the map.
 import { make } from '../touch';
 import { HIDES } from './address';
 import type { Net } from './net';
 import type { Person } from './person';
 import type { Voice } from './voice';
 
-const WORDS: Record<string, string> = { jeep: 'Jeep', motorcycle: 'Motorcycle', van: 'Camper van', pickup: 'Pickup' };
+/** what somebody drives, in words */
+export const RIDES: Record<string, string> = { jeep: 'Jeep', motorcycle: 'Motorcycle', van: 'Camper van', pickup: 'Pickup' };
 /** a name is no longer than this (the room cuts it too) */
 const LONGEST = 16;
 
@@ -18,8 +19,8 @@ export interface Deal {
   name: string; traveller: string; called: string;
   call: (name: string) => void;
   mic: (on: boolean) => void; hear: (on: boolean) => void;
-  /** how far somebody is, in words */
-  way: (p: Person) => string;
+  /** how far somebody is, in words; and go to them (tells why not, or null) */
+  way: (p: Person) => string; go: (p: Person) => string | null;
   onOpen: () => void; onClose: () => void;
 }
 
@@ -116,7 +117,7 @@ export class Panel {
     for (const p of net.people.values()) {
       const r = this.rows.get(p.id)!, muted = voice.muted.has(p.id);
       put(r.name, p.name);
-      put(r.sub, `${WORDS[p.ride] ?? 'Jeep'}${p.known ? ` · ${this.o.way(p)}` : ''}${muted ? ' · muted' : p.voice ? (p.now.talking ? ' · talking' : ' · microphone on') : ''}`);
+      put(r.sub, `${RIDES[p.ride] ?? RIDES.jeep}${p.known ? ` · ${this.o.way(p)}` : ''}${muted ? ' · muted' : p.voice ? (p.now.talking ? ' · talking' : ' · microphone on') : ''}`);
       put(r.mute, muted ? 'Unmute' : 'Mute');
       r.mute.classList.toggle('muted', muted);
     }
@@ -125,7 +126,8 @@ export class Panel {
   private row(p: Person) {
     const { voice } = this.o, name = make('b'), sub = make('small');
     const mute = button('Mute', '', () => { voice.mute(p.id, !voice.muted.has(p.id)); this.show(); });
-    const li = make('li', '', make('div', '', name, sub), mute);
+    const go = button('Go there', '', () => { const no = this.o.go(p); this.say(no ?? ''); if (no) this.bad.scrollIntoView({ block: 'nearest' }); });
+    const li = make('li', '', make('div', '', name, sub), go, mute);
     this.rows.set(p.id, { li, name, sub, mute });
     this.list.append(li);
   }

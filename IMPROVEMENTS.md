@@ -1453,13 +1453,14 @@ From afar the slopes still looked like smooth dunes, and standing on them the st
 |---|---|
 | A photograph of 2 m of scree was stretched over 23 m | Photographs of whole slopes from the air, at about their true size, with the small stones at 3.3 m close by (`src/relief.ts`, `src/rock.ts`) |
 | It was laid from above, and smeared on steep faces | On steep faces it is laid from the side. Where both meet, the higher stone shows, not half of each |
-| No rock stuck out of the slopes | About 15,000 scanned crags on the steep ribs, and blocks below them, each in three steps of detail (`src/rocks.ts`). They stop wheels and feet |
+| No rock stuck out of the slopes | About 14,000 scanned crags on the steep ribs, and blocks below them, each in three steps of detail (`src/rocks.ts`). They stop wheels and feet |
 | Boulders and cairns were smooth lumps, pebbles flat grey chips | The boulders and cairns are scans too; the pebbles have the ground's own colour and a grain |
 
 - [x] Phone and laptop have the same crags: people who drive together meet the same ones.
 - [x] All nine summits can still be reached with the rocks in the way. For seven the way is as steep as before, for two it is 2 and 3 points steeper.
 - [x] The ground that is drawn is the one that is driven on (0.0 cm apart), nothing pops, and the jeep stops at a rock.
-- [x] Of about 21,600 crags and blocks, 16 show a bit of their open edge, 1 m at the most.
+- [x] No crag or block stands on the rounded tops of the lower hills (`src/knolls.ts`): there is room to drive over and park.
+- [x] Of about 21,600 crags and blocks (counted before the lower tops were cleared), 16 showed a bit of their open edge, 1 m at the most.
 - [ ] As fast as step 59. It is not: on an M5 laptop a picture took 1 to 5% longer on a phone's settings and about 4% on the laptop's. Drawn without a graphics card, with a phone's settings, it was 7% by the road and 13% on the slopes; reading the photographs less far off changed that by no more than 2%. To be measured again on the laptop and a phone.
 - [ ] A drive on a real phone. None was tried.
 

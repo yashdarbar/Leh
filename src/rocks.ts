@@ -166,6 +166,18 @@ function rough({ heights, nx, nz, x0, z0, width }: Terrain, x: number, z: number
   return (heights[o] * (1 - a) + heights[o + 1] * a) * (1 - b) + (heights[o + nx] * (1 - a) + heights[o + nx + 1] * a) * b;
 }
 
+/** The tops of the lower hills that were worn round to drive over and to stop on (knolls.ts): x, z, x, z ... */
+function roundTops({ heights: H, before: { heights: B }, nx, nz, x0, z0, width }: Terrain) {
+  const cell = width / (nx - 1), R = Math.round(24 / cell), tops: number[] = [];
+  for (let j = R; j < nz - R; j++) next: for (let i = R; i < nx - R; i++) {
+    const k = j * nx + i;
+    if (B[k] - H[k] < 0.3) continue;
+    for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) if (H[k + b * nx + a] > H[k]) continue next;
+    tops.push(x0 + i * cell, z0 + j * cell);
+  }
+  return tops;
+}
+
 export interface Ground {
   T: Terrain; scatter: Scatter;
   /** nothing may lie within r of here: a road, water, a house, a field */
@@ -178,12 +190,17 @@ export interface Ground {
  *  own: a phone has fewer trees, and one that is in the way of a rock must not shift all that come after it.)
  *  Crags on the steep ribs, in groups and all lying the way the beds of that mountain lie, and the blocks that have come off
  *  them on the slopes below. */
-export function* strewRocks({ T, scatter, kept, solid }: Ground, { crags, boulders }: Rocks, low: boolean): Steps {
+export function* strewRocks({ T, scatter, kept: taken, solid }: Ground, { crags, boulders }: Rocks, low: boolean): Steps {
   const dice = (i: number, j: number, k: number) => mulberry32(Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca6b) ^ k), n = new Simplex2(611), c = new THREE.Color(), bare = new THREE.Color();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), N = new THREE.Vector3(), M = new THREE.Matrix4(), turn = new THREE.Matrix4(), e = new THREE.Euler();
   const h = (x: number, z: number) => T.heightAt(x, z);
   const lean = (x: number, z: number, r: number, out: THREE.Vector3) => out.set((h(x - r, z) - h(x + r, z)) / (2 * r), 1, (h(x, z - r) - h(x, z + r)) / (2 * r)).normalize();
   const lie = (x: number, z: number) => rough(T, x, z);
+  // (and none on a top that you can drive up to and park on)
+  const tops = roundTops(T), kept = (x: number, z: number, r: number) => {
+    for (let k = 0; k < tops.length; k += 2) if (Math.abs(tops[k] - x) < 14 + r && Math.hypot(tops[k] - x, tops[k + 1] - z) < 14 + r) return true;
+    return taken(x, z, r);
+  };
   const crops: { x: number; y: number; z: number; r: number }[] = [], A = 9.5, B = 9.5;
   for (let j = 1; j < T.depth / A - 1; j++) {
     yield;

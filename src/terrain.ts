@@ -16,6 +16,7 @@ import { Cutting } from './cutting';
 import { Riverland } from './riverland';
 import { Crown } from './crown';
 import { findTops, type Top } from './peaks';
+import { roundHills } from './knolls';
 import { carve, fineHeights } from './carving';
 import { Closeup } from './closeup';
 import type { Land } from './landfile';
@@ -452,6 +453,7 @@ export class Terrain implements Surface {
     this.lift(ukAt, talusAt);
     // (and so near to the river's new line as well)
     for (let k = 0; k < N; k++) dRiver[k] = Math.min(dRiver[k], this.riverland.wet(this.x0 + (k % nx) * CELL, this.z0 + ((k / nx) | 0) * CELL, 260));
+    this.soften(dRoad, dRiver, dLake);
     this.wear();
     this.wash();
     // (how far a point of the 2 m ground is from the road is only for what grows there: to a few centimetres, and half the size)
@@ -473,7 +475,8 @@ export class Terrain implements Surface {
   }
 
   /** How much of the mountains' gullies may really be cut into each grid point (carving.ts): all of it out in the wild, none
-   *  where the ground was made for something: along the roads, by the water, on the summits' level tops, in the villages. */
+   *  where the ground was made for something: along the roads, by the water, on the summits' level tops and the lower hills' round
+   *  ones, in the villages. */
   private wild(dRoad: Float32Array, dRiver: Float32Array, dLake: Float32Array) {
     const { nx, nz, patchOf, L } = this, N = nx * nz, far = new Float32Array(N).fill(99);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -488,7 +491,7 @@ export class Terrain implements Surface {
     const kept = [...Object.values(L.hills).map((h) => ({ x: h.x, z: h.z, r: h.r * 1.4 })), ...L.villages, ...L.places.map((p) => { const q = L.roads.at(p.s); return { x: q[0], z: q[2], r: 45 }; })];
     const out = new Float32Array(N);
     for (let k = 0; k < N; k++) {
-      let w = smoothstep(1.5, 6.5, far[k]) * smoothstep(24, 60, dRiver[k]) * smoothstep(8, 40, dLake[k]) * smoothstep(10, 30, dRoad[k]);
+      let w = smoothstep(1.5, 6.5, far[k]) * smoothstep(24, 60, dRiver[k]) * smoothstep(8, 40, dLake[k]) * smoothstep(10, 30, dRoad[k]) * (1 - this.rounded[k]);
       if (w <= 0) continue;
       const x = this.x0 + (k % nx) * CELL, z = this.z0 + ((k / nx) | 0) * CELL;
       for (const v of kept) { const d = Math.hypot(v.x - x, v.z - z); if (d < v.r + 50) w *= smoothstep(v.r, v.r + 50, d); }
@@ -766,10 +769,34 @@ export class Terrain implements Surface {
     this.patchR = R;
   }
 
+  /** how near each point is to a rounded top of a lower hill (1: on it), for the gullies to keep away from */
+  private rounded!: Float32Array;
+  /** Take the edges off the lower hills, so that you can drive over their tops and stop there (knolls.ts). The roads and what was
+   *  cut for them, the water, the hills that carry buildings and the summits stay as they are; so does the land as it was before
+   *  (`before`), so that what is dealt out by chance lies where it always did. */
+  private soften(dRoad: Float32Array, dRiver: Float32Array, dLake: Float32Array) {
+    const { nx, nz, heights: H, patchOf } = this, was = H.slice(), hills = Object.values(this.L.hills);
+    this.tops = findTops(this.L, this);
+    this.rounded = roundHills(H, nx, nz, (k) => {
+      let f = smoothstep(14, 30, dRoad[k]) * smoothstep(20, 40, dRiver[k]) * smoothstep(10, 50, dLake[k]);
+      if (f <= 0) return 0;
+      const x = this.x0 + (k % nx) * CELL, z = this.z0 + ((k / nx) | 0) * CELL;
+      for (const h of hills) f *= smoothstep(1.2, 1.7, Math.hypot(x - h.x, z - h.z) / h.r);
+      for (const t of this.tops) f *= smoothstep(28, 46, Math.hypot(x - t.x, z - t.z));
+      return f > 0 ? f * smoothstep(12, 28, this.offCut(x, z)) : 0;
+    });
+    // the 2 m ground goes down with it
+    const P = (this.patchH = this.patchH.slice()), down = was.map((h, k) => h - H[k]);
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (patchOf[k] < 0 || !(down[k] + down[k + 1] + down[k + nx] + down[k + nx + 1])) continue;
+      for (let v = 0; v < SV; v++) for (let u = 0; u < SV; u++) P[(patchOf[k] * SV + v) * SV + u] -= this.triMix(down, 1, 0, i, j, u / SUB, v / SUB);
+    }
+  }
+
   /** Wear the tips of the summits down, so that there is room to stand on them (crown.ts), in 2 m ground. */
   private wear() {
     const { nx, heights: H, patchOf } = this, S = SV * SV, was: Surface = { heights: H.slice(), patchOf: patchOf.slice(), patchH: this.patchH };
-    this.tops = findTops(this.L, this);
     this.crowns = this.tops.map((t) => new Crown(t.x, t.z, (x, z) => this.heightAt(x, z, was)));
     const cells: [number, Crown][] = [], n = Math.ceil(Crown.OUT / CELL);
     let count = this.patchH.length / S;
