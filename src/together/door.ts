@@ -2,6 +2,7 @@
 // the buttons at the top, and a hand for everything main.ts has to tell or ask. The rest is loaded while the start screen shows,
 // and takes you to the others as soon as you set off. Where there is no room (address.ts) there is no door either.
 import type * as THREE from 'three';
+import type { Camp } from '../camp';
 import type { Flat } from '../flat';
 import type { Other } from '../goal';
 import type { Layout } from '../layout';
@@ -22,10 +23,12 @@ export interface Beside extends Berth { far: number; behind: boolean }
 /** what it needs of the game (main.ts) */
 export interface Host {
   L: Layout; world: World; peaks: Peak[]; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
-  readonly jeep: Ride; readonly walker: Walker; readonly sound: Sound; readonly flat: Flat;
+  readonly jeep: Ride; readonly walker: Walker; readonly sound: Sound; readonly flat: Flat; readonly camp: Camp;
   /** where you are, in it or on foot */
   me: () => THREE.Vector3;
   landAt: (x: number, z: number) => number;
+  /** clear away what is small there: stones and bushes, for a tent (Camp does the same for its own) */
+  tidy: (x: number, z: number, r: number) => void;
   /** how much lamps are needed, 0..1; what paint and glass reflect, and how much */
   night: () => number; sky: () => { tex: THREE.Texture | null; k: number };
   /** your lamps would be on if it were night; names may hang in the picture; nothing is being said */

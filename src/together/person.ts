@@ -3,6 +3,7 @@
 // the longer that moment is. If word stops coming they roll on a little the way they went, and wait.
 import * as THREE from 'three';
 import { clamp, lerp } from '../noise';
+import { Told, type Camped } from './camped';
 import { JOB } from './doing';
 import { state, type Card, type State } from './wire';
 
@@ -26,10 +27,14 @@ export class Person {
   stride = 0; pace = 0;
   /** at a flat tyre: how long this part of the work goes on, and how long their hands have been busy with it (s); how far the jack is under, and how flat the tyre is (0..1) */
   since = 0; toil = 0; jack = 0; sag = 0;
+  /** their camp (camped.ts), also while it comes down again; how far it is up, how bright its lantern is (0..1) */
+  readonly told = new Told(); camp: Camped | null = null; up = 0; lamp = 0;
   /** how far from you they are (m), set by whoever looks at them */
   away = Infinity;
   /** you two have been apart since one of you came there: only then do you bump into each other. And how long you have been touching (s) */
   solid = false; touching = 0;
+  /** and their tent, with all that stands by it: who of you two is stopped by it, since they have been clear of it: nobody, you on foot, or what you drive */
+  firm: 0 | 1 | 2 = 0;
 
   private past: State[] = [];
   /** their clock: how far ahead of ours it is at best (that is, the quickest word there has been), and how late word comes beyond that */
@@ -48,6 +53,8 @@ export class Person {
 
   /** there is word of them. now: our clock (ms) */
   hear(s: State, now: number) {
+    // (word of a camp comes in pieces. At work on a wheel there is none of it, and it stays as it was)
+    if (s.part >= 0) { this.told.take(s.part, s.foot ? s.feet : s.pos); if (this.told.flat >= 0) { s.job = JOB.flat; s.which = this.told.flat; } } else if (s.job <= JOB.flat) this.told.end();
     const last = this.past[this.past.length - 1];
     // (their clock goes round every 65 seconds)
     if (last) {
@@ -75,6 +82,7 @@ export class Person {
 
   /** dt: s; now: our clock (ms) */
   update(dt: number, now: number) {
+    this.camps(dt);
     const q = this.past, n = q.length;
     if (!n) return;
     const want = now + this.ahead - clamp(this.gap * 1.25 + this.late * 1.4 + 20, 90, 1900), off = want - this.at;
@@ -100,6 +108,16 @@ export class Person {
     if (this.now.busy) this.toil += dt;
     this.jack += clamp(this.under - this.jack, -dt / 0.7, dt / 0.7);
     this.sag = this.now.job < 0 ? 0 : Math.min(1, this.sag + dt / 4);
+  }
+  /** the tent, or the van's roof, goes up, or comes down */
+  private camps(dt: number) {
+    const { camp } = this.told;
+    if (camp) this.camp = camp;
+    if (!this.camp) return;
+    const home = this.ride === 'van' && !this.camp.lone;
+    this.up = clamp(this.up + dt * (camp ? (home ? 0.3 : 0.8) : home ? -1.1 : -1.6), 0, 1);
+    this.lamp += ((camp?.lamp ? 1 : 0) - this.lamp) * Math.min(1, dt * 1.6);
+    if (!camp && this.up === 0) { this.camp = null; this.lamp = 0; }
   }
   private get under() { const { job } = this.now; return job >= JOB.loosen && job <= JOB.tighten ? 1 : 0; }
 

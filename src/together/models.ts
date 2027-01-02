@@ -36,8 +36,8 @@ export interface Model {
    *  is, one more wheel, and if that is under the back */
   change: { R: number; rail: [number, number]; jack: [number, number]; under: boolean; spare: THREE.Matrix4; rack: XYZ } | null;
 }
-/** how somebody on foot can stand: still, so many moments of a walk; then sitting, and at a wheel: crouched with the left hand up, with the right one, with both down; bent over */
-export const STEPS = 8, SITS = STEPS, LEFT = STEPS + 1, RIGHT = STEPS + 2, LOW = STEPS + 3, BENT = STEPS + 4, POSES = STEPS + 5;
+/** how somebody on foot can stand: still, so many moments of a walk; then sitting, and at a wheel: crouched with the left hand up, with the right one, with both down; bent over; then on a stool */
+export const STEPS = 8, SITS = STEPS, LEFT = STEPS + 1, RIGHT = STEPS + 2, LOW = STEPS + 3, BENT = STEPS + 4, STOOL = STEPS + 5, POSES = STEPS + 6;
 export interface Models { kinds: Record<string, Model>; walker: THREE.BufferGeometry[] }
 
 export async function fetchModels(): Promise<Models> {

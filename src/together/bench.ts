@@ -40,9 +40,9 @@ export function stance(p: Person, w: number[]) {
   w[LEFT] = left * down; w[RIGHT] = right * down; w[LOW] = (1 - left - right) * down;
 }
 
-type Piece = [g: THREE.BufferGeometry, rgb: number, rough: number, metal: number];
+export type Piece = [g: THREE.BufferGeometry, rgb: number, rough: number, metal: number];
 /** pieces made into one, with the look that the shared material wants (many.ts) */
-function made(list: Piece[]) {
+export function made(list: Piece[]) {
   return mergeGeometries(list.map(([g, rgb, rough, metal]) => {
     const a = g.index ? g.toNonIndexed() : g, n = a.attributes.position.count, look = new Uint8Array(n * 4), shine = new Uint8Array(n * 4);
     a.deleteAttribute('uv');

@@ -11,8 +11,8 @@ export class Many {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
   private paint?: THREE.InstancedBufferAttribute; private trim?: THREE.InstancedBufferAttribute; private lamp?: THREE.InstancedBufferAttribute; private flat?: THREE.InstancedBufferAttribute;
-  /** kind: some have paint and lamps, and wheels can have a flat tyre */
-  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, readonly most: number, shadow: boolean, kind: 'painted' | 'wheel' | '' = '') {
+  /** kind: some have paint and lamps, some only lamps, and wheels can have a flat tyre */
+  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, readonly most: number, shadow: boolean, kind: 'painted' | 'lit' | 'wheel' | '' = '') {
     const m = (this.mesh = new THREE.InstancedMesh(geo, mat, most));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow = shadow; m.receiveShadow = true;
@@ -20,8 +20,10 @@ export class Many {
     if (geo.morphAttributes.position) m.setMorphAt(0, pose as unknown as THREE.Mesh);
     m.frustumCulled = false; m.visible = false; m.count = 0;
     m.matrixAutoUpdate = false;
+    m.renderOrder = 6.6; // (after the land and the light laid on it, which is not to lie on them: lanterns.ts)
     const a = (name: string, size: number) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * size), size).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, q); return q; };
-    if (kind === 'painted') { this.paint = a('iPaint', 4); this.trim = a('iTrim', 4); this.lamp = a('iLamp', 3); }
+    if (kind === 'painted') { this.paint = a('iPaint', 4); this.trim = a('iTrim', 4); }
+    if (kind === 'painted' || kind === 'lit') this.lamp = a('iLamp', 3);
     if (kind === 'wheel') this.flat = a('iFlat', 2);
   }
   begin() { this.n = 0; }
@@ -38,6 +40,8 @@ export class Many {
     this.flat?.setXY(i, flat > 0 ? R - flat : 0, flat);
     return i;
   }
+  /** one that has nothing but a lamp in it or behind it, so bright */
+  lit(m: THREE.Matrix4, k: number) { const i = this.add(m); if (i >= 0) this.lamp!.setXYZ(i, k, 0, 0); return i; }
   end() {
     const m = this.mesh;
     m.count = this.n; m.visible = this.n > 0;
@@ -48,9 +52,10 @@ export class Many {
 }
 export interface Coat { paint: THREE.Color; trim: THREE.Color; rough: number; metal: number; lamps: number; brake: number; reverse: number }
 
-/** the one material of all of them: each point knows its own look, each vehicle its paint and its lamps. lanterns: what they work by */
-export function skin(morph: boolean, lanterns: THREE.Vector4[]) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
+/** the one material of all of them: each point knows its own look, each vehicle its paint and its lamps. lanterns: what they work by;
+ *  side: cloth is seen from both */
+export function skin(morph: boolean, lanterns: THREE.Vector4[], side: THREE.Side = THREE.FrontSide) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLanterns = { value: lanterns };
     sh.vertexShader = sh.vertexShader
@@ -71,6 +76,10 @@ varying vec2 vShine;`)
   else if (kind == 3.0) vGlow = vec3(1.0, 0.96, 0.85) * 14.0 * iLamp.x;
   else if (kind == 4.0) vGlow = vec3(1.0, 0.012, 0.006) * (0.4 * iLamp.x + iLamp.y * (1.6 - 0.9 * iLamp.x));
   else if (kind == 5.0) vGlow = vec3(3.0 * iLamp.z);
+  // (in a camp: cloth with a lamp behind it, the lantern's glass, the flame of the stove)
+  else if (kind == 6.0) vGlow = vTint * vec3(1.0, 0.434, 0.162) * iLamp.x;
+  else if (kind == 7.0) vGlow = vTint * (0.35 + 8.0 * iLamp.x);
+  else if (kind == 8.0) vGlow = vTint * 2.6;
 }
 #ifdef USE_INSTANCING
 if (iFlat.x > 0.0) {

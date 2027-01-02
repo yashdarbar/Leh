@@ -149,6 +149,8 @@ function emberMaterial(uniforms: { uHot: { value: number }; uTime: { value: numb
   });
 }
 
+/** how big a spark is in the picture: the same for every fire */
+const uScale = { value: 1000 };
 const smokeGrey = new THREE.Color(0xb9bcc2).multiplyScalar(0.8);
 atTimes(smokeGrey, [0xb8a48c, 0.6], [0x8f7060, 0.4], [0x3c4256, 0.3], [0x1a2030, 0.35]);
 
@@ -169,7 +171,6 @@ export class CampFire {
   private uFire = { value: 0 };
   private uBig = { value: 0 };
   private uTime = { value: 0 };
-  private uScale = { value: 1000 };
   private uSpark = { value: 0 };
   private uHot = { value: 0 };
   private uSmoke = { value: 0 };
@@ -205,7 +206,7 @@ export class CampFire {
     const n = few ? 9 : 16, dots = new THREE.BufferGeometry();
     dots.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
     dots.setAttribute('aId', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => i + 1), 1));
-    const sparks = new THREE.Points(dots, sparkPoints({ uFire: this.uSpark, uTime: this.uTime, uScale: this.uScale }, 0.34, 0.016, true));
+    const sparks = new THREE.Points(dots, sparkPoints({ uFire: this.uSpark, uTime: this.uTime, uScale }, 0.34, 0.016, true));
     dots.boundingSphere = new THREE.Sphere(V(0.2, 1.1, 0.1), 1.6);
     sparks.frustumCulled = false;
     const veil = new THREE.BufferGeometry(), at: number[] = [], rows = 8;
@@ -306,6 +307,25 @@ export class CampFire {
     const glow = this.lit ? Math.max(0.3, smoothstep(before, 0, 0.35)) * smoothstep(this.since, 0, RISE * 1.6) : 0;
     this.ember += (glow - this.ember) * (1 - Math.exp(-dt * (glow > this.ember ? 1 : 1 / 40)));
     this.burst = Math.max(0, this.burst - dt / 1.6);
+    this.burns(air || !!news);
+    return news;
+  }
+
+  /** The fire of somebody else (together/camps.ts), of which there is word only now and then: how high it burns (0..1), and if it glows. at once:
+   *  you have not seen it until now */
+  seen(dt: number, t: number, high: number, glows: boolean, atOnce = false) {
+    this.uTime.value = t % 3600;
+    this.set += dt; this.age += dt; this.since = 99;
+    this.lit = glows; this.kindle = high > 0 ? 1 : 0;
+    const ember = glows ? (high > 0 ? 1 : 0.4) : 0, go = (rate: number) => (atOnce ? 1 : 1 - Math.exp(-dt * rate));
+    this.flame += (high - this.flame) * go(0.9);
+    this.ember += (ember - this.ember) * go(0.5);
+    if (glows) for (const l of this.logs) if (l.in === 'fire') l.char = Math.min(1, l.char + (atOnce ? 0.7 : dt / 45));
+    this.burns(atOnce);
+  }
+
+  /** all of it that can be seen, as it burns now. moved: a log lies somewhere else */
+  private burns(moved: boolean) {
     this.uBig.value = 0.25 + 0.85 * this.flame + 0.12 * this.burst;
     this.uFire.value = this.flame < 0.003 ? 0 : Math.min(1.25, 0.5 + 0.85 * this.flame) * smoothstep(this.flame, 0, 0.1);
     this.uSpark.value = 0.7 * smoothstep(this.flame, 0.25, 0.8) + 3.2 * smoothstep(this.burst, 0, 0.7);
@@ -313,12 +333,11 @@ export class CampFire {
     this.uSmoke.value = 0.3 * smoothstep(this.kindle, 0.05, 0.5) * (this.lit ? 0.35 + 0.65 * (1 - smoothstep(this.since, 4, RISE * 1.5)) : 1) + 0.12 * this.burst;
     this.bright.visible = this.kindle > 0 || this.flame > 0.003;
     // (nobody sees them creep: a few times a second is enough)
-    if (air || news || this.set > 0.25) {
+    if (moved || this.set > 0.25) {
       this.set = 0;
       for (let i = 0; i < this.logs.length; i++) { this.wood.setMatrixAt(i, this.place(i, CampFire.m)); this.burn.setX(i, this.logs[i].in === 'fire' ? this.logs[i].char : 0); }
       this.wood.instanceMatrix.needsUpdate = this.burn.needsUpdate = true;
     }
-    return news;
   }
 
   /** its light on all round it. k: how much of the camp is up */
@@ -333,5 +352,5 @@ export class CampFire {
   get loud() { return Math.min(1, 0.95 * this.flame + 0.08 * this.ember + 0.7 * this.burst); }
 
   /** for the size of its sparks. tall: the picture's height (its pixels) */
-  sees(camera: THREE.PerspectiveCamera, tall: number) { this.uScale.value = tall / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); }
+  sees(camera: THREE.PerspectiveCamera, tall: number) { uScale.value = tall / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); }
 }
