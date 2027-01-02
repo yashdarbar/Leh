@@ -4,14 +4,17 @@ import * as THREE from 'three';
 //
 // Each shape is one instanced draw for the whole map. Which of its copies go into it is chosen on the way: those in
 // view, not behind a hill (hidden.ts looks at them a patch of land at a time) and near enough to be worth it, each with
-// its light stand-in from a distance on. The choice holds for a few metres or degrees of the camera's movement, then it
+// its light stand-in from a distance on (the scanned rocks have two: rocks.ts). The choice holds for a few metres or degrees of the camera's movement, then it
 // is made again; nothing about it is worked out per frame.
 
 const PATCH = 100; // m
 const RIM = 0.12; // how much wider than the view the choice is (radians), so it lasts through a small turn
 
-interface Kind { near: THREE.InstancedMesh; far: THREE.InstancedMesh | null; swap: number; n: number[]; radius: number; top: number; girth: number }
-interface Patch { x: number; z: number; d: number; lo: number; hi: number; r: number; items: number[]; seen: { visible: boolean }; box: THREE.Box3 }
+/** its shapes, from the finest to the lightest; from how far off each is taken (m, or so many times its own size: `sized`), how many
+ *  of it there can be, and how many there are now */
+interface Kind { near: THREE.InstancedMesh; forms: THREE.InstancedMesh[]; from: number[]; sized: boolean; room: number[]; n: number[]; radius: number; top: number; girth: number }
+/** far: how far off anything in it is still drawn (m) */
+interface Patch { x: number; z: number; d: number; far: number; lo: number; hi: number; r: number; items: number[]; seen: { visible: boolean }; box: THREE.Box3 }
 
 export class Scatter {
   readonly group = new THREE.Group();
@@ -75,12 +78,15 @@ export class Scatter {
       return im;
     };
     for (const [geo, k] of this.kindOf) {
-      const far = geo.userData.far as THREE.BufferGeometry | undefined;
+      const far = geo.userData.far as THREE.BufferGeometry | undefined, levels = geo.userData.levels as { geo: THREE.BufferGeometry; from: number }[] | undefined, all = this.count[k];
       if (far) { far.userData.shape = geo.userData.shape; far.userData.small = geo.userData.small; far.userData.off = true; }
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
-      const s = geo.boundingSphere!, b = geo.boundingBox!;
-      this.kinds[k] = { near: make(geo, this.count[k]), far: far ? make(far, this.count[k], true) : null, swap: (geo.attributes.leaf ? 72 : 95) * this.lod, n: [0, 0], radius: s.radius + s.center.length(), top: s.center.y + s.radius,
+      const s = geo.boundingSphere!, b = geo.boundingBox!, near = make(geo, levels ? Math.min(all, 400) : all), forms = [near], from = [0];
+      if (far) { forms.push(make(far, all, true)); from.push((geo.attributes.leaf ? 72 : 95) * this.lod); }
+      // (only so many are ever near enough for the finer ones)
+      levels?.forEach((l, i) => { l.geo.userData.scan = true; forms.push(make(l.geo, i ? all : Math.min(all, 2500), i > 0)); from.push(l.from * this.lod); });
+      this.kinds[k] = { near, forms, from, sized: !!levels, room: forms.map((m) => m.instanceMatrix.count), n: forms.map(() => 0), radius: s.radius + s.center.length(), top: s.center.y + s.radius,
         girth: Math.min((s.radius + s.center.length()) * 0.6, Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z)) }; // (a poplar is high, not wide)
     }
     const byPlace = new Map<string, Patch>();
@@ -88,8 +94,9 @@ export class Scatter {
       const x = this.at[i * 4], y = this.at[i * 4 + 1], z = this.at[i * 4 + 2], K = this.kinds[this.kind[i]], s = this.at[i * 4 + 3];
       const px = Math.floor(x / PATCH), pz = Math.floor(z / PATCH), key = `${px}:${pz}`;
       let p = byPlace.get(key);
-      if (!p) byPlace.set(key, (p = { x: (px + 0.5) * PATCH, z: (pz + 0.5) * PATCH, d: 0, lo: 1e9, hi: -1e9, r: 0, items: [], seen: { visible: true }, box: new THREE.Box3() }));
+      if (!p) byPlace.set(key, (p = { x: (px + 0.5) * PATCH, z: (pz + 0.5) * PATCH, d: 0, far: 0, lo: 1e9, hi: -1e9, r: 0, items: [], seen: { visible: true }, box: new THREE.Box3() }));
       p.items.push(i);
+      p.far = Math.max(p.far, this.reach[i]);
       p.lo = Math.min(p.lo, y - 1); p.hi = Math.max(p.hi, y + K.top * s);
       p.box.expandByPoint(this.look.set(x - K.radius * s, y, z - K.radius * s)).expandByPoint(this.look.set(x + K.radius * s, y + K.top * s, z + K.radius * s));
     }
@@ -146,7 +153,7 @@ export class Scatter {
       if (x < p.box.min.x - r || x > p.box.max.x + r || z < p.box.min.z - r || z > p.box.max.z + r) continue;
       for (const i of p.items) {
         const K = this.kinds[this.kind[i]], geo = K.near.geometry;
-        if (Math.hypot(at[i * 4] - x, at[i * 4 + 2] - z) > r + K.radius * at[i * 4 + 3] || !(geo.userData.rock || geo.userData.wall)) continue;
+        if (Math.hypot(at[i * 4] - x, at[i * 4 + 2] - z) > r + K.radius * at[i * 4 + 3] || !(geo.userData.rock || geo.userData.wall || geo.userData.crag)) continue;
         const { position } = geo.attributes, { index } = geo, m = i * 16;
         for (let t = 0, k = index ? index.count : position.count; t + 2 < k; t += 3) {
           for (let c = 0; c < 3; c++) {
@@ -208,7 +215,7 @@ export class Scatter {
     w.updateProjectionMatrix(); w.updateMatrixWorld(true);
     this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(w.projectionMatrix, w.matrixWorldInverse));
     const P = this.frustum.planes, { at, kind, kinds, reach, isFar, mats, cols } = this;
-    for (const K of kinds) K.n[0] = K.n[1] = 0;
+    for (const K of kinds) K.n.fill(0);
     // (the nearest first: what they hide need not be painted)
     for (const p of this.patches) p.d = Math.hypot(p.x - e.x, p.z - e.z);
     this.patches.sort((a, b) => a.d - b.d);
@@ -229,16 +236,20 @@ export class Scatter {
           if (out) continue;
         }
         let which = 0;
-        if (K.far) { which = d > K.swap * (isFar[i] ? 0.95 : 1.05) ? 1 : 0; isFar[i] = which; }
-        const m = which ? K.far! : K.near, n = K.n[which]++, M = m.instanceMatrix.array, C = m.instanceColor!.array;
+        const last = K.forms.length - 1, was = isFar[i];
+        if (last) {
+          const by = K.sized ? d / s : d;
+          while (which < last && by > K.from[which + 1] * (was > which ? 0.95 : 1.05)) which++;
+          isFar[i] = which;
+          while (which < last && K.n[which] >= K.room[which]) which++;
+        }
+        const m = K.forms[which], n = K.n[which]++, M = m.instanceMatrix.array, C = m.instanceColor!.array;
         for (let q = 0; q < 16; q++) M[n * 16 + q] = mats[i * 16 + q];
         C[n * 3] = cols[i * 3]; C[n * 3 + 1] = cols[i * 3 + 1]; C[n * 3 + 2] = cols[i * 3 + 2];
       }
     }
-    for (const K of kinds) for (const w of [0, 1]) {
-      const m = w ? K.far : K.near;
-      if (!m) continue;
-      const n = K.n[w];
+    for (const K of kinds) for (let w = 0; w < K.forms.length; w++) {
+      const m = K.forms[w], n = K.n[w];
       m.count = n; m.visible = n > 0;
       if (!n) continue;
       for (const [a, size] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, n * size); a.needsUpdate = true; }

@@ -3,6 +3,10 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SHARP } from './carving';
 import large from './assets/scree.webp';
 import small from './assets/scree-small.webp';
+import slope from './assets/slope.webp';
+import slopeSmall from './assets/slope-small.webp';
+import crag from './assets/crag.webp';
+import cragSmall from './assets/crag-small.webp';
 
 // The finer carving the ground's mesh is too coarse to hold, baked once on the GPU into a map over the land:
 //   rg  the slope it adds (dh/dx, dh/dz), ±2.5
@@ -220,7 +224,7 @@ const RUBBLE = /* glsl */ `
     float gap = smoothstep(0.0, 0.012, g.x);
     outColor = vec4(clamp(sl * 0.25 + 0.5, 0.0, 1.0), mix(0.28, 0.42 + 0.4 * g.y, gap), smoothstep(0.004, 0.02, g.x));
   }`;
-// The same, off a photograph: real scree, scanned (Rocks Ground 01 by Poly Haven, CC0). Its three parts lie side by side in one
+// The same, off photographs (Poly Haven, CC0): real scree from close by, and whole slopes seen from the air. The three parts of each lie side by side in one
 // grey picture: how the stones lean to the side and up, and how light they are.
 const SCREE = /* glsl */ `
   precision highp float;
@@ -249,11 +253,15 @@ export function bakeRubble(renderer: THREE.WebGLRenderer, size: number, scan: TH
   return rt.texture;
 }
 
-/** the scan, or null if it doesn't arrive: then the stones are drawn by chance */
-export async function fetchScree(low: boolean): Promise<THREE.Texture | null> {
-  try {
-    const t = await new THREE.TextureLoader().loadAsync(low ? small : large);
-    t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-    return t;
-  } catch { return null; }
+/** The photographs: the small stones underfoot (2 m of ground), a slope of scree with blocks on it and one with the rock
+ *  breaking through (80 m each, from the air). null for one that doesn't arrive: then stones are drawn by chance */
+export function fetchScree(low: boolean) {
+  const get = async (url: string) => {
+    try {
+      const t = await new THREE.TextureLoader().loadAsync(url);
+      t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+      return t;
+    } catch { return null; }
+  };
+  return Promise.all((low ? [small, slopeSmall, cragSmall] : [large, slope, crag]).map(get));
 }

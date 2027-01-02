@@ -176,6 +176,9 @@ export class Terrain implements Surface {
   /** the fine relief of the map and of the far ranges (relief.ts), baked once there is a renderer */
   readonly relief: { value: ReliefMap | null } = { value: null };
   readonly rubble: { value: THREE.Texture | null } = { value: null };
+  /** and how the mountains' sides look from the air: scree, and rock breaking through it */
+  readonly slopes: { value: THREE.Texture | null } = { value: null };
+  readonly crags: { value: THREE.Texture | null } = { value: null };
   readonly farRelief: { value: ReliefMap | null } = { value: null };
   /** per grid point: field, meadow, dry tufts, pebbles (0..255) */
   cover!: Uint8Array;
@@ -204,10 +207,10 @@ export class Terrain implements Surface {
     // (out to the horizon: the far ranges end 7.2 km past the map)
     this.kind = new Country(L, this.x0 - 7300, this.z0 - 7300, this.x0 + this.width + 7300, this.z0 + this.depth + 7300);
     const country = this.kind.textures();
-    this.material = rockMaterial({ low, far: false, country, relief: this.relief, rubble: this.rubble, fields: this.fields });
-    this.gridMaterial = rockMaterial({ low, far: false, country, grid: this.gridU, relief: this.relief, rubble: this.rubble, fields: this.fields });
-    this.farMaterial = rockMaterial({ low, far: true, country, relief: this.farRelief, rubble: this.rubble, fields: this.fields });
-    this.roamMaterial = rockMaterial({ low, far: true, close: true, country, relief: this.farRelief, rubble: this.rubble, fields: this.fields });
+    this.material = rockMaterial({ low, far: false, country, relief: this.relief, rubble: this.rubble, slopes: this.slopes, crags: this.crags, fields: this.fields });
+    this.gridMaterial = rockMaterial({ low, far: false, country, grid: this.gridU, relief: this.relief, rubble: this.rubble, slopes: this.slopes, crags: this.crags, fields: this.fields });
+    this.farMaterial = rockMaterial({ low, far: true, country, relief: this.farRelief, rubble: this.rubble, slopes: this.slopes, crags: this.crags, fields: this.fields });
+    this.roamMaterial = rockMaterial({ low, far: true, close: true, country, relief: this.farRelief, rubble: this.rubble, slopes: this.slopes, crags: this.crags, fields: this.fields });
   }
 
   get width() { return (this.nx - 1) * CELL; }
@@ -1466,6 +1469,22 @@ export class Terrain implements Surface {
 
   /** the ground anywhere: the map's, and past its edge the far ranges' */
   groundAt(x: number, z: number) { return this.inBounds(x, z) ? this.heightAt(x, z) : this.far.surface(x, z); }
+
+  /** how craggy it is at a place (0..1), and what colour the rock is there: as the ground's shader paints it (rock.ts) */
+  cragginess(x: number, z: number) {
+    const i = clamp(Math.round((x - this.x0) / CELL), 0, this.nx - 1), j = clamp(Math.round((z - this.z0) / CELL), 0, this.nz - 1);
+    return this.crag[(j * this.nx + i) * 2];
+  }
+  rockAt(x: number, y: number, z: number, out: THREE.Color) {
+    const col: number[] = [], cover: number[] = [], K = this.kind, c = this.t1;
+    this.skin(x, z, col, cover);
+    const bed = y + x * 0.16 - z * 0.11 + cover[3] * 95 + noiseAt(0, x / 210 + 0.2, z / 210 + 0.2) * 16;
+    const b1 = noiseAt(0, bed / 260, 0.37), b2 = noiseAt(3, bed / 57, 0.71), t = smoothstep(0.35, 0.65, b1), dark = K.get('dark', x, z), leaf = 0.8 + 0.42 * smoothstep(0.36, 0.64, b2);
+    const own = [[0.8, 0.76, 0.74], [1.02, 0.97, 0.92], [0.4, 0.36, 0.37], [0.78, 0.69, 0.61]];
+    col.forEach((v, k) => { col[k] = v * lerp(lerp(own[0][k], own[1][k], t), lerp(own[2][k], own[3][k], t), dark) * leaf; });
+    K.tone('vein', x, z, c).multiplyScalar(leaf * 0.9);
+    return out.setRGB(col[0], col[1], col[2], THREE.LinearSRGBColorSpace).lerp(c, K.get('band', x, z) * smoothstep(0.47, 0.6, b1 * 0.7 + b2 * 0.3));
+  }
 
   /** how steep the lie of the land is */
   slopeAt(x: number, z: number, land: Surface = this.lie): number {

@@ -14,6 +14,7 @@ import { buildingMaterial, K } from './buildmat';
 import { treeGeos, stook, foliage, floraTime, type TreeKind } from './flora';
 import { CUT } from './fields';
 import { Scatter } from './scatter';
+import { showing, strewRocks, type Rocks } from './rocks';
 import type { Peak } from './peaks';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noiseTexture, noiseAt } from './noisetex';
@@ -26,7 +27,7 @@ import { buildUpshi } from './upshi';
 import { buildHemis } from './hemis';
 import { passAt, passHigh, uPass, uPass2, PASS_GLSL } from './passair';
 
-export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[]) {
+export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: Viewpoints, low: boolean, peaks: Peak[], scans: Rocks | null) {
   const group = new THREE.Group(), { walls: onFoot } = colliders;
   let rnd = mulberry32(2024);
   const g = (x: number, z: number) => T.heightAt(x, z);
@@ -421,7 +422,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   const rockMat = rockMaterial(), wallMat = rockMaterial(true);
   // (on the low setting their leaves don't take shadows; small shrubs never do: they would mostly shadow themselves into black
   // blots)
-  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), true,
+  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : geo.userData.scan ? scans!.material : rockMat), true,
     (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.75 : 1);
   scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null || camps.taken(x, z, r * 0.8)
     // (nor in the stream that runs over the road)
@@ -599,8 +600,8 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   yield;
   // --- boulders on the valley floors and scree ----------------------------------
   const spots = passSpots(L);
-  const rockGeos = makeRocks(3, low ? 1 : 2);
-  const stoneGeos = makeRocks(2, 0), PALE = new THREE.Color(0.4, 0.37, 0.34);
+  const rockGeos = scans?.boulders ?? makeRocks(3, low ? 1 : 2);
+  const stoneGeos = scans ? scans.boulders.slice(0, 2) : makeRocks(2, 0), PALE = new THREE.Color(0.4, 0.37, 0.34);
   const noise = new Simplex2(4);
   const tint = new THREE.Color();
   let solid = (x: number, z: number, r: number) => colliders.add(x, z, r);
@@ -621,6 +622,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
     if (sc > 1) { const flat = T.heightAt(x, z, T.lie); for (let a = 0; a < 8; a++) { const u = x + Math.cos(a * 0.785) * sc * 0.8, w = z + Math.sin(a * 0.785) * sc * 0.8; foot = Math.min(foot, g(x, z) + (g(u, w) - T.heightAt(u, w, T.lie)) - (g(x, z) - flat)); } }
     const shape = pick(sc < 0.6 ? stoneGeos : rockGeos), place = mat(x, foot - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz);
     if (spots.cleared(x, z, sc)) return true; // (where people stop at Chang La they have been moved aside)
+    if (sc > 0.45) place.elements[13] -= Math.min(sc * 0.6, showing(T, shape, place)); // (a scanned one is open underneath)
     scatter.add(shape, place, c, sc * 480);
     if (sc > 1.1) solid(x, z, sc * 0.8);
     return true;
@@ -882,6 +884,13 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
     }
   }
   yield;
+  // the rock of the mountains themselves (after all else has its place: it goes where nothing is)
+  if (scans) {
+    const tops = [...T.crowns], kept = (x: number, z: number, r: number) => roadDist(x, z) < ROAD_HALF + 7 + r || T.offCut(x, z) < 6 + r || riverDist(x, z) < 14 + r || lakeDist(x, z) < 6 + r || T.inField(x, z) || tops.some((c) => Math.hypot(c.x - x, c.z - z) < 14 + r)
+      || !colliders.free(x, z, r + 1);
+    yield* strewRocks({ T, scatter, kept, solid: (x, z, r) => colliders.later(x, z, r) }, scans, low);
+  }
+  yield;
   group.add(scatter.build());
   yield;
   colliders.drop((c) => c.r === 2 && pitches.some((p) => p.x === c.x && p.z === c.z));
@@ -891,7 +900,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   const flagGroup = flags.build();
   group.add(flagGroup);
 
-  return { group, scatter, pass, party, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: rockMat as THREE.Material }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
+  return { group, scatter, pass, party, lamp: flags.uniforms, rocks: { geo: rockGeos, mat: scans?.material ?? (rockMat as THREE.Material) }, update: (t: number, camera: THREE.PerspectiveCamera, viewH: number, lamps: THREE.SpotLight, grey: number) => { flags.uniforms.uTime.value = t; flags.lamps(lamps); pass.update(t, camera, viewH, grey); floraTime.value = t; scatter.update(camera); showSmallParts(camera.position, low ? 280 : 500); } };
 }
 
 /** Lengths of dry stone wall, 2.1 m by about 0.75: five courses of flat stones. */

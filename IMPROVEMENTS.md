@@ -61,6 +61,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 51 | Real tents at the lake | Medium | Built (waiting for your look) |
 | 58 | No more stumbling, above all on a phone | Large | Built (waiting for your look, and for a real phone) |
 | 59 | Mountains that are real close up, a better picture on phones, and less lag | Large | Built (waiting for your look, and for a real phone) |
+| 60 | Real rock on the mountains, and real ground under your feet | Large | Built (waiting for your look, its speed measured again, and a real phone) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | Started |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1441,6 +1442,32 @@ The mountains looked edgy, most of all when you drove or walked on them; a phone
 **After:** Filip Strugar's CDLOD (github.com/fstrugar/CDLOD) for the ground that melts into the coarser one, and Rune Skovbo Johansen's erosion filter (blog.runevision.com) for the gullies. The ideas, not their code.
 
 **Files:** `src/carving.ts`, `src/closeup.ts`, `src/hallmake.ts` and `src/hallwork.ts` are new; `src/terrain.ts`, `src/relief.ts`, `src/landfile.ts`, `src/cover.ts`, `src/halls.ts`, `src/hallbake.ts`, `src/parts.ts`, `src/wheelset.ts`, `src/kit.ts`, `src/props.ts`, `src/flora.ts` and `src/main.ts`.
+
+---
+
+### 60. Real rock on the mountains, and real ground under your feet
+
+From afar the slopes still looked like smooth dunes, and standing on them the stones were too big and too soft.
+
+| What was wrong | What is done now |
+|---|---|
+| A photograph of 2 m of scree was stretched over 23 m | Photographs of whole slopes from the air, at about their true size, with the small stones at 3.3 m close by (`src/relief.ts`, `src/rock.ts`) |
+| It was laid from above, and smeared on steep faces | On steep faces it is laid from the side. Where both meet, the higher stone shows, not half of each |
+| No rock stuck out of the slopes | About 15,000 scanned crags on the steep ribs, and blocks below them, each in three steps of detail (`src/rocks.ts`). They stop wheels and feet |
+| Boulders and cairns were smooth lumps, pebbles flat grey chips | The boulders and cairns are scans too; the pebbles have the ground's own colour and a grain |
+
+- [x] Phone and laptop have the same crags: people who drive together meet the same ones.
+- [x] All nine summits can still be reached with the rocks in the way. For seven the way is as steep as before, for two it is 2 and 3 points steeper.
+- [x] The ground that is drawn is the one that is driven on (0.0 cm apart), nothing pops, and the jeep stops at a rock.
+- [x] Of about 21,600 crags and blocks, 16 show a bit of their open edge, 1 m at the most.
+- [ ] As fast as step 59. It is not: on an M5 laptop a picture took 1 to 5% longer on a phone's settings and about 4% on the laptop's. Drawn without a graphics card, with a phone's settings, it was 7% by the road and 13% on the slopes; reading the photographs less far off changed that by no more than 2%. To be measured again on the laptop and a phone.
+- [ ] A drive on a real phone. None was tried.
+
+**What it costs:** a phone loads about 1.1 MB more the first time, a laptop 2.1 MB, and the laptop starts about 0.7 s later.
+
+**After:** Inigo Quilez's biplanar mapping (iquilezles.org/articles/biplanar) for the steep faces; the scans were made light with meshoptimizer. Scans and photographs: Poly Haven, CC0 (`LICENSES/poly-haven.txt`).
+
+**Files:** `src/rocks.ts` is new; `src/rock.ts`, `src/relief.ts`, `src/terrain.ts`, `src/scatter.ts`, `src/hidden.ts`, `src/props.ts`, `src/cover.ts` and `src/main.ts`.
 
 ---
 

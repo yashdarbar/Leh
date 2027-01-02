@@ -58,6 +58,7 @@ import { Viewpoints } from './viewpoints';
 import { driftClouds, syncLight } from './light';
 import { SunShade } from './sunshade';
 import { bakeRelief, bakeRubble, fetchScree } from './relief';
+import { fetchRocks, makeRocks } from './rocks';
 import { DEEP, WAVE } from './carving';
 import { FAR_CELL, ROAM } from './far';
 import { buildNightLights } from './nightlights';
@@ -115,7 +116,7 @@ addEventListener('resize', () => {
 
 const loading = new Loading();
 /** the land, worked out when the site was built (landfile.ts): on its way while everything here is set up */
-const ground = fetchLand(landUrl), scree = fetchScree(low);
+const ground = fetchLand(landUrl), scree = fetchScree(low), scans = fetchRocks(low);
 
 async function init() {
   // (how much of it is done after each step, going by the time they take)
@@ -141,7 +142,10 @@ async function init() {
   await shown(); // (the graphics card is busy with each of these for a while)
   T.farRelief.value = bakeRelief(renderer, farTex, T.farCrag(), { nx: T.far.nx, nz: T.far.nz, x0: T.far.x0, z0: T.far.z0, cell: FAR_CELL, texel: low ? 9.5 : 8, wave: 270, deep: 21 });
   await shown();
-  T.rubble.value = bakeRubble(renderer, 1024, await scree);
+  const [stones, slope, crag] = await scree;
+  T.rubble.value = bakeRubble(renderer, 1024, stones);
+  T.slopes.value = bakeRubble(renderer, low ? 768 : 1024, slope);
+  T.crags.value = bakeRubble(renderer, low ? 768 : 1024, crag);
   await shown();
   const shade = new SunShade(renderer, T, farTex);
 
@@ -158,7 +162,7 @@ async function init() {
   await loading.say('Building villages and monasteries…', 0.85);
   const peaks = findPeaks(L, T);
   await breath();
-  const props = await gently(buildProps(L, T, colliders, stops, low, peaks));
+  const props = await gently(buildProps(L, T, colliders, stops, low, peaks, makeRocks(renderer, await scans)));
   scene.add(props.group, props.party.live);
   await breath();
   // the halls at Hemis that you can go into on foot (a group of its own: they are shown and hidden by themselves)
@@ -177,7 +181,7 @@ async function init() {
   hidden.addAll(tracks.group);
   hidden.addAll(stops.group);
   hidden.add(water.lakeSeen, water.lakeBox);
-  for (const p of props.scatter.patches) hidden.add(p.seen, p.box);
+  for (const p of props.scatter.patches) hidden.add(p.seen, p.box, p.far);
   await breath();
   const cover = new GroundCover(T, low);
   // the stream over the road, and what the wheels throw up out of it (or out of any water that isn't deep)

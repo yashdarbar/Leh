@@ -8,7 +8,7 @@ import type { Terrain } from './terrain';
 const STEP = 2; // grid cells to a square
 const ROUND = 6; // each thing is looked at again every so many frames
 
-interface Item { obj: { visible: boolean }; pts: Float32Array; box: THREE.Box3; seen: number }
+interface Item { obj: { visible: boolean }; pts: Float32Array; box: THREE.Box3; reach: number; seen: number }
 
 export class Hidden {
   private items: Item[] = [];
@@ -28,15 +28,15 @@ export class Hidden {
     }
   }
 
-  /** box: where the thing is, in the world */
-  add(obj: { visible: boolean }, box: THREE.Box3) {
+  /** box: where the thing is, in the world; reach: from further off than this it isn't drawn anyway (m), so nobody need look */
+  add(obj: { visible: boolean }, box: THREE.Box3, reach = Infinity) {
     const pts = new Float32Array(27), { min, max } = box;
     for (let k = 0; k < 9; k++) {
       pts[k * 3] = THREE.MathUtils.lerp(min.x, max.x, (k % 3) / 2);
       pts[k * 3 + 1] = max.y + 1.5;
       pts[k * 3 + 2] = THREE.MathUtils.lerp(min.z, max.z, ((k / 3) | 0) / 2);
     }
-    this.items.push({ obj, pts, box: box.clone(), seen: 0 });
+    this.items.push({ obj, pts, box: box.clone(), reach: reach + 40, seen: 0 });
   }
 
   /** everything drawn under `root`, piece by piece */
@@ -70,8 +70,9 @@ export class Hidden {
     this.last.copy(eye);
     this.turn = (this.turn + 1) % ROUND;
     for (let n = all ? 0 : this.turn; n < this.items.length; n += all ? 1 : ROUND) {
-      const it = this.items[n];
-      let see = it.box.distanceToPoint(eye) < 130; // (near by: its shadow may fall into view)
+      const it = this.items[n], off = it.box.distanceToPoint(eye);
+      if (off > it.reach) { it.seen = 0; it.obj.visible = false; continue; }
+      let see = off < 130; // (near by: its shadow may fall into view)
       for (let k = 0; k < 9 && !see; k++) see = this.open(eye, it.pts[k * 3], it.pts[k * 3 + 1], it.pts[k * 3 + 2]);
       // back at once, gone only when it has been out of sight for a second or so
       if (see) it.seen = 8; else if (all) it.seen = 0; else if (it.seen > 0) it.seen--;

@@ -13,7 +13,7 @@ import { PASS_GLSL, uPass, uPass2, uStall, STALL_GLSL } from './passair';
 // Three kinds: the ground near by (its slope and colour from the vertices), the same ground further off (from textures
 // of the grid, so that its triangles can be few and nobody sees it in the light), and the far ranges (with `close`,
 // the piece of them the jeep is driving on: stones underfoot there too).
-export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMap; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; fields: { cover: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } } }) {
+export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMap; close?: boolean; grid?: { slope: { value: THREE.Texture | null }; ground: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } }; relief: { value: ReliefMap | null }; rubble: { value: THREE.Texture | null }; slopes: { value: THREE.Texture | null }; crags: { value: THREE.Texture | null }; fields: { cover: { value: THREE.Texture | null }; box: { value: THREE.Vector4 } } }) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: !o.grid });
   mat.defines = {};
   if (o.grid) mat.defines.GRID = 1;
@@ -28,7 +28,7 @@ export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMa
     sh.uniforms.uStall = uStall;
     sh.uniforms.tRelief = { value: o.relief.value!.tex };
     if (o.grid) { sh.uniforms.tSlope = o.grid.slope; sh.uniforms.tGround = o.grid.ground; sh.uniforms.uGrid = o.grid.box; }
-    sh.uniforms.tRubble = o.rubble;
+    sh.uniforms.tRubble = o.rubble; sh.uniforms.tScree = o.slopes; sh.uniforms.tCrag = o.crags;
     sh.uniforms.tCover = o.fields.cover; sh.uniforms.uCovBox = o.fields.box;
     sh.uniforms.tStone = o.country.stone; sh.uniforms.tWays = o.country.ways; sh.uniforms.uCountry = o.country.box;
     sh.uniforms.uRelBox = { value: o.relief.value!.box };
@@ -38,7 +38,7 @@ export function rockMaterial(o: { low: boolean; far: boolean; country: CountryMa
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifndef FAR\nvCover = cover;\n#endif\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifndef GRID\nvWNorm = normal;\n#endif');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D tNoise, tRelief, tRubble, tStone, tWays;
+uniform sampler2D tNoise, tRelief, tRubble, tScree, tCrag, tStone, tWays;
 uniform vec4 uRelBox, uCountry;
 #ifndef FAR
 varying vec4 vCover; // how much of it is field; and three slow noises, known at the corners: broad, snow line, fold
@@ -53,6 +53,19 @@ varying vec3 vWNorm;
 ${FIELD_GLSL}${PASS_GLSL}${STALL_GLSL}
 // height and its slope from the baked noise: (h, dh/du, dh/dv)
 vec3 nz3(vec2 uv) { vec4 t = texture2D(tNoise, uv); return vec3(t.r, (t.g * 2.0 - 1.0) * 32.0, (t.b * 2.0 - 1.0) * 32.0); }
+// a photograph laid over the ground (relief.ts): from above, and where that would draw it out, on steep faces, from the side.
+// How it turns the surface, and how light it is (about 0). top: how much of it is laid from above
+vec4 laid(sampler2D t, vec3 P, vec3 N, float top, float size) {
+  vec4 r = vec4(0.0), d = vec4(0.0);
+  if (top < 0.99) {
+    float x = smoothstep(-0.1, 0.1, abs(N.x) - abs(N.z)), z = 1.0 - x;
+    if (x > 0.01) { vec3 a = texture2D(t, P.zy / size + 0.37).rgb - 0.5; r += vec4(0.0, -a.g, -a.r, a.b) * x; }
+    if (z > 0.01) { vec3 a = texture2D(t, P.xy / size + 0.71).rgb - 0.5; r += vec4(-a.r, -a.g, 0.0, a.b) * z; }
+  }
+  if (top > 0.01) { vec3 a = texture2D(t, P.xz / size).rgb - 0.5; d = vec4(-a.r, 0.0, -a.g, a.b); }
+  // (where both lie, the higher stone shows, and not half of each)
+  return mix(r, d, smoothstep(0.4, 0.6, top + (d.a - r.a) * 0.75 * step(0.01, top) * step(top, 0.99)));
+}
 vec3 tN;      // the surface normal with all its detail (world)
 float tOpen;  // how much of the sky it sees
 float tSnow;`)
@@ -77,37 +90,51 @@ float tSnow;`)
   float hill = smoothstep(0.03, 0.14, s0);     // off the flats
   // on the flats: the beds of dry streams, full of pale cobbles, and pavements of dark stones
   float bed = (1.0 - hill) * smoothstep(0.38, 0.16, g), pave = (1.0 - hill) * smoothstep(0.58, 0.9, g);
+#ifdef FAR
+  float broad = texture2D(tNoise, P.xz / 620.0 + 0.5).r;
+#else
+  float broad = vCover.y;
+#endif
+  tOpen = rel.a;
+  tN = normalize(vec3(-sl.x, 1.0, -sl.y));
+  // rock on the ribs, loose scree between and below them
+  float bare = 1.0 - tN.y + (g - 0.5) * 0.22 + (broad - 0.5) * 0.34
+    // and the crests, which nothing covers, are bare crag
+    + 0.13 * smoothstep(0.86, 0.985, rel.a), rock;
 #ifdef STONES
 #ifdef FAR
   const float farmed = 0.0;
 #else
   float farmed = vCover.x;
 #endif
-  // stones and rubble, near enough to see: small ones underfoot, thicker in some places than in others, and blocks
-  // among them on the slopes
-  float grit = 0.5;
-  if (dist < 260.0) { // (further off they are finer than a pixel)
-    float lie = smoothstep(0.35, 0.65, texture2D(tNoise, P.xz / 97.0).a);
-    vec4 a = texture2D(tRubble, mat2(0.8, -0.6, 0.6, 0.8) * P.xz / 23.0);
-    vec4 b = texture2D(tRubble, P.xz / 4.7);
-    float ka = mix(0.05 + 0.6 * bed + 0.3 * pave, mix(0.55, 1.0, lie), hill), kb = mix(0.35, 0.8, max(max(lie, hill), max(bed, pave))) * (1.0 - 0.75 * smoothstep(20.0, 90.0, dist));
-    sl += ((a.rg - 0.5) * mat2(0.8, -0.6, 0.6, 0.8) * ka * 1.5 + (b.rg - 0.5) * kb) * (1.0 - farmed);
-    grit = 0.5 + (a.b - 0.5) * ka + (b.b - 0.5) * kb;
-  }
+  // What lies there, off photographs at their true size: the slope as it looks from the air, with its blocks and its rock
+  // breaking through, and near enough to see them the small stones underfoot. One is as light as the other on the whole, so
+  // none of it shows as a pattern from afar
+  // (out on the flats, seen at such a slant, it is finer than a dot long before it is on a slope; and a field hides it)
+  float grit = 0.0, reach = mix(500.0, 1200.0, smoothstep(0.01, 0.06, s0));
+  if (dist < reach && farmed < 0.99) {
+    // (how the ground really lies, not how it is painted: or a photograph laid from the side would be drawn out on it)
+    vec3 lies = normalize((vec4(cross(dFdx(vViewPosition), dFdy(vViewPosition)), 0.0) * viewMatrix).xyz);
+    float top = smoothstep(0.6, 0.78, abs(lies.y)), air = 1.0 - smoothstep(reach * 0.58, reach, dist);
+    vec4 a = vec4(0.0);
+    if (bare < 0.44 || hill < 0.99) a = laid(tScree, P, lies, top, 52.0);
+    // (the rock comes out where the photograph has its blocks, and not along a soft edge)
+    hill = smoothstep(0.03, 0.14, s0 + a.w * 0.16 * air);
+    rock = smoothstep(0.2, 0.33, bare + a.w * 0.55 * air) * hill;
+    if (rock > 0.01) a = mix(a, laid(tCrag, P, lies, top, 58.0) * vec4(1.25, 1.25, 1.25, 1.15), rock);
+    float much = mix(0.5 + 0.4 * bed + 0.25 * pave, 1.0, hill) * air * (1.0 - farmed);
+    vec4 turn = a * vec4(vec3(1.8), 1.0) * much;
+    if (dist < 80.0) {
+      float lie = smoothstep(0.35, 0.65, texture2D(tNoise, P.xz / 97.0).a);
+      turn += laid(tRubble, P, lies, top, 3.3) * vec4(vec3(1.7), 0.8) * mix(0.4, 0.85, max(max(lie, hill), max(bed, pave))) * (1.0 - smoothstep(30.0, 80.0, dist)) * (1.0 - farmed);
+    }
+    tN = normalize(tN + turn.xyz);
+    grit = turn.w;
+  } else
 #endif
-  tN = normalize(vec3(-sl.x, 1.0, -sl.y));
+  rock = smoothstep(0.17, 0.36, bare) * hill;
   float steep = 1.0 - tN.y;
-  tOpen = rel.a;
 
-  // rock on the ribs, loose scree between and below them
-#ifdef FAR
-  float broad = texture2D(tNoise, P.xz / 620.0 + 0.5).r;
-#else
-  float broad = vCover.y;
-#endif
-  float rock = smoothstep(0.17, 0.36, steep + (g - 0.5) * 0.22 + (broad - 0.5) * 0.34
-    // and the crests, which nothing covers, are bare crag
-    + 0.13 * smoothstep(0.86, 0.985, rel.a)) * hill;
   // what the mountains here are made of (country.ts): the second stone (a: how much of it lies in beds); how much runs
   // down in streaks, how dark the crags stand, how far down the snow comes
   vec2 here = (P.xz - uCountry.xy) * uCountry.zw;
@@ -140,7 +167,7 @@ float tSnow;`)
   sc *= mix(vec3(1.0), vec3(0.74, 0.69, 0.67), pave);
   diffuseColor.rgb = sc;
 #ifdef STONES
-  diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.55, 0.85, max(hill, max(bed, pave)));
+  diffuseColor.rgb *= exp2(grit * 2.1);
 #endif
   // the snow: the line wanders, stands higher on the sunny south, and reaches down the gullies
   tSnow = 0.0;

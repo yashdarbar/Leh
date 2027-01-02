@@ -187,10 +187,10 @@ void coverMain() {
   gPos = vec3(xz.x, y0 - size * 0.12, xz.y) + q;
   vec3 n = normal / max(sc, vec3(1e-4));
   gNrm = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z) - vec3(lean.x, 0.0, lean.y) * n.y);
-  // stones are a little greyer and paler than the ground they lie on, each its own shade
+  // stones are of the ground they lie on, a little greyer, and each its own shade
   float lum = dot(grd.rgb, vec3(0.3, 0.59, 0.11));
-  vec3 c = mix(grd.rgb, vec3(lum), 0.3) * mix(0.55, 1.05, hh1(xz * 7.3));
-  c *= mix(vec3(1.0), vec3(1.08, 0.95, 0.88), step(0.8, r2));
+  vec3 c = mix(grd.rgb, vec3(lum), 0.12) * mix(0.74, 1.16, hh1(xz * 7.3));
+  c *= mix(vec3(1.0), vec3(1.06, 0.97, 0.92), step(0.8, r2));
   vColor = vec4(c, 1.0);
   vT = 0.0;
   vGW = gPos;
@@ -244,8 +244,8 @@ function pebbleTile(tile: number, n: number, seed: number) {
   for (let r = 0; r < n; r++) {
     const x = (((r % g) + rnd()) / g) * tile, z = ((Math.floor(r / g) + rnd()) / g) * tile;
     const ra = rnd(), rb = rnd();
-    // knock the octahedron about a little so it reads as a stone, then flat-shade it
-    const jit = Array.from({ length: 12 }, () => 0.8 + rnd() * 0.4);
+    // knock it about a little so it reads as a stone, and shade it with its edges worn
+    const jit = Array.from({ length: 12 }, () => 0.78 + rnd() * 0.44);
     const tri: THREE.Vector3[] = [];
     for (let i = 0; i < pp.count; i++) {
       const p = new THREE.Vector3().fromBufferAttribute(pp, i);
@@ -256,7 +256,7 @@ function pebbleTile(tile: number, n: number, seed: number) {
       tri.push(p);
       if (tri.length === 3) {
         const nn = new THREE.Vector3().subVectors(tri[1], tri[0]).cross(new THREE.Vector3().subVectors(tri[2], tri[0])).normalize();
-        for (const q of tri) { pos.push(q.x, q.y, q.z); nor.push(nn.x, nn.y, nn.z); root.push(x, z, ra, rb); }
+        for (const q of tri) { const w = q.clone().normalize().multiplyScalar(0.8).add(nn).normalize(); pos.push(q.x, q.y, q.z); nor.push(w.x, w.y, w.z); root.push(x, z, ra, rb); }
         tri.length = 0;
       }
     }
@@ -290,7 +290,9 @@ function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [numbe
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = gNrm;')
       .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vT;\nvarying vec3 vGW;')
+      .replace('#include <common>', `#include <common>\nvarying float vT;\nvarying vec3 vGW;${grass ? '' : '\nuniform sampler2D tNoise;'}`)
+      // (the grain of a stone)
+      .replace('#include <color_fragment>', `#include <color_fragment>${grass ? '' : '\ndiffuseColor.rgb *= 0.62 + 0.76 * texture2D(tNoise, vGW.xz * 1.9 + vGW.y * vec2(1.3, 0.7)).r;'}`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 {
