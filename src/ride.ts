@@ -226,6 +226,8 @@ export abstract class Ride {
 
   /** the eye is at p (world space): for a vehicle that looks different from the driver's seat */
   seenFrom(_p: THREE.Vector3) {}
+  /** for each picture, last of all: what is alike on it is drawn in one go */
+  gather() {}
 
   /** it cannot drive on: over on its side or its roof (R turns it back up); and what is said about it (first: when you
    *  want something else from it meanwhile) */

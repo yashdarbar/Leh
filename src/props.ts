@@ -419,10 +419,10 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   yield;
   // --- the villages' trees, walls and fields ---------------------------------------
   const rockMat = rockMaterial(), wallMat = rockMaterial(true);
-  // (on the low setting neither they throw shadows nor their leaves take them; small shrubs never do: they would mostly
-  // shadow themselves into black blots)
-  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), !low,
-    (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.65 : 1);
+  // (on the low setting their leaves don't take shadows; small shrubs never do: they would mostly shadow themselves into black
+  // blots)
+  const scatter = new Scatter((geo) => (geo.attributes.leaf ? foliage(geo.userData.shape ?? 'round', low, geo.userData.off) : geo.userData.wall ? wallMat : rockMat), true,
+    (geo) => !geo.userData.small && !(low && geo.attributes.leaf), low ? 0.75 : 1);
   scatter.keepOff = (x, z, r) => stops.at(x, z, r) !== null || camps.taken(x, z, r * 0.8)
     // (nor in the stream that runs over the road)
     || L.ford.offEdge(x, z) < r * 0.8 + 0.2
@@ -443,7 +443,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   const bushCols = [0x9aa683, 0x8b9876, 0xa3ab88].map(C);
   const shrubCols = [0xa7a079, 0x9a9470, 0xb2a580, 0x9d9270].map(C);
   const rockCols = [0x8b8076, 0x7a6d64, 0x9a8d7c, 0x6e6560].map(C);
-  const treeScale = low ? 0.6 : 1;
+  const treeScale = low ? 0.85 : 1;
   const plant = (x: number, z: number, kind: keyof typeof trees) => {
     if (roadDist(x, z) < ROAD_HALF + 4 || riverDist(x, z) < 11 || leant(x, z) > 0.3 || !colliders.free(x, z, kind === 'young' ? 0.4 : 1)) return false;
     // (on the banks between the fields, never in the crop)
@@ -525,7 +525,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
     }
     yield;
     // plots of young poplars, planted close in rows
-    for (let grove = 0, tries = 0; grove < (low ? 1 : 2) && tries < 60; tries++) {
+    for (let grove = 0, tries = 0; grove < 2 && tries < 60; tries++) {
       const a = rnd() * 6.28, r = (0.5 + 0.9 * rnd()) * v.r, x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r, turn = rnd() * 3.14, c = Math.cos(turn), d = Math.sin(turn);
       if (T.inField(x, z) || leant(x, z) > 0.15 || roadDist(x, z) < 22 || !colliders.free(x, z, 7)) continue;
       grove++;
@@ -573,7 +573,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
     if (passAt(x, z) * passHigh(place.elements[13]) < 0.4 && (T.raised(x, z) < 1 || place.elements[13] < 110)) scatter.add(shape, place, col, set === shrubs ? 330 : 800);
     return true;
   };
-  for (let s = 0; s < L.river.length; s += (low ? 22 : 12)) {
+  for (let s = 0; s < L.river.length; s += (low ? 15 : 12)) {
     yield;
     L.river.at(s, pr);
     const side = rnd() < 0.5 ? -1 : 1, off = 10 + rnd() * 16;
@@ -583,7 +583,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   yield;
   // dry shrubs dotted over the desert either side of the road
   const shrubNoise = new Simplex2(77);
-  for (let k = 0, placed = 0; k < 30000 && placed < (low ? 1700 : 3200); k++) {
+  for (let k = 0, placed = 0; k < 30000 && placed < (low ? 2600 : 3200); k++) {
     if (k % 128 === 0) yield;
     const s = rnd() * L.road.length;
     L.road.at(s, pt);
@@ -616,13 +616,16 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
     const dusty: number[] = [];
     T.skin(x, z, dusty, []);
     const c = tint.setRGB(dusty[0], dusty[1], dusty[2]).multiplyScalar(0.92).lerp(pick(rockCols), 0.45);
-    const shape = pick(sc < 0.6 ? stoneGeos : rockGeos), place = mat(x, g(x, z) - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz);
+    // (a big one at the edge of a gully goes down as far as the ground does under it)
+    let foot = g(x, z);
+    if (sc > 1) { const flat = T.heightAt(x, z, T.lie); for (let a = 0; a < 8; a++) { const u = x + Math.cos(a * 0.785) * sc * 0.8, w = z + Math.sin(a * 0.785) * sc * 0.8; foot = Math.min(foot, g(x, z) + (g(u, w) - T.heightAt(u, w, T.lie)) - (g(x, z) - flat)); } }
+    const shape = pick(sc < 0.6 ? stoneGeos : rockGeos), place = mat(x, foot - sc * (0.2 + 0.45 * lean + 0.75 * Math.max(Math.abs(rx), Math.abs(rz))), z, rnd() * 6.28, sc * (0.8 + rnd() * 0.5), sc * (0.7 + rnd() * 0.5), sc, rx, rz);
     if (spots.cleared(x, z, sc)) return true; // (where people stop at Chang La they have been moved aside)
     scatter.add(shape, place, c, sc * 480);
     if (sc > 1.1) solid(x, z, sc * 0.8);
     return true;
   };
-  for (let k = 0, placed = 0; k < 9000 && placed < (low ? 700 : 1300); k++) {
+  for (let k = 0, placed = 0; k < 9000 && placed < (low ? 1100 : 1300); k++) {
     if (k % 128 === 0) yield;
     L.road.at(rnd() * L.road.length, pt);
     const side = rnd() < 0.5 ? -1 : 1;
@@ -661,7 +664,7 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
   }
   yield;
   // stones, a fist to a football: strewn thickly in the stream beds and in patches, thinly everywhere else
-  for (let k = 0, placed = 0; k < 90000 && placed < (low ? 14000 : 26000); k++) {
+  for (let k = 0, placed = 0; k < 90000 && placed < (low ? 21000 : 26000); k++) {
     if (k % 128 === 0) yield;
     L.road.at(rnd() * L.road.length, pt);
     const side = rnd() < 0.5 ? -1 : 1;
@@ -683,20 +686,20 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
     };
     // (not on another leg of the road, nor where people stop on top)
     const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !(road.nearest(x, z, 15 + r, nr) && nr.s > sTop - 62);
-    for (let k = 0, placed = 0; k < 2600 && placed < (low ? 150 : 280); k++) {
+    for (let k = 0, placed = 0; k < 2600 && placed < (low ? 230 : 280); k++) {
       if (k % 128 === 0) yield;
       const [x, z] = beside(road.length, 5, 1.6, 120), sc = 0.4 + Math.pow(rnd(), 3) * 2.4, lean = T.slopeAt(x, z);
       if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 2 + sc)) continue;
       if (boulder(x, z, sc, 2)) placed++;
     }
-    for (let k = 0, placed = 0; k < 18000 && placed < (low ? 2600 : 5000); k++) {
+    for (let k = 0, placed = 0; k < 18000 && placed < (low ? 4000 : 5000); k++) {
       if (k % 128 === 0) yield;
       const [x, z] = beside(road.length, 1.2, 1.4, 80), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
       const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.08;
       if (rnd() > much || !free(x, z, 0.7 + sc)) continue;
       if (boulder(x, z, sc, 0.7)) placed++;
     }
-    for (let k = 0, placed = 0; k < 6000 && placed < (low ? 260 : 480); k++) {
+    for (let k = 0, placed = 0; k < 6000 && placed < (low ? 380 : 480); k++) {
       if (k % 128 === 0) yield;
       const [x, z] = beside(640, 4, 1.5, 90);
       if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.16 || T.slopeAt(x, z) > 0.5 || !free(x, z, 2)) continue;
@@ -711,20 +714,20 @@ export function* buildProps(L: Layout, T: Terrain, colliders: Colliders, stops: 
       return [pt[0] - pt[4] * side * off, pt[2] + pt[3] * side * off];
     };
     const free = (x: number, z: number, r: number) => T.inBounds(x, z, 6) && T.offCut(x, z) > r && !kept(x, z, r);
-    for (let k = 0, placed = 0; k < 1500 * share && placed < (low ? 60 : 110) * share; k++) {
+    for (let k = 0, placed = 0; k < 1500 * share && placed < (low ? 90 : 110) * share; k++) {
       if (k % 128 === 0) yield;
       const [x, z] = beside(4, 1.5, 90), sc = 0.4 + Math.pow(rnd(), 3) * 2.2, lean = T.slopeAt(x, z);
       if (noise.noise(x / 80, z / 80) + 0.9 * T.bedAt(x, z) + (lean > 0.12 && lean < 0.5 ? 0.35 : 0) < 0.12 || !free(x, z, 1.5 + sc)) continue;
       if (boulder(x, z, sc, 2)) placed++;
     }
-    for (let k = 0, placed = 0; k < 9000 * share && placed < (low ? 1000 : 2000) * share; k++) {
+    for (let k = 0, placed = 0; k < 9000 * share && placed < (low ? 1600 : 2000) * share; k++) {
       if (k % 128 === 0) yield;
       const [x, z] = beside(1.2, 1.4, 60), sc = 0.12 + Math.pow(rnd(), 2.2) * 0.42;
       const much = T.bedAt(x, z) * 0.9 + THREE.MathUtils.smoothstep(noise.noise(x / 31 + 5, z / 31) * 0.6 + noise.noise(x / 9, z / 9) * 0.4, 0.05, 0.5) * 0.7 + 0.1;
       if (rnd() > much || !free(x, z, 0.5 + sc)) continue;
       if (boulder(x, z, sc, 0.7)) placed++;
     }
-    for (let k = 0, placed = 0; k < 4000 * share && placed < (low ? 120 : 220) * share; k++) {
+    for (let k = 0, placed = 0; k < 4000 * share && placed < (low ? 180 : 220) * share; k++) {
       if (k % 128 === 0) yield;
       const [x, z] = beside(3.5, 1.4, 60);
       if (shrubNoise.noise(x / 60, z / 60) * 0.5 + shrubNoise.noise(x / 13, z / 13) * 0.6 < 0.1 || T.slopeAt(x, z) > 0.6 || !free(x, z, 1.5)) continue;

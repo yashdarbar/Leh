@@ -585,20 +585,22 @@ export function boardPicture(lines: BoardLine[], bg: string, w: number, h: numbe
 export function signboard(lines: BoardLine[], bg: string, w: number, h: number) {
   const tex = boardPicture(lines, bg, w, h);
   const group = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [
-    ...Array(4).fill(new THREE.MeshLambertMaterial({ color: 0x2a2a2a })),
-    new THREE.MeshLambertMaterial({ map: tex }),
-    new THREE.MeshLambertMaterial({ color: 0x2a2a2a }),
-  ]);
-  board.position.y = 1.8 + h / 2;
+  // All of it is one mesh that wears the picture (there are forty of these, and each would be eight draws): its back, its edges and
+  // its posts take one dark spot of the picture's frame, each as light as it is to be
+  const { width, height } = tex.image as HTMLCanvasElement, frame = new THREE.Color(0x1b1b1b).r;
+  const dark = (g: THREE.BufferGeometry, hex: number, from: number, to: number) => {
+    const n = g.attributes.position.count, k = new THREE.Color(hex).r / frame, col = new Float32Array(n * 3).fill(1), uv = g.attributes.uv;
+    for (let i = 0; i < n; i++) if (i < from || i >= to) { uv.setXY(i, 8 / width, 1 - 8 / height); col.fill(k, i * 3, i * 3 + 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  // (the fifth side of a box is its front: points 16 to 19)
+  const parts = [dark(new THREE.BoxGeometry(w, h, 0.12), 0x2a2a2a, 16, 20).translate(0, 1.8 + h / 2, 0)];
+  for (const sx of [-w * 0.38, w * 0.38]) parts.push(dark(new THREE.CylinderGeometry(0.07, 0.07, 1.8 + h, 8), 0x3b3b3b, 0, 0).translate(sx, (1.8 + h) / 2 - 0.4, -0.08));
+  const geo = mergeGeometries(parts, false)!;
+  geo.clearGroups();
+  const board = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }));
   board.castShadow = true;
   group.add(board);
-  const postMat = new THREE.MeshLambertMaterial({ color: 0x3b3b3b });
-  for (const sx of [-w * 0.38, w * 0.38]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.8 + h, 8), postMat);
-    p.position.set(sx, (1.8 + h) / 2 - 0.4, -0.08);
-    p.castShadow = true;
-    group.add(p);
-  }
   return group;
 }

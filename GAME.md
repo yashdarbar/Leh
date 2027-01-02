@@ -143,7 +143,7 @@ The first playable map, in this repo:
   - **Its surface:** the grain, cracks and loose stones are baked into two small pictures when the game starts. The shader adds the wheel tracks, mended squares, worn lines, potholes, sand blown over the edges and the ragged edge itself.
   - **Ground:** the terrain is an 8 m grid, cut into 2 m cells along the road so it lies flat under the tarmac and never pokes through. A shoulder ramps from the tarmac down to the ground. The lake shore and river banks are cut finer in the same way, so the waterline is a curve.
   - **The way in to Pangong:** the valley the road arrives by lies a little below the lake, so a low beach ridge of gravel holds the water back, and the lake is drawn only where it can really reach.
-- **The mountains** (`src/erode.ts`, `src/far.ts`, `src/terrain.ts`, `src/relief.ts`, `src/rock.ts`): worn into shape by water, as the real ones are.
+- **The mountains** (`src/erode.ts`, `src/far.ts`, `src/terrain.ts`, `src/carving.ts`, `src/closeup.ts`, `src/relief.ts`, `src/rock.ts`): worn into shape by water, as the real ones are.
   - **Erosion:** rivers cut the land down from the valley floors upward, and slopes too steep to stand slide away. That gives sharp crests, spurs that branch and gullies that join. How high a range stands and how steep its rock holds change along the road, from rounded brown hills to bare crags.
   - **A different country at each place** (`src/country.ts`): fourteen kinds of mountains, read off the reference photos and pinned along the road, some on one side only. Each sets how high and steep the land stands, how craggy, how round, how deeply gullied, its stone, its sand and its snow. The evening sun's way into the valleys was measured and kept open.
   - **To the horizon:** the same erosion runs on a coarser grid for 7 km past the map on every side, so the far ranges are real land that hazes and catches the light like the near ones.
@@ -304,6 +304,7 @@ Run it with `npm run dev` and open http://localhost:5173. Drive with `W` `A` `S`
 - **Photos** in `docs/reference/01-verified-reusable` are reference only, used to study shapes and colours. If a pixel from a photo ever becomes a texture, that texture carries the photo's licence and credit (see `docs/reference/README.md`).
 - **One Revolution** (github.com/crossps/one-revolution-3js, MIT, © 2026 crossps): the volumetric air, Karis bloom, anamorphic streak and cloud self-shadowing round Pangong are ported from it. Licence in `LICENSES/one-revolution.txt`.
 - **water-world** (github.com/iamtechartist/water-world, MIT, © 2026 Techartist): Pangong's waves, caustics, seeing the bed through the surface and the mirrored camera are ported from it. Licence in `LICENSES/water-world.txt`.
+- **Rocks Ground 01** (polyhaven.com/a/rocks_ground_01, CC0): the scree on the slopes. See `LICENSES/poly-haven.txt`.
 - **Night:** the night sky (Milky Way bake, stars, falling stars) and the way colours are given night values follow spacify's Isles (`src/isles/night.ts` there, our own project). The lamp glow in the air is One Revolution's closed-form `lampFog`.
 - The `02-verify-before-use` class is not in this repo copy. If it is added back, it is look-only.
 

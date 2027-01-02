@@ -16,6 +16,8 @@ import { Cutting } from './cutting';
 import { Riverland } from './riverland';
 import { Crown } from './crown';
 import { findTops, type Top } from './peaks';
+import { carve, fineHeights } from './carving';
+import { Closeup } from './closeup';
 import type { Land } from './landfile';
 import { atOnce, breath, gently, late, type Steps } from './breath';
 
@@ -32,9 +34,9 @@ const SV = SUB + 1;
 interface Lod { from: number; height: number; max: number }
 const LODS: Lod[] = [
   { from: 150, height: 0.25, max: 4 },
-  { from: 320, height: 0.55, max: 8 },
-  { from: 650, height: 1.15, max: 8 },
-  { from: 1300, height: 2.3, max: 16 },
+  { from: 320, height: 0.4, max: 8 },
+  { from: 650, height: 0.8, max: 8 },
+  { from: 1300, height: 1.7, max: 16 },
 ];
 /** the screen they are made for: so many pixels high; and as far as shadows are drawn, and a little (m) */
 const FULL = 1500, SHADED = 75;
@@ -46,7 +48,7 @@ const PATCH_COLS = 256;
 
 /** a piece of the land, CHUNK cells square: what is drawn of it (from near, and from further and further off), once it is made;
  *  its box; and which cells of the grid it is, `fine` those with 2 m ground */
-interface Piece { mesh: THREE.Mesh; geos: THREE.BufferGeometry[]; box: THREE.Box3; ci: number; cj: number; w: number; d: number; fine: number[] }
+interface Piece { mesh: THREE.Mesh; geos: THREE.BufferGeometry[]; /** the same without all that the tiles near the camera draw (closeup.ts) */ rest: THREE.BufferGeometry[]; box: THREE.Box3; ci: number; cj: number; w: number; d: number; fine: number[] }
 const VIEW = new THREE.Frustum(), PV = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), TALL = new THREE.Box3(), LOW = new THREE.Vector3(), HIGH = new THREE.Vector3();
 
 const C = (hex: number) => new THREE.Color(hex);
@@ -128,6 +130,17 @@ export class Terrain implements Surface {
   readonly x0: number;
   readonly z0: number;
   readonly heights: Float32Array;
+  /** the lie of the land: the same before the gullies were cut into it (carving.ts). The light, the colours and where things stand
+   *  go by this one; what stands there stands on the other */
+  broad!: Float32Array<ArrayBuffer>;
+  lie!: Surface;
+  /** the real ground's heights, every 4 m; and where it is round between its points (1): not at the edge of a patch, which is straight */
+  private fine!: Float32Array<ArrayBuffer>;
+  private round!: Uint8Array;
+  private detailed!: Int8Array<ArrayBuffer>;
+  private close!: Closeup;
+  /** how much of each grid point is field, as on its mesh */
+  private sown!: Uint8Array;
   /** per grid cell: which fine patch covers it (-1: none), and the patches' heights, SV x SV each */
   readonly patchOf: Int32Array;
   patchH = new Float32Array(0);
@@ -175,7 +188,7 @@ export class Terrain implements Surface {
   coverTex!: THREE.DataTexture;
   groundTex!: THREE.DataTexture;
 
-  constructor(private L: Layout, low = false) {
+  constructor(private L: Layout, private low = false) {
     const b = L.bounds;
     this.x0 = b.x0;
     this.z0 = b.z0;
@@ -205,9 +218,12 @@ export class Terrain implements Surface {
     await gently(this.kind.fill());
     const { dRoad, dRiver, dLake } = land ? this.take(land) : this.shape(), noise = new Simplex2(1234), noise2 = new Simplex2(98);
     await breath();
+    this.cutGullies();
+    await breath();
     const normals = this.computeNormals();
     const colors = await this.computeColors(normals, dRoad, dRiver, dLake, noise, noise2);
     this.cutUp(normals, colors);
+    this.close = new Closeup(this, this.low);
     await breath();
     await this.buildFar(noise, noise2);
     this.makeTextures(colors, normals);
@@ -216,7 +232,7 @@ export class Terrain implements Surface {
 
   /** The land as it was worked out before. */
   private take(l: Land): Land {
-    this.heights.set(l.heights); this.patchOf.set(l.patchOf);
+    this.heights.set(l.heights); this.patchOf.set(l.patchOf); this.detailed = l.detail;
     this.patchH = l.patchH; this.patchR = l.patchR;
     this.before = l.before;
     this.floors = l.floors;
@@ -437,10 +453,104 @@ export class Terrain implements Surface {
     this.wash();
     // (how far a point of the 2 m ground is from the road is only for what grows there: to a few centimetres, and half the size)
     for (let k = 0; k < this.patchR.length; k++) this.patchR[k] = Math.round(this.patchR[k] * 32) / 32;
+    this.detailed = carve(this.grid, this.wild(dRoad, dRiver, dLake), this.rockiness(noise2));
     return {
-      heights: this.heights, patchOf: this.patchOf, patchH: this.patchH, patchR: this.patchR, before: this.before as Land['before'], floors: this.floors, far: far.h,
+      heights: this.heights, detail: this.detailed, patchOf: this.patchOf, patchH: this.patchH, patchR: this.patchR, before: this.before as Land['before'], floors: this.floors, far: far.h,
       moved: this.riverland.movedAt, dRoad, dRiver, dLake, tops: this.tops, crowns: this.crowns.map((c) => c.plain),
     };
+  }
+
+  private get grid() { return { nx: this.nx, nz: this.nz, x0: this.x0, z0: this.z0, cell: CELL, heights: this.heights }; }
+
+  /** how craggy it is at each grid point, and how deep its gullies are cut */
+  private rockiness(n: Simplex2) {
+    const out = new Float32Array(this.nx * this.nz * 2);
+    for (let k = 0; k < this.nx * this.nz; k++) { const x = this.x0 + (k % this.nx) * CELL, z = this.z0 + ((k / this.nx) | 0) * CELL; out[k * 2] = this.cragAt(x, z, n); out[k * 2 + 1] = this.kind.get('cut', x, z); }
+    return out;
+  }
+
+  /** How much of the mountains' gullies may really be cut into each grid point (carving.ts): all of it out in the wild, none
+   *  where the ground was made for something: along the roads, by the water, on the summits' level tops, in the villages. */
+  private wild(dRoad: Float32Array, dRiver: Float32Array, dLake: Float32Array) {
+    const { nx, nz, patchOf, L } = this, N = nx * nz, far = new Float32Array(N).fill(99);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!i || !j || i === nx - 1 || j === nz - 1) far[k] = 0;
+      if (patchOf[k] >= 0) far[k] = far[k + 1] = far[k + nx] = far[k + nx + 1] = 0;
+    }
+    // (how many cells it is to the nearest of those: there and back over the grid)
+    const S = Math.SQRT2, near = (k: number, q: number, by: number) => { if (far[q] + by < far[k]) far[k] = far[q] + by; };
+    for (let k = nx + 1; k < N; k++) { near(k, k - 1, 1); near(k, k - nx, 1); near(k, k - nx - 1, S); near(k, k - nx + 1, S); }
+    for (let k = N - nx - 2; k >= 0; k--) { near(k, k + 1, 1); near(k, k + nx, 1); near(k, k + nx + 1, S); near(k, k + nx - 1, S); }
+    const kept = [...Object.values(L.hills).map((h) => ({ x: h.x, z: h.z, r: h.r * 1.4 })), ...L.villages, ...L.places.map((p) => { const q = L.roads.at(p.s); return { x: q[0], z: q[2], r: 45 }; })];
+    const out = new Float32Array(N);
+    for (let k = 0; k < N; k++) {
+      let w = smoothstep(1.5, 6.5, far[k]) * smoothstep(24, 60, dRiver[k]) * smoothstep(8, 40, dLake[k]) * smoothstep(10, 30, dRoad[k]);
+      if (w <= 0) continue;
+      const x = this.x0 + (k % nx) * CELL, z = this.z0 + ((k / nx) | 0) * CELL;
+      for (const v of kept) { const d = Math.hypot(v.x - x, v.z - z); if (d < v.r + 50) w *= smoothstep(v.r, v.r + 50, d); }
+      out[k] = w;
+    }
+    return out;
+  }
+
+  /** Cut the gullies into the land: the grid's own points go along, so that they show from afar too. */
+  private cutGullies() {
+    const { nx, nz, heights: H, patchOf } = this;
+    this.broad = H.slice();
+    this.lie = { heights: this.broad, patchOf, patchH: this.patchH };
+    this.fine = fineHeights(H, nx, nz, this.detailed);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = this.fine[2 * j * (2 * nx - 1) + 2 * i];
+    const R = (this.round = new Uint8Array(nx * nz).fill(1));
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!i || !j || i === nx - 1 || j === nz - 1) R[k] = 0;
+      if (patchOf[k] >= 0) R[k] = R[k + 1] = R[k + nx] = R[k + nx + 1] = 0;
+    }
+  }
+
+  // The real ground at the points of the 4 m grid (fineAt) and of the 2 m one (finest), and the coarser ground's triangles there
+  fineAt(I: number, J: number) { const NX = 2 * this.nx - 1, NZ = 2 * this.nz - 1; return this.fine[(J < 0 ? 0 : J >= NZ ? NZ - 1 : J) * NX + (I < 0 ? 0 : I >= NX ? NX - 1 : I)]; }
+  between8(I: number, J: number) {
+    const { nx, nz, heights: H } = this, i = Math.min(I >> 1, nx - 1), j = Math.min(J >> 1, nz - 1), a = I & 1 && i < nx - 1 ? 1 : 0, b = J & 1 && j < nz - 1 ? nx : 0, k = j * nx + i;
+    return a && b ? (H[k + 1] + H[k + b]) / 2 : (H[k] + H[k + a + b]) / 2;
+  }
+  between4(I: number, J: number) {
+    const i = I >> 1, j = J >> 1, a = I & 1, b = J & 1;
+    return a && b ? (this.fineAt(i + 1, j) + this.fineAt(i, j + 1)) / 2 : a || b ? (this.fineAt(i, j) + this.fineAt(i + a, j + b)) / 2 : this.fineAt(i, j);
+  }
+  finest(I: number, J: number) {
+    const i = I >> 1, j = J >> 1, a = I & 1, b = J & 1;
+    if (!a && !b) return this.fineAt(i, j);
+    // (straight, where it meets a patch)
+    const { nx, round: R } = this, ci = Math.min(I >> 2, nx - 2), cj = Math.min(J >> 2, this.nz - 2), k = cj * nx + ci, u = I / 4 - ci, v = J / 4 - cj;
+    const r = R[k] + R[k + 1] + R[k + nx] + R[k + nx + 1] === 4 ? 1 : (R[k] * (1 - u) + R[k + 1] * u) * (1 - v) + (R[k + nx] * (1 - u) + R[k + nx + 1] * u) * v;
+    if (r <= 0) return this.between4(I, J);
+    let y: number;
+    if (a && b) {
+      const row = (q: number) => 9 * (this.fineAt(i, q) + this.fineAt(i + 1, q)) - this.fineAt(i - 1, q) - this.fineAt(i + 2, q);
+      y = (9 * (row(j) + row(j + 1)) - row(j - 1) - row(j + 2)) / 256;
+    } else if (a) y = (9 * (this.fineAt(i, j) + this.fineAt(i + 1, j)) - this.fineAt(i - 1, j) - this.fineAt(i + 2, j)) / 16;
+    else y = (9 * (this.fineAt(i, j) + this.fineAt(i, j + 1)) - this.fineAt(i, j - 1) - this.fineAt(i, j + 2)) / 16;
+    return r < 1 ? lerp(this.between4(I, J), y, r) : y;
+  }
+  /** the ground's height at a point of the 2 m grid, and how far it is from the middle of the road (99: far) */
+  nearAt(I: number, J: number, out: Float32Array, o: number) {
+    const { nx, nz, patchOf } = this, i = Math.min(I >> 2, nx - 2), j = Math.min(J >> 2, nz - 2), u = Math.min(4, I - i * 4), v = Math.min(4, J - j * 4), p = patchOf[j * nx + i];
+    if (p < 0) { out[o] = this.finest(I, J); out[o + 1] = 99; return; }
+    const k = (p * SV + v) * SV + u;
+    out[o] = this.patchH[k]; out[o + 1] = this.patchR[k];
+  }
+  /** those round the camera, for the shaders of what stands on the ground (closeup.ts) */
+  get nearHeights() { return this.close.heights; }
+  /** what the ground's shader wants to know at a grid point: how it leans (3), its colour (3), and its cover (4) */
+  corner(i: number, j: number, out: Float32Array, o: number) {
+    const { nx, nz, broad: H } = this, k = j * nx + i, g = this.groundTex.image.data as Uint8Array;
+    const ax = H[j * nx + Math.max(0, i - 1)] - H[j * nx + Math.min(nx - 1, i + 1)], az = H[Math.max(0, j - 1) * nx + i] - H[Math.min(nz - 1, j + 1) * nx + i], l = Math.hypot(ax, 2 * CELL, az);
+    out[o] = ax / l; out[o + 1] = (2 * CELL) / l; out[o + 2] = az / l;
+    for (let c = 0; c < 3; c++) out[o + 3 + c] = g[k * 4 + c] / 255;
+    const [b, s, t] = this.slow(this.x0 + i * CELL, this.z0 + j * CELL);
+    out[o + 6] = this.sown[k] / 255; out[o + 7] = b; out[o + 8] = s; out[o + 9] = t;
   }
 
   /** per grid point: how much it lies in a dry stream bed, and whether the ground there is its own (not lake or river) */
@@ -477,7 +587,7 @@ export class Terrain implements Surface {
   }
 
   /** how far the ground here has been raised by the mountains under Khardung La (m) */
-  raised(x: number, z: number) { return this.khardung.near(x, z) ? this.heightAt(x, z) - this.heightAt(x, z, this.before) : 0; }
+  raised(x: number, z: number) { return this.khardung.near(x, z) ? this.heightAt(x, z, this.lie) - this.heightAt(x, z, this.before) : 0; }
 
   /** how far outside the edge of the nearest of the roads cut into the land a place is (m; 99: far) */
   offCut(x: number, z: number) { let d = 99; for (const c of this.cuttings) d = Math.min(d, c.off(x, z)); return d; }
@@ -779,7 +889,7 @@ export class Terrain implements Surface {
   }
 
   private computeNormals(): Float32Array {
-    const { nx, nz, heights: H } = this;
+    const { nx, nz, broad: H } = this;
     const out = new Float32Array(nx * nz * 3);
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
@@ -798,7 +908,7 @@ export class Terrain implements Surface {
     N: Float32Array, dRoad: Float32Array, dRiver: Float32Array, dLake: Float32Array,
     noise: Simplex2, noise2: Simplex2,
   ): Promise<Float32Array> {
-    const { nx, nz, heights: H, L } = this;
+    const { nx, nz, broad: H, L } = this;
     const out = new Float32Array(nx * nz * 3);
     const cover = (this.cover = new Uint8Array(nx * nz * 4)), was = (this.dealing = new Uint8Array(nx * nz * 4)), B = this.before.heights;
     this.crag = new Float32Array(nx * nz * 2);
@@ -958,10 +1068,14 @@ export class Terrain implements Surface {
   /** how the screen's height compares with the one that LODS is made for */
   private sharp = 1;
 
+  /** the ground near the camera is to be there for the next picture, all of it */
+  hurry() { this.close.hurry(); }
   /** Pick each piece's triangles by how far off it is. high: how many pixels the picture is high */
   detail(eye: THREE.Vector3, high: number) {
     this.sharp = Math.min(1, high / FULL);
-    for (const c of this.chunks) this.level(c, eye);
+    this.close.begin(eye);
+    for (const c of this.chunks) this.level(c, eye, true);
+    this.close.end();
     // past the map's edge: stones underfoot and the jeep's shadow on the piece it is on (the stones stop at 260 m).
     // One piece wears it for the first frames whatever happens, so the shader is ready before it is needed.
     const warm = this.frames < 3 ? this.frames++ : -1;
@@ -973,15 +1087,18 @@ export class Terrain implements Surface {
     });
   }
 
-  private level(c: Piece, eye: THREE.Vector3) {
+  /** tiles: near by, it may be drawn as tiles of its real ground instead (closeup.ts) */
+  private level(c: Piece, eye: THREE.Vector3, tiles = false) {
     if (!c.geos.length) return;
     const d = c.box.distanceToPoint(eye);
     let k = 0;
     // (with fewer pixels the difference is lost sooner; but the vehicle's shadow falls only on the full ground)
     while (k < LODS.length && d > Math.max(SHADED, LODS[k].from * this.sharp)) k++;
     c.mesh.frustumCulled = true; // (see `first`)
-    if (c.mesh.geometry === c.geos[k]) return;
-    c.mesh.geometry = c.geos[k];
+    const split = tiles && d < this.close.far && this.close.split(c.ci, c.cj, c.w, c.d, c.mesh.visible), geo = split ? c.rest[k] : c.geos[k];
+    if (tiles) c.mesh.layers.mask = split && geo.drawRange.count === 0 ? 0 : 1;
+    if (c.mesh.geometry === geo) return;
+    c.mesh.geometry = geo;
     c.mesh.material = k ? this.gridMaterial : this.material;
     c.mesh.receiveShadow = k === 0; // (the shadow map reaches 55 m)
   }
@@ -1085,6 +1202,7 @@ export class Terrain implements Surface {
       const m = a + (B >> 1) * (w + 1);
       for (let n = 0; n < ring.length; n++) out.push(m, ring[n], ring[(n + 1) % ring.length]);
     }
+    const start = out.length;
     // the 2 m ground: a side keeps its points only where it isn't straight (the cell across it sees the same points and
     // decides the same), and the inside only where it isn't flat
     // (never so far off that the ground could come up through the road)
@@ -1120,7 +1238,7 @@ export class Terrain implements Surface {
         }
       }
     }
-    return new Uint32Array(out);
+    return { idx: new Uint32Array(out), start };
   }
 
   /** Cut the land into pieces. Here only where each one lies, and how high it reaches; what is drawn of it is made when it is
@@ -1128,6 +1246,7 @@ export class Terrain implements Surface {
   private cutUp(normals: Float32Array, colors: Float32Array) {
     const { nx, nz, patchOf, patchH, heights: H } = this;
     this.raw = { normals, colors, cover: this.cover.slice() };
+    this.sown = Uint8Array.from({ length: nx * nz }, (_, k) => this.cover[k * 4]);
     for (let cj = 0; cj < nz - 1; cj += CHUNK) {
       for (let ci = 0; ci < nx - 1; ci += CHUNK) {
         const w = Math.min(CHUNK, nx - 1 - ci) + 1, d = Math.min(CHUNK, nz - 1 - cj) + 1;
@@ -1138,6 +1257,11 @@ export class Terrain implements Surface {
           if (h < low) low = h;
           if (h > high) high = h;
           if (j < d - 1 && i < w - 1 && patchOf[k] >= 0) fine.push(k);
+        }
+        for (let J = 2 * cj; J <= 2 * (cj + d - 1); J++) for (let I = 2 * ci; I <= 2 * (ci + w - 1); I++) {
+          const h = this.fine[J * (2 * nx - 1) + I];
+          if (h < low) low = h;
+          if (h > high) high = h;
         }
         for (const k of fine) for (let n = patchOf[k] * SV * SV, end = n + SV * SV; n < end; n++) {
           const h = patchH[n];
@@ -1152,7 +1276,7 @@ export class Terrain implements Surface {
         mesh.renderOrder = 5;
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
-        this.chunks.push({ mesh, geos: [], box, ci, cj, w, d, fine });
+        this.chunks.push({ mesh, geos: [], rest: [], box, ci, cj, w, d, fine });
       }
     }
   }
@@ -1233,17 +1357,27 @@ export class Terrain implements Surface {
     geo.boundingBox = c.box;
     // the same ground with fewer triangles, for further off
     const patches = fine.map((k, n) => ({ i: (k % nx) - ci, j: ((k / nx) | 0) - cj, l: w * d + n * SV * SV }));
-    const geos = [geo];
+    const geos = [geo], starts = [((w - 1) * (d - 1) - fine.length) * 6];
     for (const q of LODS) {
       yield;
       const g = new THREE.BufferGeometry();
       for (const n of ['position', 'normal', 'cover']) g.setAttribute(n, geo.getAttribute(n));
-      g.setIndex(new THREE.BufferAttribute(this.coarser(w, d, pos, cv, (i, j) => patchOf[(cj + j) * nx + ci + i] >= 0, patches, q), 1));
+      const { idx, start } = this.coarser(w, d, pos, cv, (i, j) => patchOf[(cj + j) * nx + ci + i] >= 0, patches, q);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      starts.push(start);
       g.boundingSphere = geo.boundingSphere;
       g.boundingBox = geo.boundingBox;
       geos.push(g);
     }
     c.geos = geos;
+    c.rest = geos.map((g, k) => {
+      const q = new THREE.BufferGeometry();
+      for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
+      q.setIndex(g.index);
+      q.setDrawRange(starts[k], g.index!.count - starts[k]);
+      q.boundingSphere = g.boundingSphere; q.boundingBox = g.boundingBox;
+      return q;
+    });
     c.mesh.geometry = geo;
     this.group.add(c.mesh);
   }
@@ -1264,6 +1398,16 @@ export class Terrain implements Surface {
       const pa = P[k], pb = P[k + SV], pc = P[k + SV + 1], pd = P[k + 1];
       if (u + v < 1) return pa + (pd - pa) * u + (pb - pa) * v;
       return pc + (pb - pc) * (1 - u) + (pd - pc) * (1 - v);
+    }
+    if (land === this) {
+      // the real ground, as the tiles near the camera have it
+      u *= 4; v *= 4;
+      const a = Math.min(3, Math.floor(u)), b = Math.min(3, Math.floor(v)), I = i * 4 + a, J = j * 4 + b;
+      u -= a; v -= b;
+      const hb = this.finest(I, J + 1), hd = this.finest(I + 1, J);
+      if (u + v < 1) { const h = this.finest(I, J); return h + (hd - h) * u + (hb - h) * v; }
+      const h = this.finest(I + 1, J + 1);
+      return h + (hb - h) * (1 - u) + (hd - h) * (1 - v);
     }
     const H = land.heights;
     const ha = H[j * nx + i], hb = H[(j + 1) * nx + i], hc = H[(j + 1) * nx + i + 1], hd = H[j * nx + i + 1];
@@ -1323,7 +1467,8 @@ export class Terrain implements Surface {
   /** the ground anywhere: the map's, and past its edge the far ranges' */
   groundAt(x: number, z: number) { return this.inBounds(x, z) ? this.heightAt(x, z) : this.far.surface(x, z); }
 
-  slopeAt(x: number, z: number, land: Surface = this): number {
+  /** how steep the lie of the land is */
+  slopeAt(x: number, z: number, land: Surface = this.lie): number {
     const e = 2;
     const gx = (this.heightAt(x + e, z, land) - this.heightAt(x - e, z, land)) / (2 * e);
     const gz = (this.heightAt(x, z + e, land) - this.heightAt(x, z - e, land)) / (2 * e);

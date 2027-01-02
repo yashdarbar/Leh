@@ -11,6 +11,8 @@ import { breath } from './breath';
 /** everything that raising the land leaves behind (terrain.ts) */
 export interface Land {
   heights: Float32Array;
+  /** how far the real ground is off that, on a grid twice as fine (carving.ts) */
+  detail: Int8Array<ArrayBuffer>;
   patchOf: Int32Array;
   patchH: Float32Array<ArrayBuffer>;
   patchR: Float32Array<ArrayBuffer>;
@@ -63,6 +65,16 @@ const PARTS: [keyof Land | 'beforeH' | 'beforePatchH' | 'beds', (l: Land, h: Hea
   ['dLake', (l, h) => [l.dLake, grid(l.dLake, h.nx)]],
 ];
 
+/** each of these bytes as how far it is off its neighbour (way 1), or back again, in place (-1) */
+function ridden(a: Int8Array<ArrayBuffer>, w: number, way: 1 | -1) {
+  const b = way > 0 ? a.slice() : a;
+  for (let k = 0; k < a.length; k++) {
+    const g = k % w ? (k < w ? a[k - 1] : (a[k - 1] + a[k - w]) >> 1) : k ? a[k - w] : 0;
+    b[k] = way > 0 ? a[k] - g : a[k] + g;
+  }
+  return new Uint8Array(b.buffer);
+}
+
 export function pack({ land, bends }: LandFile, nx: number, farNx: number): Uint8Array {
   const head: Head = { nx, farNx, bends: bends.map((b) => b.length), moved: land.moved.length, tops: land.tops, crowns: land.crowns, sizes: {} };
   const out: Uint8Array[] = [];
@@ -75,7 +87,7 @@ export function pack({ land, bends }: LandFile, nx: number, farNx: number): Uint
     head.sizes[name] = n;
     out.push(bytes);
   }
-  out.push(land.moved, ...bends.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)));
+  out.push(land.moved, ridden(land.detail, 2 * nx - 1, 1), ...bends.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)));
   const text = new TextEncoder().encode(JSON.stringify(head)), all = new Uint8Array(4 + text.length + out.reduce((s, b) => s + b.length, 0));
   new DataView(all.buffer).setUint32(0, text.length, true);
   all.set(text, 4);
@@ -88,7 +100,7 @@ export async function unpack(file: ArrayBuffer): Promise<LandFile> {
   const all = new Uint8Array(file), long = new DataView(file).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + long))) as Head;
   const { sizes } = head, f = (name: string) => new Float32Array(sizes[name]);
   const land: Land = {
-    heights: f('heights'), patchOf: new Int32Array(sizes.patchOf), patchH: f('patchH'), patchR: f('patchR'),
+    heights: f('heights'), detail: new Int8Array((2 * head.nx - 1) * (2 * (sizes.heights / head.nx) - 1)), patchOf: new Int32Array(sizes.patchOf), patchH: f('patchH'), patchR: f('patchR'),
     before: { heights: f('beforeH'), patchOf: new Int32Array(sizes.patchOf), patchH: f('beforePatchH'), beds: f('beds') },
     floors: f('floors'), far: f('far'), moved: new Uint8Array(head.moved), dRoad: f('dRoad'), dRiver: f('dRiver'), dLake: f('dLake'), tops: head.tops, crowns: head.crowns,
   };
@@ -106,6 +118,10 @@ export async function unpack(file: ArrayBuffer): Promise<LandFile> {
   const first = land.before.patchH.length / POINTS;
   land.before.patchOf.set(land.patchOf.map((p) => (p < first ? p : -1)));
   land.moved.set(all.subarray(at, (at += head.moved)));
+  const fineNx = 2 * head.nx - 1;
+  land.detail.set(all.subarray(at, (at += land.detail.length)));
+  ridden(land.detail, fineNx, -1);
+  await breath();
   const bends = head.bends.map((n) => new Float64Array(file.slice(at, (at += n * 8))));
   return { land, bends };
 }

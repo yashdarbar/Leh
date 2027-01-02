@@ -150,7 +150,11 @@ export class Finish {
         .replace('#include <common>', '#include <common>\nvarying vec3 vB, vBn, vL;\nuniform mat4 uInv;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 vL = position;
-mat4 toBody = uInv * modelMatrix; vB = (toBody * vec4(position, 1.0)).xyz; vBn = mat3(toBody) * normal;`);
+mat4 toBody = uInv * modelMatrix;
+#ifdef USE_INSTANCING
+toBody = toBody * instanceMatrix;
+#endif
+vB = (toBody * vec4(position, 1.0)).xyz; vBn = mat3(toBody) * normal;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform highp sampler3D tNook;

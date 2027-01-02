@@ -94,10 +94,82 @@ export function castAsOne(o: THREE.Object3D, side: THREE.Side = THREE.FrontSide)
     list.push(g.applyMatrix4(at.multiplyMatrices(inv, m.matrixWorld)));
   });
   const geo = coarse(mergeGeometries(list, false)!.attributes.position as THREE.BufferAttribute, GRAIN);
-  geo.setDrawRange(0, 0);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side }));
+  const mesh = new THREE.Mesh(geo, side === THREE.DoubleSide ? SUN[1] : SUN[0]);
   mesh.castShadow = mesh.userData.forSun = true;
-  mesh.onBeforeShadow = () => geo.setDrawRange(0, Infinity);
-  mesh.onAfterShadow = () => geo.setDrawRange(0, 0);
   o.add(mesh);
+}
+
+/** what only the sun sees wears one of these: not there for the picture, which then has nothing to do with it */
+const SUN = [THREE.FrontSide, THREE.DoubleSide].map((side) => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side, visible: false }));
+/** and there while the shadows are drawn */
+export function sunSees(renderer: THREE.WebGLRenderer) {
+  const map = renderer.shadowMap, draw = map.render;
+  map.render = (...all: Parameters<typeof draw>) => {
+    for (const m of SUN) m.visible = true;
+    try { draw.apply(map, all); } finally { for (const m of SUN) m.visible = false; }
+  };
+}
+
+/**
+ * Things that are all alike, the wheels of a vehicle, drawn in one go: each of their parts once for all of them. They stay where
+ * they are and what they are, only they aren't drawn themselves as long as `update` is called for every picture. One that is
+ * changed (a tyre without air) is drawn by itself again.
+ */
+export class Alike {
+  private sets: { im: THREE.InstancedMesh; of: THREE.Mesh[]; from: number[] }[] = [];
+  private at: THREE.Matrix4[];
+  constructor(private home: THREE.Object3D, private all: THREE.Object3D[], r: number) {
+    this.at = all.map(() => new THREE.Matrix4());
+    const by = new Map<string, { of: THREE.Mesh[]; from: number[] }>();
+    all.forEach((o, i) => { for (const m of o.children as THREE.Mesh[]) {
+      const key = `${(m.material as THREE.Material).uuid} ${m.geometry.attributes.position.count} ${m.castShadow}`, s = by.get(key);
+      if (s) { s.of.push(m); s.from.push(i); } else by.set(key, { of: [m], from: [i] });
+    } });
+    for (const { of, from } of by.values()) {
+      // (each wheel was put together by itself: the same shape, but for the side it is on)
+      const shapes: { of: THREE.Mesh[]; from: number[] }[] = [];
+      of.forEach((m, k) => {
+        const s = shapes.find((q) => same(q.of[0].geometry, m.geometry));
+        if (s) { m.geometry.dispose(); m.geometry = s.of[0].geometry; s.of.push(m); s.from.push(from[k]); } else shapes.push({ of: [m], from: [from[k]] });
+      });
+      for (const s of shapes) {
+        if (s.of.length < 2) continue;
+        const m = s.of[0], im = new THREE.InstancedMesh(m.geometry, m.material, s.of.length);
+        im.castShadow = m.castShadow; im.receiveShadow = m.receiveShadow; im.userData.forSun = m.userData.forSun; im.renderOrder = m.renderOrder;
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), r);
+        im.visible = false; im.count = 0;
+        home.add(im);
+        this.sets.push({ im, ...s });
+      }
+    }
+  }
+  /** for each picture, when everything is in its place */
+  update() {
+    const { home, all, at } = this;
+    all.forEach((o, i) => {
+      o.updateMatrix(); at[i].copy(o.matrix);
+      let seen = o.visible;
+      for (let p = o.parent; p && p !== home; p = p.parent) { p.updateMatrix(); at[i].premultiply(p.matrix); seen &&= p.visible; }
+      at[i].elements[15] = seen ? 1 : 0;
+    });
+    for (const { im, of, from } of this.sets) {
+      let n = 0;
+      of.forEach((m, k) => {
+        const mine = m.geometry === im.geometry && m.material === im.material, a = at[from[k]];
+        m.layers.mask = mine ? 0 : im.layers.mask;
+        if (!mine || !m.visible || !a.elements[15]) return;
+        im.setMatrixAt(n++, a);
+      });
+      im.count = n; im.visible = n > 0;
+      im.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+function same(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
+  if (a === b) return true;
+  const p = a.attributes.position.array, q = b.attributes.position.array;
+  if (p.length !== q.length || (a.index?.count ?? 0) !== (b.index?.count ?? 0)) return false;
+  for (let i = 0; i < p.length; i++) if (Math.abs(p[i] - q[i]) > 1e-4) return false;
+  return true;
 }
