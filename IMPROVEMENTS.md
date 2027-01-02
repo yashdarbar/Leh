@@ -60,6 +60,7 @@ The scenery is the point of this game, so the steps that make the views better c
 | 50 | A second road to Pangong, along the Indus | Large | Built (waiting for your look) |
 | 51 | Real tents at the lake | Medium | Built (waiting for your look) |
 | 58 | No more stumbling, above all on a phone | Large | Built (waiting for your look, and for a real phone) |
+| 59 | Mountains that are real close up, a better picture on phones, and less lag | Large | Built (waiting for your look, and for a real phone) |
 | | **Part 4: bigger** | | |
 | 17 | Faster loading | Medium | Started |
 | 18 | Gamepad and phone controls | Medium | To do |
@@ -1405,6 +1406,41 @@ The game lagged, already while the camera swings from the start screen to the ve
 **See it yourself:** `?speed=1` shows the pictures a second, the size, and what was measured.
 
 **Files:** `src/lighter.ts`, `src/rehearse.ts`, `src/quality.ts`, `src/water.ts`, `src/road.ts`, `src/kit.ts`, `src/terrain.ts`, `src/parts.ts`, `src/sound.ts`, `src/title.ts` and `src/main.ts`.
+
+---
+
+### 59. Mountains that are real close up, a better picture on phones, and less lag
+
+The mountains looked edgy, most of all when you drove or walked on them; a phone's picture was much poorer than a laptop's; and the game still lagged now and then.
+
+| What was wrong | What is done now |
+|---|---|
+| The ground was flat triangles of 8 m; the gullies were only painted on | The same gullies are cut into the land itself, every 4 m, when the site is built (`src/carving.ts`). Near the camera it is drawn with a point every 2 m and 4 m, and melts into the coarse land further off, so nothing pops (`src/closeup.ts`). Wheels and feet go over the same ground |
+| The crests were zigzags | They are softened before the gullies are cut |
+| The stones on the slopes were drawn by chance, and looked like a cartoon | Real scree, scanned (Poly Haven, CC0) |
+| The halls at Hemis were worked out while you drove past, from 700 m off: 3.9 MB thrown away for every picture | A worker does it beside the game (`src/hallwork.ts`). The halls are the same, number for number |
+| Every signboard was eight draws, every wheel six, and what only throws a shadow was sent to the picture too | One draw for a signboard, one for all the wheels' tyres, and so on: about 100 draws fewer |
+| A phone had half the leaves, stones and bushes, and no shadows of trees | Nearly as many as a laptop, and the trees' shadows |
+
+**Measured** (the built game in Chrome on an M5 laptop; "phone" is a phone's settings with the processor slowed down four times; 14 s along the road at 90 km/h):
+
+| | Before | Now |
+|---|---|---|
+| Phone: the processor's time for a picture, half of them / the slowest 1% / the worst | 8.2 / 15.8 / 29.2 ms | 5.3 / 8.4 / 9.6 ms |
+| Phone: pictures later than 25 ms | 2 | 0 |
+| Desktop: the slowest 1% / the worst | 14.1 / 255.8 ms | 3.7 / 5.9 ms |
+| Desktop: the graphics card's time, same size of picture | 14.8 ms | 14.8 ms |
+| Loading, phone | 3.0 to 3.4 s | 3.0 to 3.3 s |
+
+- [x] The ground that is drawn is the one that is driven on (0.0 cm apart at 2,525 places), and nothing pops on a straight way over a mountainside.
+- [x] All nine summits can still be climbed: the steepest bit of the gentlest way up is at most 2 points steeper.
+- [ ] A drive on a real phone. None was tried.
+
+**What it costs:** a phone loads 0.9 MB more the first time, a laptop 1.4 MB.
+
+**After:** Filip Strugar's CDLOD (github.com/fstrugar/CDLOD) for the ground that melts into the coarser one, and Rune Skovbo Johansen's erosion filter (blog.runevision.com) for the gullies. The ideas, not their code.
+
+**Files:** `src/carving.ts`, `src/closeup.ts`, `src/hallmake.ts` and `src/hallwork.ts` are new; `src/terrain.ts`, `src/relief.ts`, `src/landfile.ts`, `src/cover.ts`, `src/halls.ts`, `src/hallbake.ts`, `src/parts.ts`, `src/wheelset.ts`, `src/kit.ts`, `src/props.ts`, `src/flora.ts` and `src/main.ts`.
 
 ---
 

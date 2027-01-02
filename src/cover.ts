@@ -5,7 +5,7 @@
 // whether a blade grows there, how tall, what colour, and where the ground is.
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
-import { GROUND_H_GLSL } from './terrain';
+import { NEAR_H_GLSL } from './closeup';
 import { ROAD_HALF } from './layout';
 import { noiseTexture } from './noisetex';
 import { FIELD_GLSL } from './fields';
@@ -25,7 +25,6 @@ interface RingOpts { tile: number; fadeIn: [number, number]; fadeOut: [number, n
 
 /** Shared by every ring: terrain lookups and the camera-following tile origin. */
 const COMMON = /* glsl */ `
-uniform highp sampler2D tHeight;
 uniform sampler2D tGround;
 uniform sampler2D tNoise;
 uniform vec4 uGrid;      // x0, z0, nx, nz
@@ -45,7 +44,7 @@ vec3 gPos;
 vec3 gNrm;
 ${FIELD_GLSL}
 float hh1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-${GROUND_H_GLSL}
+${NEAR_H_GLSL}
 float bare(vec2 xz) { return (uBare.z < 0.0 ? 1.0 : smoothstep(uBare.z, uBare.z + 0.5, distance(xz, uBare.xy))) * (uHearth.z < 0.0 ? 1.0 : smoothstep(uHearth.z, uHearth.z + 0.3, distance(xz, uHearth.xy))); }
 vec2 gridUV(vec2 xz) { return ((xz - uGrid.xy) / ${CELL.toFixed(1)} + 0.5) / uGrid.zw; }
 // where this element sits: the tile's world origin plus its spot in the tile, jittered per tile
@@ -123,7 +122,7 @@ void coverMain() {
       wid = 0.024; lean = 0.55;
       col = mix(vec3(0.42, 0.33, 0.17), vec3(0.62, 0.52, 0.30), r3); tip = col * 1.2;
     }
-    vec2 gr = groundRoad(xz);
+    vec4 gr = groundHere(xz);
     y0 = gr.x;
     // nothing on the road, and it stands shorter at the road's edge
     hgt *= fade * bare(xz) * smoothstep(${(ROAD_HALF + 0.7).toFixed(1)}, ${(ROAD_HALF + 2).toFixed(1)}, gr.y + r2 * 0.6);
@@ -167,6 +166,7 @@ void coverMain() {
   vec4 grd = vec4(0.5);
   float size = 0.0;
   float y0 = 0.0;
+  vec2 lean = vec2(0.0);
   float r1 = hh1(xz * 1.91), r2 = hh1(xz * 3.17 + 2.0), r3 = hh1(xz * 0.57 + 9.0);
   if (behind < 0.5 && fade > 0.0) {
     vec2 uv = gridUV(xz);
@@ -174,17 +174,19 @@ void coverMain() {
     grd = texture2D(tGround, uv);
     float dens = cov.a * (0.55 + 0.45 * texture2D(tNoise, xz / 19.0).r);
     if (r1 < dens) size = (0.04 + 0.16 * pow(r2, 3.0)) * (r3 > 0.97 ? 2.2 : 1.0) * fade;
-    vec2 gr = groundRoad(xz);
-    y0 = gr.x;
+    vec4 gr = groundHere(xz);
+    y0 = gr.x; lean = gr.zw;
     size *= bare(xz) * step(${(ROAD_HALF + 0.4).toFixed(1)}, gr.y);
   }
   float a = r3 * 6.2832, ca = cos(a), sa = sin(a);
   vec3 sc = size * vec3(1.0 + 0.6 * r2, 0.45 + 0.35 * r1, 0.8 + 0.5 * r3);
   vec3 q = position * sc;
   q = vec3(ca * q.x - sa * q.z, q.y, sa * q.x + ca * q.z);
+  // (it lies on the slope, not level in the air over it)
+  q.y += dot(q.xz, lean);
   gPos = vec3(xz.x, y0 - size * 0.12, xz.y) + q;
   vec3 n = normal / max(sc, vec3(1e-4));
-  gNrm = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z));
+  gNrm = normalize(vec3(ca * n.x - sa * n.z, n.y, sa * n.x + ca * n.z) - vec3(lean.x, 0.0, lean.y) * n.y);
   // stones are a little greyer and paler than the ground they lie on, each its own shade
   float lum = dot(grd.rgb, vec3(0.3, 0.59, 0.11));
   vec3 c = mix(grd.rgb, vec3(lum), 0.3) * mix(0.55, 1.05, hh1(xz * 7.3));
@@ -265,9 +267,7 @@ function pebbleTile(tile: number, n: number, seed: number) {
 function material(T: Terrain, main: string, opts: { tile: number; fadeIn: [number, number]; fadeOut: [number, number]; wide: number }, grass: boolean) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: grass ? THREE.DoubleSide : THREE.FrontSide });
   const u = {
-    tHeight: { value: T.heightTex },
-    tPatch: { value: T.patchTex },
-    tPatchH: { value: T.patchHTex },
+    tNearH: { value: T.nearHeights },
     tCover: T.fields.cover,
     uCovBox: T.fields.box,
     tGround: { value: T.groundTex },
@@ -336,8 +336,8 @@ export class GroundCover {
       this.group.add(this.mesh(geo, m));
     });
     {
-      const tile = 4, range = low ? 26 : 40;
-      const t = pebbleTile(tile, low ? 8 : 12, 77);
+      const tile = 4, range = low ? 34 : 40;
+      const t = pebbleTile(tile, low ? 10 : 12, 77);
       const geo = new THREE.InstancedBufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(t.nor, 3));

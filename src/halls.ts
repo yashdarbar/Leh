@@ -1,5 +1,5 @@
-// The way into the halls (hall.ts): their doors, and the rooms behind them. A hall is made only when you come near, a little
-// in every frame, and is drawn only while its doors stand open or you are inside. The doors open for somebody on foot who comes
+// The way into the halls (hall.ts): their doors, and the rooms behind them. A hall is made only when you come near, by a
+// worker beside the game (hallwork.ts), and is drawn only while its doors stand open or you are inside. The doors open for somebody on foot who comes
 // up to them, the curtain is drawn to one side, and they shut behind you when you have gone away. From the road nothing of
 // it is there, and nothing is different.
 import * as THREE from 'three';
@@ -8,9 +8,10 @@ import { K } from './buildmat';
 import { SUN_POS } from './daytime';
 import type { Colliders } from './colliders';
 import type { Walls } from './walls';
-import { bake } from './hallbake';
 import { daylight, flameMaterial, hallMaterial } from './hallmat';
-import { DOOR, HALL, figures, room } from './hall';
+import { DOOR, HALL } from './hall';
+import { making, type Made } from './hallmake';
+import type { Steps } from './breath';
 import { paint } from './paintings';
 
 /** a doorway: which hall is behind it, the middle of its sill and the way it faces, how far out the leaves hang, and what the building is made of */
@@ -63,7 +64,10 @@ class Hall {
   /** how far its doors are open, 0..1 */
   open = 0;
   room: { mesh: THREE.Mesh; flames: THREE.Points; lit: THREE.ShaderMaterial } | null = null;
-  work: Generator<void, void> | null = null;
+  /** it is being worked out: here, or by the worker; and what came of it */
+  work: Steps<Made> | null = null;
+  asked = false;
+  made: Made | null = null;
   readonly feet = new THREE.Vector3();
   sun = 0;
   sent = false;
@@ -115,31 +119,28 @@ class Hall {
     this.group.updateMatrixWorld(true);
   }
 
-  /** the room: its shape, its light, its figures, and then all of it as one thing to draw */
-  *make(low: boolean, paintings: () => Generator<void, THREE.Texture>): Generator<void, void> {
-    const sheet = yield* paintings(), R = yield* room(this.way.which, low), light = yield* bake(R.lo, R.hi, R.boxes, R.openings, R.lamps);
-    yield* figures(R, this.way.which);
-    const n = R.pos.length / 3, { pos, nor, free } = R;
-    for (let i = 0; i < n; i++) {
-      if (free[i] < 0) free[i] = pos[i * 3 + 2] > R.hi.z + 0.02 ? 0.85 : light.near(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]);
-      if (i % 60 === 0) yield;
-    }
-    const g = new THREE.BufferGeometry(), put = (name: string, a: number[], size: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
-    put('position', pos, 3); put('normal', nor, 3); put('color', R.col, 3); put('uv', R.uv, 2); put('aKind', R.kind, 1); put('aFree', free, 1);
-    g.setIndex(R.idx);
-    g.computeBoundingSphere();
-    yield;
-    const lit = hallMaterial(light, sheet, R.door), mesh = new THREE.Mesh(g, lit);
+  /** the room is worked out: all of it as one thing to draw */
+  finish(m: Made, sheet: THREE.Texture) {
+    const g = new THREE.BufferGeometry(), put = (name: string, a: Float32Array, size: number) => g.setAttribute(name, new THREE.BufferAttribute(a, size));
+    put('position', m.pos, 3); put('normal', m.nor, 3); put('color', m.col, 3); put('uv', m.uv, 2); put('aKind', m.kind, 1); put('aFree', m.free, 1);
+    g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.round[0], m.round[1], m.round[2]), m.round[3]);
+    const box = (a: Uint16Array) => {
+      const t = new THREE.Data3DTexture(a, ...m.spots);
+      t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+      return t;
+    };
+    const lit = hallMaterial({ day: box(m.day), lamp: box(m.lamp), back: box(m.back), lo: new THREE.Vector3(...m.lo), size: new THREE.Vector3(...m.size) }, sheet, m.door), mesh = new THREE.Mesh(g, lit);
     const f = new THREE.BufferGeometry();
-    f.setAttribute('position', new THREE.Float32BufferAttribute(R.flames, 3));
-    f.setAttribute('aSize', new THREE.Float32BufferAttribute(Array.from({ length: R.flames.length / 3 }, (_, i) => (R.flames[i * 3 + 1] < 0.6 ? 0.55 : 0.3)), 1));
+    f.setAttribute('position', new THREE.BufferAttribute(m.flames, 3));
+    f.setAttribute('aSize', new THREE.Float32BufferAttribute(Array.from({ length: m.flames.length / 3 }, (_, i) => (m.flames[i * 3 + 1] < 0.6 ? 0.55 : 0.3)), 1));
     const flames = new THREE.Points(f, flameMaterial());
     mesh.visible = flames.visible = false;
     this.group.add(mesh, flames);
     this.group.updateMatrixWorld(true);
     // what stands in there stops your feet
     const { x, z, y, ry } = this.way, c = Math.cos(ry), s = Math.sin(ry);
-    for (const [a, b, w, d] of R.solid) this.colliders.walls.add(x + a * c + b * s, z - a * s + b * c, ry, w, d, y + 1.3);
+    for (const [a, b, w, d] of m.solid) this.colliders.walls.add(x + a * c + b * s, z - a * s + b * c, ry, w, d, y + 1.3);
     this.room = { mesh, flames, lit };
   }
 }
@@ -161,20 +162,50 @@ export class Halls {
     const none = new THREE.BufferGeometry(), dot = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2], ['aKind', 1], ['aFree', 1], ['aSize', 1]] as const) none.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(3 * size), size));
     dot.needsUpdate = true;
-    this.first = [new THREE.Mesh(none, hallMaterial({ day: dot, lamp: dot, back: dot, lo: new THREE.Vector3(), size: new THREE.Vector3(1, 1, 1), near: () => 1 }, new THREE.Texture(), { x: 0, w: 1, h: 1, z: 0 })), new THREE.Points(none, flameMaterial())];
+    this.first = [new THREE.Mesh(none, hallMaterial({ day: dot, lamp: dot, back: dot, lo: new THREE.Vector3(), size: new THREE.Vector3(1, 1, 1) }, new THREE.Texture(), { x: 0, w: 1, h: 1, z: 0 })), new THREE.Points(none, flameMaterial())];
     for (const o of this.first) { o.frustumCulled = false; this.group.add(o); }
   }
 
-  private *paintings(): Generator<void, THREE.Texture> {
-    if (!this.sheet) { this.sheet = yield* paint(this.low ? 1024 : 2048); yield; this.renderer.initTexture(this.sheet); yield; }
-    return this.sheet;
+  /** the pictures on their walls: one sheet for both (it needs the page, so it is painted here) */
+  private *paintings(): Steps {
+    const sheet = yield* paint(this.low ? 1024 : 2048);
+    yield;
+    this.renderer.initTexture(sheet);
+    this.sheet = sheet;
+  }
+  private painting: Steps | null = null;
+  /** works the halls out beside the game. null: there is none here, or there is nothing left for it to do */
+  private worker: Worker | null | undefined;
+  private ask(h: Hall) {
+    if (this.worker === undefined) {
+      this.worker = null;
+      try {
+        const w = (this.worker = new Worker(new URL('./hallwork.ts', import.meta.url), { type: 'module' }));
+        // (it can't be had after all: then it is done here)
+        w.onerror = () => { w.terminate(); this.worker = null; for (const q of this.halls) q.asked = false; };
+      } catch { /* the same */ }
+    }
+    const w = this.worker;
+    if (!w) return false;
+    if (h.asked) return true;
+    h.asked = true;
+    w.onmessage = ({ data }: MessageEvent<Made>) => { h.made = data; if (this.halls.every((q) => q.made || q.room)) { w.terminate(); this.worker = null; } };
+    w.postMessage({ which: h.way.which, low: this.low });
+    return true;
   }
 
   /** a bit more of the work on a hall, about this long (ms) */
   private build(h: Hall, ms: number) {
-    const until = performance.now() + ms;
-    h.work ??= h.make(this.low, () => this.paintings());
-    do { if (h.work.next().done) { h.work = null; return; } } while (performance.now() < until);
+    const until = performance.now() + ms, away = h.made !== null || this.ask(h);
+    if (!this.sheet) {
+      this.painting ??= this.paintings();
+      while (!this.painting.next().done) if (performance.now() >= until) return;
+      return;
+    }
+    if (h.made) { h.finish(h.made, this.sheet); h.made = null; return; }
+    if (away) return;
+    h.work ??= making(h.way.which, this.low);
+    do { const r = h.work.next(); if (r.done) { h.made = r.value; h.work = null; return; } } while (performance.now() < until);
   }
 
   /** Every frame. me: where you are; walking: on foot. */

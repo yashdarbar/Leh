@@ -2,7 +2,7 @@
 // turn, the spare, the rubber of a tyre without air, and how the body leans while one corner of it is up on the jack. The jeep
 // and the pickup are built on it; each says in `change` how its own wheels are held on, and where its spare rides.
 import * as THREE from 'three';
-import { Parts } from './parts';
+import { Alike, Parts } from './parts';
 import { tyre, type TyreShape } from './realparts';
 import { Ride } from './ride';
 import { LIMP, Slack } from './slack';
@@ -45,6 +45,11 @@ export abstract class Tyred extends Ride {
     this.softTyre = (g.children[0] as THREE.Mesh).geometry;
   }
 
+  private alike: Alike | null = null;
+  /** for the model, once its wheels are on: all of them are drawn in one go */
+  protected match() { this.alike = new Alike(this.group, [...this.wheelSpins, this.spare], 3.6); }
+  gather() { this.alike?.update(); }
+
   /** how the spare sits in its place, turned by `roll` about its own axle */
   stowed(roll: number, to: THREE.Quaternion) {
     to.setFromAxisAngle(_y, Math.PI / 2);
@@ -58,7 +63,6 @@ export abstract class Tyred extends Ride {
     for (const m of this.spare.children as THREE.Mesh[]) {
       const c = new THREE.Mesh(m.geometry, m.material);
       c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow;
-      c.onBeforeShadow = m.onBeforeShadow; c.onAfterShadow = m.onAfterShadow;
       g.add(c);
     }
     return g;

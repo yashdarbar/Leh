@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sunSees } from './parts';
 import { inject } from '@vercel/analytics';
 import { layOut, placeSpot, ROAD_HALF, toRealAlt, type Place } from './layout';
 import { Terrain } from './terrain';
@@ -56,7 +57,8 @@ import { Logbook } from './logbook';
 import { Viewpoints } from './viewpoints';
 import { driftClouds, syncLight } from './light';
 import { SunShade } from './sunshade';
-import { bakeRelief, bakeRubble } from './relief';
+import { bakeRelief, bakeRubble, fetchScree } from './relief';
+import { DEEP, WAVE } from './carving';
 import { FAR_CELL, ROAM } from './far';
 import { buildNightLights } from './nightlights';
 import { bakeEnvironment } from './envmap';
@@ -95,6 +97,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // ACES and the grade happen in the finish pass (post.ts)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+sunSees(renderer);
 const dynres = new DynamicResolution(tier);
 if (PHONE) { finerPictures(-0.8); document.body.classList.add('touch'); sideways(); }
 renderer.setPixelRatio(dynres.ratio);
@@ -112,7 +115,7 @@ addEventListener('resize', () => {
 
 const loading = new Loading();
 /** the land, worked out when the site was built (landfile.ts): on its way while everything here is set up */
-const ground = fetchLand(landUrl);
+const ground = fetchLand(landUrl), scree = fetchScree(low);
 
 async function init() {
   // (how much of it is done after each step, going by the time they take)
@@ -130,11 +133,15 @@ async function init() {
   await loading.say('Carving the gullies…', 0.33);
   const farTex = new THREE.DataTexture(T.far.h, T.far.nx, T.far.nz, THREE.RedFormat, THREE.FloatType);
   farTex.needsUpdate = true;
-  T.relief.value = bakeRelief(renderer, T.heightTex, T.crag, { nx: T.nx, nz: T.nz, x0: T.x0, z0: T.z0, cell: 8, texel: low ? 2.6 : 1.7, wave: 66, deep: 6.5 }, T.floors);
+  // (the gullies are painted onto the land as it lay before they were cut, or they would be there twice)
+  const broadTex = new THREE.DataTexture(T.broad, T.nx, T.nz, THREE.RedFormat, THREE.FloatType);
+  broadTex.needsUpdate = true;
+  T.relief.value = bakeRelief(renderer, broadTex, T.crag, { nx: T.nx, nz: T.nz, x0: T.x0, z0: T.z0, cell: 8, texel: low ? 2 : 1.7, wave: WAVE, deep: DEEP }, T.floors);
+  broadTex.dispose();
   await shown(); // (the graphics card is busy with each of these for a while)
-  T.farRelief.value = bakeRelief(renderer, farTex, T.farCrag(), { nx: T.far.nx, nz: T.far.nz, x0: T.far.x0, z0: T.far.z0, cell: FAR_CELL, texel: low ? 12 : 8, wave: 270, deep: 21 });
+  T.farRelief.value = bakeRelief(renderer, farTex, T.farCrag(), { nx: T.far.nx, nz: T.far.nz, x0: T.far.x0, z0: T.far.z0, cell: FAR_CELL, texel: low ? 9.5 : 8, wave: 270, deep: 21 });
   await shown();
-  T.rubble.value = bakeRubble(renderer, low ? 512 : 1024);
+  T.rubble.value = bakeRubble(renderer, 1024, await scree);
   await shown();
   const shade = new SunShade(renderer, T, farTex);
 
@@ -952,6 +959,7 @@ async function init() {
   /** the world as it is, from where the camera is. middle: what the shadow map goes round */
   const picture = (dt: number, real: number, middle: THREE.Vector3) => {
     jeep.seenFrom(camera.position);
+    jeep.gather();
     door?.draw();
     lights.update(THREE.MathUtils.smoothstep(eve, 2.3, 3.2), post.height, camera.fov);
     const at = camera.position;
@@ -999,6 +1007,8 @@ async function init() {
   await loading.say('Letting in the light…', 1);
   frame(1 / 60, 1 / 60);
   await gently(T.seen(camera));
+  T.hurry();
+  T.detail(camera.position, renderer.domElement.height);
   await rehearse(renderer, scene, camera, post.target, post.passes);
   ahead.pass(post.air.mat);
   ahead.pass(shade.mBlend);

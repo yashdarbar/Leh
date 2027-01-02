@@ -217,6 +217,7 @@ export class Pickup extends Tyred {
     this.axle = buildAxle(PICKUP.wheels[0][0] - 0.1, mats);
     this.axle.position.z = AXLES[1];
     this.group.add(this.axle);
+    this.match();
     yield* this.finish.bake(this.group, [-1.3, -0.05, -3.1], [1.3, 1.95, 2.75]);
   }
 }

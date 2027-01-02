@@ -205,8 +205,8 @@ export function treeGeo(kind: TreeKind, variant: number, low: boolean, far = fal
   const P = newParts();
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   // far: the distant stand-in, a third of the cards, half as big again, no branches
-  const dens = (low ? 0.55 : 1) * (far ? 0.33 : 1), grow = (low ? 1.28 : 1) * (far ? 1.55 : 1);
-  const branches = far ? 0 : low ? 0.45 : 1;
+  const dens = (low ? 0.8 : 1) * (far ? 0.33 : 1), grow = (low ? 1.1 : 1) * (far ? 1.55 : 1);
+  const branches = far ? 0 : low ? 0.7 : 1;
   const bark = new THREE.Color({ poplar: 0xa39d8c, broad: 0x8c8574, young: 0x9aa08a, willow: 0x776a5a, osier: 0x6a5c4a, apricot: 0x4f4038, bush: 0x5e5246, shrub: 0x5e5246 }[kind]);
   /** a bough: rising from a, tilted from upright, len long */
   const bough = (a: THREE.Vector3, turn: number, tilt: number, len: number, r0: number, r1: number, sides = 4) => {

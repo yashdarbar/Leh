@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { noiseTexture } from './noisetex';
 import { atTimes, inGrey } from './daytime';
-import type { Baked } from './hallbake';
 
 /** what things in there are made of */
 export const I = { paint: 0, wood: 1, floor: 2, gold: 3, cloth: 4, pleats: 5, picture: 6, sticks: 7, hanging: 8, day: 9, brass: 10 } as const;
@@ -15,7 +14,8 @@ atTimes(daylight.sky, [0xffe6c4, 0.85], [0xffc296, 0.5], [0x7286b8, 0.13], [0x6a
 inGrey(daylight.sky, 0xc9d2dc, 0.8);
 atTimes(daylight.sun, [0xffd09a, 2.0], [0xffa060, 0.9], [0xffa060, 0], [0xffa060, 0]);
 
-export function hallMaterial(b: Baked, paintings: THREE.Texture, door: { x: number; w: number; h: number; z: number }) {
+/** b: the boxes of light (hallbake.ts), where they begin and how far they go */
+export function hallMaterial(b: { day: THREE.Data3DTexture; lamp: THREE.Data3DTexture; back: THREE.Data3DTexture; lo: THREE.Vector3; size: THREE.Vector3 }, paintings: THREE.Texture, door: { x: number; w: number; h: number; z: number }) {
   return new THREE.ShaderMaterial({
     vertexColors: true,
     side: THREE.DoubleSide,

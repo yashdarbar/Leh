@@ -12,7 +12,8 @@ export type Box = [number, number, number, number, number, number];
 /** a hole that daylight comes in by: a corner, its two sides, and how bright it is. sky: only sky is seen through it */
 export interface Opening { at: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; nu: number; nv: number; k: number; sky: boolean }
 export interface Lamp { at: THREE.Vector3; k: number }
-export interface Baked { day: THREE.Data3DTexture; lamp: THREE.Data3DTexture; back: THREE.Data3DTexture; lo: THREE.Vector3; size: THREE.Vector3; near: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number }
+/** spots: how many each way. near: see there */
+export interface Baked { day: Uint16Array; lamp: Uint16Array; back: Uint16Array; spots: [number, number, number]; size: THREE.Vector3; near: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number }
 
 const CELL = 0.42;
 
@@ -118,12 +119,10 @@ export function* bake(lo: THREE.Vector3, hi: THREE.Vector3, boxes: Box[], openin
   spread(back);
   yield;
 
-  const tex = (V: Float32Array) => {
+  const half = (V: Float32Array) => {
     const h = new Uint16Array(V.length);
     for (let i = 0; i < V.length; i++) h[i] = THREE.DataUtils.toHalfFloat(V[i]);
-    const t = new THREE.Data3DTexture(h, nx, ny, nz);
-    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
-    return t;
+    return h;
   };
   /** how free the air is close before a spot on a surface, 0..1: the dark in the corners and under things */
   const near = (x: number, y: number, z: number, ax: number, ay: number, az: number) => {
@@ -135,5 +134,7 @@ export function* bake(lo: THREE.Vector3, hi: THREE.Vector3, boxes: Box[], openin
     }
     return s / w;
   };
-  return { day: tex(day), lamp: tex(lamp), back: tex(back), lo: lo.clone(), size, near };
+  const out = { day: half(day), lamp: half(lamp), back: half(back), spots: [nx, ny, nz] as [number, number, number], size, near };
+  yield;
+  return out;
 }

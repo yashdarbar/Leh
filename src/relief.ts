@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { SHARP } from './carving';
+import large from './assets/scree.webp';
+import small from './assets/scree-small.webp';
 
 // The finer carving the ground's mesh is too coarse to hold, baked once on the GPU into a map over the land:
 //   rg  the slope it adds (dh/dx, dh/dz), ±2.5
@@ -42,16 +45,18 @@ const CARVE = /* glsl */ `
   vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
   float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h2(i).x, h2(i + vec2(1, 0)).x, f.x), mix(h2(i + vec2(0, 1)).x, h2(i + vec2(1, 1)).x, f.x), f.y); }
-  // stripes across dir: (height -1..1, its slope)
+  // stripes across dir: (height -1..1, its slope). Evened out where they run into each other, so that no gully fades away in
+  // the middle of a slope, and with sharper backs than beds, as rain leaves them (carving.ts does the same in heights)
   vec3 stripes(vec2 p, vec2 dir) {
-    vec2 ip = floor(p), fp = fract(p);
-    vec3 va = vec3(0.0); float wt = 0.0;
+    vec2 ip = floor(p), fp = fract(p), cs = vec2(0.0); float wt = 0.0;
     for (int i = -2; i <= 1; i++) for (int j = -2; j <= 1; j++) {
       vec2 o = vec2(i, j), pp = fp + o - h2(ip - o) * 0.5;
       float w = exp(-dot(pp, pp) * 2.0), m = dot(pp, dir) * 6.2832;
-      va += vec3(cos(m), -sin(m) * 6.2832 * dir) * w; wt += w;
+      cs += vec2(cos(m), sin(m)) * w; wt += w;
     }
-    return va / wt;
+    cs /= wt;
+    float n = cs.x / max(length(cs), 0.45);
+    return vec3(mix(n, 1.27 - 2.0 * sqrt(max(0.0, (1.0 - n) * 0.5)), ${SHARP.toFixed(2)}), -cs.y * 6.2832 * dir);
   }
 #ifdef FLOORS
   // The valley floors. x: how much a point lies in a dry stream bed: the streams' lines (terrain.ts) pulled about,
@@ -215,17 +220,40 @@ const RUBBLE = /* glsl */ `
     float gap = smoothstep(0.0, 0.012, g.x);
     outColor = vec4(clamp(sl * 0.25 + 0.5, 0.0, 1.0), mix(0.28, 0.42 + 0.4 * g.y, gap), smoothstep(0.004, 0.02, g.x));
   }`;
-export function bakeRubble(renderer: THREE.WebGLRenderer, size: number): THREE.Texture {
+// The same, off a photograph: real scree, scanned (Rocks Ground 01 by Poly Haven, CC0). Its three parts lie side by side in one
+// grey picture: how the stones lean to the side and up, and how light they are.
+const SCREE = /* glsl */ `
+  precision highp float;
+  uniform sampler2D tScan;
+  uniform float uS;
+  out vec4 outColor;
+  float part(float n, vec2 uv) { float e = 0.5 / uS; return texture(tScan, vec2((n + clamp(uv.x, e, 1.0 - e)) / 3.0, uv.y)).r; }
+  void main() {
+    vec2 uv = gl_FragCoord.xy / uS, n = vec2(part(0.0, uv), part(1.0, uv)) * 2.0 - 1.0;
+    float s = part(2.0, uv);
+    vec2 sl = -n / sqrt(max(0.12, 1.0 - dot(n, n)));
+    outColor = vec4(clamp(sl * 0.25 + 0.5, 0.0, 1.0), clamp(0.5 + (s - 0.42) * 1.15, 0.0, 1.0), smoothstep(0.25, 0.45, s));
+  }`;
+export function bakeRubble(renderer: THREE.WebGLRenderer, size: number, scan: THREE.Texture | null = null): THREE.Texture {
   const rt = new THREE.WebGLRenderTarget(size, size, {
     type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
     minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4,
   });
   const m = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uS: { value: size } },
-    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: RUBBLE,
+    glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uS: { value: size }, tScan: { value: scan } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: scan ? SCREE : RUBBLE,
   });
   const quad = new FullScreenQuad(m), prev = renderer.getRenderTarget();
   renderer.setRenderTarget(rt); quad.render(renderer); renderer.setRenderTarget(prev);
-  m.dispose(); quad.dispose();
+  m.dispose(); quad.dispose(); scan?.dispose();
   return rt.texture;
+}
+
+/** the scan, or null if it doesn't arrive: then the stones are drawn by chance */
+export async function fetchScree(low: boolean): Promise<THREE.Texture | null> {
+  try {
+    const t = await new THREE.TextureLoader().loadAsync(low ? small : large);
+    t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    return t;
+  } catch { return null; }
 }

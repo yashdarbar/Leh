@@ -477,6 +477,7 @@ export class Jeep extends Tyred {
     castAsOne(this.fromOutside, THREE.DoubleSide);
     yield;
     castAsOne(this.body);
+    this.match();
     yield;
     yield* F.bake(this.group, [-1.3, -0.05, -2.65], [1.3, 2.85, 2.45]);
   }

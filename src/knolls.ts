@@ -9,6 +9,8 @@ import { clamp, lerp, smoothstep } from './noise';
 const EDGE = [90, 150], TOP = [110, 170];
 /** how much of what stands out of the ground round it goes, on an edge */
 const WORN = 0.7;
+/** the gullies that are cut later (carving.ts) keep away from a rounded top: none so near to it, and all of them from so far on (in cells) */
+const CLEAR = [1.5, 5];
 /** how high a hill is is asked for in squares of so many cells: the highest within NEAR of them, over the lowest within FAR */
 const B = 4, NEAR = 5, FAR = 9;
 
@@ -29,15 +31,16 @@ function mean(a: Float32Array, nx: number, nz: number) {
   return b;
 }
 
-/** Takes the edges off the lower hills in a grid of heights. free: how much of it may change at a point (0: none, 1: all). */
-export function roundHills(h: Float32Array, nx: number, nz: number, free: (k: number) => number) {
+/** Takes the edges off the lower hills in a grid of heights. free: how much of it may change at a point (0: none, 1: all). Says how
+ *  near each point is to a top that was rounded (1: on it, 0: far off). */
+export function roundHills(h: Float32Array, nx: number, nz: number, free: (k: number) => number): Float32Array {
   const w = Math.ceil(nx / B), d = Math.ceil(nz / B), hi = new Float32Array(w * d).fill(-1e9), lo = new Float32Array(w * d).fill(1e9);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = ((j / B) | 0) * w + ((i / B) | 0), y = h[j * nx + i]; if (y > hi[q]) hi[q] = y; if (y < lo[q]) lo[q] = y; }
   most(hi, w, d, NEAR, Math.max); most(lo, w, d, FAR, Math.min);
   const high = mean(hi, w, d), foot = mean(lo, w, d), was = h.slice(), round = mean(was, nx, nz);
   // the tops: where the ground falls away to all sides, or is the highest for 16 m round; and the points next to them, or one of
   // those would be the next sharp tip
-  const tip = new Float32Array(nx * nz);
+  const tip = new Float32Array(nx * nz), near = new Float32Array(nx * nz), R = Math.ceil(CLEAR[1]);
   for (let j = 3; j < nz - 3; j++) for (let i = 3; i < nx - 3; i++) {
     const k = j * nx + i, r = round[k];
     if (was[k] <= r) continue;
@@ -53,8 +56,14 @@ export function roundHills(h: Float32Array, nx: number, nz: number, free: (k: nu
     const at = (g: Float32Array) => lerp(lerp(g[q], g[q + 1], u), lerp(g[q + w], g[q + w + 1], u), v), y = was[k], base = at(foot);
     if (y - base >= TOP[1]) continue;
     // (a top is as high as it is itself, whatever stands behind it; an edge belongs to the highest hill near by)
-    const s = lerp(WORN * (1 - smoothstep(EDGE[0], EDGE[1], at(high) - base)), 1 - smoothstep(TOP[0], TOP[1], y - base), tip[k]);
+    const low = 1 - smoothstep(TOP[0], TOP[1], y - base), f = free(k), top = tip[k] * low * f;
+    if (top > 0.1) for (let p = Math.max(0, j - R); p <= Math.min(nz - 1, j + R); p++) for (let o = Math.max(0, i - R); o <= Math.min(nx - 1, i + R); o++) {
+      const t = top * (1 - smoothstep(CLEAR[0], CLEAR[1], Math.hypot(o - i, p - j))), n = p * nx + o;
+      if (t > near[n]) near[n] = t;
+    }
+    const s = lerp(WORN * (1 - smoothstep(EDGE[0], EDGE[1], at(high) - base)), low, tip[k]);
     // (in steps of 1.5 cm: nobody sees them, and the file of the land stays small, landfile.ts)
-    if (s > 0.01) h[k] = y - Math.round(over * s * free(k) * 64) / 64;
+    if (s > 0.01) h[k] = y - Math.round(over * s * f * 64) / 64;
   }
+  return near;
 }

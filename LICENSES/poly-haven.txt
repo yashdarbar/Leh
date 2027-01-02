@@ -1,0 +1,6 @@
+src/assets/scree.webp, src/assets/scree-small.webp
+
+Made from "Rocks Ground 01" by Poly Haven: https://polyhaven.com/a/rocks_ground_01
+Licence: CC0 1.0 (public domain). https://polyhaven.com/license
+
+Changed: the red and green of its normal map and its colour (made grey, with half of its ambient occlusion) lie side by side in one grey picture.
